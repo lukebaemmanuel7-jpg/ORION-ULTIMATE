@@ -39,7 +39,7 @@ class OrionAgentWorker(
                         role.teamId != "qa-01"
                     ) {
                         val queued = app.agentRuntime.enqueueIndependentQaReview(completed, result.output)
-                        if (!queued) return Result.retry()
+                        if (!queued) return retryOrFail("qa_review_enqueue_failed")
                     }
                 }
             }
@@ -53,9 +53,9 @@ class OrionAgentWorker(
             }
             completedParents.forEach { parent ->
                 val role = com.orion.assistant.core.OrionAgentOrganization.agent(parent.agentId)
-                if (role?.teamId != "qa-01" && !parent.output.isNullOrBlank()) {
+                if (role != null && role.teamId != "qa-01" && !parent.output.isNullOrBlank()) {
                     if (!app.agentRuntime.enqueueIndependentQaReview(parent, parent.output)) {
-                        return Result.retry()
+                        return retryOrFail("mission_qa_enqueue_failed")
                     }
                 }
             }
@@ -63,8 +63,8 @@ class OrionAgentWorker(
             val stillRunning = snapshot.any { it.status == OrionAgentTaskStatus.RUNNING }
 
             // A task left RUNNING after a process/storage failure must not be
-            // silently reported as a healthy, drained queue. Let bounded retry
-            // and the store's interrupted-task recovery path reconcile it.
+            // silently reported as a healthy, drained queue. Schedule a wake-up
+            // after the store's recovery lease instead of burning immediate retries.
             if (stillRunning && result == null) {
                 // The encrypted store recovers RUNNING tasks after its 10-minute
                 // lease. A bounded immediate retry could exhaust before that lease
