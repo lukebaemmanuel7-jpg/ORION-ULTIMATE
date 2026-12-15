@@ -49,6 +49,12 @@ class OrionAgentWorker(
                             else -> "needs_work_correction_not_queued"
                         }
                     }
+                    if (review?.verdict == com.orion.assistant.core.OrionQaVerdict.BLOCKED) {
+                        val sourceId = completed.parentTaskId
+                        qaOutcome = if (sourceId != null &&
+                            app.agentRuntime.taskStore.suspendCompleted(sourceId, "qa_review_blocked")
+                        ) "blocked_source_suspended" else "blocked_suspension_not_applied"
+                    }
                 }
                 if (completed != null && !result.output.isNullOrBlank()) {
                     // A failed projection must not erase or retry an already committed task.
