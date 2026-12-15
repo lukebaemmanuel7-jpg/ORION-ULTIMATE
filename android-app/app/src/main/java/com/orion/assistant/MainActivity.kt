@@ -2740,7 +2740,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setMessage(
                 "Cette mission est suspendue après une revue QA-01. Examine les constats affichés, " +
                     "puis fournis des instructions révisées. La reprise remet la tâche en file et efface " +
-                    "son ancien résultat actif; celui-ci reste consultable dans l'historique de la tâche avant validation."
+                    "son ancien livrable sera conservé dans le contexte de reprise, avec le motif de suspension. Les instructions révisées ne seront pas tronquées."
             )
             .setView(revisedInput)
             .setNegativeButton("Annuler", null)
