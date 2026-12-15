@@ -114,3 +114,12 @@ Les tâches terminales `FAILED` peuvent désormais faire l'objet d'une nouvelle 
 Le store chiffre et conserve le contexte précédent (code d'erreur et extrait borné des instructions), ajoute les nouvelles instructions sans les tronquer, remet la tâche en file et réinitialise le compteur de tentatives. Les ancêtres en échec causé par un enfant sont réactivés en `WAITING_CHILDREN` dans la même transaction; les autres enfants sont réévalués par la réconciliation.
 
 Cette reprise ne contourne ni l'autorisation de l'agent, ni les contraintes WorkManager, ni le traitement QA indépendant. Les tests couvrent les tâches feuilles, les refus de retry pour BLOCKED et parents avec enfants, ainsi que la réactivation des parents. Ils sont ajoutés mais non exécutés.
+
+
+## Réévaluation contrôlée des tâches BLOCKED
+
+Un parcours distinct permet de réévaluer certains blocages liés à l'autorisation ou à la disponibilité du fournisseur (`authorization_denied`, `delegation_unavailable`). Il exige des instructions révisées et une confirmation dans la supervision Android. Le store refuse les autres codes de blocage, les tâches ayant des enfants et les instructions trop longues.
+
+La remise en file ne vaut jamais autorisation. Le Worker reprend le chemin normal et le CORE réexécute le contrôle d'autorisation avant l'appel du fournisseur. Si la condition n'a pas été corrigée, la tâche est bloquée à nouveau. Les erreurs internes telles que `invalid_claim_state` ne sont pas réessayables par cette interface.
+
+Les tests couvrent les codes autorisés, les erreurs internes, les dépendances enfant et l'exigence d'instructions. Ils sont ajoutés mais non exécutés.
