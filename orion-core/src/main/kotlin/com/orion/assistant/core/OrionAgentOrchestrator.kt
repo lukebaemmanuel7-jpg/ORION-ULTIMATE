@@ -51,6 +51,8 @@ interface OrionAgentTaskStore {
     fun resumeSuspended(taskId: String, revisedPrompt: String): Boolean = false
     /** Retry a terminal FAILED leaf task only after explicit revised instructions. */
     fun retryFailed(taskId: String, revisedPrompt: String): Boolean = false
+    /** Requeue only allowlisted authorization/provider blocks; execution rechecks every permission. */
+    fun retryBlocked(taskId: String, revisedPrompt: String): Boolean = false
 }
 
 /** Adapter to an already configured model/provider; never an API-key store. */

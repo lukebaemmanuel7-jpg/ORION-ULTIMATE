@@ -341,4 +341,45 @@ class EncryptedFileOrionAgentTaskStoreTest {
         assertEquals(OrionAgentTaskStatus.WAITING_CHILDREN, snapshot.single { it.id == parent.id }.status)
     }
 
+
+    @Test fun rechecksAllowlistedBlockedLeafOnlyWithExplicitInstructions() {
+        val root = Files.createTempDirectory("orion-agent-blocked-recheck")
+        val store = EncryptedFileOrionAgentTaskStore(
+            root, key(), nowEpochMillis = { 1_800_000_000_600L }
+        )
+        assertTrue(store.enqueue(task("task-auth-block")))
+        val claimed = assertNotNull(store.claimNext(1_800_000_000_100L))
+        assertTrue(store.fail(claimed.id, "authorization_denied", blocked = true))
+
+        assertFalse(store.retryBlocked(claimed.id, " "))
+        assertTrue(store.retryBlocked(claimed.id, "I have corrected the required authorization; recheck before proceeding."))
+        val queued = store.snapshot().single()
+        assertEquals(OrionAgentTaskStatus.QUEUED, queued.status)
+        assertEquals(0, queued.attempt)
+        assertNull(queued.errorCode)
+        assertTrue(queued.prompt.contains("authorization_denied"))
+        assertTrue(queued.prompt.contains("recheck before proceeding"))
+        assertFalse(store.retryBlocked(claimed.id, "Try again"))
+    }
+
+    @Test fun refusesBlockedRecheckForInternalErrorsAndTasksWithChildren() {
+        val root = Files.createTempDirectory("orion-agent-blocked-guards")
+        val store = EncryptedFileOrionAgentTaskStore(
+            root, key(), nowEpochMillis = { 1_800_000_000_600L }
+        )
+        assertTrue(store.enqueue(task("task-internal-block")))
+        val internal = assertNotNull(store.claimNext(1_800_000_000_100L))
+        assertTrue(store.fail(internal.id, "invalid_claim_state", blocked = true))
+        assertFalse(store.retryBlocked(internal.id, "Retry internal state error"))
+
+        assertTrue(store.enqueue(task("task-parent", 1_800_000_000_200L)))
+        val parent = assertNotNull(store.claimNext(1_800_000_000_300L))
+        val child = task("task-child", 1_800_000_000_400L).copy(
+            agentId = "core.architecture", parentTaskId = parent.id
+        )
+        assertTrue(store.enqueueBatch(listOf(child)))
+        assertTrue(store.fail(parent.id, "authorization_denied", blocked = true))
+        assertFalse(store.retryBlocked(parent.id, "Retry blocked parent with children"))
+    }
+
 }

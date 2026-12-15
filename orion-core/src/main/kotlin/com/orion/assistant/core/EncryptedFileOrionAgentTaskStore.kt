@@ -234,6 +234,42 @@ class EncryptedFileOrionAgentTaskStore(
         }.getOrDefault(false)
     }
 
+    /**
+     * Re-evaluate a blocked leaf only for known permission/provider conditions.
+     * The task is returned to the normal queue; authorization is checked again by CORE.
+     */
+    override fun retryBlocked(taskId: String, revisedPrompt: String): Boolean = exclusive {
+        runCatching {
+            if (revisedPrompt.isBlank() || revisedPrompt.length > MAX_PROMPT) return@runCatching false
+            val tasks = readAll().associateBy { it.id }.toMutableMap()
+            val current = tasks[taskId] ?: return@runCatching false
+            val retryableBlock = current.errorCode in setOf(
+                "authorization_denied",
+                "delegation_unavailable"
+            )
+            if (current.status != OrionAgentTaskStatus.BLOCKED ||
+                !retryableBlock ||
+                tasks.values.any { it.parentTaskId == taskId }
+            ) return@runCatching false
+            val prefix = "RÉÉVALUATION APRÈS BLOCAGE\nMotif précédent : ${current.errorCode}\n" +
+                "Les contrôles d'autorisation doivent être vérifiés à nouveau.\nInstructions révisées :\n"
+            if (prefix.length + revisedPrompt.length > MAX_PROMPT) return@runCatching false
+            val now = nowEpochMillis()
+            tasks[taskId] = current.copy(
+                status = OrionAgentTaskStatus.QUEUED,
+                prompt = prefix + revisedPrompt,
+                attempt = 0,
+                output = null,
+                errorCode = null,
+                updatedAtEpochMillis = now
+            )
+            reopenFailedAncestors(tasks, current.parentTaskId, now)
+            reconcileWaitingParents(tasks, now)
+            writeAll(tasks.values.toList())
+            true
+        }.getOrDefault(false)
+    }
+
     private fun reopenFailedAncestors(
         tasks: MutableMap<String, OrionPersistedAgentTask>,
         firstParentId: String?,

@@ -2659,6 +2659,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         setOnClickListener { showFailedAgentTaskRetryDialog(task) }
                     })
                 }
+                if (task.status == com.orion.assistant.core.OrionAgentTaskStatus.BLOCKED &&
+                    task.errorCode in setOf("authorization_denied", "delegation_unavailable") &&
+                    task.id !in taskIdsWithChildren
+                ) {
+                    content.addView(makeButton("RÉÉVALUER L'AUTORISATION").apply {
+                        setOnClickListener { showBlockedAgentTaskRecheckDialog(task) }
+                    })
+                }
             }
             if (agentTasks.size > 40) {
                 addCard("AFFICHAGE LIMITÉ", "40 tâches récentes affichées sur ${agentTasks.size}. Le journal chiffré conserve la source complète.") {}
@@ -2840,6 +2848,66 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                                 Toast.LENGTH_LONG
                                             ).show()
                                             if (retried) showMemory()
+                                        }
+                                    }
+                                }
+                            }
+                            .show()
+                    }
+                }
+                dialog.show()
+            }
+    }
+
+    private fun showBlockedAgentTaskRecheckDialog(
+        task: com.orion.assistant.core.OrionPersistedAgentTask
+    ) {
+        val revisedInput = EditText(this).apply {
+            hint = "Décris les conditions corrigées et les instructions de reprise."
+            minLines = 4
+            maxLines = 8
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setPadding(32, 24, 32, 24)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Réévaluer le blocage — ${task.title}")
+            .setMessage(
+                "Blocage enregistré : ${task.errorCode}. Vérifie d'abord les autorisations ou la disponibilité du fournisseur. " +
+                    "Après confirmation, la tâche sera remise en file; CORE réexaminera les autorisations avant toute exécution. " +
+                    "Cette action ne contourne aucune permission."
+            )
+            .setView(revisedInput)
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Réévaluer", null)
+            .create()
+            .also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val prompt = revisedInput.text?.toString()?.trim().orEmpty()
+                        if (prompt.isBlank() || prompt.length > 16_384) {
+                            revisedInput.error = "Saisis des instructions de 1 à 16 384 caractères."
+                            return@setOnClickListener
+                        }
+                        AlertDialog.Builder(this)
+                            .setTitle("Confirmer la réévaluation")
+                            .setMessage("Si l'autorisation reste refusée, la tâche sera de nouveau bloquée. Continuer ?")
+                            .setNegativeButton("Annuler", null)
+                            .setPositiveButton("Confirmer") { _, _ ->
+                                dialog.dismiss()
+                                runtimeExecutor.execute {
+                                    val requeued = agentRuntime.taskStore.retryBlocked(task.id, prompt)
+                                    if (requeued) OrionAgentWorkScheduler.schedule(applicationContext)
+                                    runOnUiThread {
+                                        if (!isFinishing && !isDestroyed) {
+                                            Toast.makeText(
+                                                this,
+                                                if (requeued) "Réévaluation mise en file. Les permissions seront contrôlées à nouveau."
+                                                else "Réévaluation refusée : le blocage ou les dépendances ont changé.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                            if (requeued) showMemory()
                                         }
                                     }
                                 }
