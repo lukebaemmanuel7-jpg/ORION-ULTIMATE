@@ -1,0 +1,41 @@
+# ORION — missions complexes en arrière-plan
+
+## Cycle de vie parent/enfants
+
+Une mission complexe confiée à un responsable ne doit plus être déclarée terminée dès que ses sous-tâches sont créées.
+
+Le CORE applique désormais le cycle suivant :
+
+1. Le responsable reçoit une mission et demande une délégation structurée.
+2. Le dispatcher ne peut affecter que des collaborateurs directs, dans la limite de trois enfants par niveau.
+3. Le lot d'enfants est persisté atomiquement dans le journal chiffré.
+4. Le parent passe à l'état `WAITING_CHILDREN`; il reste ouvert pendant l'exécution des sous-tâches.
+5. WorkManager réveille séquentiellement le Worker jusqu'à épuisement de la file.
+6. Le store réconcilie les parents en attente après chaque récupération de file :
+   - tous les enfants terminés : parent `COMPLETED`, avec agrégation bornée des livrables;
+   - au moins un enfant en échec ou bloqué : parent `FAILED` avec code générique `child_task_failed`;
+   - enfants encore actifs : parent conservé en `WAITING_CHILDREN`.
+7. Les livrables des spécialistes non-QA déclenchent toujours une tâche QA indépendante.
+
+## Persistance et reprise
+
+- Le nouvel état est stocké dans le même journal chiffré AES-GCM; le format binaire n'ajoute aucun champ.
+- L'ancien format de tâches reste lisible : le champ statut est déjà sérialisé comme chaîne.
+- Le verrouillage inter-processus du store reste responsable de la transition atomique.
+- Les enfants sont persistés avant que le parent passe en attente.
+- Une interruption ne doit pas faire passer prématurément le parent à COMPLETED.
+
+## Limites actuelles
+
+- Le Worker Android reste séquentiel et soumis aux fenêtres d'exécution et contraintes d'Android/WorkManager.
+- Il n'existe pas encore de parallélisme multi-processus, d'ordonnanceur cloud permanent ni de reprise utilisateur interactive.
+- L'agrégation actuelle est un résumé borné des sorties; une étape de synthèse dédiée par le responsable et une validation QA de niveau mission restent à ajouter.
+- Les agents n'ont pas d'accès autonome à GitHub, au shell, aux déploiements ou aux actions sensibles.
+- Aucun build, test local/CI ou essai sur appareil n'est revendiqué dans cette tranche.
+
+## Preuves requises avant activation générale
+
+- Tests CORE sur parent/enfants : succès complet, échec partiel, blocage et redémarrage.
+- Vérification de migration/lecture du journal chiffré avec le nouvel état.
+- Test Android réel : application en arrière-plan, écran éteint, arrêt du processus et redémarrage.
+- Mesures RAM, batterie, durée et stockage sur l'Infinix cible.
