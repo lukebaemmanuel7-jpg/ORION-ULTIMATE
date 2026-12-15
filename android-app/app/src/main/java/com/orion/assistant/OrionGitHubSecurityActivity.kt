@@ -53,7 +53,7 @@ class OrionGitHubSecurityActivity : Activity() {
         body.addView(makeButton("Pourquoi l'accès agent est désactivé ?") {
             AlertDialog.Builder(this)
                 .setTitle("Accès GitHub non activé")
-                .setMessage("Le backend, les composants de sécurité et le journal sont présents, mais aucune opération GitHub n'est exposée aux agents. Il manque encore les tests, la revue des permissions du jeton, la confirmation d'opérations exactes et le câblage runtime contrôlé.")
+                .setMessage("Le backend, les composants de sécurité, le journal et l'écran de confirmation humaine sont présents. Aucune opération GitHub n'est exposée aux agents. Il reste à compiler et tester le flux, vérifier les permissions du jeton et faire une validation indépendante avant toute activation.")
                 .setPositiveButton("Compris", null).show()
         })
         body.addView(makeButton("Retour") { finish() })
