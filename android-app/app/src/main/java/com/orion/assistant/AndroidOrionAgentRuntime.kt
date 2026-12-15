@@ -109,6 +109,53 @@ class AndroidOrionAgentRuntime private constructor(
         return taskStore.enqueueBatch(listOf(review))
     }
 
+    /**
+     * Queue at most one bounded remediation pass for a reviewed deliverable.
+     * A correction is linked to its source task and receives its own independent QA.
+     * Corrections are never recursively corrected: this prevents QA/rework loops.
+     */
+    fun enqueueCorrection(
+        qaTask: OrionPersistedAgentTask,
+        review: com.orion.assistant.core.OrionQaReview
+    ): Boolean {
+        if (review.verdict != com.orion.assistant.core.OrionQaVerdict.NEEDS_WORK ||
+            qaTask.teamId != "qa-01" || qaTask.agentId != "qa.core"
+        ) return false
+        val sourceId = qaTask.parentTaskId ?: return false
+        val source = taskStore.snapshot().firstOrNull { it.id == sourceId } ?: return false
+        if (source.status != com.orion.assistant.core.OrionAgentTaskStatus.COMPLETED ||
+            source.agentId.startsWith("qa.") || source.id.startsWith("fix-")
+        ) return false
+        val correctionId = "fix-" + java.util.UUID.nameUUIDFromBytes(
+            source.id.toByteArray(Charsets.UTF_8)
+        ).toString().lowercase()
+        val snapshot = taskStore.snapshot()
+        if (snapshot.any { it.id == correctionId }) return true
+        val findings = review.findings.joinToString("\n") { "- $it" }
+        val prompt = """
+            CORRECTION LIMITÉE — une seule passe corrective est autorisée pour ce livrable.
+            Reprends le travail initial en tenant compte des constats QA-01 ci-dessous.
+            Ne prétends pas avoir modifié des fichiers, exécuté des tests ou effectué des actions
+            qui ne sont pas réellement disponibles dans ton environnement.
+            Fournis un livrable corrigé et indique clairement ce qui reste non vérifié.
+            Mission initiale : ${source.title}
+            Demande initiale : ${source.prompt.take(5_000)}
+            Livrable soumis : ${source.output.orEmpty().take(5_000)}
+            Constats QA-01 :
+            $findings
+        """.trimIndent()
+        val correction = OrionPersistedAgentTask(
+            id = correctionId,
+            teamId = source.teamId,
+            agentId = source.agentId,
+            title = "Correction QA — ${source.title}".take(160),
+            prompt = prompt,
+            createdAtEpochMillis = System.currentTimeMillis(),
+            parentTaskId = source.id
+        )
+        return taskStore.enqueueBatch(listOf(correction))
+    }
+
     companion object {
         fun create(
             context: Context,
