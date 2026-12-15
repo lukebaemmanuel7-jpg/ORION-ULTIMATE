@@ -28,7 +28,7 @@ fun interface OrionGitHubCredentialProvider {
  * HTTPS, refuses redirects, bounds response sizes, and never returns error
  * response bodies (which might contain sensitive information).
  *
- * PROPOSE_PATCH accepts one strict JSON envelope:
+ * REPLACE_FILE_AND_COMMIT accepts one strict JSON envelope:
  * {"format":"ORION_FILE_REPLACEMENT_V1","path":"...","expectedBlobSha":"...","content":"..."}
  * expectedBlobSha may be omitted only when creating a new file.
  */
@@ -77,7 +77,7 @@ class AndroidGitHubRestBackend(
         return result.toString()
     }
 
-    override fun proposePatch(
+    override fun replaceFileAndCommit(
         branch: String,
         path: String,
         patch: String,
