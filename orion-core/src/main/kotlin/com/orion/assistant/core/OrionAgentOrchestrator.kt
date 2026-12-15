@@ -19,7 +19,8 @@ data class OrionAgentTask(
     val status: OrionAgentTaskStatus = OrionAgentTaskStatus.QUEUED,
     val attempt: Int = 0,
     val output: String? = null,
-    val errorCode: String? = null
+    val errorCode: String? = null,
+    val updatedAtEpochMillis: Long = createdAtEpochMillis
 )
 
 data class OrionAgentExecutionResult(
