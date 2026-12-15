@@ -102,9 +102,10 @@ class EncryptedFileOrionAgentTaskStore(
         fun rootId(task: OrionPersistedAgentTask): String? {
             var cursor = task
             val visited = mutableSetOf<String>()
-            while (cursor.parentTaskId != null) {
+            while (true) {
+                val parentId = cursor.parentTaskId ?: break
                 if (!visited.add(cursor.id)) return null
-                cursor = active[cursor.parentTaskId] ?: return null
+                cursor = active[parentId] ?: return null
             }
             return cursor.id
         }
@@ -114,7 +115,7 @@ class EncryptedFileOrionAgentTaskStore(
             .filter { group ->
                 group.isNotEmpty() &&
                     group.all { it.status in terminal && it.updatedAtEpochMillis <= olderThanEpochMillis } &&
-                    group.all { it.parentTaskId == null || group.any { parent -> parent.id == it.parentTaskId } }
+                    group.all { task -> task.parentTaskId == null || group.any { parent -> parent.id == task.parentTaskId } }
             }
             .sortedBy { group -> group.maxOf { it.updatedAtEpochMillis } }
         var archivedMissions = 0
