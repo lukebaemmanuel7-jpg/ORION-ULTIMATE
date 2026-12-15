@@ -177,6 +177,26 @@ class EncryptedFileOrionAgentTaskStore(
         }.getOrDefault(false)
     }
 
+    /** Resume a suspended deliverable with a caller-supplied revised instruction. */
+    override fun resumeSuspended(taskId: String, revisedPrompt: String): Boolean = exclusive {
+        runCatching {
+            if (revisedPrompt.isBlank() || revisedPrompt.length > MAX_PROMPT) return@runCatching false
+            val tasks = readAll().associateBy { it.id }.toMutableMap()
+            val current = tasks[taskId] ?: return@runCatching false
+            if (current.status != OrionAgentTaskStatus.SUSPENDED) return@runCatching false
+            val now = nowEpochMillis()
+            tasks[taskId] = current.copy(
+                status = OrionAgentTaskStatus.QUEUED,
+                prompt = revisedPrompt,
+                output = null,
+                errorCode = null,
+                updatedAtEpochMillis = now
+            )
+            writeAll(tasks.values.toList())
+            true
+        }.getOrDefault(false)
+    }
+
     /**
      * Resolve waiting parent missions in the same durable transaction as a child
      * reaches a terminal state. This avoids relying on an extra worker wake-up.
