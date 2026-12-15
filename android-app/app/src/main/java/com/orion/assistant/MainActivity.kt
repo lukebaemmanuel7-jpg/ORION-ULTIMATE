@@ -2739,8 +2739,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setTitle("Reprendre — ${task.title}")
             .setMessage(
                 "Cette mission est suspendue après une revue QA-01. Examine les constats affichés, " +
-                    "puis fournis des instructions révisées. La reprise remet la tâche en file et efface " +
-                    "son ancien livrable sera conservé dans le contexte de reprise, avec le motif de suspension. Les instructions révisées ne seront pas tronquées."
+                    "puis fournis des instructions révisées. Après confirmation, la tâche sera remise en file. " +
+                    "Le contexte conservera le motif et un extrait de 4 000 caractères au maximum de l'ancien livrable. " +
+                    "Les instructions révisées ne seront pas tronquées."
             )
             .setView(revisedInput)
             .setNegativeButton("Annuler", null)
