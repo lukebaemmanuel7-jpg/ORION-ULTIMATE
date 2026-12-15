@@ -1,0 +1,109 @@
+package com.orion.assistant.core
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class OrionAgentOrchestratorTest {
+    private class FakeStore : OrionAgentTaskStore {
+        val tasks = linkedMapOf<String, OrionAgentTask>()
+        override fun enqueue(task: OrionAgentTask): Boolean {
+            if (tasks.containsKey(task.id)) return false
+            tasks[task.id] = task
+            return true
+        }
+        override fun claimNext(nowEpochMillis: Long): OrionAgentTask? {
+            val task = tasks.values.firstOrNull { it.status == OrionAgentTaskStatus.QUEUED } ?: return null
+            return task.copy(status = OrionAgentTaskStatus.RUNNING, attempt = task.attempt + 1)
+                .also { tasks[task.id] = it }
+        }
+        override fun complete(taskId: String, output: String): Boolean {
+            val task = tasks[taskId] ?: return false
+            if (task.status != OrionAgentTaskStatus.RUNNING) return false
+            tasks[taskId] = task.copy(status = OrionAgentTaskStatus.COMPLETED, output = output)
+            return true
+        }
+        override fun fail(taskId: String, errorCode: String, blocked: Boolean): Boolean {
+            val task = tasks[taskId] ?: return false
+            tasks[taskId] = task.copy(
+                status = if (blocked) OrionAgentTaskStatus.BLOCKED else OrionAgentTaskStatus.FAILED,
+                errorCode = errorCode
+            )
+            return true
+        }
+    }
+
+    @Test fun submitsAndExecutesOnlyAnAuthorizedQueuedTask() {
+        val store = FakeStore()
+        var called = false
+        val coordinator = OrionAgentOrchestrator(
+            store, OrionAgentExecutor { agent, prompt -> called = true; "$agent:$prompt" },
+            OrionAgentAuthorization { true },
+            nowEpochMillis = { 1_800_000_000_000L }
+        )
+        assertTrue(coordinator.submit("task-01", "core-01", "core.lead", "Audit CORE", "Inspect existing contracts"))
+        val result = coordinator.runNext()
+        assertTrue(called)
+        assertEquals(OrionAgentTaskStatus.COMPLETED, result?.status)
+        assertEquals("core.lead:Inspect existing contracts", result?.output)
+        assertEquals(OrionAgentTaskStatus.COMPLETED, store.tasks["task-01"]?.status)
+    }
+
+    @Test fun authorizationDenialPreventsProviderExecution() {
+        val store = FakeStore()
+        var calls = 0
+        val coordinator = OrionAgentOrchestrator(
+            store, OrionAgentExecutor { _, _ -> calls++; "should not run" },
+            OrionAgentAuthorization { false },
+            nowEpochMillis = { 1_800_000_000_000L }
+        )
+        assertTrue(coordinator.submit("task-02", "sentinel-01", "sentinel.lead", "Security audit", "Review permissions"))
+        val result = coordinator.runNext()
+        assertEquals(0, calls)
+        assertEquals(OrionAgentTaskStatus.BLOCKED, result?.status)
+        assertEquals("authorization_denied", result?.errorCode)
+    }
+
+    @Test fun providerFailureIsReportedWithoutLeakingExceptionText() {
+        val store = FakeStore()
+        val coordinator = OrionAgentOrchestrator(
+            store, OrionAgentExecutor { _, _ -> error("private provider detail") },
+            OrionAgentAuthorization { true },
+            nowEpochMillis = { 1_800_000_000_000L }
+        )
+        assertTrue(coordinator.submit("task-03", "mind-01", "mind.lead", "Memory audit", "Inspect memory"))
+        val result = coordinator.runNext()
+        assertEquals(OrionAgentTaskStatus.FAILED, result?.status)
+        assertEquals("agent_execution_failed", result?.errorCode)
+        assertFalse(result?.errorCode.orEmpty().contains("private"))
+    }
+
+    @Test fun rejectsMalformedOrOversizedTasksAndDuplicateIds() {
+        val store = FakeStore()
+        val coordinator = OrionAgentOrchestrator(
+            store, OrionAgentExecutor { _, _ -> "ok" }, OrionAgentAuthorization { true },
+            nowEpochMillis = { 1_800_000_000_000L }, maxPromptCharacters = 10
+        )
+        assertFalse(coordinator.submit("Bad", "core-01", "core.lead", "Task", "prompt"))
+        assertFalse(coordinator.submit("task-04", "core-01", "core.lead", "Task", "x".repeat(11)))
+        assertTrue(coordinator.submit("task-05", "core-01", "core.lead", "Task", "valid"))
+        assertFalse(coordinator.submit("task-05", "core-01", "core.lead", "Duplicate", "valid"))
+        assertNull(coordinator.runNext()?.errorCode)
+    }
+
+    @Test fun doesNotReportCompletionWhenStoreCannotPersistIt() {
+        val store = object : FakeStore() {
+            override fun complete(taskId: String, output: String) = false
+        }
+        val coordinator = OrionAgentOrchestrator(
+            store, OrionAgentExecutor { _, _ -> "finished" }, OrionAgentAuthorization { true },
+            nowEpochMillis = { 1_800_000_000_000L }
+        )
+        assertTrue(coordinator.submit("task-06", "qa-01", "qa.lead", "Validate", "Run tests"))
+        val result = coordinator.runNext()
+        assertEquals(OrionAgentTaskStatus.FAILED, result?.status)
+        assertEquals("task_completion_persistence_failed", result?.errorCode)
+    }
+}
