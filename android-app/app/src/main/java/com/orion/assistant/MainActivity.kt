@@ -1293,6 +1293,100 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun currentVoiceLanguage(): String =
         prefs.getString("voice_language", "fr")?.takeIf { it == "en" } ?: "fr"
 
+    private fun showReminders() {
+        page = "RAPPELS"
+        createBase("RAPPELS")
+        addTitle("RAPPELS LOCAUX")
+        content.addView(makeButton("＋ CRÉER UN RAPPEL").apply {
+            setOnClickListener { showCreateReminderDialog() }
+        })
+
+        val notifications = getSystemService(android.app.NotificationManager::class.java)
+        if (!notifications.areNotificationsEnabled()) {
+            addCard(
+                "NOTIFICATIONS DÉSACTIVÉES",
+                "Les rappels seront planifiés, mais Android masque leurs notifications tant que l'autorisation n'est pas activée."
+            ) {
+                startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                    putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                })
+            }
+        }
+
+        val reminders = runCatching { OrionReminderScheduler(this).pending() }.getOrElse {
+            addCard("STOCKAGE INDISPONIBLE", "Le journal chiffré des rappels n'a pas pu être lu.") {}
+            emptyList()
+        }
+        if (reminders.isEmpty()) {
+            addCard("AUCUN RAPPEL", "Les rappels ponctuels que tu programmes apparaîtront ici.") {}
+        } else {
+            val formatter = java.text.DateFormat.getDateTimeInstance()
+            reminders.forEach { reminder ->
+                addCard(
+                    reminder.title,
+                    "Échéance : ${formatter.format(java.util.Date(reminder.triggerAtEpochMillis))}\nID : ${reminder.id}"
+                ) {
+                    AlertDialog.Builder(this)
+                        .setTitle("Annuler ce rappel ?")
+                        .setMessage(reminder.title)
+                        .setNegativeButton("Conserver", null)
+                        .setPositiveButton("Annuler le rappel") { _, _ ->
+                            val cancelled = runCatching { OrionReminderScheduler(this).cancel(reminder.id) }.getOrDefault(false)
+                            Toast.makeText(
+                                this,
+                                if (cancelled) "Rappel annulé." else "Rappel introuvable ou stockage indisponible.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            showReminders()
+                        }
+                        .show()
+                }
+            }
+        }
+    }
+
+    private fun showCreateReminderDialog() {
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 12, 24, 0)
+        }
+        val title = EditText(this).apply {
+            hint = "Que faut-il te rappeler ?"
+            maxLines = 3
+        }
+        val delay = EditText(this).apply {
+            hint = "Délai en minutes (1 à 525600)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText("10")
+        }
+        form.addView(title)
+        form.addView(delay)
+        AlertDialog.Builder(this)
+            .setTitle("Nouveau rappel")
+            .setView(form)
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Programmer") { _, _ ->
+                val minutes = delay.text.toString().toLongOrNull()
+                if (title.text.toString().trim().isEmpty() || minutes == null || minutes !in 1L..525_600L) {
+                    Toast.makeText(this, "Indique un titre et un délai valide.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                val result = runCatching {
+                    OrionReminderScheduler(this).schedule(title.text.toString(), minutes)
+                }
+                result.onSuccess {
+                    Toast.makeText(this, "Rappel programmé.", Toast.LENGTH_LONG).show()
+                    showReminders()
+                }.onFailure {
+                    AlertDialog.Builder(this)
+                        .setMessage("Impossible de programmer le rappel : ${it.message ?: it.javaClass.simpleName}")
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
+            }
+            .show()
+    }
+
     private fun startListening() {
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
@@ -3453,6 +3547,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "Vérifier l'intégrité des cinq derniers snapshots et détecter toute altération."
         ) {
             verifyPortableDataSnapshots()
+        }
+
+        addTitle("ORGANISATION")
+
+        addCard(
+            "RAPPELS LOCAUX",
+            "Programmer, consulter et annuler des rappels persistants. Ils sont restaurés après le redémarrage du téléphone."
+        ) {
+            showReminders()
         }
 
         addTitle("SYSTÈME")
