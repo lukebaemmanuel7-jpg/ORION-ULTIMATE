@@ -2856,6 +2856,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addTitle("SÉCURITÉ ET TRAÇABILITÉ")
 
         addCard(
+            "PASSERELLE GITHUB — IDENTIFIANTS ET AUDIT",
+            "Gérer le stockage chiffré du jeton GitHub, le révoquer et consulter le journal local. Les opérations restent désactivées pour les agents tant que les validations ne sont pas terminées."
+        ) {
+            startActivity(Intent(this, OrionGitHubSecurityActivity::class.java))
+        }
+
+        addCard(
             "JOURNAL D’AUDIT DES COMPÉTENCES",
             "Consulter les événements autorisés et refusés. Les arguments sont remplacés par leur empreinte SHA-256."
         ) {
