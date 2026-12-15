@@ -55,6 +55,7 @@ class OrionAgentOrchestratorTest {
             val task = tasks[taskId] ?: return false
             if (task.status != OrionAgentTaskStatus.RUNNING) return false
             tasks[taskId] = task.copy(status = OrionAgentTaskStatus.COMPLETED, output = output)
+            reconcileParents()
             return true
         }
         override fun fail(taskId: String, errorCode: String, blocked: Boolean): Boolean {
@@ -63,7 +64,21 @@ class OrionAgentOrchestratorTest {
                 status = if (blocked) OrionAgentTaskStatus.BLOCKED else OrionAgentTaskStatus.FAILED,
                 errorCode = errorCode
             )
+            reconcileParents()
             return true
+        }
+        private fun reconcileParents() {
+            tasks.values.filter { it.status == OrionAgentTaskStatus.WAITING_CHILDREN }.toList().forEach { parent ->
+                val children = tasks.values.filter { it.parentTaskId == parent.id }
+                if (children.isNotEmpty() && children.all {
+                    it.status in setOf(OrionAgentTaskStatus.COMPLETED, OrionAgentTaskStatus.FAILED, OrionAgentTaskStatus.BLOCKED)
+                }) {
+                    tasks[parent.id] = if (children.all { it.status == OrionAgentTaskStatus.COMPLETED }) {
+                        parent.copy(status = OrionAgentTaskStatus.COMPLETED,
+                            output = children.joinToString("\\n") { it.output.orEmpty() })
+                    } else parent.copy(status = OrionAgentTaskStatus.FAILED, errorCode = "child_task_failed")
+                }
+            }
         }
     }
 
@@ -93,10 +108,32 @@ class OrionAgentOrchestratorTest {
 
         val second = store.claimNext(1_800_000_000_030L)!!
         assertTrue(store.complete(second.id, "second result"))
+        // The final child completion must resolve the parent immediately; no extra
+        // WorkManager wake-up or unrelated claimNext call may be required.
+        assertEquals(OrionAgentTaskStatus.COMPLETED, store.tasks[parent.id]?.status)
         assertNull(store.claimNext(1_800_000_000_040L))
         assertEquals(OrionAgentTaskStatus.COMPLETED, store.tasks[parent.id]?.status)
         assertTrue(store.tasks[parent.id]?.output.orEmpty().contains("first result"))
         assertTrue(store.tasks[parent.id]?.output.orEmpty().contains("second result"))
+    }
+
+    @Test fun failedChildFailsWaitingParentImmediately() {
+        val store = FakeStore()
+        val parent = OrionPersistedAgentTask(
+            "task-parent-fail", "core-01", "core.lead", "Complex mission", "delegate",
+            1_800_000_000_000L, status = OrionAgentTaskStatus.RUNNING, attempt = 1
+        )
+        val child = OrionPersistedAgentTask(
+            "task-child-fail", "core-01", "core.worker", "Implementation", "Implement",
+            1_800_000_000_001L, parentTaskId = parent.id,
+            status = OrionAgentTaskStatus.RUNNING, attempt = 1
+        )
+        store.tasks[parent.id] = parent
+        store.tasks[child.id] = child
+        assertTrue(store.awaitChildren(parent.id))
+        assertTrue(store.fail(child.id, "agent_execution_failed", blocked = false))
+        assertEquals(OrionAgentTaskStatus.FAILED, store.tasks[parent.id]?.status)
+        assertEquals("child_task_failed", store.tasks[parent.id]?.errorCode)
     }
 
     @Test fun submitsAndExecutesOnlyAnAuthorizedQueuedTask() {
