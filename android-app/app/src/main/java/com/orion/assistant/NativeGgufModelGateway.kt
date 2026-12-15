@@ -61,7 +61,7 @@ class NativeGgufModelGateway(private val context: Context) : OrionModelGateway {
     companion object {
         const val CONTEXT_SIZE = 1024
         const val THREADS = 2
-        const val MIN_MODEL_BYTES = 16L * 1024 * 1024
-        const val MAX_MODEL_BYTES = 2L * 1024 * 1024 * 1024
+        const val MIN_MODEL_BYTES = OrionModelMemoryAdmissionPolicy.MIN_MODEL_BYTES
+        const val MAX_MODEL_BYTES = OrionModelMemoryAdmissionPolicy.MAX_MODEL_BYTES
     }
 }
