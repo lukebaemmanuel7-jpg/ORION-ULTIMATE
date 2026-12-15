@@ -113,7 +113,7 @@ class OrionGitHubOperationReviewActivity : Activity() {
             0 -> OrionGitHubOperation.READ_FILE
             1 -> OrionGitHubOperation.READ_CI
             2 -> OrionGitHubOperation.CREATE_BRANCH
-            3 -> OrionGitHubOperation.PROPOSE_PATCH
+            3 -> OrionGitHubOperation.REPLACE_FILE_AND_COMMIT
             else -> OrionGitHubOperation.OPEN_PULL_REQUEST
         }
         val targetBranch = branch.text.toString().trim()
@@ -123,13 +123,13 @@ class OrionGitHubOperationReviewActivity : Activity() {
             agentId = "connect-01",
             operation = selected,
             branch = targetBranch,
-            path = if (selected == OrionGitHubOperation.READ_FILE || selected == OrionGitHubOperation.PROPOSE_PATCH) targetPath else null,
-            patch = if (selected == OrionGitHubOperation.PROPOSE_PATCH) patch.text.toString().trim() else null,
+            path = if (selected == OrionGitHubOperation.READ_FILE || selected == OrionGitHubOperation.REPLACE_FILE_AND_COMMIT) targetPath else null,
+            patch = if (selected == OrionGitHubOperation.REPLACE_FILE_AND_COMMIT) patch.text.toString().trim() else null,
             title = if (selected == OrionGitHubOperation.OPEN_PULL_REQUEST) title.text.toString().trim() else null,
             body = if (selected == OrionGitHubOperation.OPEN_PULL_REQUEST) body.text.toString().trim() else null
         )
         val checkRequest = if (selected in setOf(
-                OrionGitHubOperation.PROPOSE_PATCH,
+                OrionGitHubOperation.REPLACE_FILE_AND_COMMIT,
                 OrionGitHubOperation.CREATE_BRANCH,
                 OrionGitHubOperation.OPEN_PULL_REQUEST
             )) request.copy(approvalId = "pending-human-confirmation") else request
