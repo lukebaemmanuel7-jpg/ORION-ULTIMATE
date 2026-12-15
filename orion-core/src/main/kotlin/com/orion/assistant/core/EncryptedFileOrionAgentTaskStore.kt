@@ -31,6 +31,7 @@ class EncryptedFileOrionAgentTaskStore(
     private val file: Path
     private val lockFile: Path
     private val processLock: ReentrantLock
+    private val maxFileBytes: Long get() = if (archiveEnabled) 8L * 1024 * 1024 else 32L * 1024 * 1024
     private var archiveStore: EncryptedFileOrionAgentTaskStore? = null
 
     init {
@@ -53,7 +54,7 @@ class EncryptedFileOrionAgentTaskStore(
             archiveStore = EncryptedFileOrionAgentTaskStore(
                 directory = root.resolve("archive"),
                 key = key,
-                maxTasks = 2048,
+                maxTasks = 512,
                 staleRunningAfterMillis = staleRunningAfterMillis,
                 maxAttempts = maxAttempts,
                 nowEpochMillis = nowEpochMillis,
@@ -145,7 +146,7 @@ class EncryptedFileOrionAgentTaskStore(
 
     override fun archivedSnapshot(limit: Int): List<OrionPersistedAgentTask> {
         if (limit <= 0) return emptyList()
-        return archiveStore?.snapshot()?.takeLast(limit.coerceAtMost(2_048)).orEmpty()
+        return archiveStore?.snapshot()?.takeLast(limit.coerceAtMost(512)).orEmpty()
     }
 
     override fun claimNext(nowEpochMillis: Long): OrionPersistedAgentTask? = exclusive {
@@ -462,7 +463,7 @@ class EncryptedFileOrionAgentTaskStore(
         if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) return emptyList()
         require(!Files.isSymbolicLink(file) && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
         val size = Files.size(file)
-        require(size in 44L..(8L * 1024 * 1024))
+        require(size in 44L..maxFileBytes)
         val input = DataInputStream(ByteArrayInputStream(Files.readAllBytes(file)))
         val magic = ByteArray(MAGIC.size).also(input::readFully)
         require(magic.contentEquals(MAGIC))
@@ -571,7 +572,7 @@ class EncryptedFileOrionAgentTaskStore(
                 out.write(MAGIC); out.writeInt(VERSION); out.write(nonce); out.write(encrypted)
             }
         }.toByteArray()
-        require(bytes.size <= 8 * 1024 * 1024)
+        require(bytes.size.toLong() <= maxFileBytes)
         val temporary = root.resolve(".agent-tasks." + UUID.randomUUID() + ".tmp")
         try {
             FileChannel.open(temporary, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE).use { channel ->
