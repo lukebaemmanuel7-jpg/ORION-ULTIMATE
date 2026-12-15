@@ -140,6 +140,9 @@ class OrionAgentHierarchyDispatcherTest {
             setOf("core.contracts", "core.integration"),
             OrionAgentOrganization.directReports("core-01").map { it.id }.toSet()
         )
-        assertTrue(OrionAgentOrganization.directReports("core.contracts").isEmpty())
+        assertEquals(
+            setOf("core.architecture", "core.compatibility"),
+            OrionAgentOrganization.directReports("core.contracts").map { it.id }.toSet()
+        )
     }
 }
