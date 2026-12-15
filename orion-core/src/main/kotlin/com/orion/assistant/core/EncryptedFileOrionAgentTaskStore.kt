@@ -186,9 +186,9 @@ class EncryptedFileOrionAgentTaskStore(
             if (current.status != OrionAgentTaskStatus.SUSPENDED) return@runCatching false
             val priorOutput = current.output.orEmpty().take(4_000)
             val contextHeader = "CONTEXTE DE REPRISE QA-01\\nMotif : ${current.errorCode}\\nLivrable précédent :\\n"
-            val available = (MAX_PROMPT - contextHeader.length - priorOutput.length - revisedPrompt.length - 8).coerceAtLeast(0)
-            val resumedPrompt = contextHeader + priorOutput + "\\n\\nInstructions révisées :\\n" +
-                revisedPrompt.take(available)
+            val prefix = contextHeader + priorOutput + "\\n\\nInstructions révisées :\\n"
+            if (prefix.length + revisedPrompt.length > MAX_PROMPT) return@runCatching false
+            val resumedPrompt = prefix + revisedPrompt
             val now = nowEpochMillis()
             tasks[taskId] = current.copy(
                 status = OrionAgentTaskStatus.QUEUED,
