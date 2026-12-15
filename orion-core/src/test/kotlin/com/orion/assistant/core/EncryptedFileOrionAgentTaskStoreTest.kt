@@ -556,7 +556,7 @@ class EncryptedFileOrionAgentTaskStoreTest {
         assertEquals(OrionAgentTaskStatus.RUNNING, reopened.snapshot().single().status)
         assertEquals(listOf("worker_claimed"), reopened.snapshot().single().transitions.map { it.reasonCode })
         val header = Files.readAllBytes(root.resolve("agent-tasks.enc"))
-        assertEquals(3, ByteBuffer.wrap(header, 8, 4).int)
+        assertEquals(3, ByteBuffer.wrap(header, 8, 4).getInt())
     }
 
     @Test fun migratesLegacyVersionTwoAndPreservesParentLinks() {
@@ -578,7 +578,7 @@ class EncryptedFileOrionAgentTaskStoreTest {
         val reopened = EncryptedFileOrionAgentTaskStore(root, secret)
         val afterWrite = reopened.snapshot()
         assertEquals(parent.id, afterWrite.single { it.id == child.id }.parentTaskId)
-        assertEquals(3, ByteBuffer.wrap(Files.readAllBytes(root.resolve("agent-tasks.enc")), 8, 4).int)
+        assertEquals(3, ByteBuffer.wrap(Files.readAllBytes(root.resolve("agent-tasks.enc")), 8, 4).getInt())
     }
 
     @Test fun refusesArchiveWhenExistingArchiveIsCorruptAndKeepsActiveMission() {
