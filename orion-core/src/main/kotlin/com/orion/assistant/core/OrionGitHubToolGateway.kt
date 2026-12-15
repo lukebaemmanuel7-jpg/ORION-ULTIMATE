@@ -5,7 +5,7 @@ package com.orion.assistant.core
  * No GitHub token, HTTP client, shell access, or credentials live in this CORE
  * contract. A trusted host adapter owns authentication. Model output is untrusted.
  */
-enum class OrionGitHubOperation { READ_FILE, READ_CI, PROPOSE_PATCH, CREATE_BRANCH, OPEN_PULL_REQUEST }
+enum class OrionGitHubOperation { READ_FILE, READ_CI, REPLACE_FILE_AND_COMMIT, CREATE_BRANCH, OPEN_PULL_REQUEST }
 
 data class OrionGitHubRequest(
     val runId: String,
@@ -44,7 +44,7 @@ interface OrionGitHubBackend {
      * Must parse the patch, reject multi-file/path-mismatched changes, and
      * enforce the same protected-path policy before creating any Git object.
      */
-    fun proposePatch(branch: String, path: String, patch: String, idempotencyKey: String): String
+    fun replaceFileAndCommit(branch: String, path: String, patch: String, idempotencyKey: String): String
     fun createBranch(branch: String, baseBranch: String): String
     fun openPullRequest(headBranch: String, baseBranch: String, title: String, body: String): String
 }
@@ -82,7 +82,7 @@ class OrionGitHubAuthorizationPolicy(
                 if (!isAllowedPath(path)) return "path_not_allowed"
             }
             OrionGitHubOperation.READ_CI -> Unit
-            OrionGitHubOperation.PROPOSE_PATCH -> {
+            OrionGitHubOperation.REPLACE_FILE_AND_COMMIT -> {
                 if (role.teamId == "qa-01") return "qa_write_forbidden"
                 if (request.approvalId.isNullOrBlank()) return "approval_required"
                 val path = request.path ?: return "path_required"
@@ -187,9 +187,9 @@ class OrionGitHubToolGateway(
                     OrionGitHubResult(true, "read_ok", content = backend.readFile(request.branch, request.path!!))
                 OrionGitHubOperation.READ_CI ->
                     OrionGitHubResult(true, "ci_read_ok", content = backend.readCi(request.branch))
-                OrionGitHubOperation.PROPOSE_PATCH ->
-                    OrionGitHubResult(true, "patch_proposed",
-                        reference = backend.proposePatch(request.branch, request.path!!, request.patch!!, "${request.runId}:${request.path}"))
+                OrionGitHubOperation.REPLACE_FILE_AND_COMMIT ->
+                    OrionGitHubResult(true, "file_replaced_committed",
+                        reference = backend.replaceFileAndCommit(request.branch, request.path!!, request.patch!!, "${request.runId}:${request.path}"))
                 OrionGitHubOperation.CREATE_BRANCH ->
                     OrionGitHubResult(true, "branch_created",
                         reference = backend.createBranch(request.branch, baseBranch))
@@ -207,7 +207,7 @@ class OrionGitHubToolGateway(
     }
 
     private fun requiresApproval(operation: OrionGitHubOperation): Boolean =
-        operation == OrionGitHubOperation.PROPOSE_PATCH ||
+        operation == OrionGitHubOperation.REPLACE_FILE_AND_COMMIT ||
             operation == OrionGitHubOperation.CREATE_BRANCH ||
             operation == OrionGitHubOperation.OPEN_PULL_REQUEST
 
