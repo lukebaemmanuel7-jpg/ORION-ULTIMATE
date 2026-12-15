@@ -62,7 +62,7 @@ class AndroidOrionModelGatewayAgentProvider(
 /**
  * Android host composition root. The task journal uses a dedicated non-exportable
  * Android Keystore key. Only explicitly enabled agents receive provider bindings.
- * Authorization is injected and remains deny-by-default at the application layer.
+ * Authorization is injected and checked for every task before model execution.
  */
 class AndroidOrionAgentRuntime private constructor(
     val taskStore: EncryptedFileOrionAgentTaskStore,
