@@ -7,7 +7,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class OrionAgentOrchestratorTest {
-    private open class FakeStore : OrionPersistedAgentTaskStore {
+    private open class FakeStore : OrionAgentTaskStore {
         val tasks = linkedMapOf<String, OrionPersistedAgentTask>()
         override fun enqueue(task: OrionPersistedAgentTask): Boolean {
             if (tasks.containsKey(task.id)) return false
