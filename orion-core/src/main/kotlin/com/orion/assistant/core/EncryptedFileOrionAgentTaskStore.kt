@@ -156,6 +156,28 @@ class EncryptedFileOrionAgentTaskStore(
     }
 
     /**
+     * QA-01 BLOCKED is an explicit suspension, not a destructive failure:
+     * preserve the reviewed output and persist a bounded reason code.
+     */
+    override fun suspendCompleted(taskId: String, reasonCode: String): Boolean = exclusive {
+        runCatching {
+            require(reasonCode.matches(ERROR_PATTERN))
+            val tasks = readAll().associateBy { it.id }.toMutableMap()
+            val current = tasks[taskId] ?: return@runCatching false
+            if (current.status != OrionAgentTaskStatus.COMPLETED) return@runCatching false
+            val now = nowEpochMillis()
+            tasks[taskId] = current.copy(
+                status = OrionAgentTaskStatus.SUSPENDED,
+                errorCode = reasonCode,
+                updatedAtEpochMillis = now
+            )
+            reconcileWaitingParents(tasks, now)
+            writeAll(tasks.values.toList())
+            true
+        }.getOrDefault(false)
+    }
+
+    /**
      * Resolve waiting parent missions in the same durable transaction as a child
      * reaches a terminal state. This avoids relying on an extra worker wake-up.
      */
@@ -173,7 +195,7 @@ class EncryptedFileOrionAgentTaskStore(
             tasks.values.filter { it.status == OrionAgentTaskStatus.WAITING_CHILDREN }.toList().forEach { parent ->
                 val children = tasks.values.filter { it.parentTaskId == parent.id }
                 if (children.isNotEmpty() && children.all {
-                        it.status in setOf(OrionAgentTaskStatus.COMPLETED, OrionAgentTaskStatus.FAILED, OrionAgentTaskStatus.BLOCKED)
+                        it.status in setOf(OrionAgentTaskStatus.COMPLETED, OrionAgentTaskStatus.FAILED, OrionAgentTaskStatus.BLOCKED, OrionAgentTaskStatus.SUSPENDED)
                     }) {
                     val failed = children.filter { it.status != OrionAgentTaskStatus.COMPLETED }
                     tasks[parent.id] = if (failed.isEmpty()) {
@@ -309,6 +331,7 @@ class EncryptedFileOrionAgentTaskStore(
                 OrionAgentTaskStatus.COMPLETED -> task.output != null && task.errorCode == null
                 OrionAgentTaskStatus.FAILED, OrionAgentTaskStatus.BLOCKED ->
                     task.output == null && task.errorCode != null
+                OrionAgentTaskStatus.SUSPENDED -> task.output != null && task.errorCode != null
             }
 
     private fun DataInputStream.readText(max: Int): String {
