@@ -185,8 +185,8 @@ class EncryptedFileOrionAgentTaskStore(
             val current = tasks[taskId] ?: return@runCatching false
             if (current.status != OrionAgentTaskStatus.SUSPENDED) return@runCatching false
             val priorOutput = current.output.orEmpty().take(4_000)
-            val contextHeader = "CONTEXTE DE REPRISE QA-01\\nMotif : ${current.errorCode}\\nLivrable précédent :\\n"
-            val prefix = contextHeader + priorOutput + "\\n\\nInstructions révisées :\\n"
+            val contextHeader = "CONTEXTE DE REPRISE QA-01\nMotif : ${current.errorCode}\nLivrable précédent :\n"
+            val prefix = contextHeader + priorOutput + "\n\nInstructions révisées :\n"
             if (prefix.length + revisedPrompt.length > MAX_PROMPT) return@runCatching false
             val resumedPrompt = prefix + revisedPrompt
             val now = nowEpochMillis()
@@ -197,6 +197,27 @@ class EncryptedFileOrionAgentTaskStore(
                 errorCode = null,
                 updatedAtEpochMillis = now
             )
+            // Re-open failed ancestors only when their failure came from a child.
+            // Reconciliation below immediately re-fails them if another child is terminally bad.
+            var ancestorId = current.parentTaskId
+            val visited = mutableSetOf<String>()
+            while (ancestorId != null && visited.add(ancestorId)) {
+                val ancestor = tasks[ancestorId] ?: break
+                if (ancestor.status == OrionAgentTaskStatus.FAILED &&
+                    ancestor.errorCode == "child_task_failed"
+                ) {
+                    tasks[ancestor.id] = ancestor.copy(
+                        status = OrionAgentTaskStatus.WAITING_CHILDREN,
+                        output = null,
+                        errorCode = null,
+                        updatedAtEpochMillis = now
+                    )
+                    ancestorId = ancestor.parentTaskId
+                } else {
+                    break
+                }
+            }
+            reconcileWaitingParents(tasks, now)
             writeAll(tasks.values.toList())
             true
         }.getOrDefault(false)
