@@ -52,6 +52,7 @@ class OrionAgentHierarchyDispatcherTest {
         val child = store.tasks.getValue(result.childTaskIds.single())
         assertEquals("task-parent", child.parentTaskId)
         assertEquals("core.contracts", child.agentId)
+        assertTrue(child.prompt.startsWith(OrionAgentDelegationProtocol.REQUEST_PREFIX))
         assertEquals(OrionAgentTaskStatus.QUEUED, child.status)
     }
 
