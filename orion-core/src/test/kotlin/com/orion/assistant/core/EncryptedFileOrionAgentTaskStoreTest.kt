@@ -226,7 +226,9 @@ class EncryptedFileOrionAgentTaskStoreTest {
 
     @Test fun suspendedChildFailsWaitingParentAndPreservesChildOutput() {
         val root = Files.createTempDirectory("orion-agent-suspended-child")
-        val store = EncryptedFileOrionAgentTaskStore(root, key())
+        val store = EncryptedFileOrionAgentTaskStore(
+            root, key(), nowEpochMillis = { 1_800_000_000_600L }
+        )
         assertTrue(store.enqueue(task("task-parent")))
         val parent = assertNotNull(store.claimNext(1_800_000_000_100L))
         val child = task("task-child", 1_800_000_000_200L).copy(
@@ -249,7 +251,9 @@ class EncryptedFileOrionAgentTaskStoreTest {
 
     @Test fun resumingSuspendedChildReopensItsFailedWaitingParent() {
         val root = Files.createTempDirectory("orion-agent-resume-parent")
-        val store = EncryptedFileOrionAgentTaskStore(root, key())
+        val store = EncryptedFileOrionAgentTaskStore(
+            root, key(), nowEpochMillis = { 1_800_000_000_600L }
+        )
         assertTrue(store.enqueue(task("task-parent")))
         val parent = assertNotNull(store.claimNext(1_800_000_000_100L))
         val child = task("task-child", 1_800_000_000_200L).copy(
