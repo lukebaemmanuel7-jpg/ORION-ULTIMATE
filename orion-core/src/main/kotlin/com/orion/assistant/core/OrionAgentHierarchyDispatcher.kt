@@ -70,6 +70,9 @@ class OrionAgentHierarchyDispatcher(
         } catch (_: Exception) {
             return OrionAgentDelegationResult(false, errorCode = "delegation_planning_failed")
         }
+        if (raw.length > 16_384) {
+            return OrionAgentDelegationResult(false, errorCode = "delegation_response_too_large")
+        }
         if (!raw.startsWith(OrionAgentDelegationProtocol.RESPONSE_HEADER)) {
             return OrionAgentDelegationResult(false, errorCode = "delegation_format_invalid")
         }
@@ -105,7 +108,7 @@ class OrionAgentHierarchyDispatcher(
                 return OrionAgentDelegationResult(false, errorCode = "delegation_outside_hierarchy")
             }
             if (title.isBlank() || title.length > 160 ||
-                promptText.isBlank() || promptText.length > 16_384
+                promptText.isBlank() || promptText.length > 12_000
             ) return OrionAgentDelegationResult(false, errorCode = "delegation_child_invalid")
             val role = OrionAgentOrganization.agent(agentId) ?: return OrionAgentDelegationResult(
                 false, errorCode = "delegation_agent_unknown"
