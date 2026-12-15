@@ -325,7 +325,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onlineSearchAllowed = {
                 capabilityPermissionChecker.isGranted(OrionCapabilityPermission.NETWORK)
             },
-            agentOrchestrator = agentRuntime.orchestrator
+            agentOrchestrator = agentRuntime.orchestrator,
+            onAgentTaskQueued = { OrionAgentWorkScheduler.schedule(applicationContext) }
         )
 
         theme = securePrefs.getString("interface", "JARVIS") ?: "JARVIS"
