@@ -151,28 +151,16 @@ class OrionGitHubOperationReviewActivity : Activity() {
             request.body?.let { append("Description PR : ").append(it).append("\n") }
             append("\nLa PR sera toujours créée en brouillon. La branche de base reste fixée dans le CORE.")
         }
-        AlertDialog.Builder(this)
-            .setTitle("Vérification obligatoire")
-            .setMessage(summary)
-            .setNegativeButton("Annuler", null)
-            .setPositiveButton("Confirmer et exécuter") { _, _ -> executeConfirmed(request) }
-            .show()
+        app.githubApprovals.confirmAndIssue(
+            activity = this,
+            request = request,
+            summary = summary,
+            onConfirmed = { approvalId -> executeConfirmed(request.copy(approvalId = approvalId)) },
+            onCancelled = { runOnUiThread { status.text = "Opération annulée ou approbation non enregistrée." } }
+        )
     }
 
-    private fun executeConfirmed(original: OrionGitHubRequest) {
-        val needsApproval = original.operation in setOf(
-            OrionGitHubOperation.PROPOSE_PATCH,
-            OrionGitHubOperation.CREATE_BRANCH,
-            OrionGitHubOperation.OPEN_PULL_REQUEST
-        )
-        val approvalId = if (needsApproval) {
-            runCatching { app.githubApprovals.issueAfterHumanConfirmation(original, confirmedByUser = true) }
-                .getOrElse {
-                    status.text = "Approbation non enregistrée. Aucune opération lancée."
-                    return
-                }
-        } else null
-        val request = original.copy(approvalId = approvalId)
+    private fun executeConfirmed(request: OrionGitHubRequest) {
         status.text = "Confirmation enregistrée. Exécution en cours…"
         executor.execute {
             val result = app.githubGateway.execute(request)
