@@ -14,6 +14,19 @@ class OrionAgentOrchestratorTest {
             tasks[task.id] = task
             return true
         }
+        override fun enqueueBatch(batch: List<OrionPersistedAgentTask>): Boolean {
+            if (batch.isEmpty() || batch.size > 3 ||
+                batch.any { it.id in tasks } ||
+                batch.map { it.id }.distinct().size != batch.size ||
+                batch.any { child ->
+                    val parent = child.parentTaskId?.let(tasks::get)
+                    parent == null || parent.teamId != child.teamId ||
+                        parent.status !in setOf(OrionAgentTaskStatus.RUNNING, OrionAgentTaskStatus.COMPLETED)
+                }
+            ) return false
+            batch.forEach { tasks[it.id] = it }
+            return true
+        }
         override fun claimNext(nowEpochMillis: Long): OrionPersistedAgentTask? {
             val task = tasks.values.firstOrNull { it.status == OrionAgentTaskStatus.QUEUED } ?: return null
             return task.copy(status = OrionAgentTaskStatus.RUNNING, attempt = task.attempt + 1)
