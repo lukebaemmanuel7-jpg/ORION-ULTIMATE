@@ -26,10 +26,10 @@ class EncryptedFileOrionPersistedAgentTaskStoreTest {
 
         val second = EncryptedFileOrionPersistedAgentTaskStore(root, secret, nowEpochMillis = { 1_800_000_000_200L })
         val claimed = assertNotNull(second.claimNext(1_800_000_000_100L))
-        assertEquals(OrionPersistedAgentTaskStatus.RUNNING, claimed.status)
+        assertEquals(OrionAgentTaskStatus.RUNNING, claimed.status)
         assertTrue(second.complete(claimed.id, "Audit completed"))
         val afterRestart = EncryptedFileOrionPersistedAgentTaskStore(root, secret, nowEpochMillis = { 1_800_000_000_200L })
-        assertEquals(OrionPersistedAgentTaskStatus.COMPLETED, afterRestart.snapshot().single().status)
+        assertEquals(OrionAgentTaskStatus.COMPLETED, afterRestart.snapshot().single().status)
         assertEquals("Audit completed", afterRestart.snapshot().single().output)
     }
 
@@ -51,7 +51,7 @@ class EncryptedFileOrionPersistedAgentTaskStoreTest {
         assertEquals(1, store.claimNext(1_800_000_000_100L)?.attempt)
         assertEquals(2, store.claimNext(1_800_000_001_200L)?.attempt)
         assertNull(store.claimNext(1_800_000_002_300L))
-        assertEquals(OrionPersistedAgentTaskStatus.FAILED, store.snapshot().single().status)
+        assertEquals(OrionAgentTaskStatus.FAILED, store.snapshot().single().status)
         assertEquals("agent_execution_interrupted", store.snapshot().single().errorCode)
     }
 
@@ -80,6 +80,6 @@ class EncryptedFileOrionPersistedAgentTaskStoreTest {
         assertTrue(store.enqueue(task()))
         assertFalse(store.complete("task-01", "not claimed"))
         assertTrue(store.fail("task-01", "invalid_state", blocked = true).not())
-        assertEquals(OrionPersistedAgentTaskStatus.QUEUED, store.snapshot().single().status)
+        assertEquals(OrionAgentTaskStatus.QUEUED, store.snapshot().single().status)
     }
 }
