@@ -92,10 +92,18 @@ class AndroidOrionAgentRuntime private constructor(
                     provider = AndroidOrionModelGatewayAgentProvider(agentId, gateway)
                 )) { "agent_provider_registration_failed" }
             }
+            val executor = registry.executor()
+            val authorization = registry.authorization(authorizationPolicy)
+            val dispatcher = com.orion.assistant.core.OrionAgentHierarchyDispatcher(
+                store = store,
+                executor = executor,
+                authorization = authorization
+            )
             val orchestrator = OrionAgentOrchestrator(
                 store = store,
-                executor = registry.executor(),
-                authorization = registry.authorization(authorizationPolicy)
+                executor = executor,
+                authorization = authorization,
+                delegationDispatcher = dispatcher
             )
             return AndroidOrionAgentRuntime(store, registry, orchestrator)
         }
