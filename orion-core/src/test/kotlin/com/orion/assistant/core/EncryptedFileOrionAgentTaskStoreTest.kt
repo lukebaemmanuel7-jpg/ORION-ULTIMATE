@@ -74,6 +74,22 @@ class EncryptedFileOrionAgentTaskStoreTest {
         }
     }
 
+    @Test fun persistsParentTaskLinksAcrossStoreRecreation() {
+        val root = Files.createTempDirectory("orion-agent-hierarchy")
+        val secret = key()
+        val first = EncryptedFileOrionAgentTaskStore(root, secret)
+        assertTrue(first.enqueue(task()))
+        val claimed = assertNotNull(first.claimNext(1_800_000_000_100L))
+        val child = task("task-child", 1_800_000_000_200L).copy(
+            agentId = "core.contracts",
+            parentTaskId = claimed.id
+        )
+        assertTrue(first.enqueueBatch(listOf(child)))
+        val reopened = EncryptedFileOrionAgentTaskStore(root, secret)
+        assertEquals(claimed.id, reopened.snapshot().single { it.id == child.id }.parentTaskId)
+        assertEquals(2, reopened.snapshot().size)
+    }
+
     @Test fun refusesCompletionForTaskThatWasNotClaimed() {
         val root = Files.createTempDirectory("orion-agent-state")
         val store = EncryptedFileOrionAgentTaskStore(root, key())
