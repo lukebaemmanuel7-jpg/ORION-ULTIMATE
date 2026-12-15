@@ -15,20 +15,20 @@ class OrionAgentOrchestratorTest {
             return true
         }
         override fun claimNext(nowEpochMillis: Long): OrionPersistedAgentTask? {
-            val task = tasks.values.firstOrNull { it.status == OrionPersistedAgentTaskStatus.QUEUED } ?: return null
-            return task.copy(status = OrionPersistedAgentTaskStatus.RUNNING, attempt = task.attempt + 1)
+            val task = tasks.values.firstOrNull { it.status == OrionAgentTaskStatus.QUEUED } ?: return null
+            return task.copy(status = OrionAgentTaskStatus.RUNNING, attempt = task.attempt + 1)
                 .also { tasks[task.id] = it }
         }
         override fun complete(taskId: String, output: String): Boolean {
             val task = tasks[taskId] ?: return false
-            if (task.status != OrionPersistedAgentTaskStatus.RUNNING) return false
-            tasks[taskId] = task.copy(status = OrionPersistedAgentTaskStatus.COMPLETED, output = output)
+            if (task.status != OrionAgentTaskStatus.RUNNING) return false
+            tasks[taskId] = task.copy(status = OrionAgentTaskStatus.COMPLETED, output = output)
             return true
         }
         override fun fail(taskId: String, errorCode: String, blocked: Boolean): Boolean {
             val task = tasks[taskId] ?: return false
             tasks[taskId] = task.copy(
-                status = if (blocked) OrionPersistedAgentTaskStatus.BLOCKED else OrionPersistedAgentTaskStatus.FAILED,
+                status = if (blocked) OrionAgentTaskStatus.BLOCKED else OrionAgentTaskStatus.FAILED,
                 errorCode = errorCode
             )
             return true
@@ -46,9 +46,9 @@ class OrionAgentOrchestratorTest {
         assertTrue(coordinator.submit("task-01", "core-01", "core.lead", "Audit CORE", "Inspect existing contracts"))
         val result = coordinator.runNext()
         assertTrue(called)
-        assertEquals(OrionPersistedAgentTaskStatus.COMPLETED, result?.status)
+        assertEquals(OrionAgentTaskStatus.COMPLETED, result?.status)
         assertEquals("core.lead:Inspect existing contracts", result?.output)
-        assertEquals(OrionPersistedAgentTaskStatus.COMPLETED, store.tasks["task-01"]?.status)
+        assertEquals(OrionAgentTaskStatus.COMPLETED, store.tasks["task-01"]?.status)
     }
 
     @Test fun authorizationDenialPreventsProviderExecution() {
@@ -62,7 +62,7 @@ class OrionAgentOrchestratorTest {
         assertTrue(coordinator.submit("task-02", "sentinel-01", "sentinel.lead", "Security audit", "Review permissions"))
         val result = coordinator.runNext()
         assertEquals(0, calls)
-        assertEquals(OrionPersistedAgentTaskStatus.BLOCKED, result?.status)
+        assertEquals(OrionAgentTaskStatus.BLOCKED, result?.status)
         assertEquals("authorization_denied", result?.errorCode)
     }
 
@@ -75,7 +75,7 @@ class OrionAgentOrchestratorTest {
         )
         assertTrue(coordinator.submit("task-03", "mind-01", "mind.lead", "Memory audit", "Inspect memory"))
         val result = coordinator.runNext()
-        assertEquals(OrionPersistedAgentTaskStatus.FAILED, result?.status)
+        assertEquals(OrionAgentTaskStatus.FAILED, result?.status)
         assertEquals("agent_execution_failed", result?.errorCode)
         assertFalse(result?.errorCode.orEmpty().contains("private"))
     }
@@ -103,7 +103,7 @@ class OrionAgentOrchestratorTest {
         )
         assertTrue(coordinator.submit("task-06", "qa-01", "qa.lead", "Validate", "Run tests"))
         val result = coordinator.runNext()
-        assertEquals(OrionPersistedAgentTaskStatus.FAILED, result?.status)
+        assertEquals(OrionAgentTaskStatus.FAILED, result?.status)
         assertEquals("task_completion_persistence_failed", result?.errorCode)
     }
 }
