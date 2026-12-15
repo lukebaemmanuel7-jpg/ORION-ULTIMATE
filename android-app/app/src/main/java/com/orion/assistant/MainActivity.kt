@@ -1441,6 +1441,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (tts?.isSpeaking == true) {
             tts?.stop()
         }
+        voicePersonaRouter?.setLanguage(currentVoiceLanguage())
         voicePersonaRouter?.apply(speakerAgentId)
 
         tts?.speak(
@@ -1456,6 +1457,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (status == TextToSpeech.SUCCESS) {
             tts?.language = Locale.FRANCE
             voicePersonaRouter = tts?.let(::OrionAndroidVoicePersonaRouter)
+            voicePersonaRouter?.setLanguage(currentVoiceLanguage())
             voicePersonaRouter?.apply("orion")
         }
     }
