@@ -9,6 +9,13 @@ package com.orion.assistant.core
  */
 enum class OrionAgentTaskStatus { QUEUED, RUNNING, WAITING_CHILDREN, COMPLETED, FAILED, BLOCKED, SUSPENDED }
 
+data class OrionAgentTaskTransition(
+    val fromStatus: OrionAgentTaskStatus?,
+    val toStatus: OrionAgentTaskStatus,
+    val atEpochMillis: Long,
+    val reasonCode: String
+)
+
 data class OrionPersistedAgentTask(
     val id: String,
     val teamId: String,
@@ -21,7 +28,8 @@ data class OrionPersistedAgentTask(
     val output: String? = null,
     val errorCode: String? = null,
     val updatedAtEpochMillis: Long = createdAtEpochMillis,
-    val parentTaskId: String? = null
+    val parentTaskId: String? = null,
+    val transitions: List<OrionAgentTaskTransition> = emptyList()
 )
 
 data class OrionAgentExecutionResult(

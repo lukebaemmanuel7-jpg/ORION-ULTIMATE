@@ -381,7 +381,18 @@ class EncryptedFileOrionAgentTaskStore(
                 output = if (payload.readBoolean()) payload.readText(MAX_OUTPUT) else null,
                 errorCode = if (payload.readBoolean()) payload.readText(64) else null,
                 updatedAtEpochMillis = payload.readLong(),
-                parentTaskId = if (fileVersion >= 2 && payload.readBoolean()) payload.readText(64) else null
+                parentTaskId = if (fileVersion >= 2 && payload.readBoolean()) payload.readText(64) else null,
+                transitions = if (fileVersion >= 3) {
+                    val transitionCount = payload.readInt()
+                    require(transitionCount in 0..MAX_TRANSITIONS)
+                    List(transitionCount) {
+                        val from = if (payload.readBoolean()) OrionAgentTaskStatus.valueOf(payload.readText(16)) else null
+                        val to = OrionAgentTaskStatus.valueOf(payload.readText(16))
+                        val at = payload.readLong()
+                        val reason = payload.readText(64)
+                        OrionAgentTaskTransition(from, to, at, reason)
+                    }
+                } else emptyList()
             )
             require(valid(task))
             result += task
@@ -393,10 +404,37 @@ class EncryptedFileOrionAgentTaskStore(
     private fun writeAll(tasks: List<OrionPersistedAgentTask>) {
         require(tasks.size <= maxTasks && tasks.all(::valid))
         require(tasks.map { it.id }.distinct().size == tasks.size)
+        // Compare against the prior durable snapshot to capture every status transition,
+        // including recovery and nested-parent reconciliation, without logging prompts.
+        val previous = if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) readAll().associateBy { it.id } else emptyMap()
+        val audited = tasks.map { task ->
+            val old = previous[task.id]
+            if (old == null || old.status != task.status) {
+                val event = OrionAgentTaskTransition(
+                    fromStatus = old?.status,
+                    toStatus = task.status,
+                    atEpochMillis = task.updatedAtEpochMillis,
+                    reasonCode = when {
+                        old == null -> "task_enqueued"
+                        task.errorCode == "agent_execution_interrupted" -> "worker_recovery"
+                        task.errorCode == "child_task_failed" -> "child_reconciliation"
+                        task.status == OrionAgentTaskStatus.RUNNING -> "worker_claimed"
+                        task.status == OrionAgentTaskStatus.WAITING_CHILDREN -> "delegation_wait"
+                        task.status == OrionAgentTaskStatus.COMPLETED -> "task_completed"
+                        task.status == OrionAgentTaskStatus.SUSPENDED -> "qa_suspended"
+                        task.status == OrionAgentTaskStatus.BLOCKED -> "task_blocked"
+                        task.status == OrionAgentTaskStatus.FAILED -> "task_failed"
+                        else -> "task_requeued"
+                    }
+                )
+                task.copy(transitions = (old?.transitions.orEmpty() + task.transitions + event).distinct().takeLast(MAX_TRANSITIONS))
+            } else task.copy(transitions = (old.transitions + task.transitions).distinct().takeLast(MAX_TRANSITIONS))
+        }
+        require(audited.all(::valid))
         val plain = ByteArrayOutputStream()
         DataOutputStream(plain).use { out ->
-            out.writeInt(tasks.size)
-            tasks.sortedBy { it.createdAtEpochMillis }.forEach { task ->
+            out.writeInt(audited.size)
+            audited.sortedBy { it.createdAtEpochMillis }.forEach { task ->
                 out.writeText(task.id, 64); out.writeText(task.teamId, 64)
                 out.writeText(task.agentId, 64); out.writeText(task.title, 160)
                 out.writeText(task.prompt, MAX_PROMPT); out.writeLong(task.createdAtEpochMillis)
@@ -406,6 +444,14 @@ class EncryptedFileOrionAgentTaskStore(
                 out.writeLong(task.updatedAtEpochMillis)
                 out.writeBoolean(task.parentTaskId != null)
                 task.parentTaskId?.let { out.writeText(it, 64) }
+                out.writeInt(task.transitions.size)
+                task.transitions.forEach { event ->
+                    out.writeBoolean(event.fromStatus != null)
+                    event.fromStatus?.let { out.writeText(it.name, 16) }
+                    out.writeText(event.toStatus.name, 16)
+                    out.writeLong(event.atEpochMillis)
+                    out.writeText(event.reasonCode, 64)
+                }
             }
         }
         val nonce = ByteArray(12).also(RANDOM::nextBytes)
@@ -442,6 +488,8 @@ class EncryptedFileOrionAgentTaskStore(
             (task.parentTaskId == null || task.parentTaskId.matches(ID_PATTERN)) &&
             (task.output == null || (task.output.isNotBlank() && task.output.length <= MAX_OUTPUT)) &&
             (task.errorCode == null || task.errorCode.matches(ERROR_PATTERN)) &&
+            task.transitions.size <= MAX_TRANSITIONS &&
+            task.transitions.all { event -> event.atEpochMillis > 0 && event.reasonCode.matches(ERROR_PATTERN) && (event.fromStatus == null || event.fromStatus != event.toStatus) } &&
             when (task.status) {
                 OrionAgentTaskStatus.QUEUED -> task.output == null
                 OrionAgentTaskStatus.RUNNING -> task.output == null && task.attempt > 0
@@ -469,7 +517,8 @@ class EncryptedFileOrionAgentTaskStore(
     }
 
     companion object {
-        private const val VERSION = 2
+        private const val VERSION = 3
+        private const val MAX_TRANSITIONS = 32
         private const val MAX_PROMPT = 16_384
         private const val MAX_OUTPUT = 32_768
         private val MAGIC = byteArrayOf(0x4f,0x52,0x41,0x47,0x54,0x53,0x4b,0x31)
