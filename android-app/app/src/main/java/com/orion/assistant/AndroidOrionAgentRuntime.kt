@@ -84,10 +84,14 @@ class AndroidOrionAgentRuntime private constructor(
         ).toString().lowercase()
         if (taskStore.snapshot().any { it.id == stableId }) return true
         val objective = """
-            Réalise une revue QA indépendante du livrable ou de la mission terminée ci-dessous.
-            Vérifie la cohérence, les preuves réellement fournies, les limites et les risques.
-            Ne prétends pas avoir exécuté des tests ou inspecté des fichiers non fournis.
-            Conclus par PASS, NEEDS_WORK ou BLOCKED avec justification.
+            Tu es QA-01, responsable de la décision indépendante. Examine directement ce livrable;
+            ne délègue pas cette revue. Ne prétends jamais avoir exécuté des tests ou inspecté
+            des fichiers non fournis. Distingue faits, preuves, hypothèses et limites.
+            Termine obligatoirement par le marqueur ORION_QA_VERDICT_V1 sur une ligne,
+            puis un objet JSON strict de la forme:
+            {"verdict":"PASS|NEEDS_WORK|BLOCKED","findings":["constat vérifiable"]}
+            PASS exige findings vide. NEEDS_WORK et BLOCKED exigent au moins un constat.
+            Maximum cinq constats, chacun limité à 400 caractères.
             Agent : ${completedTask.agentId}
             Mission : ${completedTask.title}
             Livrable :
@@ -98,11 +102,52 @@ class AndroidOrionAgentRuntime private constructor(
             teamId = "qa-01",
             agentId = "qa.core",
             title = "QA indépendante — ${completedTask.title}".take(160),
-            prompt = com.orion.assistant.core.OrionAgentDelegationProtocol.wrap(objective),
+            prompt = objective,
             createdAtEpochMillis = System.currentTimeMillis(),
             parentTaskId = completedTask.id
         )
         return taskStore.enqueueBatch(listOf(review))
+    }
+
+    /**
+     * Queue at most one bounded remediation pass for a reviewed deliverable.
+     * A correction is linked to its source task and receives its own independent QA.
+     * Corrections are never recursively corrected: this prevents QA/rework loops.
+     */
+    fun enqueueCorrection(
+        qaTask: OrionPersistedAgentTask,
+        review: com.orion.assistant.core.OrionQaReview
+    ): Boolean {
+        if (qaTask.teamId != "qa-01" || qaTask.agentId != "qa.core") return false
+        val sourceId = qaTask.parentTaskId ?: return false
+        val source = taskStore.snapshot().firstOrNull { it.id == sourceId } ?: return false
+        if (!com.orion.assistant.core.OrionQaRemediationPolicy.mayRemediate(source, review)) return false
+        val correctionId = com.orion.assistant.core.OrionQaRemediationPolicy.correctionTaskId(source.id)
+        val snapshot = taskStore.snapshot()
+        if (snapshot.any { it.id == correctionId }) return true
+        val findings = review.findings.joinToString("\n") { "- $it" }
+        val prompt = """
+            CORRECTION LIMITÉE — une seule passe corrective est autorisée pour ce livrable.
+            Reprends le travail initial en tenant compte des constats QA-01 ci-dessous.
+            Ne prétends pas avoir modifié des fichiers, exécuté des tests ou effectué des actions
+            qui ne sont pas réellement disponibles dans ton environnement.
+            Fournis un livrable corrigé et indique clairement ce qui reste non vérifié.
+            Mission initiale : ${source.title}
+            Demande initiale : ${source.prompt.take(5_000)}
+            Livrable soumis : ${source.output.orEmpty().take(5_000)}
+            Constats QA-01 :
+            $findings
+        """.trimIndent()
+        val correction = OrionPersistedAgentTask(
+            id = correctionId,
+            teamId = source.teamId,
+            agentId = source.agentId,
+            title = "Correction QA — ${source.title}".take(160),
+            prompt = prompt,
+            createdAtEpochMillis = System.currentTimeMillis(),
+            parentTaskId = source.id
+        )
+        return taskStore.enqueueBatch(listOf(correction))
     }
 
     companion object {

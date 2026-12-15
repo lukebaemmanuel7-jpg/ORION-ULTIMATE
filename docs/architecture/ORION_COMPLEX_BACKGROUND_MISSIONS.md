@@ -72,3 +72,25 @@ Tests CORE ajoutés pour les soumissions valides, les équipes inconnues, QA ind
 Le Worker déclenche désormais QA-01 pour chaque livrable COMPLETED produit par un agent hors de l'équipe QA, quel que soit son niveau hiérarchique. Cela couvre les responsables de département lorsqu'ils répondent directement sans créer de sous-tâches, ainsi que les spécialistes. Les parents qui passent de WAITING_CHILDREN à COMPLETED sont traités séparément après la réconciliation du store. Les tâches QA ne déclenchent pas une nouvelle revue QA, ce qui évite une boucle infinie.
 
 Cette modification étend la couverture fonctionnelle; elle n'établit pas que QA-01 s'est déjà exécuté sur un appareil. Compilation et validation runtime restent à effectuer.
+
+
+## Contrat de verdict QA-01 (V1)
+
+Chaque revue indépendante est maintenant une tâche directe de `qa.core`, sans passer par le protocole de délégation. Le responsable QA doit produire le marqueur `ORION_QA_VERDICT_V1`, suivi d'un objet JSON strict :
+`{"verdict":"PASS|NEEDS_WORK|BLOCKED","findings":[]}`.
+
+Le parseur CORE refuse les sorties en langage naturel sans marqueur, les verdicts inconnus, les schémas supplémentaires, les listes trop longues et les constats non bornés. PASS exige une liste vide; NEEDS_WORK et BLOCKED exigent au moins un constat. Le Worker expose le verdict parsé dans `orion_worker_status` (`pass`, `needs_work`, `blocked` ou `qa_invalid_verdict`). Le livrable et le verdict brut restent conservés dans le journal chiffré des tâches.
+
+Limite actuelle : ce premier contrat rend la décision QA lisible et vérifiable par machine, mais ne transforme pas encore NEEDS_WORK en nouvelle mission corrective ni BLOCKED en suspension de la mission d'origine. Ces transitions de cycle de vie constituent la prochaine intégration; aucune validation d'exécution n'est revendiquée.
+
+
+### Traitement borné de NEEDS_WORK
+
+Lorsqu'une revue QA-01 valide retourne `NEEDS_WORK`, le runtime peut créer une unique tâche corrective déterministe (`fix-<UUID>`) pour l'agent d'origine. Cette tâche est liée au livrable source dans le journal chiffré et contient les constats QA ainsi que le contexte nécessaire, dans des limites de taille.
+
+La politique CORE refuse la correction si la tâche source n'est pas terminée, si elle appartient à QA-01, ou si elle est déjà une tâche corrective. L'identifiant déterministe rend la création idempotente : une relance du Worker ne crée pas de doublon. La tâche corrective reçoit ensuite sa propre revue indépendante QA-01. Si cette seconde revue retourne encore NEEDS_WORK, le cycle s'arrête avec le statut `needs_work_limit_reached`; aucune boucle de correction n'est lancée.
+
+`BLOCKED` et les verdicts mal formés sont remontés séparément (`blocked` et `qa_invalid_verdict`) sans modifier automatiquement l'état du livrable d'origine. Une future évolution devra ajouter une transition de suspension explicite et auditée avant de pouvoir considérer BLOCKED comme un changement d'état métier.
+
+
+La supervision Android relie désormais chaque verdict QA parsé à la tâche livrée correspondante et affiche le verdict ainsi que ses constats dans la fiche de cette mission. Le journal chiffré des tâches reste la source de vérité; l'interface ne crée pas de copie d'état.
