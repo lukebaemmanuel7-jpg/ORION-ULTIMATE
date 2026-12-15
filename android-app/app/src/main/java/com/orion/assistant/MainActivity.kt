@@ -2628,7 +2628,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     task.parentTaskId?.let { append("\nMission parente : ").append(it) }
                     task.errorCode?.let { append("\nErreur : ").append(it) }
                     task.output?.takeIf { it.isNotBlank() }?.let {
-                        append("\n\\nLivrable :\\n").append(it.take(1_200))
+                        append("\n\nLivrable :\n").append(it.take(1_200))
                     }
                 }
                 addCard("$state — ${task.title}", details) {}
