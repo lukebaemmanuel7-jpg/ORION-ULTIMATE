@@ -32,6 +32,7 @@ class EncryptedFileOrionPersistedAgentTaskStore(
     private val processLock: ReentrantLock
 
     init {
+        require(key.algorithm.equals("AES", ignoreCase = true))
         require(maxTasks in 1..2048)
         require(staleRunningAfterMillis in 1_000L..86_400_000L)
         require(maxAttempts in 1..10)
@@ -124,7 +125,7 @@ class EncryptedFileOrionPersistedAgentTaskStore(
 
     private fun <T> exclusive(action: () -> T): T = processLock.withLock {
         require(!Files.isSymbolicLink(lockFile))
-        FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
+        FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS).use { channel ->
             channel.lock().use { action() }
         }
     }
