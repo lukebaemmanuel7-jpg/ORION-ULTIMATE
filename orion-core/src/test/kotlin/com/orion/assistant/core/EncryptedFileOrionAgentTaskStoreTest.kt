@@ -113,6 +113,8 @@ class EncryptedFileOrionAgentTaskStoreTest {
         val archived = store.archivedSnapshot()
         assertEquals(setOf(parent.id, child.id), archived.map { it.id }.toSet())
         assertEquals(parent.id, archived.single { it.id == child.id }.parentTaskId)
+        assertEquals(0, store.archiveTerminalMissions(Long.MAX_VALUE, maxMissions = 10))
+        assertEquals(2, store.archivedSnapshot().size)
 
         val reopened = EncryptedFileOrionAgentTaskStore(root, secret)
         assertTrue(reopened.snapshot().isEmpty())
