@@ -2811,13 +2811,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun writeAgentTaskAuditExport(uri: Uri) {
-        val tasks = agentRuntime.taskStore.snapshot()
+        val activeTasks = agentRuntime.taskStore.snapshot()
+        val archivedTasks = agentRuntime.taskStore.archivedSnapshot(2_048)
+        val tasks = activeTasks.map { it to false } + archivedTasks.map { it to true }
         val root = org.json.JSONObject()
-            .put("format", "ORION_AGENT_TASK_AUDIT_V1")
+            .put("format", "ORION_AGENT_TASK_AUDIT_V2")
             .put("exportedAtEpochMillis", System.currentTimeMillis())
             .put("taskCount", tasks.size)
+            .put("activeTaskCount", activeTasks.size)
+            .put("archivedTaskCount", archivedTasks.size)
         val entries = JSONArray()
-        tasks.sortedBy { it.createdAtEpochMillis }.forEach { task ->
+        tasks.sortedBy { it.first.createdAtEpochMillis }.forEach { (task, archived) ->
             val transitions = JSONArray()
             task.transitions.forEach { event ->
                 transitions.put(
@@ -2839,6 +2843,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .put("updatedAtEpochMillis", task.updatedAtEpochMillis)
                     .put("parentTaskId", task.parentTaskId ?: org.json.JSONObject.NULL)
                     .put("errorCode", task.errorCode ?: org.json.JSONObject.NULL)
+                    .put("archived", archived)
                     .put("transitions", transitions)
             )
         }
@@ -2855,7 +2860,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         result.onSuccess { checksum ->
             Toast.makeText(
                 this,
-                "Historique exporté (${tasks.size} tâches). SHA-256 : $checksum",
+                "Historique exporté (${activeTasks.size} actives, ${archivedTasks.size} archivées). SHA-256 : $checksum",
                 Toast.LENGTH_LONG
             ).show()
         }.onFailure {
