@@ -39,6 +39,15 @@ class OrionAgentWorker(
                 ) {
                     val review = com.orion.assistant.core.OrionQaVerdictProtocol.parse(result.output)
                     qaOutcome = review?.verdict?.name?.lowercase() ?: "qa_invalid_verdict"
+                    if (review?.verdict == com.orion.assistant.core.OrionQaVerdict.NEEDS_WORK) {
+                        // One deterministic correction pass at most; its own QA review
+                        // is queued after completion, but cannot create another correction.
+                        if (!app.agentRuntime.enqueueCorrection(completed, review)) {
+                            qaOutcome = "needs_work_correction_not_queued"
+                        } else {
+                            qaOutcome = "needs_work_correction_queued"
+                        }
+                    }
                 }
                 if (completed != null && !result.output.isNullOrBlank()) {
                     // A failed projection must not erase or retry an already committed task.
