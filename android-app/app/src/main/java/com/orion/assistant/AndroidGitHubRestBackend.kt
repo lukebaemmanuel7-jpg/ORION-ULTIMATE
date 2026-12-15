@@ -115,7 +115,11 @@ class AndroidGitHubRestBackend(
         val fingerprint = sha256(fingerprintPayload)
         // Avoid consuming a ledger slot when no credential is provisioned.
         // Once the network request starts, failures remain fail-closed/ambiguous.
-        require(!credentials.accessToken().isNullOrBlank()) { "github_credentials_unavailable" }
+        require(
+            credentials.accessToken()?.let {
+                it.isNotBlank() && it.length <= 512 && !it.contains('\\n') && !it.contains('\\r')
+            } == true
+        ) { "github_credentials_unavailable" }
         val decision = writeAttemptLedger.begin(idempotencyKey, fingerprint)
         when (decision.state) {
             OrionGitHubWriteAttemptState.STARTED -> Unit
