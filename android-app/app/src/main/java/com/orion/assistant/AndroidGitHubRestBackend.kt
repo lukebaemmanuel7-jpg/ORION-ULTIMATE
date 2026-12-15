@@ -34,6 +34,7 @@ fun interface OrionGitHubCredentialProvider {
  */
 class AndroidGitHubRestBackend(
     private val credentials: OrionGitHubCredentialProvider,
+    private val writeAttemptLedger: OrionGitHubWriteAttemptLedger,
     private val owner: String = "lukebaemmanuel7-jpg",
     private val repository: String = "ORION-ULTIMATE",
     private val maxResponseBytes: Int = 512 * 1024,
@@ -101,14 +102,30 @@ class AndroidGitHubRestBackend(
         require(!content.contains('\u0000')) { "replacement_content_invalid" }
 
         val expectedSha = envelope.optString("expectedBlobSha").takeIf { it.isNotBlank() }
-        val payload = JSONObject()
-            .put("message", "ORION agent change (${idempotencyKey.take(64)})")
-            .put("content", Base64.encodeToString(content.toByteArray(StandardCharsets.UTF_8), Base64.NO_WRAP))
-            .put("branch", branch)
         if (expectedSha != null) {
             require(expectedSha.matches(Regex("[a-fA-F0-9]{40}"))) { "invalid_expected_blob_sha" }
-            payload.put("sha", expectedSha)
         }
+        val fingerprint = sha256("$branch\\n$path\\n$content\\n${expectedSha.orEmpty()}")
+        when (val decision = writeAttemptLedger.begin(idempotencyKey, fingerprint)) {
+            is OrionGitHubWriteAttemptDecision -> when (decision.state) {
+                OrionGitHubWriteAttemptState.STARTED -> Unit
+                OrionGitHubWriteAttemptState.ALREADY_COMPLETED ->
+                    return decision.reference ?: throw IllegalStateException("github_completed_reference_missing")
+                OrionGitHubWriteAttemptState.OUTCOME_UNKNOWN ->
+                    throw IllegalStateException("github_write_outcome_unknown_manual_reconciliation_required")
+                OrionGitHubWriteAttemptState.KEY_CONFLICT ->
+                    throw IllegalStateException("github_write_idempotency_key_conflict")
+                OrionGitHubWriteAttemptState.STORAGE_UNAVAILABLE ->
+                    throw IllegalStateException("github_write_ledger_unavailable")
+                OrionGitHubWriteAttemptState.CAPACITY_REACHED ->
+                    throw IllegalStateException("github_write_ledger_capacity_reached")
+            }
+        }
+        val payload = JSONObject()
+            .put("message", "ORION agent change (${sha256(idempotencyKey).take(24)})")
+            .put("content", Base64.encodeToString(content.toByteArray(StandardCharsets.UTF_8), Base64.NO_WRAP))
+            .put("branch", branch)
+        if (expectedSha != null) payload.put("sha", expectedSha)
         val response = request(
             "PUT",
             "/contents/${encodePath(path)}",
@@ -116,8 +133,12 @@ class AndroidGitHubRestBackend(
         )
         val commit = response.optJSONObject("commit")
             ?: throw IllegalStateException("github_commit_missing")
-        return commit.optString("html_url").takeIf { it.startsWith("https://github.com/") }
+        val reference = commit.optString("html_url").takeIf { it.startsWith("https://github.com/") }
             ?: throw IllegalStateException("github_commit_reference_invalid")
+        if (!writeAttemptLedger.complete(idempotencyKey, fingerprint, reference)) {
+            throw IllegalStateException("github_write_result_not_persisted_manual_reconciliation_required")
+        }
+        return reference
     }
 
     override fun createBranch(branch: String, baseBranch: String): String {
@@ -237,6 +258,11 @@ class AndroidGitHubRestBackend(
             .any { lower.endsWith(it) })
         require(listOf(".kt", ".java", ".md", ".txt").any { lower.endsWith(it) })
     }
+
+    private fun sha256(value: String): String =
+        java.security.MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(StandardCharsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
 
     private fun encode(value: String): String =
         URLEncoder.encode(value, "UTF-8").replace("+", "%20")
