@@ -28,6 +28,7 @@ class OrionAgentWorker(
             ?: return Result.failure(output("runtime_unavailable"))
 
         return try {
+            val beforeRun = app.agentRuntime.taskStore.snapshot().associateBy { it.id }
             val result = app.agentRuntime.orchestrator.runNext()
             if (result?.status == OrionAgentTaskStatus.COMPLETED) {
                 val completed = app.agentRuntime.taskStore.snapshot()
@@ -38,19 +39,43 @@ class OrionAgentWorker(
                         role.teamId != "qa-01"
                     ) {
                         val queued = app.agentRuntime.enqueueIndependentQaReview(completed, result.output)
-                        if (!queued) return Result.retry()
+                        if (!queued) return retryOrFail("qa_review_enqueue_failed")
                     }
                 }
             }
 
             val snapshot = app.agentRuntime.taskStore.snapshot()
-            val moreQueued = snapshot.any { it.status == OrionAgentTaskStatus.QUEUED }
-            val stillRunning = snapshot.any { it.status == OrionAgentTaskStatus.RUNNING }
+            // A child completion can also finish one or more waiting parent missions.
+            // Queue independent QA for those newly completed aggregate deliverables.
+            val completedParents = snapshot.filter { current ->
+                current.status == OrionAgentTaskStatus.COMPLETED &&
+                    beforeRun[current.id]?.status == OrionAgentTaskStatus.WAITING_CHILDREN
+            }
+            completedParents.forEach { parent ->
+                val role = com.orion.assistant.core.OrionAgentOrganization.agent(parent.agentId)
+                if (role != null && role.teamId != "qa-01" && !parent.output.isNullOrBlank()) {
+                    if (!app.agentRuntime.enqueueIndependentQaReview(parent, parent.output)) {
+                        return retryOrFail("mission_qa_enqueue_failed")
+                    }
+                }
+            }
+            // Parent QA tasks are enqueued after the first snapshot; refresh the
+            // durable queue view so the final QA task cannot be stranded until an
+            // unrelated future submission.
+            val finalSnapshot = app.agentRuntime.taskStore.snapshot()
+            val moreQueued = finalSnapshot.any { it.status == OrionAgentTaskStatus.QUEUED }
+            val stillRunning = finalSnapshot.any { it.status == OrionAgentTaskStatus.RUNNING }
 
             // A task left RUNNING after a process/storage failure must not be
-            // silently reported as a healthy, drained queue. Let bounded retry
-            // and the store's interrupted-task recovery path reconcile it.
-            if (stillRunning && result == null) return retryOrFail("task_recovery_pending")
+            // silently reported as a healthy, drained queue. Schedule a wake-up
+            // after the store's recovery lease instead of burning immediate retries.
+            if (stillRunning && result == null) {
+                // The encrypted store recovers RUNNING tasks after its 10-minute
+                // lease. A bounded immediate retry could exhaust before that lease
+                // expires, leaving no future worker to perform recovery.
+                OrionAgentWorkScheduler.appendRecovery(applicationContext)
+                return Result.success(output("task_recovery_scheduled"))
+            }
             if (moreQueued) OrionAgentWorkScheduler.append(applicationContext)
             Result.success(output(
                 if (result == null) "queue_empty" else result.status.name.lowercase(),
@@ -83,7 +108,11 @@ class OrionAgentWorker(
 object OrionAgentWorkScheduler {
     private const val UNIQUE_WORK_NAME = "orion-agent-task-queue"
 
-    private fun request() = OneTimeWorkRequestBuilder<OrionAgentWorker>()
+    private fun request(initialDelayMillis: Long = 0L) =
+        OneTimeWorkRequestBuilder<OrionAgentWorker>()
+        .apply {
+            if (initialDelayMillis > 0L) setInitialDelay(initialDelayMillis, TimeUnit.MILLISECONDS)
+        }
         .setConstraints(
             Constraints.Builder()
                 .setRequiresBatteryNotLow(true)
@@ -108,4 +137,17 @@ object OrionAgentWorkScheduler {
             UNIQUE_WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request()
         )
     }
+
+    /**
+     * Wake after the encrypted store's 10-minute RUNNING lease so interrupted
+     * work can be recovered even after WorkManager's bounded retry budget.
+     */
+    internal fun appendRecovery(context: Context) {
+        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+            UNIQUE_WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE,
+            request(RECOVERY_WAKE_DELAY_MILLIS)
+        )
+    }
+
+    private const val RECOVERY_WAKE_DELAY_MILLIS = 11L * 60L * 1000L
 }

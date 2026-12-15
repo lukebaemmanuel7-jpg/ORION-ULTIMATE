@@ -72,6 +72,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var prefs: android.content.SharedPreferences
     private lateinit var securePrefs: AndroidEncryptedOrionPreferences
     private lateinit var missionJournal: AndroidEncryptedOrionMissionJournal
+    private lateinit var agentRuntime: AndroidOrionAgentRuntime
     private lateinit var watchStore: AndroidEncryptedOrionWatchStore
     private lateinit var watchtowerEngine: OrionWatchtowerEngine
     private lateinit var skillFactory: OrionSkillFactory
@@ -155,20 +156,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             prefs.edit().remove("termux_auto_start").apply()
         }
         orionDataStore = OrionFileDataStore(filesDir)
-        missionJournal = AndroidEncryptedOrionMissionJournal(
-            java.io.File(orionDataStore.dataDirectory, "missions")
-        )
+        val orionApplication = application as OrionApplication
+        missionJournal = orionApplication.missionJournal
         encryptedDataRepository = AndroidEncryptedOrionDataRepository(
             knowledgeJournal = java.io.File(orionDataStore.dataDirectory, "knowledge/knowledge.enc"),
             historyJournal = java.io.File(orionDataStore.dataDirectory, "conversations/history.enc"),
             legacyKnowledgeJournal = java.io.File(orionDataStore.dataDirectory, "knowledge/knowledge.tsv"),
             legacyHistoryJournal = java.io.File(orionDataStore.dataDirectory, "conversations/history.tsv")
         )
-        structuredMemoryRepository = AndroidEncryptedOrionMemoryRepository(
-            encryptedJournal = java.io.File(orionDataStore.dataDirectory, "memory/facts.enc"),
-            legacyPlainJournal = java.io.File(orionDataStore.dataDirectory, "memory/facts.tsv"),
-            legacySimpleMemoryJournal = java.io.File(orionDataStore.dataDirectory, "memory/memory.tsv")
-        )
+        structuredMemoryRepository = orionApplication.structuredMemoryRepository
         // Universal CORE memory uses the same Keystore-encrypted journal; no
         // second durable store is created. Personal writes stay opt-in by default.
         universalMemoryCoordinator = UniversalMemoryCoordinator(
@@ -204,10 +200,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             service = seshatKnowledgeService,
             evidenceRecorder = knowledgeGapStore
         )
-        val orionApplication = application as OrionApplication
         nativeGgufModelGateway = orionApplication.nativeGgufModelGateway
         val modelRouter = orionApplication.modelRouter
-        val agentRuntime = orionApplication.agentRuntime
+        agentRuntime = orionApplication.agentRuntime
         actionConfirmationAuthority = OrionActionConfirmationAuthority()
         capabilityAuditSink = AndroidEncryptedOrionCapabilityAuditSink(securePrefs)
         val capabilityRegistry = OrionCapabilityRegistry(
@@ -2603,6 +2598,50 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             showMemory()
                         }
                         .show()
+                }
+            })
+        }
+
+        addTitle("SUPERVISION DES AGENTS IA")
+        val agentTasks = agentRuntime.taskStore.snapshot()
+        val agentCounts = agentTasks.groupingBy { it.status }.eachCount()
+        addCard(
+            "FILE D'EXÉCUTION — ${agentTasks.size} tâche(s)",
+            "En attente : ${agentCounts[com.orion.assistant.core.OrionAgentTaskStatus.QUEUED] ?: 0} • " +
+                "En cours : ${agentCounts[com.orion.assistant.core.OrionAgentTaskStatus.RUNNING] ?: 0} • " +
+                "Enfants : ${agentCounts[com.orion.assistant.core.OrionAgentTaskStatus.WAITING_CHILDREN] ?: 0} • " +
+                "Terminées : ${agentCounts[com.orion.assistant.core.OrionAgentTaskStatus.COMPLETED] ?: 0} • " +
+                "Échecs : ${(agentCounts[com.orion.assistant.core.OrionAgentTaskStatus.FAILED] ?: 0) + (agentCounts[com.orion.assistant.core.OrionAgentTaskStatus.BLOCKED] ?: 0)}"
+        ) {}
+        content.addView(makeButton("ACTUALISER LA SUPERVISION").apply {
+            setOnClickListener { showMemory() }
+        })
+        if (agentTasks.isEmpty()) {
+            addCard("AUCUNE TÂCHE D'AGENT", "Aucune mission n'est actuellement enregistrée dans le journal chiffré des agents.") {}
+        } else {
+            agentTasks.asReversed().take(40).forEach { task ->
+                val state = task.status.name.replace('_', ' ')
+                val details = buildString {
+                    append("Équipe : ").append(task.teamId).append(" • Agent : ").append(task.agentId)
+                    append("\nTentatives : ").append(task.attempt)
+                    append(" • Mise à jour : ").append(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(task.updatedAtEpochMillis)))
+                    task.parentTaskId?.let { append("\nMission parente : ").append(it) }
+                    task.errorCode?.let { append("\nErreur : ").append(it) }
+                    task.output?.takeIf { it.isNotBlank() }?.let {
+                        append("\n\nLivrable :\n").append(it.take(1_200))
+                    }
+                }
+                addCard("$state — ${task.title}", details) {}
+            }
+            if (agentTasks.size > 40) {
+                addCard("AFFICHAGE LIMITÉ", "40 tâches récentes affichées sur ${agentTasks.size}. Le journal chiffré conserve la source complète.") {}
+            }
+        }
+        if (agentTasks.any { it.status == com.orion.assistant.core.OrionAgentTaskStatus.QUEUED }) {
+            content.addView(makeButton("RELANCER LA FILE DES AGENTS").apply {
+                setOnClickListener {
+                    OrionAgentWorkScheduler.schedule(applicationContext)
+                    Toast.makeText(this@MainActivity, "Réveil de la file demandé à WorkManager.", Toast.LENGTH_SHORT).show()
                 }
             })
         }

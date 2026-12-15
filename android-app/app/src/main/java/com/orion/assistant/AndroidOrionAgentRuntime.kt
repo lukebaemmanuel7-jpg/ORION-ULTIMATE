@@ -23,7 +23,7 @@ import javax.crypto.SecretKey
 class AndroidOrionModelGatewayAgentProvider(
     private val agentId: String,
     private val gateway: OrionModelGateway,
-    private val memories: () -> List<OrionKnowledgeItem> = { emptyList() },
+    private val memories: (String) -> List<OrionKnowledgeItem> = { emptyList() },
     private val knowledge: () -> List<OrionKnowledgeItem> = { emptyList() }
 ) : OrionAgentModelProvider {
     override fun generate(prompt: String): String {
@@ -43,7 +43,7 @@ class AndroidOrionModelGatewayAgentProvider(
             OrionModelRequest(
                 userMessage = framedPrompt,
                 conversation = emptyList(),
-                memories = memories().take(3),
+                memories = memories(prompt).take(3),
                 knowledge = knowledge().take(4),
                 languageHint = "fr",
                 maxOutputCharacters = MAX_OUTPUT_CHARACTERS
@@ -69,14 +69,14 @@ class AndroidOrionAgentRuntime private constructor(
     val providerRegistry: OrionAgentProviderRegistry,
     val orchestrator: OrionAgentOrchestrator
 ) {
-    /** Queue independent QA review after a non-QA specialist has completed its deliverable. */
+    /** Queue independent QA review after a non-QA agent has completed a deliverable or parent mission. */
     fun enqueueIndependentQaReview(
         completedTask: OrionPersistedAgentTask,
         output: String
     ): Boolean {
         val role = OrionAgentOrganization.agent(completedTask.agentId) ?: return false
-        if (role.level != com.orion.assistant.core.OrionAgentOrganizationLevel.SPECIALIST ||
-            role.teamId == "qa-01" || completedTask.status != com.orion.assistant.core.OrionAgentTaskStatus.COMPLETED ||
+        if (role.teamId == "qa-01" ||
+            completedTask.status != com.orion.assistant.core.OrionAgentTaskStatus.COMPLETED ||
             output.isBlank()
         ) return false
         val stableId = "qa-" + java.util.UUID.nameUUIDFromBytes(
@@ -84,7 +84,7 @@ class AndroidOrionAgentRuntime private constructor(
         ).toString().lowercase()
         if (taskStore.snapshot().any { it.id == stableId }) return true
         val objective = """
-            Réalise une revue QA indépendante du livrable ci-dessous.
+            Réalise une revue QA indépendante du livrable ou de la mission terminée ci-dessous.
             Vérifie la cohérence, les preuves réellement fournies, les limites et les risques.
             Ne prétends pas avoir exécuté des tests ou inspecté des fichiers non fournis.
             Conclus par PASS, NEEDS_WORK ou BLOCKED avec justification.
@@ -110,7 +110,8 @@ class AndroidOrionAgentRuntime private constructor(
             context: Context,
             gateway: OrionModelGateway,
             enabledAgentIds: Set<String>,
-            authorizationPolicy: (OrionPersistedAgentTask) -> Boolean
+            authorizationPolicy: (OrionPersistedAgentTask) -> Boolean,
+            memoryContextProvider: (String) -> List<OrionKnowledgeItem> = { emptyList() }
         ): AndroidOrionAgentRuntime {
             require(enabledAgentIds.size <= 60)
             require(enabledAgentIds.all { OrionAgentOrganization.isDeclared(it) })
@@ -125,7 +126,7 @@ class AndroidOrionAgentRuntime private constructor(
                     teamId = role.teamId,
                     providerId = "android-model-gateway",
                     modelId = "configured-adaptive-router",
-                    provider = AndroidOrionModelGatewayAgentProvider(agentId, gateway)
+                    provider = AndroidOrionModelGatewayAgentProvider(agentId, gateway, memories = memoryContextProvider)
                 )) { "agent_provider_registration_failed" }
             }
             val executor = registry.executor()

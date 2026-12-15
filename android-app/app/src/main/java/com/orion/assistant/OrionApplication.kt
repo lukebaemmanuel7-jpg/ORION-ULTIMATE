@@ -4,6 +4,8 @@ import android.app.Application
 import com.orion.assistant.core.OrionModelCandidate
 import com.orion.assistant.core.OrionModelGatewayRouter
 import com.orion.assistant.core.OrionModelRequirements
+import com.orion.assistant.core.MemoryDomain
+import com.orion.assistant.core.MemorySearchRequest
 
 /**
  * Process-level composition root shared by the foreground UI and WorkManager.
@@ -16,12 +18,23 @@ class OrionApplication : Application() {
         private set
     lateinit var agentRuntime: AndroidOrionAgentRuntime
         private set
+    lateinit var structuredMemoryRepository: AndroidEncryptedOrionMemoryRepository
+        private set
+    lateinit var missionJournal: AndroidEncryptedOrionMissionJournal
+        private set
 
     override fun onCreate() {
         super.onCreate()
         val securePrefs = AndroidEncryptedOrionPreferences(
             java.io.File(filesDir, "data/preferences/settings.enc")
         )
+        val dataDirectory = java.io.File(filesDir, "data")
+        structuredMemoryRepository = AndroidEncryptedOrionMemoryRepository(
+            encryptedJournal = java.io.File(dataDirectory, "memory/facts.enc"),
+            legacyPlainJournal = java.io.File(dataDirectory, "memory/facts.tsv"),
+            legacySimpleMemoryJournal = java.io.File(dataDirectory, "memory/memory.tsv")
+        )
+        missionJournal = AndroidEncryptedOrionMissionJournal(java.io.File(dataDirectory, "missions"))
         val runtimeProbe = AndroidOrionRuntimeProbe(applicationContext)
         nativeGgufModelGateway = NativeGgufModelGateway(applicationContext)
         val localModelGateway = TermuxQwenModelGateway(
@@ -60,6 +73,17 @@ class OrionApplication : Application() {
             enabledAgentIds = com.orion.assistant.core.OrionAgentOrganization.roles().map { it.id }.toSet(),
             authorizationPolicy = { task ->
                 com.orion.assistant.core.OrionAgentOrganization.agent(task.agentId)?.teamId == task.teamId
+            },
+            memoryContextProvider = { prompt ->
+                structuredMemoryRepository.search(
+                    MemorySearchRequest(query = prompt, domains = setOf(MemoryDomain.TASK), limit = 3)
+                ).map { record ->
+                    OrionKnowledgeItem(
+                        title = "${record.category} — ${record.subject}",
+                        content = record.content,
+                        source = record.source.ifBlank { "shared-task-memory" }
+                    )
+                }
             }
         )
     }
