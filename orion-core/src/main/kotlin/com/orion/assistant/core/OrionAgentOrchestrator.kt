@@ -101,6 +101,37 @@ class OrionAgentOrchestrator(
     }
 
     /**
+     * Submit a complex mission to a declared department lead. The mission is
+     * persisted as one root task using the existing delegation protocol; actual
+     * planning and child creation happen only when the authorized worker claims it.
+     * Independent QA cannot be selected as a delivery department.
+     */
+    fun submitMission(
+        id: String,
+        teamId: String,
+        title: String,
+        objective: String,
+        leadAgentId: String = OrionAgentOrganization.team(teamId)?.departmentLeadId.orEmpty()
+    ): Boolean {
+        val team = OrionAgentOrganization.team(teamId) ?: return false
+        val lead = OrionAgentOrganization.agent(leadAgentId) ?: return false
+        if (team.independent ||
+            lead.level != OrionAgentOrganizationLevel.DEPARTMENT_LEAD ||
+            lead.teamId != team.id ||
+            lead.id != team.departmentLeadId ||
+            objective.isBlank() || objective.length > 12_000
+        ) return false
+
+        return submit(
+            id = id,
+            teamId = team.id,
+            agentId = lead.id,
+            title = title,
+            prompt = OrionAgentDelegationProtocol.wrap(objective)
+        )
+    }
+
+    /**
      * Claims and executes at most one task. The store owns atomic claiming and
      * recovery of stale RUNNING tasks; this method never starts background work.
      */
