@@ -72,3 +72,13 @@ Tests CORE ajoutés pour les soumissions valides, les équipes inconnues, QA ind
 Le Worker déclenche désormais QA-01 pour chaque livrable COMPLETED produit par un agent hors de l'équipe QA, quel que soit son niveau hiérarchique. Cela couvre les responsables de département lorsqu'ils répondent directement sans créer de sous-tâches, ainsi que les spécialistes. Les parents qui passent de WAITING_CHILDREN à COMPLETED sont traités séparément après la réconciliation du store. Les tâches QA ne déclenchent pas une nouvelle revue QA, ce qui évite une boucle infinie.
 
 Cette modification étend la couverture fonctionnelle; elle n'établit pas que QA-01 s'est déjà exécuté sur un appareil. Compilation et validation runtime restent à effectuer.
+
+
+## Contrat de verdict QA-01 (V1)
+
+Chaque revue indépendante est maintenant une tâche directe de `qa.core`, sans passer par le protocole de délégation. Le responsable QA doit produire le marqueur `ORION_QA_VERDICT_V1`, suivi d'un objet JSON strict :
+`{"verdict":"PASS|NEEDS_WORK|BLOCKED","findings":[]}`.
+
+Le parseur CORE refuse les sorties en langage naturel sans marqueur, les verdicts inconnus, les schémas supplémentaires, les listes trop longues et les constats non bornés. PASS exige une liste vide; NEEDS_WORK et BLOCKED exigent au moins un constat. Le Worker expose le verdict parsé dans `orion_worker_status` (`pass`, `needs_work`, `blocked` ou `qa_invalid_verdict`). Le livrable et le verdict brut restent conservés dans le journal chiffré des tâches.
+
+Limite actuelle : ce premier contrat rend la décision QA lisible et vérifiable par machine, mais ne transforme pas encore NEEDS_WORK en nouvelle mission corrective ni BLOCKED en suspension de la mission d'origine. Ces transitions de cycle de vie constituent la prochaine intégration; aucune validation d'exécution n'est revendiquée.
