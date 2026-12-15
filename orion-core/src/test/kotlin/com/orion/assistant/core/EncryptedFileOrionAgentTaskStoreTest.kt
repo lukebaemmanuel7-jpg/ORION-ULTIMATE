@@ -212,6 +212,7 @@ class EncryptedFileOrionAgentTaskStoreTest {
         assertTrue(reopened.resumeSuspended(claimed.id, "Revise the deliverable using the reviewed findings."))
         val resumed = reopened.snapshot().single()
         assertEquals(OrionAgentTaskStatus.QUEUED, resumed.status)
+        assertEquals(0, resumed.attempt)
         assertNull(resumed.output)
         assertNull(resumed.errorCode)
         assertTrue(resumed.prompt.contains("reviewed findings"))
