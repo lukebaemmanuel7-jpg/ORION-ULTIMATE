@@ -25,7 +25,7 @@ The local JSONL audit file is append-only through this interface and fsynced, bu
 
 ## Patch envelope
 
-For safety, the Android adapter does not accept a general unified diff. `PROPOSE_PATCH` expects a single-file JSON replacement envelope:
+For safety, the Android adapter does not accept a general unified diff. `REPLACE_FILE_AND_COMMIT` expects a single-file JSON replacement envelope:
 
     {
       "format": "ORION_FILE_REPLACEMENT_V1",
@@ -86,7 +86,7 @@ Cette stratégie est volontairement conservatrice : après un résultat réseau 
 Le fichier JSONL est maintenant limité à 1 MiB. À la limite, l'ajout échoue et le gateway bloque l'opération (fail-closed). Aucune ancienne entrée n'est supprimée ni tournée automatiquement. Une procédure d'export/archivage contrôlée reste à définir.
 
 ### Sémantique UI
-L'action `PROPOSE_PATCH` effectue un remplacement intégral via l'API GitHub Contents et crée un commit immédiatement après confirmation. L'écran l'indique explicitement. Le nom du contrat CORE demeure à renommer dans une modification coordonnée ultérieure.
+L'action `REPLACE_FILE_AND_COMMIT` effectue un remplacement intégral via l'API GitHub Contents et crée un commit immédiatement après confirmation. L'écran l'indique explicitement. Le nom du contrat CORE demeure à renommer dans une modification coordonnée ultérieure.
 
 ### Limites restantes
 - Le booléen `confirmedByUser` n'est pas une preuve cryptographique d'un geste humain; le gateway n'est toutefois pas enregistré comme outil des agents.
