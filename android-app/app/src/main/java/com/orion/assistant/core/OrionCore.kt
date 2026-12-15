@@ -154,6 +154,21 @@ class OrionCore(
     /** Execute at most one queued specialist task; invoke from a worker thread. */
     fun executeNextAgentTask(): OrionAgentExecutionResult? = agentOrchestrator?.runNext()
 
+    /** Queue a department/project lead mission that must be delegated to direct reports. */
+    fun enqueueDelegatedAgentTask(
+        id: String,
+        teamId: String,
+        leadAgentId: String,
+        title: String,
+        objective: String
+    ): Boolean = enqueueAgentTask(
+        id = id,
+        teamId = teamId,
+        agentId = leadAgentId,
+        title = title,
+        prompt = OrionAgentDelegationProtocol.wrap(objective)
+    )
+
     /** Execute a prevalidated task plan through the optional CORE-owned Master Agent. */
     fun orchestrate(
         originalRequest: String,
