@@ -2620,6 +2620,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 "En cours : ${agentCounts[com.orion.assistant.core.OrionAgentTaskStatus.RUNNING] ?: 0} • " +
                 "Enfants : ${agentCounts[com.orion.assistant.core.OrionAgentTaskStatus.WAITING_CHILDREN] ?: 0} • " +
                 "Terminées : ${agentCounts[com.orion.assistant.core.OrionAgentTaskStatus.COMPLETED] ?: 0} • " +
+                "Suspendues : ${agentCounts[com.orion.assistant.core.OrionAgentTaskStatus.SUSPENDED] ?: 0} • " +
                 "Échecs : ${(agentCounts[com.orion.assistant.core.OrionAgentTaskStatus.FAILED] ?: 0) + (agentCounts[com.orion.assistant.core.OrionAgentTaskStatus.BLOCKED] ?: 0)}"
         ) {}
         content.addView(makeButton("ACTUALISER LA SUPERVISION").apply {
@@ -2645,6 +2646,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
                 addCard("$state — ${task.title}", details) {}
+                if (task.status == com.orion.assistant.core.OrionAgentTaskStatus.SUSPENDED) {
+                    content.addView(makeButton("REPRENDRE AVEC INSTRUCTIONS RÉVISÉES").apply {
+                        setOnClickListener { showSuspendedAgentTaskResumeDialog(task) }
+                    })
+                }
             }
             if (agentTasks.size > 40) {
                 addCard("AFFICHAGE LIMITÉ", "40 tâches récentes affichées sur ${agentTasks.size}. Le journal chiffré conserve la source complète.") {}
@@ -2715,6 +2721,67 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .show()
             }
         })
+    }
+
+    private fun showSuspendedAgentTaskResumeDialog(
+        task: com.orion.assistant.core.OrionPersistedAgentTask
+    ) {
+        val revisedInput = EditText(this).apply {
+            hint = "Explique les modifications à effectuer avant de relancer cette mission."
+            minLines = 4
+            maxLines = 8
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setPadding(32, 24, 32, 24)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Reprendre — ${task.title}")
+            .setMessage(
+                "Cette mission est suspendue après une revue QA-01. Examine les constats affichés, " +
+                    "puis fournis des instructions révisées. Après confirmation, la tâche sera remise en file. " +
+                    "Le contexte conservera le motif et un extrait de 4 000 caractères au maximum de l'ancien livrable. " +
+                    "Les instructions révisées ne seront pas tronquées."
+            )
+            .setView(revisedInput)
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Reprendre", null)
+            .create()
+            .also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val prompt = revisedInput.text?.toString()?.trim().orEmpty()
+                        if (prompt.isBlank() || prompt.length > 16_384) {
+                            revisedInput.error = "Saisis des instructions de 1 à 16 384 caractères."
+                            return@setOnClickListener
+                        }
+                        AlertDialog.Builder(this)
+                            .setTitle("Confirmer la reprise")
+                            .setMessage("La tâche sera remise en file d'exécution. Confirmer ?")
+                            .setNegativeButton("Annuler", null)
+                            .setPositiveButton("Confirmer") { _, _ ->
+                                dialog.dismiss()
+                                runtimeExecutor.execute {
+                                    val resumed = agentRuntime.taskStore.resumeSuspended(task.id, prompt)
+                                    if (resumed) OrionAgentWorkScheduler.schedule(applicationContext)
+                                    runOnUiThread {
+                                        if (!isFinishing && !isDestroyed) {
+                                            Toast.makeText(
+                                                this,
+                                                if (resumed) "Mission remise en file. Réveil WorkManager demandé."
+                                                else "Reprise refusée : l'état de la mission a changé.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                            if (resumed) showMemory()
+                                        }
+                                    }
+                                }
+                            }
+                            .show()
+                    }
+                }
+                dialog.show()
+            }
     }
 
     private fun showNewAgentMissionDialog() {

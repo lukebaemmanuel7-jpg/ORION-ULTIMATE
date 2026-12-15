@@ -156,6 +156,75 @@ class EncryptedFileOrionAgentTaskStore(
     }
 
     /**
+     * QA-01 BLOCKED is an explicit suspension, not a destructive failure:
+     * preserve the reviewed output and persist a bounded reason code.
+     */
+    override fun suspendCompleted(taskId: String, reasonCode: String): Boolean = exclusive {
+        runCatching {
+            require(reasonCode.matches(ERROR_PATTERN))
+            val tasks = readAll().associateBy { it.id }.toMutableMap()
+            val current = tasks[taskId] ?: return@runCatching false
+            if (current.status != OrionAgentTaskStatus.COMPLETED) return@runCatching false
+            val now = nowEpochMillis()
+            tasks[taskId] = current.copy(
+                status = OrionAgentTaskStatus.SUSPENDED,
+                errorCode = reasonCode,
+                updatedAtEpochMillis = now
+            )
+            reconcileWaitingParents(tasks, now)
+            writeAll(tasks.values.toList())
+            true
+        }.getOrDefault(false)
+    }
+
+    /** Resume a suspended deliverable with a caller-supplied revised instruction. */
+    override fun resumeSuspended(taskId: String, revisedPrompt: String): Boolean = exclusive {
+        runCatching {
+            if (revisedPrompt.isBlank() || revisedPrompt.length > MAX_PROMPT) return@runCatching false
+            val tasks = readAll().associateBy { it.id }.toMutableMap()
+            val current = tasks[taskId] ?: return@runCatching false
+            if (current.status != OrionAgentTaskStatus.SUSPENDED) return@runCatching false
+            val priorOutput = current.output.orEmpty().take(4_000)
+            val contextHeader = "CONTEXTE DE REPRISE QA-01\nMotif : ${current.errorCode}\nLivrable précédent :\n"
+            val prefix = contextHeader + priorOutput + "\n\nInstructions révisées :\n"
+            if (prefix.length + revisedPrompt.length > MAX_PROMPT) return@runCatching false
+            val resumedPrompt = prefix + revisedPrompt
+            val now = nowEpochMillis()
+            tasks[taskId] = current.copy(
+                status = OrionAgentTaskStatus.QUEUED,
+                prompt = resumedPrompt,
+                attempt = 0,
+                output = null,
+                errorCode = null,
+                updatedAtEpochMillis = now
+            )
+            // Re-open failed ancestors only when their failure came from a child.
+            // Reconciliation below immediately re-fails them if another child is terminally bad.
+            var ancestorId = current.parentTaskId
+            val visited = mutableSetOf<String>()
+            while (ancestorId != null && visited.add(ancestorId)) {
+                val ancestor = tasks[ancestorId] ?: break
+                if (ancestor.status == OrionAgentTaskStatus.FAILED &&
+                    ancestor.errorCode == "child_task_failed"
+                ) {
+                    tasks[ancestor.id] = ancestor.copy(
+                        status = OrionAgentTaskStatus.WAITING_CHILDREN,
+                        output = null,
+                        errorCode = null,
+                        updatedAtEpochMillis = now
+                    )
+                    ancestorId = ancestor.parentTaskId
+                } else {
+                    break
+                }
+            }
+            reconcileWaitingParents(tasks, now)
+            writeAll(tasks.values.toList())
+            true
+        }.getOrDefault(false)
+    }
+
+    /**
      * Resolve waiting parent missions in the same durable transaction as a child
      * reaches a terminal state. This avoids relying on an extra worker wake-up.
      */
@@ -173,7 +242,7 @@ class EncryptedFileOrionAgentTaskStore(
             tasks.values.filter { it.status == OrionAgentTaskStatus.WAITING_CHILDREN }.toList().forEach { parent ->
                 val children = tasks.values.filter { it.parentTaskId == parent.id }
                 if (children.isNotEmpty() && children.all {
-                        it.status in setOf(OrionAgentTaskStatus.COMPLETED, OrionAgentTaskStatus.FAILED, OrionAgentTaskStatus.BLOCKED)
+                        it.status in setOf(OrionAgentTaskStatus.COMPLETED, OrionAgentTaskStatus.FAILED, OrionAgentTaskStatus.BLOCKED, OrionAgentTaskStatus.SUSPENDED)
                     }) {
                     val failed = children.filter { it.status != OrionAgentTaskStatus.COMPLETED }
                     tasks[parent.id] = if (failed.isEmpty()) {
@@ -309,6 +378,7 @@ class EncryptedFileOrionAgentTaskStore(
                 OrionAgentTaskStatus.COMPLETED -> task.output != null && task.errorCode == null
                 OrionAgentTaskStatus.FAILED, OrionAgentTaskStatus.BLOCKED ->
                     task.output == null && task.errorCode != null
+                OrionAgentTaskStatus.SUSPENDED -> task.output != null && task.errorCode != null
             }
 
     private fun DataInputStream.readText(max: Int): String {

@@ -7,7 +7,7 @@ package com.orion.assistant.core
  * host injects a model-backed executor, an authorization policy and a durable
  * task store. A task is executable only when all three are supplied.
  */
-enum class OrionAgentTaskStatus { QUEUED, RUNNING, WAITING_CHILDREN, COMPLETED, FAILED, BLOCKED }
+enum class OrionAgentTaskStatus { QUEUED, RUNNING, WAITING_CHILDREN, COMPLETED, FAILED, BLOCKED, SUSPENDED }
 
 data class OrionPersistedAgentTask(
     val id: String,
@@ -45,6 +45,10 @@ interface OrionAgentTaskStore {
     fun awaitChildren(taskId: String): Boolean = false
     fun complete(taskId: String, output: String): Boolean
     fun fail(taskId: String, errorCode: String, blocked: Boolean): Boolean
+    /** Suspend a completed deliverable after an independent QA BLOCKED verdict, preserving its output. */
+    fun suspendCompleted(taskId: String, reasonCode: String): Boolean = false
+    /** Resume only through an explicit caller-supplied, bounded revised instruction. */
+    fun resumeSuspended(taskId: String, revisedPrompt: String): Boolean = false
 }
 
 /** Adapter to an already configured model/provider; never an API-key store. */
