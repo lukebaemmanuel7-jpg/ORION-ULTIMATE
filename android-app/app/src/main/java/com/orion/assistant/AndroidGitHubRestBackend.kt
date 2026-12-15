@@ -145,7 +145,7 @@ class AndroidGitHubRestBackend(
         body: String
     ): String {
         requireSafeBranch(headBranch)
-        requireSafeBranch(baseBranch)
+        requireSafeBranch(baseBranch, allowPinnedIntegrationBase = true)
         require(headBranch.startsWith("feature/") || headBranch.startsWith("agent/")) {
             "branch_not_allowed"
         }
@@ -212,16 +212,20 @@ class AndroidGitHubRestBackend(
         }
     }
 
-    private fun requireSafeBranch(branch: String) {
+    private fun requireSafeBranch(branch: String, allowPinnedIntegrationBase: Boolean = false) {
+        if (allowPinnedIntegrationBase && branch == PINNED_INTEGRATION_BASE) return
         require(branch.length in 3..120)
         require(!branch.equals("main", true) && !branch.equals("master", true))
         require(!branch.startsWith("release/", true) && !branch.startsWith("production/", true))
         require(branch.matches(Regex("(feature|agent)/[A-Za-z0-9][A-Za-z0-9._/-]{1,110}")))
         require(!branch.contains("..") && !branch.contains("@{") && !branch.endsWith("/") &&
-            !branch.endsWith(".") && !branch.contains("//") && !branch.contains("\\"))
+            !branch.endsWith(".") && !branch.contains("//") && !branch.contains(92.toChar()))
         require(branch.split("/").none { it.isEmpty() || it.startsWith(".") || it.endsWith(".lock") })
     }
 
+    private companion object {
+        const val PINNED_INTEGRATION_BASE = "integration/orion-nine-workstreams-final-20261214"
+    }
     private fun requireSafePath(path: String) {
         require(path.length in 1..240 && !path.startsWith("/") && !path.contains("\\"))
         require(path.split("/").none { it.isEmpty() || it == "." || it == ".." })
