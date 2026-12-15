@@ -91,3 +91,6 @@ Lorsqu'une revue QA-01 valide retourne `NEEDS_WORK`, le runtime peut créer une 
 La politique CORE refuse la correction si la tâche source n'est pas terminée, si elle appartient à QA-01, ou si elle est déjà une tâche corrective. L'identifiant déterministe rend la création idempotente : une relance du Worker ne crée pas de doublon. La tâche corrective reçoit ensuite sa propre revue indépendante QA-01. Si cette seconde revue retourne encore NEEDS_WORK, le cycle s'arrête avec le statut `needs_work_limit_reached`; aucune boucle de correction n'est lancée.
 
 `BLOCKED` et les verdicts mal formés sont remontés séparément (`blocked` et `qa_invalid_verdict`) sans modifier automatiquement l'état du livrable d'origine. Une future évolution devra ajouter une transition de suspension explicite et auditée avant de pouvoir considérer BLOCKED comme un changement d'état métier.
+
+
+La supervision Android relie désormais chaque verdict QA parsé à la tâche livrée correspondante et affiche le verdict ainsi que ses constats dans la fiche de cette mission. Le journal chiffré des tâches reste la source de vérité; l'interface ne crée pas de copie d'état.
