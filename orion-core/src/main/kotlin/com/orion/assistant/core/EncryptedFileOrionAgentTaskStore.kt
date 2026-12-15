@@ -86,8 +86,18 @@ class EncryptedFileOrionAgentTaskStore(
                 stale.copy(status = OrionAgentTaskStatus.FAILED,
                     errorCode = "agent_execution_interrupted", updatedAtEpochMillis = nowEpochMillis)
             } else {
-                stale.copy(status = OrionAgentTaskStatus.QUEUED,
-                    errorCode = "agent_execution_interrupted", updatedAtEpochMillis = nowEpochMillis)
+                val recovered = OrionAgentTaskTransition(
+                    fromStatus = OrionAgentTaskStatus.RUNNING,
+                    toStatus = OrionAgentTaskStatus.QUEUED,
+                    atEpochMillis = nowEpochMillis,
+                    reasonCode = "worker_recovery"
+                )
+                stale.copy(
+                    status = OrionAgentTaskStatus.QUEUED,
+                    errorCode = "agent_execution_interrupted",
+                    updatedAtEpochMillis = nowEpochMillis,
+                    transitions = (stale.transitions + recovered).takeLast(MAX_TRANSITIONS)
+                )
             }
             dirty = true
         }
@@ -99,8 +109,28 @@ class EncryptedFileOrionAgentTaskStore(
             if (dirty) writeAll(tasks.values.toList())
             return@exclusive null
         }
-        val claimed = next.copy(status = OrionAgentTaskStatus.RUNNING,
-            attempt = next.attempt + 1, errorCode = null, updatedAtEpochMillis = nowEpochMillis)
+        val recoveredInSameTransaction = next.transitions.lastOrNull()?.let {
+            it.fromStatus == OrionAgentTaskStatus.RUNNING &&
+                it.toStatus == OrionAgentTaskStatus.QUEUED &&
+                it.reasonCode == "worker_recovery" &&
+                it.atEpochMillis == nowEpochMillis
+        } == true
+        val claimTransition = if (recoveredInSameTransaction) {
+            OrionAgentTaskTransition(
+                fromStatus = OrionAgentTaskStatus.QUEUED,
+                toStatus = OrionAgentTaskStatus.RUNNING,
+                atEpochMillis = nowEpochMillis,
+                reasonCode = "worker_reclaimed_after_recovery"
+            )
+        } else null
+        val claimed = next.copy(
+            status = OrionAgentTaskStatus.RUNNING,
+            attempt = next.attempt + 1,
+            errorCode = null,
+            updatedAtEpochMillis = nowEpochMillis,
+            transitions = if (claimTransition == null) next.transitions
+                else (next.transitions + claimTransition).takeLast(MAX_TRANSITIONS)
+        )
         tasks[claimed.id] = claimed
         writeAll(tasks.values.toList())
         claimed
