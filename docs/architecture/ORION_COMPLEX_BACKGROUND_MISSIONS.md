@@ -11,11 +11,11 @@ Le CORE applique désormais le cycle suivant :
 3. Le lot d'enfants est persisté atomiquement dans le journal chiffré.
 4. Le parent passe à l'état `WAITING_CHILDREN`; il reste ouvert pendant l'exécution des sous-tâches.
 5. WorkManager réveille séquentiellement le Worker jusqu'à épuisement de la file.
-6. Le store réconcilie les parents en attente après chaque récupération de file :
-   - tous les enfants terminés : parent `COMPLETED`, avec agrégation bornée des livrables;
+6. Le store réconcilie les parents dans la même transaction durable que la fin ou l'échec du dernier enfant (et lors de la récupération de file) :
+   - tous les enfants terminés : parent `COMPLETED`, avec agrégation bornée des livrables, sans attendre un réveil Worker supplémentaire;
    - au moins un enfant en échec ou bloqué : parent `FAILED` avec code générique `child_task_failed`;
    - enfants encore actifs : parent conservé en `WAITING_CHILDREN`.
-7. Les livrables des spécialistes non-QA déclenchent toujours une tâche QA indépendante.
+7. Les livrables des spécialistes non-QA déclenchent une tâche QA indépendante; les missions parentes agrégées terminées déclenchent également leur propre revue QA.
 
 ## Persistance et reprise
 
@@ -29,7 +29,7 @@ Le CORE applique désormais le cycle suivant :
 
 - Le Worker Android reste séquentiel et soumis aux fenêtres d'exécution et contraintes d'Android/WorkManager.
 - Il n'existe pas encore de parallélisme multi-processus, d'ordonnanceur cloud permanent ni de reprise utilisateur interactive.
-- L'agrégation actuelle est un résumé borné des sorties; une étape de synthèse dédiée par le responsable et une validation QA de niveau mission restent à ajouter.
+- L'agrégation actuelle est un résumé borné des sorties; une étape de synthèse dédiée par le responsable reste à ajouter. La revue QA de niveau mission est maintenant planifiée après la transition du parent vers `COMPLETED`.
 - Les agents n'ont pas d'accès autonome à GitHub, au shell, aux déploiements ou aux actions sensibles.
 - Aucun build, test local/CI ou essai sur appareil n'est revendiqué dans cette tranche.
 
