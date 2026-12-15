@@ -18,14 +18,14 @@ import kotlin.concurrent.withLock
  * or another OS-protected key store; this class never persists key material.
  * File locking serializes multiple instances and processes.
  */
-class EncryptedFileOrionPersistedAgentTaskStore(
+class EncryptedFileOrionAgentTaskStore(
     directory: Path,
     private val key: SecretKey,
     private val maxTasks: Int = 256,
     private val staleRunningAfterMillis: Long = 600_000L,
     private val maxAttempts: Int = 3,
     private val nowEpochMillis: () -> Long = System::currentTimeMillis
-) : OrionPersistedAgentTaskStore {
+) : OrionAgentTaskStore {
     private val root: Path
     private val file: Path
     private val lockFile: Path
