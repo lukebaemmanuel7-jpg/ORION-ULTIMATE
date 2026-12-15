@@ -58,3 +58,12 @@ Do not report GitHub access as operational, or mark agents active, until the mis
 ## Validation status
 
 Security components and adapter have not been compiled or executed in this environment. No Android build, unit test, mock-server test, live GitHub integration test, or physical-device validation is claimed. Code presence is not evidence of a passing build.
+
+
+## User confirmation screen
+
+The Android app now has a non-exported `OrionGitHubOperationReviewActivity`, reachable from Settings. A human can choose a read or write operation, inspect the exact request payload, and explicitly confirm before execution. For write operations, the activity creates a short-lived, single-use approval bound to the exact request and passes it to the CORE gateway. The activity is not registered as an agent tool, and the gateway is not registered in the agent provider registry.
+
+This is a manually operated UI flow, not autonomous agent GitHub access. The user must provision a least-privilege token in the separate security screen. Reads also require a provisioned token. All write operations still pass the CORE authorization policy and audit gate. The UI uses the CONNECT-01 declared role as the operator identity for the manually submitted request; it does not claim that an autonomous CONNECT-01 agent performed the action.
+
+The UI flow and Android components have not been compiled or tested yet. Do not provision a production token or use the write actions until code review, build, tests, and a controlled test-repository exercise have passed.
