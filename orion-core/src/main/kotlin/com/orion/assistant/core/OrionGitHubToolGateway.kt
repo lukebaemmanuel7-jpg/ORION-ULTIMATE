@@ -117,6 +117,12 @@ class OrionGitHubAuthorizationPolicy(
             !branch.equals("master", true) &&
             !branch.startsWith("release/", true) &&
             !branch.startsWith("production/", true) &&
+            !branch.contains("..") &&
+            !branch.contains("@{") &&
+            !branch.contains("//") &&
+            !branch.endsWith("/") &&
+            !branch.endsWith(".") &&
+            branch.split("/").none { it.isBlank() || it.startsWith(".") || it.endsWith(".lock") } &&
             BRANCH.matches(branch)
 
     fun isAllowedPath(path: String): Boolean {
