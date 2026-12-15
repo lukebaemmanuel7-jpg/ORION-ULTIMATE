@@ -60,36 +60,34 @@ class EncryptedFileOrionAgentTaskStore(
     }
 
     override fun claimNext(nowEpochMillis: Long): OrionAgentTask? = exclusive {
-        runCatching {
-            require(nowEpochMillis > 0)
-            val tasks = readAll().associateBy { it.id }.toMutableMap()
-            var dirty = false
-            tasks.values.toList().filter {
-                it.status == OrionAgentTaskStatus.RUNNING &&
-                    nowEpochMillis >= it.updatedAtEpochMillis &&
-                    nowEpochMillis - it.updatedAtEpochMillis >= staleRunningAfterMillis
-            }.forEach { stale ->
-                tasks[stale.id] = if (stale.attempt >= maxAttempts) {
-                    stale.copy(status = OrionAgentTaskStatus.FAILED,
-                        errorCode = "agent_execution_interrupted", updatedAtEpochMillis = nowEpochMillis)
-                } else {
-                    stale.copy(status = OrionAgentTaskStatus.QUEUED,
-                        errorCode = "agent_execution_interrupted", updatedAtEpochMillis = nowEpochMillis)
-                }
-                dirty = true
+        require(nowEpochMillis > 0)
+        val tasks = readAll().associateBy { it.id }.toMutableMap()
+        var dirty = false
+        tasks.values.toList().filter {
+            it.status == OrionAgentTaskStatus.RUNNING &&
+                nowEpochMillis >= it.updatedAtEpochMillis &&
+                nowEpochMillis - it.updatedAtEpochMillis >= staleRunningAfterMillis
+        }.forEach { stale ->
+            tasks[stale.id] = if (stale.attempt >= maxAttempts) {
+                stale.copy(status = OrionAgentTaskStatus.FAILED,
+                    errorCode = "agent_execution_interrupted", updatedAtEpochMillis = nowEpochMillis)
+            } else {
+                stale.copy(status = OrionAgentTaskStatus.QUEUED,
+                    errorCode = "agent_execution_interrupted", updatedAtEpochMillis = nowEpochMillis)
             }
-            val next = tasks.values.filter { it.status == OrionAgentTaskStatus.QUEUED }
-                .minWithOrNull(compareBy<OrionAgentTask> { it.createdAtEpochMillis }.thenBy { it.id })
-            if (next == null) {
-                if (dirty) writeAll(tasks.values.toList())
-                return@runCatching null
-            }
-            val claimed = next.copy(status = OrionAgentTaskStatus.RUNNING,
-                attempt = next.attempt + 1, errorCode = null, updatedAtEpochMillis = nowEpochMillis)
-            tasks[claimed.id] = claimed
-            writeAll(tasks.values.toList())
-            claimed
-        }.getOrNull()
+            dirty = true
+        }
+        val next = tasks.values.filter { it.status == OrionAgentTaskStatus.QUEUED }
+            .minWithOrNull(compareBy<OrionAgentTask> { it.createdAtEpochMillis }.thenBy { it.id })
+        if (next == null) {
+            if (dirty) writeAll(tasks.values.toList())
+            return@exclusive null
+        }
+        val claimed = next.copy(status = OrionAgentTaskStatus.RUNNING,
+            attempt = next.attempt + 1, errorCode = null, updatedAtEpochMillis = nowEpochMillis)
+        tasks[claimed.id] = claimed
+        writeAll(tasks.values.toList())
+        claimed
     }
 
     override fun complete(taskId: String, output: String): Boolean = exclusive {
