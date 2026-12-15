@@ -84,7 +84,7 @@ class OrionAgentHierarchyDispatcher(
         if (!children.isArray || children.size() > maxChildren) {
             return OrionAgentDelegationResult(false, errorCode = "delegation_fanout_exceeded")
         }
-        if (children.isEmpty) return OrionAgentDelegationResult(true)
+        if (children.size() == 0) return OrionAgentDelegationResult(true)
 
         val allowedIds = directReports.map { it.id }.toSet()
         val seen = mutableSetOf<String>()
