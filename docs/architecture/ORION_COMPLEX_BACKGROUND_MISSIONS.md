@@ -36,7 +36,7 @@ Le CORE applique désormais le cycle suivant :
 
 ## Preuves requises avant activation générale
 
-- Tests CORE sur parent/enfants : succès complet, échec partiel, blocage et redémarrage.
+- Tests CORE sur parent/enfants imbriqués : succès complet, échec partiel, blocage et redémarrage.
 - Vérification de migration/lecture du journal chiffré avec le nouvel état.
 - Test Android réel : application en arrière-plan, écran éteint, arrêt du processus et redémarrage.
 - Mesures RAM, batterie, durée et stockage sur l'Infinix cible.
