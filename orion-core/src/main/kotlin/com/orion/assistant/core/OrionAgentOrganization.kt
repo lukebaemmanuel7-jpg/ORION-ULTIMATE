@@ -169,6 +169,10 @@ object OrionAgentOrganization {
     fun agentsForTeam(teamId: String): List<OrionAgentRoleDefinition> =
         roleDefinitions.filter { it.teamId == teamId }
 
+    /** Only direct reports may receive work from a parent agent. */
+    fun directReports(agentId: String): List<OrionAgentRoleDefinition> =
+        roleDefinitions.filter { it.parentAgentId == agentId }
+
     /** Declarative presence never means a model adapter is installed or active. */
     fun isDeclared(agentId: String): Boolean = agentId in rolesById
 
