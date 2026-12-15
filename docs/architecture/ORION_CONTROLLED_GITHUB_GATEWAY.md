@@ -92,3 +92,7 @@ L'action `PROPOSE_PATCH` effectue un remplacement intégral via l'API GitHub Con
 - Le booléen `confirmedByUser` n'est pas une preuve cryptographique d'un geste humain; le gateway n'est toutefois pas enregistré comme outil des agents.
 - Les nouvelles modifications n'ont pas encore été compilées ni testées.
 - Aucun jeton réel n'est configuré et aucune opération GitHub n'a été exécutée depuis ORION.
+
+
+### Correction complémentaire — empreinte canonique
+L'empreinte d'une écriture est calculée à partir d'un objet JSON structuré (branche, chemin, contenu et SHA attendu), plutôt qu'une concaténation de champs avec séparateurs. Cela évite les collisions de délimitation lorsque le contenu contient lui-même ces séparateurs. La présence d'un jeton est vérifiée avant de réserver une entrée du registre; une fois la requête réseau engagée, toute issue ambiguë reste bloquée jusqu'à réconciliation humaine.
