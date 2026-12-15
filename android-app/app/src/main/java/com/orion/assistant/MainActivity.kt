@@ -2739,7 +2739,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 ) {}
             }
             if (archivedAgentTasks.size >= 40) {
-                addCard("ARCHIVES LIMITÉES", "40 entrées récentes affichées. L'export JSON contient jusqu'à 2 048 entrées archivées.") {}
+                addCard("ARCHIVES LIMITÉES", "40 entrées récentes affichées. L'export JSON contient jusqu'à 512 entrées archivées.") {}
             }
         }
 
@@ -2812,7 +2812,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun writeAgentTaskAuditExport(uri: Uri) {
         val activeTasks = agentRuntime.taskStore.snapshot()
-        val archivedTasks = agentRuntime.taskStore.archivedSnapshot(2_048)
+        val archivedTasks = agentRuntime.taskStore.archivedSnapshot(512)
         val tasks = activeTasks.map { it to false } + archivedTasks.map { it to true }
         val root = org.json.JSONObject()
             .put("format", "ORION_AGENT_TASK_AUDIT_V2")
