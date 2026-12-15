@@ -15,7 +15,7 @@ Le CORE applique désormais le cycle suivant :
    - tous les enfants terminés : parent `COMPLETED`, avec agrégation bornée des livrables, sans attendre un réveil Worker supplémentaire;
    - au moins un enfant en échec ou bloqué : parent `FAILED` avec code générique `child_task_failed`;
    - enfants encore actifs : parent conservé en `WAITING_CHILDREN`.
-7. Les livrables des spécialistes non-QA déclenchent une tâche QA indépendante; les missions parentes agrégées terminées déclenchent également leur propre revue QA.
+7. Tout livrable terminé par un agent non-QA déclenche une tâche QA indépendante, y compris une réponse directe d'un responsable de département qui n'a pas eu besoin de déléguer. Les missions parentes terminées après attente des enfants déclenchent également leur propre revue QA.
 
 ## Persistance et reprise
 
@@ -65,3 +65,10 @@ Le CORE expose `submitMission` : une mission doit cibler une équipe déclarée 
 L'écran de supervision Android permet de choisir une équipe et de saisir l'objectif. Après persistance de la mission racine, l'application demande un réveil WorkManager. Ce réveil reste soumis aux contraintes Android et ne garantit pas une exécution immédiate ou permanente. QA-01 est ajouté automatiquement par le Worker pour contrôler les livrables des spécialistes et des missions parentes.
 
 Tests CORE ajoutés pour les soumissions valides, les équipes inconnues, QA indépendant, les responsables non conformes, les équipes incompatibles et les objectifs trop longs. Exécution et compilation encore requises.
+
+
+## Couverture de la revue QA indépendante
+
+Le Worker déclenche désormais QA-01 pour chaque livrable COMPLETED produit par un agent hors de l'équipe QA, quel que soit son niveau hiérarchique. Cela couvre les responsables de département lorsqu'ils répondent directement sans créer de sous-tâches, ainsi que les spécialistes. Les parents qui passent de WAITING_CHILDREN à COMPLETED sont traités séparément après la réconciliation du store. Les tâches QA ne déclenchent pas une nouvelle revue QA, ce qui évite une boucle infinie.
+
+Cette modification étend la couverture fonctionnelle; elle n'établit pas que QA-01 s'est déjà exécuté sur un appareil. Compilation et validation runtime restent à effectuer.

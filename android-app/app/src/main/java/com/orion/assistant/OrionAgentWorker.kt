@@ -38,9 +38,10 @@ class OrionAgentWorker(
                     // The encrypted task journal remains authoritative; memory is auxiliary.
                     app.rememberCompletedTask(completed)
                     val role = com.orion.assistant.core.OrionAgentOrganization.agent(completed.agentId)
-                    if (role?.level == com.orion.assistant.core.OrionAgentOrganizationLevel.SPECIALIST &&
-                        role.teamId != "qa-01"
-                    ) {
+                    // Every non-QA deliverable is reviewed, including a department lead's
+                    // direct result when the lead did not need to delegate child tasks.
+                    // Waiting parent missions are reviewed later, after their children settle.
+                    if (role != null && role.teamId != "qa-01") {
                         val queued = app.agentRuntime.enqueueIndependentQaReview(completed, result.output)
                         if (!queued) return retryOrFail("qa_review_enqueue_failed")
                     }
