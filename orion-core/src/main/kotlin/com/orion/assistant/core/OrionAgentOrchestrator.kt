@@ -35,7 +35,7 @@ data class OrionAgentExecutionResult(
  * state transition. The CORE intentionally provides no in-memory production
  * fallback: losing queued work on process death must not be silently accepted.
  */
-interface OrionPersistedAgentTaskStore {
+interface OrionAgentTaskStore {
     fun enqueue(task: OrionPersistedAgentTask): Boolean
     fun claimNext(nowEpochMillis: Long): OrionPersistedAgentTask?
     fun complete(taskId: String, output: String): Boolean
@@ -53,7 +53,7 @@ fun interface OrionAgentAuthorization {
 }
 
 class OrionAgentOrchestrator(
-    private val store: OrionPersistedAgentTaskStore,
+    private val store: OrionAgentTaskStore,
     private val executor: OrionAgentExecutor,
     private val authorization: OrionAgentAuthorization,
     private val nowEpochMillis: () -> Long = System::currentTimeMillis,
