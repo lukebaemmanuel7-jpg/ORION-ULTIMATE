@@ -24,12 +24,15 @@ class EncryptedFileOrionAgentTaskStore(
     private val maxTasks: Int = 256,
     private val staleRunningAfterMillis: Long = 600_000L,
     private val maxAttempts: Int = 3,
-    private val nowEpochMillis: () -> Long = System::currentTimeMillis
+    private val nowEpochMillis: () -> Long = System::currentTimeMillis,
+    private val archiveEnabled: Boolean = true
 ) : OrionAgentTaskStore {
     private val root: Path
     private val file: Path
     private val lockFile: Path
     private val processLock: ReentrantLock
+    private val maxFileBytes: Long get() = if (archiveEnabled) 8L * 1024 * 1024 else 32L * 1024 * 1024
+    private var archiveStore: EncryptedFileOrionAgentTaskStore? = null
 
     init {
         require(key.algorithm.equals("AES", ignoreCase = true))
@@ -47,6 +50,17 @@ class EncryptedFileOrionAgentTaskStore(
         file = root.resolve("agent-tasks.enc")
         lockFile = root.resolve(".agent-tasks.lock")
         processLock = JVM_LOCKS.computeIfAbsent(root) { ReentrantLock() }
+        if (archiveEnabled) {
+            archiveStore = EncryptedFileOrionAgentTaskStore(
+                directory = root.resolve("archive"),
+                key = key,
+                maxTasks = 512,
+                staleRunningAfterMillis = staleRunningAfterMillis,
+                maxAttempts = maxAttempts,
+                nowEpochMillis = nowEpochMillis,
+                archiveEnabled = false
+            )
+        }
     }
 
     override fun enqueue(task: OrionPersistedAgentTask): Boolean = enqueueBatch(listOf(task))
@@ -71,6 +85,69 @@ class EncryptedFileOrionAgentTaskStore(
             writeAll(tasks.values.toList())
             true
         }.getOrDefault(false)
+    }
+
+    override fun archiveTerminalMissions(olderThanEpochMillis: Long, maxMissions: Int): Int = exclusive {
+        require(olderThanEpochMillis > 0)
+        require(maxMissions in 1..100)
+        val archive = archiveStore ?: return@exclusive 0
+        val active = readAll().associateBy { it.id }.toMutableMap()
+        if (active.isEmpty()) return@exclusive 0
+        val terminal = setOf(
+            OrionAgentTaskStatus.COMPLETED,
+            OrionAgentTaskStatus.FAILED,
+            OrionAgentTaskStatus.BLOCKED,
+            OrionAgentTaskStatus.SUSPENDED
+        )
+        fun rootId(task: OrionPersistedAgentTask): String? {
+            var cursor = task
+            val visited = mutableSetOf<String>()
+            while (true) {
+                val parentId = cursor.parentTaskId ?: break
+                if (!visited.add(cursor.id)) return null
+                cursor = active[parentId] ?: return null
+            }
+            return cursor.id
+        }
+        val groups = active.values.mapNotNull { task -> rootId(task)?.let { it to task } }
+            .groupBy({ it.first }, { it.second })
+            .values
+            .filter { group ->
+                group.isNotEmpty() &&
+                    group.all { it.status in terminal && it.updatedAtEpochMillis <= olderThanEpochMillis } &&
+                    group.all { task -> task.parentTaskId == null || group.any { parent -> parent.id == task.parentTaskId } }
+            }
+            .sortedBy { group -> group.maxOf { it.updatedAtEpochMillis } }
+        var archivedMissions = 0
+        for (group in groups) {
+            if (archivedMissions >= maxMissions) break
+            val committed = runCatching {
+                archive.exclusive {
+                    val archived = archive.readAll().associateBy { it.id }.toMutableMap()
+                    if (group.any { task -> archived[task.id]?.let { it != task } == true }) {
+                        false
+                    } else if (archived.size + group.count { it.id !in archived } > archive.maxTasks) {
+                        false
+                    } else {
+                        group.forEach { archived.putIfAbsent(it.id, it) }
+                        archive.writeAll(archived.values.toList())
+                        true
+                    }
+                }.also { copied ->
+                    if (copied) {
+                        group.forEach { active.remove(it.id) }
+                        writeAll(active.values.toList())
+                    }
+                }
+            }.getOrDefault(false)
+            if (committed) archivedMissions += 1
+        }
+        archivedMissions
+    }
+
+    override fun archivedSnapshot(limit: Int): List<OrionPersistedAgentTask> {
+        if (limit <= 0) return emptyList()
+        return archiveStore?.snapshot()?.takeLast(limit.coerceAtMost(512)).orEmpty()
     }
 
     override fun claimNext(nowEpochMillis: Long): OrionPersistedAgentTask? = exclusive {
@@ -387,7 +464,7 @@ class EncryptedFileOrionAgentTaskStore(
         if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) return emptyList()
         require(!Files.isSymbolicLink(file) && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
         val size = Files.size(file)
-        require(size in 44L..(8L * 1024 * 1024))
+        require(size in 44L..maxFileBytes)
         val input = DataInputStream(ByteArrayInputStream(Files.readAllBytes(file)))
         val magic = ByteArray(MAGIC.size).also(input::readFully)
         require(magic.contentEquals(MAGIC))
@@ -439,7 +516,9 @@ class EncryptedFileOrionAgentTaskStore(
         val previous = if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) readAll().associateBy { it.id } else emptyMap()
         val audited = tasks.map { task ->
             val old = previous[task.id]
-            if (old == null || old.status != task.status) {
+            if (old == null && !archiveEnabled) {
+                task.copy(transitions = task.transitions.takeLast(MAX_TRANSITIONS))
+            } else if (old == null || old.status != task.status) {
                 val event = OrionAgentTaskTransition(
                     fromStatus = old?.status,
                     toStatus = task.status,
@@ -494,7 +573,7 @@ class EncryptedFileOrionAgentTaskStore(
                 out.write(MAGIC); out.writeInt(VERSION); out.write(nonce); out.write(encrypted)
             }
         }.toByteArray()
-        require(bytes.size <= 8 * 1024 * 1024)
+        require(bytes.size.toLong() <= maxFileBytes)
         val temporary = root.resolve(".agent-tasks." + UUID.randomUUID() + ".tmp")
         try {
             FileChannel.open(temporary, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE).use { channel ->

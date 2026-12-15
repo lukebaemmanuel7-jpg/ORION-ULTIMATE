@@ -2609,6 +2609,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { showNewAgentMissionDialog() }
         })
         val agentTasks = agentRuntime.taskStore.snapshot()
+        val archivedAgentTasks = agentRuntime.taskStore.archivedSnapshot(40)
         val qaReviewsByTask = agentTasks
             .filter { it.teamId == "qa-01" && it.parentTaskId != null }
             .mapNotNull { qaTask ->
@@ -2631,6 +2632,32 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         content.addView(makeButton("EXPORTER L'HISTORIQUE DES AGENTS (JSON)").apply {
             setOnClickListener { launchAgentTaskAuditExport() }
+        })
+        content.addView(makeButton("ARCHIVER LES MISSIONS TERMINÉES DE PLUS DE 30 JOURS").apply {
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Archiver les anciennes missions ?")
+                    .setMessage("Les arbres de missions entièrement terminés depuis au moins 30 jours seront déplacés vers un second journal chiffré. Aucun prompt ni livrable ne sera supprimé. Les missions encore actives ou incomplètes resteront dans la file.")
+                    .setNegativeButton("Annuler", null)
+                    .setPositiveButton("Archiver") { _, _ ->
+                        runtimeExecutor.execute {
+                            val cutoff = System.currentTimeMillis() - 30L * 24L * 60L * 60L * 1_000L
+                            val count = agentRuntime.taskStore.archiveTerminalMissions(cutoff, maxMissions = 20)
+                            runOnUiThread {
+                                if (!isFinishing && !isDestroyed) {
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        if (count > 0) "$count mission(s) archivée(s) dans le journal chiffré."
+                                        else "Aucune mission complète éligible à l'archivage.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                    showMemory()
+                                }
+                            }
+                        }
+                    }
+                    .show()
+            }
         })
         if (agentTasks.isEmpty()) {
             addCard("AUCUNE TÂCHE D'AGENT", "Aucune mission n'est actuellement enregistrée dans le journal chiffré des agents.") {}
@@ -2697,6 +2724,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     Toast.makeText(this@MainActivity, "Réveil de la file demandé à WorkManager.", Toast.LENGTH_SHORT).show()
                 }
             })
+        }
+
+        addTitle("ARCHIVES DES MISSIONS")
+        if (archivedAgentTasks.isEmpty()) {
+            addCard("AUCUNE MISSION ARCHIVÉE", "Les missions archivées restent conservées dans un second journal chiffré.") {}
+        } else {
+            archivedAgentTasks.asReversed().take(20).forEach { archived ->
+                addCard(
+                    "ARCHIVÉE — ${archived.status.name} — ${archived.id}",
+                    "Équipe : ${archived.teamId} • Agent : ${archived.agentId}\n" +
+                        "Transitions conservées : ${archived.transitions.size}/32 • " +
+                        "Mise à jour : ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(archived.updatedAtEpochMillis))}"
+                ) {}
+            }
+            if (archivedAgentTasks.size >= 40) {
+                addCard("ARCHIVES LIMITÉES", "40 entrées récentes affichées. L'export JSON contient jusqu'à 512 entrées archivées.") {}
+            }
         }
 
         addTitle("MISSIONS DU CORE")
@@ -2767,13 +2811,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun writeAgentTaskAuditExport(uri: Uri) {
-        val tasks = agentRuntime.taskStore.snapshot()
+        val activeTasks = agentRuntime.taskStore.snapshot()
+        val archivedTasks = agentRuntime.taskStore.archivedSnapshot(512)
+        val tasks = activeTasks.map { it to false } + archivedTasks.map { it to true }
         val root = org.json.JSONObject()
-            .put("format", "ORION_AGENT_TASK_AUDIT_V1")
+            .put("format", "ORION_AGENT_TASK_AUDIT_V2")
             .put("exportedAtEpochMillis", System.currentTimeMillis())
             .put("taskCount", tasks.size)
+            .put("activeTaskCount", activeTasks.size)
+            .put("archivedTaskCount", archivedTasks.size)
         val entries = JSONArray()
-        tasks.sortedBy { it.createdAtEpochMillis }.forEach { task ->
+        tasks.sortedBy { it.first.createdAtEpochMillis }.forEach { (task, archived) ->
             val transitions = JSONArray()
             task.transitions.forEach { event ->
                 transitions.put(
@@ -2795,6 +2843,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .put("updatedAtEpochMillis", task.updatedAtEpochMillis)
                     .put("parentTaskId", task.parentTaskId ?: org.json.JSONObject.NULL)
                     .put("errorCode", task.errorCode ?: org.json.JSONObject.NULL)
+                    .put("archived", archived)
                     .put("transitions", transitions)
             )
         }
@@ -2811,7 +2860,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         result.onSuccess { checksum ->
             Toast.makeText(
                 this,
-                "Historique exporté (${tasks.size} tâches). SHA-256 : $checksum",
+                "Historique exporté (${activeTasks.size} actives, ${archivedTasks.size} archivées). SHA-256 : $checksum",
                 Toast.LENGTH_LONG
             ).show()
         }.onFailure {

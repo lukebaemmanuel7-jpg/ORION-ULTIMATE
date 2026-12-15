@@ -87,6 +87,49 @@ class EncryptedFileOrionAgentTaskStoreTest {
         )
     }
 
+    @Test fun archivesWholeCompletedMissionTreeAndSurvivesRestart() {
+        val root = Files.createTempDirectory("orion-agent-archive")
+        val secret = key()
+        val store = EncryptedFileOrionAgentTaskStore(
+            root,
+            secret,
+            nowEpochMillis = { 1_800_000_000_400L }
+        )
+        val parent = task()
+        assertTrue(store.enqueue(parent))
+        assertNotNull(store.claimNext(1_800_000_000_100L))
+        val child = task("task-child", 1_800_000_000_200L).copy(
+            agentId = "core.contracts",
+            parentTaskId = parent.id
+        )
+        assertTrue(store.enqueueBatch(listOf(child)))
+        assertTrue(store.awaitChildren(parent.id))
+        val claimedChild = assertNotNull(store.claimNext(1_800_000_000_300L))
+        assertTrue(store.complete(claimedChild.id, "Child completed"))
+        assertEquals(OrionAgentTaskStatus.COMPLETED, store.snapshot().single { it.id == parent.id }.status)
+
+        assertEquals(1, store.archiveTerminalMissions(Long.MAX_VALUE, maxMissions = 10))
+        assertTrue(store.snapshot().isEmpty())
+        val archived = store.archivedSnapshot()
+        assertEquals(setOf(parent.id, child.id), archived.map { it.id }.toSet())
+        assertEquals(parent.id, archived.single { it.id == child.id }.parentTaskId)
+        assertEquals(0, store.archiveTerminalMissions(Long.MAX_VALUE, maxMissions = 10))
+        assertEquals(2, store.archivedSnapshot().size)
+
+        val reopened = EncryptedFileOrionAgentTaskStore(root, secret)
+        assertTrue(reopened.snapshot().isEmpty())
+        assertEquals(setOf(parent.id, child.id), reopened.archivedSnapshot().map { it.id }.toSet())
+    }
+
+    @Test fun doesNotArchiveNonTerminalMissions() {
+        val root = Files.createTempDirectory("orion-agent-archive-active")
+        val store = EncryptedFileOrionAgentTaskStore(root, key())
+        assertTrue(store.enqueue(task()))
+        assertEquals(0, store.archiveTerminalMissions(Long.MAX_VALUE))
+        assertEquals(1, store.snapshot().size)
+        assertTrue(store.archivedSnapshot().isEmpty())
+    }
+
     @Test fun twoStoreInstancesCannotClaimTheSameTask() {
         val root = Files.createTempDirectory("orion-agent-concurrency")
         val secret = key()

@@ -61,6 +61,10 @@ interface OrionAgentTaskStore {
     fun retryFailed(taskId: String, revisedPrompt: String): Boolean = false
     /** Requeue only allowlisted authorization/provider blocks; execution rechecks every permission. */
     fun retryBlocked(taskId: String, revisedPrompt: String): Boolean = false
+    /** Move complete terminal mission trees to the separate encrypted archive. */
+    fun archiveTerminalMissions(olderThanEpochMillis: Long, maxMissions: Int = 20): Int = 0
+    /** Read-only archive snapshot; the active queue remains the execution source of truth. */
+    fun archivedSnapshot(limit: Int = 40): List<OrionPersistedAgentTask> = emptyList()
 }
 
 /** Adapter to an already configured model/provider; never an API-key store. */
