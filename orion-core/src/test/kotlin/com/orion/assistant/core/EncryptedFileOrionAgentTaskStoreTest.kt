@@ -1,6 +1,15 @@
 package com.orion.assistant.core
 
 import java.nio.file.Files
+import java.nio.file.Path
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
+import java.io.FileOutputStream
+import java.nio.ByteBuffer
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import javax.crypto.KeyGenerator
@@ -479,4 +488,109 @@ class EncryptedFileOrionAgentTaskStoreTest {
         assertTrue(persisted.transitions.all { it.reasonCode.matches(Regex("[a-z][a-z0-9_.-]{1,63}")) })
         assertFalse(persisted.transitions.toString().contains("Inspect existing contracts"))
     }
+
+    private fun writeLegacySnapshot(
+        root: Path,
+        secret: SecretKey,
+        version: Int,
+        tasks: List<OrionPersistedAgentTask>
+    ) {
+        require(version == 1 || version == 2)
+        val magic = byteArrayOf(0x4f, 0x52, 0x41, 0x47, 0x54, 0x53, 0x4b, 0x31)
+        val plain = ByteArrayOutputStream()
+        DataOutputStream(plain).use { out ->
+            out.writeInt(tasks.size)
+            tasks.forEach { task ->
+                fun writeText(value: String) {
+                    val bytes = value.toByteArray(Charsets.UTF_8)
+                    out.writeInt(bytes.size)
+                    out.write(bytes)
+                }
+                writeText(task.id)
+                writeText(task.teamId)
+                writeText(task.agentId)
+                writeText(task.title)
+                writeText(task.prompt)
+                out.writeLong(task.createdAtEpochMillis)
+                writeText(task.status.name)
+                out.writeInt(task.attempt)
+                out.writeBoolean(task.output != null)
+                task.output?.let(::writeText)
+                out.writeBoolean(task.errorCode != null)
+                task.errorCode?.let(::writeText)
+                out.writeLong(task.updatedAtEpochMillis)
+                if (version >= 2) {
+                    out.writeBoolean(task.parentTaskId != null)
+                    task.parentTaskId?.let(::writeText)
+                }
+            }
+        }
+        val nonce = ByteArray(12).also(SecureRandom()::nextBytes)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, secret, GCMParameterSpec(128, nonce))
+        cipher.updateAAD(magic + ByteBuffer.allocate(4).putInt(version).array())
+        val encrypted = cipher.doFinal(plain.toByteArray())
+        DataOutputStream(FileOutputStream(root.resolve("agent-tasks.enc").toFile())).use { out ->
+            out.write(magic)
+            out.writeInt(version)
+            out.write(nonce)
+            out.write(encrypted)
+        }
+    }
+
+    @Test fun migratesLegacyVersionOneWithoutLosingQueuedTask() {
+        val root = Files.createTempDirectory("orion-agent-v1-migration")
+        val secret = key()
+        val legacy = task("task-legacy-v1")
+        writeLegacySnapshot(root, secret, 1, listOf(legacy))
+
+        val migrated = EncryptedFileOrionAgentTaskStore(root, secret)
+        val beforeWrite = migrated.snapshot().single()
+        assertEquals(legacy.id, beforeWrite.id)
+        assertEquals(legacy.prompt, beforeWrite.prompt)
+        assertNull(beforeWrite.parentTaskId)
+        assertTrue(beforeWrite.transitions.isEmpty())
+
+        assertEquals(OrionAgentTaskStatus.RUNNING, migrated.claimNext(1_800_000_000_100L)?.status)
+        val reopened = EncryptedFileOrionAgentTaskStore(root, secret)
+        assertEquals(OrionAgentTaskStatus.RUNNING, reopened.snapshot().single().status)
+        assertEquals(listOf("worker_claimed"), reopened.snapshot().single().transitions.map { it.reasonCode })
+        val header = Files.readAllBytes(root.resolve("agent-tasks.enc"))
+        assertEquals(3, ByteBuffer.wrap(header, 8, 4).int)
+    }
+
+    @Test fun migratesLegacyVersionTwoAndPreservesParentLinks() {
+        val root = Files.createTempDirectory("orion-agent-v2-migration")
+        val secret = key()
+        val parent = task("task-legacy-parent")
+        val child = task("task-legacy-child", 1_800_000_000_100L).copy(
+            agentId = "core.contracts",
+            parentTaskId = parent.id
+        )
+        writeLegacySnapshot(root, secret, 2, listOf(parent, child))
+
+        val migrated = EncryptedFileOrionAgentTaskStore(root, secret)
+        val beforeWrite = migrated.snapshot()
+        assertEquals(parent.id, beforeWrite.single { it.id == child.id }.parentTaskId)
+        assertTrue(beforeWrite.all { it.transitions.isEmpty() })
+
+        assertNotNull(migrated.claimNext(1_800_000_000_200L))
+        val reopened = EncryptedFileOrionAgentTaskStore(root, secret)
+        val afterWrite = reopened.snapshot()
+        assertEquals(parent.id, afterWrite.single { it.id == child.id }.parentTaskId)
+        assertEquals(3, ByteBuffer.wrap(Files.readAllBytes(root.resolve("agent-tasks.enc")), 8, 4).int)
+    }
+
+    @Test fun refusesArchiveWhenExistingArchiveIsCorruptAndKeepsActiveMission() {
+        val root = Files.createTempDirectory("orion-agent-archive-corrupt")
+        val store = EncryptedFileOrionAgentTaskStore(root, key())
+        assertTrue(store.enqueue(task("task-kept-active")))
+        val archiveFile = root.resolve("archive").resolve("agent-tasks.enc")
+        Files.write(archiveFile, byteArrayOf(1, 2, 3))
+
+        assertEquals(0, store.archiveTerminalMissions(Long.MAX_VALUE))
+        assertEquals("task-kept-active", store.snapshot().single().id)
+        assertTrue(store.archivedSnapshot().isEmpty())
+    }
+
 }
