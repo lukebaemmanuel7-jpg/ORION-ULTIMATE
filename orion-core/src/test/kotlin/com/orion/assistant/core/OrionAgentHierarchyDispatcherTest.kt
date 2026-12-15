@@ -23,6 +23,13 @@ class OrionAgentHierarchyDispatcherTest {
             batch.forEach { tasks[it.id] = it }
             return true
         }
+        override fun awaitChildren(taskId: String): Boolean {
+            val current = tasks[taskId] ?: return false
+            if (current.status != OrionAgentTaskStatus.RUNNING ||
+                tasks.values.none { it.parentTaskId == taskId }) return false
+            tasks[taskId] = current.copy(status = OrionAgentTaskStatus.WAITING_CHILDREN)
+            return true
+        }
         override fun claimNext(nowEpochMillis: Long): OrionPersistedAgentTask? {
             val next = tasks.values.firstOrNull { it.status == OrionAgentTaskStatus.QUEUED } ?: return null
             return next.copy(status = OrionAgentTaskStatus.RUNNING, attempt = next.attempt + 1,
@@ -129,7 +136,8 @@ class OrionAgentHierarchyDispatcherTest {
             createdAtEpochMillis = 1_800_000_000_000L
         )))
         val result = orchestrator.runNext()
-        assertEquals(OrionAgentTaskStatus.COMPLETED, result?.status)
+        assertEquals(OrionAgentTaskStatus.WAITING_CHILDREN, result?.status)
+        assertEquals(OrionAgentTaskStatus.WAITING_CHILDREN, store.tasks.getValue("task-lead").status)
         val child = store.tasks.values.single { it.parentTaskId == "task-lead" }
         assertEquals("core.contracts", child.agentId)
         assertTrue(child.prompt.startsWith(OrionAgentDelegationProtocol.REQUEST_PREFIX))
