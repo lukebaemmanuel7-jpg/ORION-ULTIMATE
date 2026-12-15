@@ -164,32 +164,40 @@ class EncryptedFileOrionAgentTaskStore(
         nowEpochMillis: Long
     ): Boolean {
         var changed = false
-        tasks.values.filter { it.status == OrionAgentTaskStatus.WAITING_CHILDREN }.toList().forEach { parent ->
-            val children = tasks.values.filter { it.parentTaskId == parent.id }
-            if (children.isNotEmpty() && children.all {
-                    it.status in setOf(OrionAgentTaskStatus.COMPLETED, OrionAgentTaskStatus.FAILED, OrionAgentTaskStatus.BLOCKED)
-                }) {
-                val failed = children.filter { it.status != OrionAgentTaskStatus.COMPLETED }
-                tasks[parent.id] = if (failed.isEmpty()) {
-                    val summary = children.sortedBy { it.createdAtEpochMillis }
-                        .joinToString("\n") { "• ${it.title}: ${it.output.orEmpty().take(4_000)}" }
-                        .take(MAX_OUTPUT)
-                    parent.copy(
-                        status = OrionAgentTaskStatus.COMPLETED,
-                        output = "Travaux délégués terminés (${children.size}/${children.size}).\n$summary",
-                        errorCode = null,
-                        updatedAtEpochMillis = nowEpochMillis
-                    )
-                } else {
-                    parent.copy(
-                        status = OrionAgentTaskStatus.FAILED,
-                        errorCode = "child_task_failed",
-                        updatedAtEpochMillis = nowEpochMillis
-                    )
+        var passChanged: Boolean
+        // A leaf completion may unlock a child mission and, in turn, its parent.
+        // Iterate to a fixed point so arbitrarily nested (bounded) hierarchies
+        // settle in this same encrypted write transaction.
+        do {
+            passChanged = false
+            tasks.values.filter { it.status == OrionAgentTaskStatus.WAITING_CHILDREN }.toList().forEach { parent ->
+                val children = tasks.values.filter { it.parentTaskId == parent.id }
+                if (children.isNotEmpty() && children.all {
+                        it.status in setOf(OrionAgentTaskStatus.COMPLETED, OrionAgentTaskStatus.FAILED, OrionAgentTaskStatus.BLOCKED)
+                    }) {
+                    val failed = children.filter { it.status != OrionAgentTaskStatus.COMPLETED }
+                    tasks[parent.id] = if (failed.isEmpty()) {
+                        val summary = children.sortedBy { it.createdAtEpochMillis }
+                            .joinToString("\\n") { "• ${it.title}: ${it.output.orEmpty().take(4_000)}" }
+                            .take(MAX_OUTPUT)
+                        parent.copy(
+                            status = OrionAgentTaskStatus.COMPLETED,
+                            output = "Travaux délégués terminés (${children.size}/${children.size}).\\n$summary",
+                            errorCode = null,
+                            updatedAtEpochMillis = nowEpochMillis
+                        )
+                    } else {
+                        parent.copy(
+                            status = OrionAgentTaskStatus.FAILED,
+                            errorCode = "child_task_failed",
+                            updatedAtEpochMillis = nowEpochMillis
+                        )
+                    }
+                    changed = true
+                    passChanged = true
                 }
-                changed = true
             }
-        }
+        } while (passChanged)
         return changed
     }
 
