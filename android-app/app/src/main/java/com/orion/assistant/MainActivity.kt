@@ -2607,6 +2607,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { showNewAgentMissionDialog() }
         })
         val agentTasks = agentRuntime.taskStore.snapshot()
+        val qaReviewsByTask = agentTasks
+            .filter { it.teamId == "qa-01" && it.parentTaskId != null }
+            .mapNotNull { qaTask ->
+                val verdict = com.orion.assistant.core.OrionQaVerdictProtocol.parse(qaTask.output)
+                verdict?.let { qaTask.parentTaskId!! to it }
+            }.toMap()
         val agentCounts = agentTasks.groupingBy { it.status }.eachCount()
         addCard(
             "FILE D'EXÉCUTION — ${agentTasks.size} tâche(s)",
@@ -2629,6 +2635,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     append("\nTentatives : ").append(task.attempt)
                     append(" • Mise à jour : ").append(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(task.updatedAtEpochMillis)))
                     task.parentTaskId?.let { append("\nMission parente : ").append(it) }
+                    qaReviewsByTask[task.id]?.let { review ->
+                        append("\nRevue QA-01 : ").append(review.verdict.name)
+                        review.findings.forEach { append("\n• ").append(it) }
+                    }
                     task.errorCode?.let { append("\nErreur : ").append(it) }
                     task.output?.takeIf { it.isNotBlank() }?.let {
                         append("\n\nLivrable :\n").append(it.take(1_200))
