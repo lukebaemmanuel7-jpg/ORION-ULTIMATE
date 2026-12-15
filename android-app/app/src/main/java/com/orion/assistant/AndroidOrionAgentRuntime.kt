@@ -84,9 +84,6 @@ class AndroidOrionAgentRuntime private constructor(
         ).toString().lowercase()
         if (taskStore.snapshot().any { it.id == stableId }) return true
         val objective = """
-            Réalise une revue QA indépendante du livrable ou de la mission terminée ci-dessous.
-            Vérifie la cohérence, les preuves réellement fournies, les limites et les risques.
-            Ne prétends pas avoir exécuté des tests ou inspecté des fichiers non fournis.
             Tu es QA-01, responsable de la décision indépendante. Examine directement ce livrable;
             ne délègue pas cette revue. Ne prétends jamais avoir exécuté des tests ou inspecté
             des fichiers non fournis. Distingue faits, preuves, hypothèses et limites.
