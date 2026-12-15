@@ -1,6 +1,8 @@
 #include <jni.h>
 #include <android/log.h>
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <mutex>
 #include <string>
@@ -13,6 +15,29 @@ llama_model * model = nullptr;
 llama_context * context = nullptr;
 bool backend_ready = false;
 uint32_t active_context_size = 0;
+std::atomic<int64_t> generation_deadline_ns{0};
+constexpr int64_t GENERATION_TIMEOUT_NS = 90LL * 1000LL * 1000LL * 1000LL;
+int64_t monotonic_now_ns() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+bool generation_abort_callback(void *) {
+    const int64_t deadline = generation_deadline_ns.load(std::memory_order_relaxed);
+    return deadline > 0 && monotonic_now_ns() >= deadline;
+}
+bool generation_timed_out() {
+    const int64_t deadline = generation_deadline_ns.load(std::memory_order_relaxed);
+    return deadline > 0 && monotonic_now_ns() >= deadline;
+}
+struct GenerationDeadlineGuard {
+    GenerationDeadlineGuard() {
+        generation_deadline_ns.store(monotonic_now_ns() + GENERATION_TIMEOUT_NS,
+                                     std::memory_order_relaxed);
+    }
+    ~GenerationDeadlineGuard() {
+        generation_deadline_ns.store(0, std::memory_order_relaxed);
+    }
+};
 void unload_locked() {
     if (context) { llama_free(context); context = nullptr; }
     active_context_size = 0;
@@ -44,6 +69,8 @@ Java_com_orion_assistant_NativeLlamaEngine_nativeLoadModel(JNIEnv * env, jobject
     cp.n_batch = 128;
     cp.n_threads = std::clamp(thread_count, 1, 4);
     cp.n_threads_batch = std::clamp(thread_count, 1, 4);
+    cp.abort_callback = generation_abort_callback;
+    cp.abort_callback_data = nullptr;
     context = llama_init_from_model(model, cp);
     if (context) active_context_size = cp.n_ctx;
     if (!context) { LOGE("Unable to create inference context"); unload_locked(); return JNI_FALSE; }
@@ -56,6 +83,7 @@ Java_com_orion_assistant_NativeLlamaEngine_nativeGenerate(JNIEnv * env, jobject,
     const std::string prompt = to_string(env, prompt_value);
     if (prompt.empty()) return env->NewStringUTF("");
     if (prompt.size() > static_cast<size_t>(INT32_MAX) || active_context_size < 2) return nullptr;
+    GenerationDeadlineGuard deadline_guard;
     const llama_vocab * vocab = llama_model_get_vocab(model);
     std::vector<llama_token> tokens(std::max<size_t>(prompt.size() + 16, 64));
     int32_t count = llama_tokenize(vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()), tokens.data(), static_cast<int32_t>(tokens.size()), true, true);
@@ -64,7 +92,7 @@ Java_com_orion_assistant_NativeLlamaEngine_nativeGenerate(JNIEnv * env, jobject,
         count = llama_tokenize(vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()), tokens.data(), static_cast<int32_t>(tokens.size()), true, true);
     }
     if (count <= 0 || count > static_cast<int32_t>(tokens.size()) ||
-        static_cast<uint32_t>(count) >= active_context_size) return nullptr;
+        static_cast<uint32_t>(count) >= active_context_size || generation_timed_out()) return nullptr;
     llama_memory_clear(llama_get_memory(context));
     llama_batch batch = llama_batch_init(count, 0, 1);
     if (!batch.token) return nullptr;
@@ -74,7 +102,10 @@ Java_com_orion_assistant_NativeLlamaEngine_nativeGenerate(JNIEnv * env, jobject,
         batch.n_seq_id[i] = 1; batch.seq_id[i][0] = 0;
         batch.logits[i] = (i == count - 1);
     }
-    if (llama_decode(context, batch) != 0) { llama_batch_free(batch); return nullptr; }
+    if (llama_decode(context, batch) != 0 || generation_timed_out()) {
+        llama_batch_free(batch);
+        return nullptr;
+    }
     auto sp = llama_sampler_chain_default_params();
     llama_sampler * sampler = llama_sampler_chain_init(sp);
     if (!sampler) { llama_batch_free(batch); return nullptr; }
@@ -101,10 +132,14 @@ Java_com_orion_assistant_NativeLlamaEngine_nativeGenerate(JNIEnv * env, jobject,
         batch.n_tokens = 1; batch.token[0] = token;
         batch.pos[0] = count + i; batch.n_seq_id[0] = 1;
         batch.seq_id[0][0] = 0; batch.logits[0] = true;
-        if (llama_decode(context, batch) != 0) break;
+        if (llama_decode(context, batch) != 0 || generation_timed_out()) break;
     }
     llama_sampler_free(sampler);
     llama_batch_free(batch);
+    if (generation_timed_out()) {
+        LOGE("Native GGUF generation exceeded the 90-second deadline");
+        return nullptr;
+    }
     return env->NewStringUTF(output.c_str());
 }
 extern "C" JNIEXPORT void JNICALL
