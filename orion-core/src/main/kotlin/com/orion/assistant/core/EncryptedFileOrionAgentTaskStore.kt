@@ -184,10 +184,15 @@ class EncryptedFileOrionAgentTaskStore(
             val tasks = readAll().associateBy { it.id }.toMutableMap()
             val current = tasks[taskId] ?: return@runCatching false
             if (current.status != OrionAgentTaskStatus.SUSPENDED) return@runCatching false
+            val priorOutput = current.output.orEmpty().take(4_000)
+            val contextHeader = "CONTEXTE DE REPRISE QA-01\\nMotif : ${current.errorCode}\\nLivrable précédent :\\n"
+            val available = (MAX_PROMPT - contextHeader.length - priorOutput.length - revisedPrompt.length - 8).coerceAtLeast(0)
+            val resumedPrompt = contextHeader + priorOutput + "\\n\\nInstructions révisées :\\n" +
+                revisedPrompt.take(available)
             val now = nowEpochMillis()
             tasks[taskId] = current.copy(
                 status = OrionAgentTaskStatus.QUEUED,
-                prompt = revisedPrompt,
+                prompt = resumedPrompt,
                 output = null,
                 errorCode = null,
                 updatedAtEpochMillis = now
