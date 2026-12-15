@@ -4,6 +4,7 @@ import android.content.Context
 import com.orion.assistant.core.OrionModelGateway
 import com.orion.assistant.core.OrionModelRequest
 import com.orion.assistant.core.OrionModelResult
+import com.orion.assistant.core.OrionModelMemoryAdmissionPolicy
 import java.io.File
 
 /** Native llama.cpp inference; GGUF weights are user-imported into app-private storage. */
@@ -14,7 +15,8 @@ class NativeGgufModelGateway(private val context: Context) : OrionModelGateway {
     private var loadedPath: String? = null
     private var loadedLength: Long = -1L
     private var loadedModifiedAt: Long = -1L
-    fun hasImportedModel(): Boolean = modelFile.isFile && modelFile.length() >= MIN_MODEL_BYTES
+    fun hasImportedModel(): Boolean = modelFile.isFile &&
+        modelFile.length() in MIN_MODEL_BYTES..MAX_MODEL_BYTES
     fun modelDescription(): String = if (hasImportedModel()) modelFile.name + " · " +
         (modelFile.length() / (1024 * 1024)) + " Mo" else "Aucun modèle GGUF importé"
 
@@ -22,8 +24,9 @@ class NativeGgufModelGateway(private val context: Context) : OrionModelGateway {
         if (!NativeLlamaEngine.available || !hasImportedModel()) return null
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
-        if (memory.availMem < MIN_AVAILABLE_RAM_BYTES) return null
         val currentLength = modelFile.length()
+        val requiredMemory = OrionModelMemoryAdmissionPolicy.minimumAvailableBytes(currentLength) ?: return null
+        if (memory.availMem < requiredMemory) return null
         val currentModifiedAt = modelFile.lastModified()
         if (loadedPath != modelFile.absolutePath || loadedLength != currentLength || loadedModifiedAt != currentModifiedAt) {
             engine.nativeUnload()
@@ -60,6 +63,5 @@ class NativeGgufModelGateway(private val context: Context) : OrionModelGateway {
         const val THREADS = 2
         const val MIN_MODEL_BYTES = 16L * 1024 * 1024
         const val MAX_MODEL_BYTES = 2L * 1024 * 1024 * 1024
-        const val MIN_AVAILABLE_RAM_BYTES = 700L * 1024 * 1024
     }
 }
