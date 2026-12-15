@@ -1,0 +1,251 @@
+package com.orion.assistant.core
+
+import java.io.*
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.nio.file.*
+import java.security.SecureRandom
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.locks.ReentrantLock
+import javax.crypto.Cipher
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import kotlin.concurrent.withLock
+
+/**
+ * Encrypted durable store. The host supplies an AES key from Android Keystore
+ * or another OS-protected key store; this class never persists key material.
+ * File locking serializes multiple instances and processes.
+ */
+class EncryptedFileOrionAgentTaskStore(
+    directory: Path,
+    private val key: SecretKey,
+    private val maxTasks: Int = 256,
+    private val staleRunningAfterMillis: Long = 600_000L,
+    private val maxAttempts: Int = 3,
+    private val nowEpochMillis: () -> Long = System::currentTimeMillis
+) : OrionAgentTaskStore {
+    private val root: Path
+    private val file: Path
+    private val lockFile: Path
+    private val processLock: ReentrantLock
+
+    init {
+        require(maxTasks in 1..2048)
+        require(staleRunningAfterMillis in 1_000L..86_400_000L)
+        require(maxAttempts in 1..10)
+        val requested = directory.toAbsolutePath().normalize()
+        var cursor: Path? = requested
+        while (cursor != null) {
+            require(!Files.isSymbolicLink(cursor)) { "Symbolic links are not allowed in the task-store path." }
+            cursor = cursor.parent
+        }
+        Files.createDirectories(requested)
+        root = requested.toRealPath()
+        file = root.resolve("agent-tasks.enc")
+        lockFile = root.resolve(".agent-tasks.lock")
+        processLock = JVM_LOCKS.computeIfAbsent(root) { ReentrantLock() }
+    }
+
+    override fun enqueue(task: OrionAgentTask): Boolean = exclusive {
+        runCatching {
+            require(valid(task) && task.status == OrionAgentTaskStatus.QUEUED && task.attempt == 0)
+            val tasks = readAll().associateBy { it.id }.toMutableMap()
+            if (tasks.containsKey(task.id) || tasks.size >= maxTasks) return@runCatching false
+            tasks[task.id] = task
+            writeAll(tasks.values.toList())
+            true
+        }.getOrDefault(false)
+    }
+
+    override fun claimNext(nowEpochMillis: Long): OrionAgentTask? = exclusive {
+        runCatching {
+            require(nowEpochMillis > 0)
+            val tasks = readAll().associateBy { it.id }.toMutableMap()
+            var dirty = false
+            tasks.values.toList().filter {
+                it.status == OrionAgentTaskStatus.RUNNING &&
+                    nowEpochMillis >= it.updatedAtEpochMillis &&
+                    nowEpochMillis - it.updatedAtEpochMillis >= staleRunningAfterMillis
+            }.forEach { stale ->
+                tasks[stale.id] = if (stale.attempt >= maxAttempts) {
+                    stale.copy(status = OrionAgentTaskStatus.FAILED,
+                        errorCode = "agent_execution_interrupted", updatedAtEpochMillis = nowEpochMillis)
+                } else {
+                    stale.copy(status = OrionAgentTaskStatus.QUEUED,
+                        errorCode = "agent_execution_interrupted", updatedAtEpochMillis = nowEpochMillis)
+                }
+                dirty = true
+            }
+            val next = tasks.values.filter { it.status == OrionAgentTaskStatus.QUEUED }
+                .minWithOrNull(compareBy<OrionAgentTask> { it.createdAtEpochMillis }.thenBy { it.id })
+            if (next == null) {
+                if (dirty) writeAll(tasks.values.toList())
+                return@runCatching null
+            }
+            val claimed = next.copy(status = OrionAgentTaskStatus.RUNNING,
+                attempt = next.attempt + 1, errorCode = null, updatedAtEpochMillis = nowEpochMillis)
+            tasks[claimed.id] = claimed
+            writeAll(tasks.values.toList())
+            claimed
+        }.getOrNull()
+    }
+
+    override fun complete(taskId: String, output: String): Boolean = exclusive {
+        runCatching {
+            require(output.isNotBlank() && output.length <= MAX_OUTPUT)
+            val tasks = readAll().associateBy { it.id }.toMutableMap()
+            val current = tasks[taskId] ?: return@runCatching false
+            if (current.status != OrionAgentTaskStatus.RUNNING) return@runCatching false
+            tasks[taskId] = current.copy(status = OrionAgentTaskStatus.COMPLETED,
+                output = output, errorCode = null, updatedAtEpochMillis = nowEpochMillis())
+            writeAll(tasks.values.toList())
+            true
+        }.getOrDefault(false)
+    }
+
+    override fun fail(taskId: String, errorCode: String, blocked: Boolean): Boolean = exclusive {
+        runCatching {
+            require(errorCode.matches(ERROR_PATTERN))
+            val tasks = readAll().associateBy { it.id }.toMutableMap()
+            val current = tasks[taskId] ?: return@runCatching false
+            if (current.status != OrionAgentTaskStatus.RUNNING) return@runCatching false
+            tasks[taskId] = current.copy(
+                status = if (blocked) OrionAgentTaskStatus.BLOCKED else OrionAgentTaskStatus.FAILED,
+                errorCode = errorCode, updatedAtEpochMillis = nowEpochMillis())
+            writeAll(tasks.values.toList())
+            true
+        }.getOrDefault(false)
+    }
+
+    /** Diagnostic snapshot. The on-disk representation remains encrypted. */
+    fun snapshot(): List<OrionAgentTask> = exclusive {
+        runCatching { readAll().sortedBy { it.createdAtEpochMillis } }.getOrDefault(emptyList())
+    }
+
+    private fun <T> exclusive(action: () -> T): T = processLock.withLock {
+        require(!Files.isSymbolicLink(lockFile))
+        FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
+            channel.lock().use { action() }
+        }
+    }
+
+    private fun readAll(): List<OrionAgentTask> {
+        if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) return emptyList()
+        require(!Files.isSymbolicLink(file) && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
+        val size = Files.size(file)
+        require(size in 44L..(8L * 1024 * 1024))
+        val input = DataInputStream(ByteArrayInputStream(Files.readAllBytes(file)))
+        val magic = ByteArray(MAGIC.size).also(input::readFully)
+        require(magic.contentEquals(MAGIC) && input.readInt() == VERSION)
+        val nonce = ByteArray(12).also(input::readFully)
+        val encrypted = ByteArray(input.available()).also(input::readFully)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, nonce))
+        cipher.updateAAD(MAGIC + ByteBuffer.allocate(4).putInt(VERSION).array())
+        val payload = DataInputStream(ByteArrayInputStream(cipher.doFinal(encrypted)))
+        val count = payload.readInt()
+        require(count in 0..maxTasks)
+        val result = ArrayList<OrionAgentTask>(count)
+        repeat(count) {
+            val task = OrionAgentTask(
+                id = payload.readText(64), teamId = payload.readText(64),
+                agentId = payload.readText(64), title = payload.readText(160),
+                prompt = payload.readText(MAX_PROMPT), createdAtEpochMillis = payload.readLong(),
+                status = OrionAgentTaskStatus.valueOf(payload.readText(16)), attempt = payload.readInt(),
+                output = if (payload.readBoolean()) payload.readText(MAX_OUTPUT) else null,
+                errorCode = if (payload.readBoolean()) payload.readText(64) else null,
+                updatedAtEpochMillis = payload.readLong()
+            )
+            require(valid(task))
+            result += task
+        }
+        require(payload.available() == 0 && result.map { it.id }.distinct().size == result.size)
+        return result
+    }
+
+    private fun writeAll(tasks: List<OrionAgentTask>) {
+        require(tasks.size <= maxTasks && tasks.all(::valid))
+        require(tasks.map { it.id }.distinct().size == tasks.size)
+        val plain = ByteArrayOutputStream()
+        DataOutputStream(plain).use { out ->
+            out.writeInt(tasks.size)
+            tasks.sortedBy { it.createdAtEpochMillis }.forEach { task ->
+                out.writeText(task.id, 64); out.writeText(task.teamId, 64)
+                out.writeText(task.agentId, 64); out.writeText(task.title, 160)
+                out.writeText(task.prompt, MAX_PROMPT); out.writeLong(task.createdAtEpochMillis)
+                out.writeText(task.status.name, 16); out.writeInt(task.attempt)
+                out.writeBoolean(task.output != null); task.output?.let { out.writeText(it, MAX_OUTPUT) }
+                out.writeBoolean(task.errorCode != null); task.errorCode?.let { out.writeText(it, 64) }
+                out.writeLong(task.updatedAtEpochMillis)
+            }
+        }
+        val nonce = ByteArray(12).also(RANDOM::nextBytes)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, nonce))
+        cipher.updateAAD(MAGIC + ByteBuffer.allocate(4).putInt(VERSION).array())
+        val encrypted = cipher.doFinal(plain.toByteArray())
+        val bytes = ByteArrayOutputStream().also { buffer ->
+            DataOutputStream(buffer).use { out ->
+                out.write(MAGIC); out.writeInt(VERSION); out.write(nonce); out.write(encrypted)
+            }
+        }.toByteArray()
+        require(bytes.size <= 8 * 1024 * 1024)
+        val temporary = root.resolve(".agent-tasks." + UUID.randomUUID() + ".tmp")
+        try {
+            FileChannel.open(temporary, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE).use { channel ->
+                val buffer = ByteBuffer.wrap(bytes)
+                while (buffer.hasRemaining()) channel.write(buffer)
+                channel.force(true)
+            }
+            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            runCatching { FileChannel.open(root, StandardOpenOption.READ).use { it.force(true) } }
+        } finally {
+            Files.deleteIfExists(temporary)
+        }
+    }
+
+    private fun valid(task: OrionAgentTask): Boolean =
+        task.id.matches(ID_PATTERN) && task.teamId.matches(ID_PATTERN) && task.agentId.matches(ID_PATTERN) &&
+            task.title.isNotBlank() && task.title.length <= 160 &&
+            task.prompt.isNotBlank() && task.prompt.length <= MAX_PROMPT &&
+            task.createdAtEpochMillis > 0 && task.updatedAtEpochMillis >= task.createdAtEpochMillis &&
+            task.attempt in 0..10 &&
+            (task.output == null || (task.output.isNotBlank() && task.output.length <= MAX_OUTPUT)) &&
+            (task.errorCode == null || task.errorCode.matches(ERROR_PATTERN)) &&
+            when (task.status) {
+                OrionAgentTaskStatus.QUEUED -> task.output == null
+                OrionAgentTaskStatus.RUNNING -> task.output == null && task.attempt > 0
+                OrionAgentTaskStatus.COMPLETED -> task.output != null && task.errorCode == null
+                OrionAgentTaskStatus.FAILED, OrionAgentTaskStatus.BLOCKED ->
+                    task.output == null && task.errorCode != null
+            }
+
+    private fun DataInputStream.readText(max: Int): String {
+        val size = readInt()
+        require(size in 0..(max * 4))
+        val bytes = ByteArray(size).also(::readFully)
+        val value = bytes.toString(Charsets.UTF_8)
+        require(value.toByteArray(Charsets.UTF_8).contentEquals(bytes) && value.length <= max)
+        return value
+    }
+
+    private fun DataOutputStream.writeText(value: String, max: Int) {
+        require(value.length <= max)
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        require(bytes.size <= max * 4)
+        writeInt(bytes.size); write(bytes)
+    }
+
+    companion object {
+        private const val VERSION = 1
+        private const val MAX_PROMPT = 16_384
+        private const val MAX_OUTPUT = 32_768
+        private val MAGIC = byteArrayOf(0x4f,0x52,0x41,0x47,0x54,0x53,0x4b,0x31)
+        private val RANDOM = SecureRandom()
+        private val JVM_LOCKS = ConcurrentHashMap<Path, ReentrantLock>()
+        private val ID_PATTERN = Regex("[a-z][a-z0-9_.-]{1,63}")
+        private val ERROR_PATTERN = Regex("[a-z][a-z0-9_.-]{1,63}")
+    }
+}
