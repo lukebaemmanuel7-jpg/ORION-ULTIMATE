@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:name=".OrionApplication"
@@ -17,6 +18,13 @@
         <activity android:name=".GgufModelManagerActivity" android:exported="false" />
         <activity android:name=".OrionGitHubSecurityActivity" android:exported="false" />
         <activity android:name=".OrionGitHubOperationReviewActivity" android:exported="false" />
+        <receiver android:name=".OrionReminderReceiver" android:exported="false" />
+        <receiver android:name=".OrionReminderBootReceiver" android:enabled="true" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <activity
             android:name=".MainActivity"
             android:exported="true"
