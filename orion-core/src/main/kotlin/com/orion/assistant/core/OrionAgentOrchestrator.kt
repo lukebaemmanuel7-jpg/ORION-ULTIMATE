@@ -7,16 +7,16 @@ package com.orion.assistant.core
  * host injects a model-backed executor, an authorization policy and a durable
  * task store. A task is executable only when all three are supplied.
  */
-enum class OrionAgentTaskStatus { QUEUED, RUNNING, COMPLETED, FAILED, BLOCKED }
+enum class OrionPersistedAgentTaskStatus { QUEUED, RUNNING, COMPLETED, FAILED, BLOCKED }
 
-data class OrionAgentTask(
+data class OrionPersistedAgentTask(
     val id: String,
     val teamId: String,
     val agentId: String,
     val title: String,
     val prompt: String,
     val createdAtEpochMillis: Long,
-    val status: OrionAgentTaskStatus = OrionAgentTaskStatus.QUEUED,
+    val status: OrionPersistedAgentTaskStatus = OrionPersistedAgentTaskStatus.QUEUED,
     val attempt: Int = 0,
     val output: String? = null,
     val errorCode: String? = null,
@@ -25,7 +25,7 @@ data class OrionAgentTask(
 
 data class OrionAgentExecutionResult(
     val taskId: String,
-    val status: OrionAgentTaskStatus,
+    val status: OrionPersistedAgentTaskStatus,
     val output: String? = null,
     val errorCode: String? = null
 )
@@ -35,9 +35,9 @@ data class OrionAgentExecutionResult(
  * state transition. The CORE intentionally provides no in-memory production
  * fallback: losing queued work on process death must not be silently accepted.
  */
-interface OrionAgentTaskStore {
-    fun enqueue(task: OrionAgentTask): Boolean
-    fun claimNext(nowEpochMillis: Long): OrionAgentTask?
+interface OrionPersistedAgentTaskStore {
+    fun enqueue(task: OrionPersistedAgentTask): Boolean
+    fun claimNext(nowEpochMillis: Long): OrionPersistedAgentTask?
     fun complete(taskId: String, output: String): Boolean
     fun fail(taskId: String, errorCode: String, blocked: Boolean): Boolean
 }
@@ -49,11 +49,11 @@ fun interface OrionAgentExecutor {
 
 /** Must check team membership, agent availability and task-specific permissions. */
 fun interface OrionAgentAuthorization {
-    fun isAllowed(task: OrionAgentTask): Boolean
+    fun isAllowed(task: OrionPersistedAgentTask): Boolean
 }
 
 class OrionAgentOrchestrator(
-    private val store: OrionAgentTaskStore,
+    private val store: OrionPersistedAgentTaskStore,
     private val executor: OrionAgentExecutor,
     private val authorization: OrionAgentAuthorization,
     private val nowEpochMillis: () -> Long = System::currentTimeMillis,
@@ -83,7 +83,7 @@ class OrionAgentOrchestrator(
         ) return false
 
         return store.enqueue(
-            OrionAgentTask(
+            OrionPersistedAgentTask(
                 id = id,
                 teamId = teamId,
                 agentId = agentId,
@@ -100,36 +100,36 @@ class OrionAgentOrchestrator(
      */
     fun runNext(): OrionAgentExecutionResult? {
         val task = store.claimNext(nowEpochMillis()) ?: return null
-        if (task.status != OrionAgentTaskStatus.RUNNING) {
+        if (task.status != OrionPersistedAgentTaskStatus.RUNNING) {
             store.fail(task.id, "invalid_claim_state", blocked = true)
-            return OrionAgentExecutionResult(task.id, OrionAgentTaskStatus.BLOCKED, errorCode = "invalid_claim_state")
+            return OrionAgentExecutionResult(task.id, OrionPersistedAgentTaskStatus.BLOCKED, errorCode = "invalid_claim_state")
         }
 
         if (!runCatching { authorization.isAllowed(task) }.getOrDefault(false)) {
             store.fail(task.id, "authorization_denied", blocked = true)
-            return OrionAgentExecutionResult(task.id, OrionAgentTaskStatus.BLOCKED, errorCode = "authorization_denied")
+            return OrionAgentExecutionResult(task.id, OrionPersistedAgentTaskStatus.BLOCKED, errorCode = "authorization_denied")
         }
 
         val output = try {
             executor.execute(task.agentId, task.prompt)
         } catch (_: Exception) {
             store.fail(task.id, "agent_execution_failed", blocked = false)
-            return OrionAgentExecutionResult(task.id, OrionAgentTaskStatus.FAILED, errorCode = "agent_execution_failed")
+            return OrionAgentExecutionResult(task.id, OrionPersistedAgentTaskStatus.FAILED, errorCode = "agent_execution_failed")
         }
 
         if (output.isBlank() || output.length > maxOutputCharacters) {
             store.fail(task.id, "invalid_agent_output", blocked = false)
-            return OrionAgentExecutionResult(task.id, OrionAgentTaskStatus.FAILED, errorCode = "invalid_agent_output")
+            return OrionAgentExecutionResult(task.id, OrionPersistedAgentTaskStatus.FAILED, errorCode = "invalid_agent_output")
         }
         if (!store.complete(task.id, output)) {
             store.fail(task.id, "task_completion_persistence_failed", blocked = false)
             return OrionAgentExecutionResult(
                 task.id,
-                OrionAgentTaskStatus.FAILED,
+                OrionPersistedAgentTaskStatus.FAILED,
                 errorCode = "task_completion_persistence_failed"
             )
         }
-        return OrionAgentExecutionResult(task.id, OrionAgentTaskStatus.COMPLETED, output = output)
+        return OrionAgentExecutionResult(task.id, OrionPersistedAgentTaskStatus.COMPLETED, output = output)
     }
 
     private companion object {
