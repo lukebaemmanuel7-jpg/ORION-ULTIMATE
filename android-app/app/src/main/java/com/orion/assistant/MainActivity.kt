@@ -198,7 +198,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             deliveryPort = seshatKnowledgeInbox,
             onlineSearchAllowed = {
                 capabilityPermissionChecker.isGranted(OrionCapabilityPermission.NETWORK)
-            }
+            },
+            agentOrchestrator = agentRuntime.orchestrator
         )
         val urgentKnowledgeRequestRouter = OrionUrgentKnowledgeRequestRouter(
             service = seshatKnowledgeService,
@@ -234,6 +235,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 )
             ),
             runtimeProfileProvider = { runtimeProbe.snapshot() }
+        )
+        // Activate the declared specialist roles through the existing local-first model router.
+        // They share the configured gateway and execute one durable task at a time.
+        val agentRuntime = AndroidOrionAgentRuntime.create(
+            context = applicationContext,
+            gateway = modelRouter,
+            enabledAgentIds = com.orion.assistant.core.OrionAgentOrganization.roles().map { it.id }.toSet(),
+            authorizationPolicy = { task ->
+                com.orion.assistant.core.OrionAgentOrganization.agent(task.agentId)?.teamId == task.teamId
+            }
         )
         actionConfirmationAuthority = OrionActionConfirmationAuthority()
         capabilityAuditSink = AndroidEncryptedOrionCapabilityAuditSink(securePrefs)
