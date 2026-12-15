@@ -38,6 +38,8 @@ data class OrionAgentExecutionResult(
  */
 interface OrionAgentTaskStore {
     fun enqueue(task: OrionPersistedAgentTask): Boolean
+    /** Atomically persist a complete delegation batch; false means no child was added. */
+    fun enqueueBatch(tasks: List<OrionPersistedAgentTask>): Boolean = false
     fun claimNext(nowEpochMillis: Long): OrionPersistedAgentTask?
     fun complete(taskId: String, output: String): Boolean
     fun fail(taskId: String, errorCode: String, blocked: Boolean): Boolean
