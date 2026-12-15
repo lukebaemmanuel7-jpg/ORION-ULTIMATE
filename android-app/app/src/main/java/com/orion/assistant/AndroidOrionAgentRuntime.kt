@@ -124,7 +124,7 @@ class AndroidOrionAgentRuntime private constructor(
         val sourceId = qaTask.parentTaskId ?: return false
         val source = taskStore.snapshot().firstOrNull { it.id == sourceId } ?: return false
         if (source.status != com.orion.assistant.core.OrionAgentTaskStatus.COMPLETED ||
-            source.agentId.startsWith("qa.") || source.id.startsWith("fix-")
+            source.teamId == "qa-01" || source.agentId.startsWith("qa.") || source.id.startsWith("fix-")
         ) return false
         val correctionId = "fix-" + java.util.UUID.nameUUIDFromBytes(
             source.id.toByteArray(Charsets.UTF_8)
