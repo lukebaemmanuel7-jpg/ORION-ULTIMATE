@@ -207,4 +207,59 @@ class OrionAgentOrchestratorTest {
         assertEquals(OrionAgentTaskStatus.FAILED, result?.status)
         assertEquals("task_completion_persistence_failed", result?.errorCode)
     }
+
+    @Test fun submitMissionCreatesDelegationRootForDeclaredDepartmentLead() {
+        val store = FakeStore()
+        val orchestrator = OrionAgentOrchestrator(
+            store,
+            OrionAgentExecutor { _, _ -> error("planning must not run during submission") },
+            OrionAgentAuthorization { true },
+            nowEpochMillis = { 1_800_000_000_000L }
+        )
+
+        assertTrue(orchestrator.submitMission(
+            id = "mission-core-01",
+            teamId = "core-01",
+            title = "Audit and improve CORE",
+            objective = "Inspect architecture, identify gaps, implement and validate improvements."
+        ))
+        val root = store.tasks["mission-core-01"]
+        assertEquals("core-01", root?.agentId)
+        assertEquals(OrionAgentTaskStatus.QUEUED, root?.status)
+        assertTrue(root?.prompt?.startsWith(OrionAgentDelegationProtocol.REQUEST_PREFIX) == true)
+        assertTrue(root?.prompt?.contains("Inspect architecture") == true)
+    }
+
+    @Test fun submitMissionRejectsUnknownTeamsIndependentQaAndNonLeadAgents() {
+        val store = FakeStore()
+        val orchestrator = OrionAgentOrchestrator(
+            store, OrionAgentExecutor { _, _ -> "unused" },
+            OrionAgentAuthorization { true },
+            nowEpochMillis = { 1_800_000_000_000L }
+        )
+
+        assertFalse(orchestrator.submitMission("mission-unknown", "unknown", "Unknown", "Objective"))
+        assertFalse(orchestrator.submitMission("mission-qa", "qa-01", "QA mission", "Implement features"))
+        assertFalse(orchestrator.submitMission(
+            "mission-specialist", "core-01", "Wrong level", "Objective", "core.architecture"
+        ))
+        assertTrue(store.tasks.isEmpty())
+    }
+
+    @Test fun submitMissionRejectsMismatchedLeadAndOversizedObjectives() {
+        val store = FakeStore()
+        val orchestrator = OrionAgentOrchestrator(
+            store, OrionAgentExecutor { _, _ -> "unused" },
+            OrionAgentAuthorization { true },
+            nowEpochMillis = { 1_800_000_000_000L }
+        )
+
+        assertFalse(orchestrator.submitMission(
+            "mission-mismatch", "core-01", "Wrong department", "Objective", "mind-01"
+        ))
+        assertFalse(orchestrator.submitMission(
+            "mission-large", "core-01", "Too large", "x".repeat(12_001)
+        ))
+        assertTrue(store.tasks.isEmpty())
+    }
 }

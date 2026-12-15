@@ -23,6 +23,12 @@ class OrionApplication : Application() {
     lateinit var missionJournal: AndroidEncryptedOrionMissionJournal
         private set
 
+    /** Idempotent searchable projection; the encrypted task journal remains authoritative. */
+    fun rememberCompletedTask(task: com.orion.assistant.core.OrionPersistedAgentTask): Boolean {
+        val record = com.orion.assistant.core.OrionAgentTaskMemoryProjection.project(task) ?: return false
+        return runCatching { structuredMemoryRepository.upsert(record) }.getOrDefault(false)
+    }
+
     override fun onCreate() {
         super.onCreate()
         val securePrefs = AndroidEncryptedOrionPreferences(
@@ -87,4 +93,5 @@ class OrionApplication : Application() {
             }
         )
     }
+
 }
