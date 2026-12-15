@@ -3,6 +3,7 @@ package com.orion.assistant
 import android.content.Context
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
+import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
@@ -13,15 +14,19 @@ import java.util.concurrent.TimeUnit
 import com.orion.assistant.core.OrionAgentTaskStatus
 
 /**
- * Durable, sequential WorkManager execution for the encrypted specialist queue.
- * WorkManager owns process recreation; the encrypted task store owns task state.
+ * Durable, sequential execution for the encrypted specialist queue.
+ *
+ * The encrypted CORE store is the source of truth. WorkManager is only the
+ * wake-up/restart mechanism; it must never be treated as proof that a task ran.
  */
 class OrionAgentWorker(
     appContext: Context,
     params: WorkerParameters
 ) : Worker(appContext, params) {
     override fun doWork(): Result {
-        val app = applicationContext as? OrionApplication ?: return Result.failure()
+        val app = applicationContext as? OrionApplication
+            ?: return Result.failure(output("runtime_unavailable"))
+
         return try {
             val result = app.agentRuntime.orchestrator.runNext()
             if (result?.status == OrionAgentTaskStatus.COMPLETED) {
@@ -32,18 +37,46 @@ class OrionAgentWorker(
                     if (role?.level == com.orion.assistant.core.OrionAgentOrganizationLevel.SPECIALIST &&
                         role.teamId != "qa-01"
                     ) {
-                        app.agentRuntime.enqueueIndependentQaReview(completed, result.output)
+                        val queued = app.agentRuntime.enqueueIndependentQaReview(completed, result.output)
+                        if (!queued) return Result.retry()
                     }
                 }
             }
-            val moreQueued = app.agentRuntime.taskStore.snapshot().any {
-                it.status == OrionAgentTaskStatus.QUEUED
-            }
+
+            val snapshot = app.agentRuntime.taskStore.snapshot()
+            val moreQueued = snapshot.any { it.status == OrionAgentTaskStatus.QUEUED }
+            val stillRunning = snapshot.any { it.status == OrionAgentTaskStatus.RUNNING }
+
+            // A task left RUNNING after a process/storage failure must not be
+            // silently reported as a healthy, drained queue. Let bounded retry
+            // and the store's interrupted-task recovery path reconcile it.
+            if (stillRunning && result == null) return retryOrFail("task_recovery_pending")
             if (moreQueued) OrionAgentWorkScheduler.append(applicationContext)
-            Result.success()
+            Result.success(output(
+                if (result == null) "queue_empty" else result.status.name.lowercase(),
+                result?.taskId
+            ))
         } catch (_: Exception) {
-            Result.retry()
+            retryOrFail("worker_execution_error")
         }
+    }
+
+    private fun retryOrFail(code: String): Result =
+        if (runAttemptCount < MAX_RETRY_ATTEMPTS) {
+            Result.retry()
+        } else {
+            Result.failure(output(code))
+        }
+
+    private fun output(code: String, taskId: String? = null): Data =
+        Data.Builder()
+            .putString("orion_worker_status", code)
+            .putString("task_id", taskId)
+            .putInt("attempt", runAttemptCount)
+            .build()
+
+    private companion object {
+        const val MAX_RETRY_ATTEMPTS = 4
     }
 }
 
