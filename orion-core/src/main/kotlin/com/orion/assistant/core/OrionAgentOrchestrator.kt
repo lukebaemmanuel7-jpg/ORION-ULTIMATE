@@ -20,7 +20,8 @@ data class OrionPersistedAgentTask(
     val attempt: Int = 0,
     val output: String? = null,
     val errorCode: String? = null,
-    val updatedAtEpochMillis: Long = createdAtEpochMillis
+    val updatedAtEpochMillis: Long = createdAtEpochMillis,
+    val parentTaskId: String? = null
 )
 
 data class OrionAgentExecutionResult(
