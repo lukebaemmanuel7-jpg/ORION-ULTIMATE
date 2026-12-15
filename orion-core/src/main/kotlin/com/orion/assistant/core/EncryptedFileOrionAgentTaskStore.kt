@@ -49,12 +49,25 @@ class EncryptedFileOrionAgentTaskStore(
         processLock = JVM_LOCKS.computeIfAbsent(root) { ReentrantLock() }
     }
 
-    override fun enqueue(task: OrionPersistedAgentTask): Boolean = exclusive {
+    override fun enqueue(task: OrionPersistedAgentTask): Boolean = enqueueBatch(listOf(task))
+
+    override fun enqueueBatch(tasksToAdd: List<OrionPersistedAgentTask>): Boolean = exclusive {
         runCatching {
-            require(valid(task) && task.status == OrionAgentTaskStatus.QUEUED && task.attempt == 0)
+            if (tasksToAdd.isEmpty() || tasksToAdd.size > 3 ||
+                tasksToAdd.any { !valid(it) || it.status != OrionAgentTaskStatus.QUEUED || it.attempt != 0 } ||
+                tasksToAdd.map { it.id }.distinct().size != tasksToAdd.size
+            ) return@runCatching false
             val tasks = readAll().associateBy { it.id }.toMutableMap()
-            if (tasks.containsKey(task.id) || tasks.size >= maxTasks) return@runCatching false
-            tasks[task.id] = task
+            if (tasksToAdd.any { it.id in tasks } || tasks.size + tasksToAdd.size > maxTasks) {
+                return@runCatching false
+            }
+            if (tasksToAdd.any { child ->
+                val parentId = child.parentTaskId ?: return@any false
+                val parent = tasks[parentId] ?: return@any true
+                parent.teamId != child.teamId ||
+                    parent.status !in setOf(OrionAgentTaskStatus.RUNNING, OrionAgentTaskStatus.COMPLETED)
+            }) return@runCatching false
+            tasksToAdd.forEach { tasks[it.id] = it }
             writeAll(tasks.values.toList())
             true
         }.getOrDefault(false)
@@ -137,12 +150,14 @@ class EncryptedFileOrionAgentTaskStore(
         require(size in 44L..(8L * 1024 * 1024))
         val input = DataInputStream(ByteArrayInputStream(Files.readAllBytes(file)))
         val magic = ByteArray(MAGIC.size).also(input::readFully)
-        require(magic.contentEquals(MAGIC) && input.readInt() == VERSION)
+        require(magic.contentEquals(MAGIC))
+        val fileVersion = input.readInt()
+        require(fileVersion in 1..VERSION)
         val nonce = ByteArray(12).also(input::readFully)
         val encrypted = ByteArray(input.available()).also(input::readFully)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, nonce))
-        cipher.updateAAD(MAGIC + ByteBuffer.allocate(4).putInt(VERSION).array())
+        cipher.updateAAD(MAGIC + ByteBuffer.allocate(4).putInt(fileVersion).array())
         val payload = DataInputStream(ByteArrayInputStream(cipher.doFinal(encrypted)))
         val count = payload.readInt()
         require(count in 0..maxTasks)
@@ -155,7 +170,8 @@ class EncryptedFileOrionAgentTaskStore(
                 status = OrionAgentTaskStatus.valueOf(payload.readText(16)), attempt = payload.readInt(),
                 output = if (payload.readBoolean()) payload.readText(MAX_OUTPUT) else null,
                 errorCode = if (payload.readBoolean()) payload.readText(64) else null,
-                updatedAtEpochMillis = payload.readLong()
+                updatedAtEpochMillis = payload.readLong(),
+                parentTaskId = if (fileVersion >= 2 && payload.readBoolean()) payload.readText(64) else null
             )
             require(valid(task))
             result += task
@@ -178,6 +194,8 @@ class EncryptedFileOrionAgentTaskStore(
                 out.writeBoolean(task.output != null); task.output?.let { out.writeText(it, MAX_OUTPUT) }
                 out.writeBoolean(task.errorCode != null); task.errorCode?.let { out.writeText(it, 64) }
                 out.writeLong(task.updatedAtEpochMillis)
+                out.writeBoolean(task.parentTaskId != null)
+                task.parentTaskId?.let { out.writeText(it, 64) }
             }
         }
         val nonce = ByteArray(12).also(RANDOM::nextBytes)
@@ -211,6 +229,7 @@ class EncryptedFileOrionAgentTaskStore(
             task.prompt.isNotBlank() && task.prompt.length <= MAX_PROMPT &&
             task.createdAtEpochMillis > 0 && task.updatedAtEpochMillis >= task.createdAtEpochMillis &&
             task.attempt in 0..10 &&
+            (task.parentTaskId == null || task.parentTaskId.matches(ID_PATTERN)) &&
             (task.output == null || (task.output.isNotBlank() && task.output.length <= MAX_OUTPUT)) &&
             (task.errorCode == null || task.errorCode.matches(ERROR_PATTERN)) &&
             when (task.status) {
@@ -238,7 +257,7 @@ class EncryptedFileOrionAgentTaskStore(
     }
 
     companion object {
-        private const val VERSION = 1
+        private const val VERSION = 2
         private const val MAX_PROMPT = 16_384
         private const val MAX_OUTPUT = 32_768
         private val MAGIC = byteArrayOf(0x4f,0x52,0x41,0x47,0x54,0x53,0x4b,0x31)
