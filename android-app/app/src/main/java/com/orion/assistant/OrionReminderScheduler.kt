@@ -31,7 +31,13 @@ class OrionReminderScheduler(context: Context) {
             val trigger = Math.addExact(System.currentTimeMillis(), Math.multiplyExact(delayMinutes, 60_000L))
             val reminder = OrionReminder(id, cleanTitle, trigger)
             persist(current + reminder)
-            scheduleAlarm(reminder)
+            try {
+                scheduleAlarm(reminder)
+            } catch (error: Exception) {
+                // Never leave a durable reminder that has no corresponding alarm.
+                persist(current)
+                throw error
+            }
             return reminder
         }
     }
@@ -58,7 +64,9 @@ class OrionReminderScheduler(context: Context) {
 
     /** Restore alarms lost during reboot or package replacement. */
     fun restorePending() = synchronized(LOCK) {
-        readReminders().forEach(::scheduleAlarm)
+        readReminders().forEach { reminder ->
+            runCatching { scheduleAlarm(reminder) }
+        }
     }
 
     internal fun consume(id: Int) = synchronized(LOCK) {
