@@ -24,6 +24,8 @@ class OrionApplication : Application() {
         private set
     lateinit var githubAudit: AndroidFileGitHubAuditSink
         private set
+    lateinit var githubWriteAttempts: AndroidGitHubWriteAttemptLedger
+        private set
     lateinit var githubAuditFile: java.io.File
         private set
     /** Host-composed gateway; deliberately not registered with agent providers. */
@@ -71,8 +73,9 @@ class OrionApplication : Application() {
         githubApprovals = AndroidHumanGitHubApprovalStore(applicationContext)
         githubAudit = AndroidFileGitHubAuditSink(applicationContext)
         githubAuditFile = java.io.File(filesDir, "orion-github-audit.jsonl")
+        githubWriteAttempts = AndroidGitHubWriteAttemptLedger(applicationContext)
         githubGateway = OrionGitHubToolGateway(
-            backend = AndroidGitHubRestBackend(githubCredentials),
+            backend = AndroidGitHubRestBackend(githubCredentials, githubWriteAttempts),
             policy = OrionGitHubAuthorizationPolicy(),
             audit = githubAudit,
             approvalVerifier = githubApprovals

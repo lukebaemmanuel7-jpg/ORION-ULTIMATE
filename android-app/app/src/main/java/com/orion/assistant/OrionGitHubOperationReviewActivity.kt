@@ -55,14 +55,14 @@ class OrionGitHubOperationReviewActivity : Activity() {
             adapter = ArrayAdapter(
                 this@OrionGitHubOperationReviewActivity,
                 android.R.layout.simple_spinner_dropdown_item,
-                listOf("Lire un fichier", "Lire les exécutions CI", "Créer une branche", "Remplacer un fichier", "Ouvrir une Pull Request brouillon")
+                listOf("Lire un fichier", "Lire les exécutions CI", "Créer une branche", "Remplacer un fichier + créer un commit", "Ouvrir une Pull Request brouillon")
             )
         }
         form.addView(label("Type d'opération"))
         form.addView(operation)
         branch = field("Branche feature/... ou agent/...", "feature/orion-controlled-github-gateway-20261215")
         path = field("Chemin du fichier", "docs/architecture/ORION_CONTROLLED_GITHUB_GATEWAY.md")
-        patch = field("JSON ORION_FILE_REPLACEMENT_V1 (remplacement complet)", "")
+        patch = field("JSON ORION_FILE_REPLACEMENT_V1 (remplacement immédiat + commit)", "")
         patch.minLines = 4
         title = field("Titre de Pull Request", "")
         body = field("Description de Pull Request", "")
@@ -143,7 +143,10 @@ class OrionGitHubOperationReviewActivity : Activity() {
             append("Action : ").append(request.operation.name).append("\n")
             append("Branche : ").append(request.branch).append("\n")
             request.path?.let { append("Fichier : ").append(it).append("\n") }
-            request.patch?.let { append("Remplacement intégral (").append(it.length).append(" caractères) :\n").append(it).append("\n") }
+            request.patch?.let {
+                append("ÉCRITURE IMMÉDIATE : le fichier sera remplacé et un commit sera créé sur la branche indiquée.\n")
+                append("Remplacement intégral (").append(it.length).append(" caractères) :\n").append(it).append("\n")
+            }
             request.title?.let { append("Titre PR : ").append(it).append("\n") }
             request.body?.let { append("Description PR : ").append(it).append("\n") }
             append("\nLa PR sera toujours créée en brouillon. La branche de base reste fixée dans le CORE.")
