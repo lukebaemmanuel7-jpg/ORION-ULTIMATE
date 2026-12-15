@@ -122,7 +122,7 @@ class AndroidGitHubRestBackend(
 
     override fun createBranch(branch: String, baseBranch: String): String {
         requireSafeBranch(branch)
-        requireSafeBranch(baseBranch)
+        requireSafeBranch(baseBranch, allowPinnedIntegrationBase = true)
         require(branch.startsWith("feature/") || branch.startsWith("agent/")) {
             "branch_not_allowed"
         }
