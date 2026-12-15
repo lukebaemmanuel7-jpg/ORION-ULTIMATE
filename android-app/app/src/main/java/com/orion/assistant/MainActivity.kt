@@ -235,7 +235,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ),
             runtimeProfileProvider = { runtimeProbe.snapshot() }
         )
-        // Activate the declared specialist roles through the existing local-first model router.
+        // Register the declared specialist roles through the existing local-first model router.
         // They share the configured gateway and execute one durable task at a time.
         val agentRuntime = AndroidOrionAgentRuntime.create(
             context = applicationContext,
