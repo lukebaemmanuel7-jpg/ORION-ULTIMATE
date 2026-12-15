@@ -130,7 +130,7 @@ class OrionGitHubToolGatewayTest {
             approvalId = "approval-20261215"
         ))
         assertTrue(result.success)
-        assertEquals("patch:run-20261215-0001", result.reference)
+        assertEquals("patch:run-20261215-0001:orion-core/src/main/kotlin/Example.kt", result.reference)
         assertEquals(2, audit.entries.size)
         assertTrue(audit.entries.all { it.approvalId == "approval-20261215" })
     }
