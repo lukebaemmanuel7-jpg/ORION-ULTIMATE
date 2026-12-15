@@ -122,6 +122,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val dataBackupExportRequestCode = 203
     private val dataBackupImportRequestCode = 204
     private val capabilityAuditExportRequestCode = 206
+    private val agentAuditExportRequestCode = 207
     private val watchtowerNotificationRequestCode = 205
     private val maxDocumentImportBytes = OrionOfficeDocumentParser.MAX_COMPRESSED_BYTES
 
@@ -2309,6 +2310,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             dataBackupExportRequestCode -> promptBackupPassphrase(uri, exporting = true)
             dataBackupImportRequestCode -> promptBackupPassphrase(uri, exporting = false)
             capabilityAuditExportRequestCode -> writeCapabilityAuditExport(uri)
+            agentAuditExportRequestCode -> writeAgentTaskAuditExport(uri)
         }
     }
 
@@ -2627,6 +2629,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         content.addView(makeButton("ACTUALISER LA SUPERVISION").apply {
             setOnClickListener { showMemory() }
         })
+        content.addView(makeButton("EXPORTER L'HISTORIQUE DES AGENTS (JSON)").apply {
+            setOnClickListener { launchAgentTaskAuditExport() }
+        })
         if (agentTasks.isEmpty()) {
             addCard("AUCUNE TÂCHE D'AGENT", "Aucune mission n'est actuellement enregistrée dans le journal chiffré des agents.") {}
         } else {
@@ -2750,6 +2755,68 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .show()
             }
         })
+    }
+
+    private fun launchAgentTaskAuditExport() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, "orion-agent-task-history.json")
+        }
+        startActivityForResult(intent, agentAuditExportRequestCode)
+    }
+
+    private fun writeAgentTaskAuditExport(uri: Uri) {
+        val tasks = agentRuntime.taskStore.snapshot()
+        val root = org.json.JSONObject()
+            .put("format", "ORION_AGENT_TASK_AUDIT_V1")
+            .put("exportedAtEpochMillis", System.currentTimeMillis())
+            .put("taskCount", tasks.size)
+        val entries = JSONArray()
+        tasks.sortedBy { it.createdAtEpochMillis }.forEach { task ->
+            val transitions = JSONArray()
+            task.transitions.forEach { event ->
+                transitions.put(
+                    org.json.JSONObject()
+                        .put("fromStatus", event.fromStatus?.name ?: org.json.JSONObject.NULL)
+                        .put("toStatus", event.toStatus.name)
+                        .put("atEpochMillis", event.atEpochMillis)
+                        .put("reasonCode", event.reasonCode)
+                )
+            }
+            entries.put(
+                org.json.JSONObject()
+                    .put("id", task.id)
+                    .put("teamId", task.teamId)
+                    .put("agentId", task.agentId)
+                    .put("status", task.status.name)
+                    .put("attempt", task.attempt)
+                    .put("createdAtEpochMillis", task.createdAtEpochMillis)
+                    .put("updatedAtEpochMillis", task.updatedAtEpochMillis)
+                    .put("parentTaskId", task.parentTaskId ?: org.json.JSONObject.NULL)
+                    .put("errorCode", task.errorCode ?: org.json.JSONObject.NULL)
+                    .put("transitions", transitions)
+            )
+        }
+        root.put("tasks", entries)
+        val bytes = (root.toString(2) + "\n").toByteArray(Charsets.UTF_8)
+        val result = runCatching {
+            contentResolver.openOutputStream(uri, "w")?.use { output ->
+                output.write(bytes)
+                output.flush()
+            } ?: throw IllegalStateException("destination_unavailable")
+            java.security.MessageDigest.getInstance("SHA-256")
+                .digest(bytes).joinToString("") { "%02x".format(it) }
+        }
+        result.onSuccess { checksum ->
+            Toast.makeText(
+                this,
+                "Historique exporté (${tasks.size} tâches). SHA-256 : $checksum",
+                Toast.LENGTH_LONG
+            ).show()
+        }.onFailure {
+            Toast.makeText(this, "Échec de l'export. Le journal source reste intact.", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun showSuspendedAgentTaskResumeDialog(
