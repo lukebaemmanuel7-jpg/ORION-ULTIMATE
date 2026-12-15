@@ -198,30 +198,65 @@ class EncryptedFileOrionAgentTaskStore(
                 errorCode = null,
                 updatedAtEpochMillis = now
             )
-            // Re-open failed ancestors only when their failure came from a child.
-            // Reconciliation below immediately re-fails them if another child is terminally bad.
-            var ancestorId = current.parentTaskId
-            val visited = mutableSetOf<String>()
-            while (ancestorId != null && visited.add(ancestorId)) {
-                val ancestor = tasks[ancestorId] ?: break
-                if (ancestor.status == OrionAgentTaskStatus.FAILED &&
-                    ancestor.errorCode == "child_task_failed"
-                ) {
-                    tasks[ancestor.id] = ancestor.copy(
-                        status = OrionAgentTaskStatus.WAITING_CHILDREN,
-                        output = null,
-                        errorCode = null,
-                        updatedAtEpochMillis = now
-                    )
-                    ancestorId = ancestor.parentTaskId
-                } else {
-                    break
-                }
-            }
+            reopenFailedAncestors(tasks, current.parentTaskId, now)
             reconcileWaitingParents(tasks, now)
             writeAll(tasks.values.toList())
             true
         }.getOrDefault(false)
+    }
+
+    /** Retry a failed leaf task after explicit revised instructions; BLOCKED is never bypassed. */
+    override fun retryFailed(taskId: String, revisedPrompt: String): Boolean = exclusive {
+        runCatching {
+            if (revisedPrompt.isBlank() || revisedPrompt.length > MAX_PROMPT) return@runCatching false
+            val tasks = readAll().associateBy { it.id }.toMutableMap()
+            val current = tasks[taskId] ?: return@runCatching false
+            if (current.status != OrionAgentTaskStatus.FAILED ||
+                current.errorCode == "child_task_failed" ||
+                tasks.values.any { it.parentTaskId == taskId }
+            ) return@runCatching false
+            val prefix = "REPRISE APRÈS ÉCHEC\nErreur précédente : ${current.errorCode}\nInstructions précédentes :\n" +
+                current.prompt.take(4_000) + "\n\nInstructions révisées :\n"
+            if (prefix.length + revisedPrompt.length > MAX_PROMPT) return@runCatching false
+            val now = nowEpochMillis()
+            tasks[taskId] = current.copy(
+                status = OrionAgentTaskStatus.QUEUED,
+                prompt = prefix + revisedPrompt,
+                attempt = 0,
+                output = null,
+                errorCode = null,
+                updatedAtEpochMillis = now
+            )
+            reopenFailedAncestors(tasks, current.parentTaskId, now)
+            reconcileWaitingParents(tasks, now)
+            writeAll(tasks.values.toList())
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun reopenFailedAncestors(
+        tasks: MutableMap<String, OrionPersistedAgentTask>,
+        firstParentId: String?,
+        nowEpochMillis: Long
+    ) {
+        var ancestorId = firstParentId
+        val visited = mutableSetOf<String>()
+        while (ancestorId != null && visited.add(ancestorId)) {
+            val ancestor = tasks[ancestorId] ?: break
+            if (ancestor.status == OrionAgentTaskStatus.FAILED &&
+                ancestor.errorCode == "child_task_failed"
+            ) {
+                tasks[ancestor.id] = ancestor.copy(
+                    status = OrionAgentTaskStatus.WAITING_CHILDREN,
+                    output = null,
+                    errorCode = null,
+                    updatedAtEpochMillis = nowEpochMillis
+                )
+                ancestorId = ancestor.parentTaskId
+            } else {
+                break
+            }
+        }
     }
 
     /**

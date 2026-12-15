@@ -105,3 +105,12 @@ Une mission parente qui attendait cet enfant est réconciliée comme échouée a
 La supervision Android distingue les missions suspendues et propose une reprise explicite. L'utilisateur doit fournir des instructions révisées et confirmer l'action. Le store remet alors la tâche en file, inclut le motif QA et un extrait borné à 4 000 caractères de l'ancien livrable dans le contexte, et refuse toute instruction qui dépasserait la limite de taille plutôt que de la tronquer. Le compteur de tentatives est réinitialisé pour cette reprise explicitement approuvée. Les ancêtres échoués uniquement à cause de `child_task_failed` sont rouverts en `WAITING_CHILDREN` dans la même transaction; la réconciliation les referme immédiatement si un autre enfant reste en échec.
 
 Les reprises ne sont donc ni automatiques ni silencieuses. Les tests couvrent la suspension avec conservation du livrable, la reprise explicite, le refus d'une seconde reprise et la réactivation d'une mission parente. Ces tests sont ajoutés mais n'ont pas été exécutés.
+
+
+## Nouvelle tentative contrôlée des tâches FAILED
+
+Les tâches terminales `FAILED` peuvent désormais faire l'objet d'une nouvelle tentative explicite, avec instructions révisées et confirmation depuis la supervision Android. La tâche doit être une feuille sans enfant; un parent échoué par `child_task_failed` ne peut pas être relancé directement. Les tâches `BLOCKED` restent non relançables par cette voie : l'autorisation ou la condition bloquante doit d'abord être résolue.
+
+Le store chiffre et conserve le contexte précédent (code d'erreur et extrait borné des instructions), ajoute les nouvelles instructions sans les tronquer, remet la tâche en file et réinitialise le compteur de tentatives. Les ancêtres en échec causé par un enfant sont réactivés en `WAITING_CHILDREN` dans la même transaction; les autres enfants sont réévalués par la réconciliation.
+
+Cette reprise ne contourne ni l'autorisation de l'agent, ni les contraintes WorkManager, ni le traitement QA indépendant. Les tests couvrent les tâches feuilles, les refus de retry pour BLOCKED et parents avec enfants, ainsi que la réactivation des parents. Ils sont ajoutés mais non exécutés.
