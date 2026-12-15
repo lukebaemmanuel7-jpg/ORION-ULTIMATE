@@ -178,11 +178,11 @@ class EncryptedFileOrionAgentTaskStore(
                     val failed = children.filter { it.status != OrionAgentTaskStatus.COMPLETED }
                     tasks[parent.id] = if (failed.isEmpty()) {
                         val summary = children.sortedBy { it.createdAtEpochMillis }
-                            .joinToString("\\n") { "• ${it.title}: ${it.output.orEmpty().take(4_000)}" }
+                            .joinToString("\n") { "• ${it.title}: ${it.output.orEmpty().take(4_000)}" }
                             .take(MAX_OUTPUT)
                         parent.copy(
                             status = OrionAgentTaskStatus.COMPLETED,
-                            output = "Travaux délégués terminés (${children.size}/${children.size}).\\n$summary",
+                            output = "Travaux délégués terminés (${children.size}/${children.size}).\n$summary",
                             errorCode = null,
                             updatedAtEpochMillis = nowEpochMillis
                         )
