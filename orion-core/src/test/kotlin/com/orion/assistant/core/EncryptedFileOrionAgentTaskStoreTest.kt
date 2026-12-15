@@ -55,6 +55,38 @@ class EncryptedFileOrionAgentTaskStoreTest {
         assertEquals("agent_execution_interrupted", store.snapshot().single().errorCode)
     }
 
+    @Test fun recordsStaleRecoveryEvenWhenTaskIsImmediatelyReclaimed() {
+        val root = Files.createTempDirectory("orion-agent-recovery-history")
+        val store = EncryptedFileOrionAgentTaskStore(
+            root,
+            key(),
+            staleRunningAfterMillis = 1_000L,
+            maxAttempts = 3
+        )
+        assertTrue(store.enqueue(task()))
+        assertEquals(1, store.claimNext(1_800_000_000_100L)?.attempt)
+        val reclaimed = assertNotNull(store.claimNext(1_800_000_001_200L))
+        assertEquals(2, reclaimed.attempt)
+        assertEquals(
+            listOf(
+                "task_enqueued",
+                "worker_claimed",
+                "worker_recovery",
+                "worker_reclaimed_after_recovery"
+            ),
+            reclaimed.transitions.map { it.reasonCode }
+        )
+        assertEquals(
+            listOf(
+                OrionAgentTaskStatus.QUEUED,
+                OrionAgentTaskStatus.RUNNING,
+                OrionAgentTaskStatus.QUEUED,
+                OrionAgentTaskStatus.RUNNING
+            ),
+            reclaimed.transitions.map { it.toStatus }
+        )
+    }
+
     @Test fun twoStoreInstancesCannotClaimTheSameTask() {
         val root = Files.createTempDirectory("orion-agent-concurrency")
         val secret = key()
