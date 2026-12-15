@@ -106,8 +106,8 @@ class AndroidGitHubRestBackend(
             require(expectedSha.matches(Regex("[a-fA-F0-9]{40}"))) { "invalid_expected_blob_sha" }
         }
         val fingerprint = sha256("$branch\\n$path\\n$content\\n${expectedSha.orEmpty()}")
-        when (val decision = writeAttemptLedger.begin(idempotencyKey, fingerprint)) {
-            is OrionGitHubWriteAttemptDecision -> when (decision.state) {
+        val decision = writeAttemptLedger.begin(idempotencyKey, fingerprint)
+        when (decision.state) {
                 OrionGitHubWriteAttemptState.STARTED -> Unit
                 OrionGitHubWriteAttemptState.ALREADY_COMPLETED ->
                     return decision.reference ?: throw IllegalStateException("github_completed_reference_missing")
@@ -117,9 +117,8 @@ class AndroidGitHubRestBackend(
                     throw IllegalStateException("github_write_idempotency_key_conflict")
                 OrionGitHubWriteAttemptState.STORAGE_UNAVAILABLE ->
                     throw IllegalStateException("github_write_ledger_unavailable")
-                OrionGitHubWriteAttemptState.CAPACITY_REACHED ->
-                    throw IllegalStateException("github_write_ledger_capacity_reached")
-            }
+            OrionGitHubWriteAttemptState.CAPACITY_REACHED ->
+                throw IllegalStateException("github_write_ledger_capacity_reached")
         }
         val payload = JSONObject()
             .put("message", "ORION agent change (${sha256(idempotencyKey).take(24)})")
