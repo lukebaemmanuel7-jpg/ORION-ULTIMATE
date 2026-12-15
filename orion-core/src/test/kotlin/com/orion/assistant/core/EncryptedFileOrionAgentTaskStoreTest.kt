@@ -382,4 +382,26 @@ class EncryptedFileOrionAgentTaskStoreTest {
         assertFalse(store.retryBlocked(parent.id, "Retry blocked parent with children"))
     }
 
+
+    @Test fun persistsBoundedLifecycleTransitionsAcrossRestartWithoutPromptContent() {
+        val root = Files.createTempDirectory("orion-agent-transition-history")
+        val secret = key()
+        val first = EncryptedFileOrionAgentTaskStore(root, secret)
+        assertTrue(first.enqueue(task()))
+        val claimed = assertNotNull(first.claimNext(1_800_000_000_100L))
+        assertTrue(first.complete(claimed.id, "Audit completed"))
+
+        val reopened = EncryptedFileOrionAgentTaskStore(root, secret)
+        val persisted = reopened.snapshot().single()
+        assertEquals(
+            listOf(null, OrionAgentTaskStatus.QUEUED, OrionAgentTaskStatus.RUNNING),
+            persisted.transitions.map { it.fromStatus }
+        )
+        assertEquals(
+            listOf(OrionAgentTaskStatus.QUEUED, OrionAgentTaskStatus.RUNNING, OrionAgentTaskStatus.COMPLETED),
+            persisted.transitions.map { it.toStatus }
+        )
+        assertTrue(persisted.transitions.all { it.reasonCode.matches(Regex("[a-z][a-z0-9_.-]{1,63}")) })
+        assertFalse(persisted.transitions.toString().contains("Inspect existing contracts"))
+    }
 }
