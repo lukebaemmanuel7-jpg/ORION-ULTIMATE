@@ -23,7 +23,7 @@ import javax.crypto.SecretKey
 class AndroidOrionModelGatewayAgentProvider(
     private val agentId: String,
     private val gateway: OrionModelGateway,
-    private val memories: () -> List<OrionKnowledgeItem> = { emptyList() },
+    private val memories: (String) -> List<OrionKnowledgeItem> = { emptyList() },
     private val knowledge: () -> List<OrionKnowledgeItem> = { emptyList() }
 ) : OrionAgentModelProvider {
     override fun generate(prompt: String): String {
@@ -43,7 +43,7 @@ class AndroidOrionModelGatewayAgentProvider(
             OrionModelRequest(
                 userMessage = framedPrompt,
                 conversation = emptyList(),
-                memories = memories().take(3),
+                memories = memories(prompt).take(3),
                 knowledge = knowledge().take(4),
                 languageHint = "fr",
                 maxOutputCharacters = MAX_OUTPUT_CHARACTERS
@@ -110,7 +110,8 @@ class AndroidOrionAgentRuntime private constructor(
             context: Context,
             gateway: OrionModelGateway,
             enabledAgentIds: Set<String>,
-            authorizationPolicy: (OrionPersistedAgentTask) -> Boolean
+            authorizationPolicy: (OrionPersistedAgentTask) -> Boolean,
+            memoryContextProvider: (String) -> List<OrionKnowledgeItem> = { emptyList() }
         ): AndroidOrionAgentRuntime {
             require(enabledAgentIds.size <= 60)
             require(enabledAgentIds.all { OrionAgentOrganization.isDeclared(it) })
@@ -125,7 +126,7 @@ class AndroidOrionAgentRuntime private constructor(
                     teamId = role.teamId,
                     providerId = "android-model-gateway",
                     modelId = "configured-adaptive-router",
-                    provider = AndroidOrionModelGatewayAgentProvider(agentId, gateway)
+                    provider = AndroidOrionModelGatewayAgentProvider(agentId, gateway, memories = memoryContextProvider)
                 )) { "agent_provider_registration_failed" }
             }
             val executor = registry.executor()
