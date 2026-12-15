@@ -105,7 +105,9 @@ class OrionCore(
     private val knowledgeGapRecorder: OrionKnowledgeGapRecorder? = null,
     private val learningProgressRepository: OrionLearningProgressRepository? = null,
     private val missionJournal: OrionMissionJournal? = null,
-    private val onlineSearchAllowed: () -> Boolean = { false }
+    private val onlineSearchAllowed: () -> Boolean = { false },
+    private val agentOrchestrator: OrionAgentOrchestrator? = null,
+    private val onAgentTaskQueued: () -> Unit = {}
 ) {
     init {
         require(maxHistoryMessages > 0)
@@ -132,6 +134,43 @@ class OrionCore(
 
     fun availableCapabilities(): List<OrionCapabilityDescriptor> =
         capabilityRegistry.available()
+
+    /**
+     * Persist one bounded specialist task. A task is not executed until the
+     * host worker calls executeNextAgentTask off the Android main thread.
+     */
+    fun enqueueAgentTask(
+        id: String,
+        teamId: String,
+        agentId: String,
+        title: String,
+        prompt: String
+    ): Boolean {
+        val accepted = agentOrchestrator?.submit(id, teamId, agentId, title, prompt) ?: false
+        if (accepted) runCatching { onAgentTaskQueued() }
+        return accepted
+    }
+
+    /** Execute at most one queued specialist task; invoke from a worker thread. */
+    fun executeNextAgentTask(): OrionAgentExecutionResult? = agentOrchestrator?.runNext()
+
+    /** Queue a department/project lead mission that must be delegated to direct reports. */
+    fun enqueueDelegatedAgentTask(
+        id: String,
+        teamId: String,
+        leadAgentId: String,
+        title: String,
+        objective: String
+    ): Boolean {
+        if (objective.isBlank() || objective.length > 12_000) return false
+        return enqueueAgentTask(
+            id = id,
+            teamId = teamId,
+            agentId = leadAgentId,
+            title = title,
+            prompt = OrionAgentDelegationProtocol.wrap(objective)
+        )
+    }
 
     /** Execute a prevalidated task plan through the optional CORE-owned Master Agent. */
     fun orchestrate(

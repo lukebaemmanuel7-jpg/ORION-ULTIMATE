@@ -204,37 +204,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             service = seshatKnowledgeService,
             evidenceRecorder = knowledgeGapStore
         )
-        nativeGgufModelGateway = NativeGgufModelGateway(applicationContext)
-        val localModelGateway = TermuxQwenModelGateway(
-            bridgeTokenProvider = { securePrefs.getString("termux_bridge_token", null) }
-        )
-        val modelRouter = OrionModelGatewayRouter(
-            candidates = listOf(
-                OrionModelCandidate(
-                    id = "android-native-gguf",
-                    gateway = nativeGgufModelGateway,
-                    requirements = OrionModelRequirements(
-                        minimumAvailableRamBytes = NativeGgufModelGateway.MIN_AVAILABLE_RAM_BYTES,
-                        minimumCpuCores = 4,
-                        requiredAbi = "arm64-v8a",
-                        localOnly = true,
-                        preferred = true
-                    )
-                ),
-                OrionModelCandidate(
-                    id = "termux-qwen-local",
-                    gateway = localModelGateway,
-                    requirements = OrionModelRequirements(
-                        minimumAvailableRamBytes = 768L * 1024L * 1024L,
-                        minimumCpuCores = 4,
-                        requiredAbi = "arm64-v8a",
-                        localOnly = true,
-                        preferred = true
-                    )
-                )
-            ),
-            runtimeProfileProvider = { runtimeProbe.snapshot() }
-        )
+        val orionApplication = application as OrionApplication
+        nativeGgufModelGateway = orionApplication.nativeGgufModelGateway
+        val modelRouter = orionApplication.modelRouter
+        val agentRuntime = orionApplication.agentRuntime
         actionConfirmationAuthority = OrionActionConfirmationAuthority()
         capabilityAuditSink = AndroidEncryptedOrionCapabilityAuditSink(securePrefs)
         val capabilityRegistry = OrionCapabilityRegistry(
@@ -351,7 +324,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             missionJournal = missionJournal,
             onlineSearchAllowed = {
                 capabilityPermissionChecker.isGranted(OrionCapabilityPermission.NETWORK)
-            }
+            },
+            agentOrchestrator = agentRuntime.orchestrator,
+            onAgentTaskQueued = { OrionAgentWorkScheduler.schedule(applicationContext) }
         )
 
         theme = securePrefs.getString("interface", "JARVIS") ?: "JARVIS"

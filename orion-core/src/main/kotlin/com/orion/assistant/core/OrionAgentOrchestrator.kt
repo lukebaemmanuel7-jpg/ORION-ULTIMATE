@@ -1,0 +1,174 @@
+package com.orion.assistant.core
+
+/**
+ * Minimal execution boundary for ORION's specialist agents.
+ *
+ * This coordinator does not create model instances or grant capabilities. The
+ * host injects a model-backed executor, an authorization policy and a durable
+ * task store. A task is executable only when all three are supplied.
+ */
+enum class OrionAgentTaskStatus { QUEUED, RUNNING, COMPLETED, FAILED, BLOCKED }
+
+data class OrionPersistedAgentTask(
+    val id: String,
+    val teamId: String,
+    val agentId: String,
+    val title: String,
+    val prompt: String,
+    val createdAtEpochMillis: Long,
+    val status: OrionAgentTaskStatus = OrionAgentTaskStatus.QUEUED,
+    val attempt: Int = 0,
+    val output: String? = null,
+    val errorCode: String? = null,
+    val updatedAtEpochMillis: Long = createdAtEpochMillis,
+    val parentTaskId: String? = null
+)
+
+data class OrionAgentExecutionResult(
+    val taskId: String,
+    val status: OrionAgentTaskStatus,
+    val output: String? = null,
+    val errorCode: String? = null
+)
+
+/**
+ * Implementations must make claimNext atomic across processes and persist every
+ * state transition. The CORE intentionally provides no in-memory production
+ * fallback: losing queued work on process death must not be silently accepted.
+ */
+interface OrionAgentTaskStore {
+    fun enqueue(task: OrionPersistedAgentTask): Boolean
+    /** Atomically persist a complete delegation batch; false means no child was added. */
+    fun enqueueBatch(tasks: List<OrionPersistedAgentTask>): Boolean = false
+    fun claimNext(nowEpochMillis: Long): OrionPersistedAgentTask?
+    fun complete(taskId: String, output: String): Boolean
+    fun fail(taskId: String, errorCode: String, blocked: Boolean): Boolean
+}
+
+/** Adapter to an already configured model/provider; never an API-key store. */
+fun interface OrionAgentExecutor {
+    fun execute(agentId: String, prompt: String): String
+}
+
+/** Must check team membership, agent availability and task-specific permissions. */
+fun interface OrionAgentAuthorization {
+    fun isAllowed(task: OrionPersistedAgentTask): Boolean
+}
+
+class OrionAgentOrchestrator(
+    private val store: OrionAgentTaskStore,
+    private val executor: OrionAgentExecutor,
+    private val authorization: OrionAgentAuthorization,
+    private val nowEpochMillis: () -> Long = System::currentTimeMillis,
+    private val maxPromptCharacters: Int = 16_384,
+    private val maxOutputCharacters: Int = 32_768,
+    private val delegationDispatcher: OrionAgentHierarchyDispatcher? = null
+) {
+    init {
+        require(maxPromptCharacters in 1..65_536)
+        require(maxOutputCharacters in 1..131_072)
+    }
+
+    fun submit(
+        id: String,
+        teamId: String,
+        agentId: String,
+        title: String,
+        prompt: String
+    ): Boolean {
+        val now = nowEpochMillis()
+        if (now <= 0L ||
+            !id.matches(ID_PATTERN) ||
+            !teamId.matches(ID_PATTERN) ||
+            !agentId.matches(ID_PATTERN) ||
+            title.isBlank() || title.length > 160 ||
+            title.any { it.code < 0x20 && it != '\t' } ||
+            prompt.isBlank() || prompt.length > maxPromptCharacters
+        ) return false
+
+        return store.enqueue(
+            OrionPersistedAgentTask(
+                id = id,
+                teamId = teamId,
+                agentId = agentId,
+                title = title,
+                prompt = prompt,
+                createdAtEpochMillis = now
+            )
+        )
+    }
+
+    /**
+     * Claims and executes at most one task. The store owns atomic claiming and
+     * recovery of stale RUNNING tasks; this method never starts background work.
+     */
+    fun runNext(): OrionAgentExecutionResult? {
+        val task = store.claimNext(nowEpochMillis()) ?: return null
+        if (task.status != OrionAgentTaskStatus.RUNNING) {
+            store.fail(task.id, "invalid_claim_state", blocked = true)
+            return OrionAgentExecutionResult(task.id, OrionAgentTaskStatus.BLOCKED, errorCode = "invalid_claim_state")
+        }
+
+        if (!runCatching { authorization.isAllowed(task) }.getOrDefault(false)) {
+            store.fail(task.id, "authorization_denied", blocked = true)
+            return OrionAgentExecutionResult(task.id, OrionAgentTaskStatus.BLOCKED, errorCode = "authorization_denied")
+        }
+
+        if (task.prompt.startsWith(OrionAgentDelegationProtocol.REQUEST_PREFIX)) {
+            val dispatcher = delegationDispatcher
+            if (dispatcher == null) {
+                store.fail(task.id, "delegation_unavailable", blocked = true)
+                return OrionAgentExecutionResult(task.id, OrionAgentTaskStatus.BLOCKED, errorCode = "delegation_unavailable")
+            }
+            val delegated = dispatcher.delegate(
+                task,
+                task.prompt.removePrefix(OrionAgentDelegationProtocol.REQUEST_PREFIX)
+            )
+            if (!delegated.accepted) {
+                store.fail(task.id, delegated.errorCode ?: "delegation_failed", blocked = false)
+                return OrionAgentExecutionResult(
+                    task.id, OrionAgentTaskStatus.FAILED,
+                    errorCode = delegated.errorCode ?: "delegation_failed"
+                )
+            }
+            val summary = if (delegated.childTaskIds.isEmpty()) {
+                "No child task required."
+            } else {
+                "Delegated to ${delegated.childTaskIds.size} direct report(s): ${delegated.childTaskIds.joinToString(", ")}"
+            }
+            if (!store.complete(task.id, summary)) {
+                store.fail(task.id, "delegation_completion_persistence_failed", blocked = false)
+                return OrionAgentExecutionResult(
+                    task.id, OrionAgentTaskStatus.FAILED,
+                    errorCode = "delegation_completion_persistence_failed"
+                )
+            }
+            return OrionAgentExecutionResult(task.id, OrionAgentTaskStatus.COMPLETED, output = summary)
+        }
+
+        val output = try {
+            executor.execute(task.agentId, task.prompt)
+        } catch (_: Exception) {
+            store.fail(task.id, "agent_execution_failed", blocked = false)
+            return OrionAgentExecutionResult(task.id, OrionAgentTaskStatus.FAILED, errorCode = "agent_execution_failed")
+        }
+
+        if (output.isBlank() || output.length > maxOutputCharacters) {
+            store.fail(task.id, "invalid_agent_output", blocked = false)
+            return OrionAgentExecutionResult(task.id, OrionAgentTaskStatus.FAILED, errorCode = "invalid_agent_output")
+        }
+        if (!store.complete(task.id, output)) {
+            store.fail(task.id, "task_completion_persistence_failed", blocked = false)
+            return OrionAgentExecutionResult(
+                task.id,
+                OrionAgentTaskStatus.FAILED,
+                errorCode = "task_completion_persistence_failed"
+            )
+        }
+        return OrionAgentExecutionResult(task.id, OrionAgentTaskStatus.COMPLETED, output = output)
+    }
+
+    private companion object {
+        val ID_PATTERN = Regex("[a-z][a-z0-9_.-]{1,63}")
+    }
+}

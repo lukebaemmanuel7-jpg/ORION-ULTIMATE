@@ -1,0 +1,118 @@
+package com.orion.assistant.core
+
+import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import javax.crypto.KeyGenerator
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class EncryptedFileOrionAgentTaskStoreTest {
+    private fun key() = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+    private fun task(id: String = "task-01", now: Long = 1_800_000_000_000L) =
+        OrionPersistedAgentTask(id, "core-01", "core.lead", "Audit CORE", "Inspect existing contracts", now)
+
+    @Test fun survivesRestartAndDoesNotExposePromptInPlaintext() {
+        val root = Files.createTempDirectory("orion-agent-store")
+        val secret = key()
+        val first = EncryptedFileOrionAgentTaskStore(root, secret, nowEpochMillis = { 1_800_000_000_200L })
+        assertTrue(first.enqueue(task()))
+        val raw = Files.readAllBytes(root.resolve("agent-tasks.enc"))
+        assertFalse(raw.toString(Charsets.ISO_8859_1).contains("Inspect existing contracts"))
+
+        val second = EncryptedFileOrionAgentTaskStore(root, secret, nowEpochMillis = { 1_800_000_000_200L })
+        val claimed = assertNotNull(second.claimNext(1_800_000_000_100L))
+        assertEquals(OrionAgentTaskStatus.RUNNING, claimed.status)
+        assertTrue(second.complete(claimed.id, "Audit completed"))
+        val afterRestart = EncryptedFileOrionAgentTaskStore(root, secret, nowEpochMillis = { 1_800_000_000_200L })
+        assertEquals(OrionAgentTaskStatus.COMPLETED, afterRestart.snapshot().single().status)
+        assertEquals("Audit completed", afterRestart.snapshot().single().output)
+    }
+
+    @Test fun rejectsWrongKeyAndTamperedCiphertext() {
+        val root = Files.createTempDirectory("orion-agent-tamper")
+        val store = EncryptedFileOrionAgentTaskStore(root, key())
+        assertTrue(store.enqueue(task()))
+        val bytes = Files.readAllBytes(root.resolve("agent-tasks.enc"))
+        bytes[bytes.lastIndex] = (bytes.last().toInt() xor 0x01).toByte()
+        Files.write(root.resolve("agent-tasks.enc"), bytes)
+        val reopened = EncryptedFileOrionAgentTaskStore(root, key())
+        assertTrue(runCatching { reopened.snapshot() }.isFailure)
+    }
+
+    @Test fun recoversStaleRunningTaskAndBoundsAttempts() {
+        val root = Files.createTempDirectory("orion-agent-recovery")
+        val store = EncryptedFileOrionAgentTaskStore(root, key(), staleRunningAfterMillis = 1_000L, maxAttempts = 2)
+        assertTrue(store.enqueue(task()))
+        assertEquals(1, store.claimNext(1_800_000_000_100L)?.attempt)
+        assertEquals(2, store.claimNext(1_800_000_001_200L)?.attempt)
+        assertNull(store.claimNext(1_800_000_002_300L))
+        assertEquals(OrionAgentTaskStatus.FAILED, store.snapshot().single().status)
+        assertEquals("agent_execution_interrupted", store.snapshot().single().errorCode)
+    }
+
+    @Test fun twoStoreInstancesCannotClaimTheSameTask() {
+        val root = Files.createTempDirectory("orion-agent-concurrency")
+        val secret = key()
+        val first = EncryptedFileOrionAgentTaskStore(root, secret)
+        val second = EncryptedFileOrionAgentTaskStore(root, secret)
+        assertTrue(first.enqueue(task()))
+        val gate = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val a = pool.submit<OrionPersistedAgentTask?> { gate.await(); first.claimNext(1_800_000_000_100L) }
+            val b = pool.submit<OrionPersistedAgentTask?> { gate.await(); second.claimNext(1_800_000_000_100L) }
+            gate.countDown()
+            val claims = listOf(a.get(), b.get()).count { it != null }
+            assertEquals(1, claims)
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    @Test fun persistsParentTaskLinksAcrossStoreRecreation() {
+        val root = Files.createTempDirectory("orion-agent-hierarchy")
+        val secret = key()
+        val first = EncryptedFileOrionAgentTaskStore(root, secret)
+        assertTrue(first.enqueue(task()))
+        val claimed = assertNotNull(first.claimNext(1_800_000_000_100L))
+        val child = task("task-child", 1_800_000_000_200L).copy(
+            agentId = "core.contracts",
+            parentTaskId = claimed.id
+        )
+        assertTrue(first.enqueueBatch(listOf(child)))
+        val reopened = EncryptedFileOrionAgentTaskStore(root, secret)
+        assertEquals(claimed.id, reopened.snapshot().single { it.id == child.id }.parentTaskId)
+        assertEquals(2, reopened.snapshot().size)
+    }
+
+    @Test fun allowsIndependentQaTaskToReferenceCompletedCrossTeamDeliverable() {
+        val root = Files.createTempDirectory("orion-agent-qa-link")
+        val store = EncryptedFileOrionAgentTaskStore(
+            root, key(), nowEpochMillis = { 1_800_000_000_300L }
+        )
+        assertTrue(store.enqueue(task()))
+        val claimed = assertNotNull(store.claimNext(1_800_000_000_100L))
+        assertTrue(store.complete(claimed.id, "Specialist report"))
+        val qa = OrionPersistedAgentTask(
+            id = "qa-review-01", teamId = "qa-01", agentId = "qa.core",
+            title = "Independent QA", prompt = OrionAgentDelegationProtocol.wrap("Review report"),
+            createdAtEpochMillis = 1_800_000_000_200L, parentTaskId = claimed.id
+        )
+        assertTrue(store.enqueueBatch(listOf(qa)))
+        assertEquals(claimed.id, store.snapshot().single { it.id == qa.id }.parentTaskId)
+    }
+
+    @Test fun refusesCompletionForTaskThatWasNotClaimed() {
+        val root = Files.createTempDirectory("orion-agent-state")
+        val store = EncryptedFileOrionAgentTaskStore(root, key())
+        assertTrue(store.enqueue(task()))
+        assertFalse(store.complete("task-01", "not claimed"))
+        assertTrue(store.fail("task-01", "invalid_state", blocked = true).not())
+        assertEquals(OrionAgentTaskStatus.QUEUED, store.snapshot().single().status)
+    }
+}
