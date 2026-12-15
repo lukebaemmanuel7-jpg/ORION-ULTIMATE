@@ -94,7 +94,4 @@ class OrionApplication : Application() {
         )
     }
 
-    private companion object {
-        const val MAX_TASK_MEMORY_CONTENT = 10_000
-    }
 }
