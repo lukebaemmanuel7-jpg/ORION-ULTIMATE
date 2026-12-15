@@ -2613,6 +2613,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val verdict = com.orion.assistant.core.OrionQaVerdictProtocol.parse(qaTask.output)
                 verdict?.let { qaTask.parentTaskId!! to it }
             }.toMap()
+        val taskIdsWithChildren = agentTasks.mapNotNull { it.parentTaskId }.toSet()
         val agentCounts = agentTasks.groupingBy { it.status }.eachCount()
         addCard(
             "FILE D'EXÉCUTION — ${agentTasks.size} tâche(s)",
@@ -2649,6 +2650,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (task.status == com.orion.assistant.core.OrionAgentTaskStatus.SUSPENDED) {
                     content.addView(makeButton("REPRENDRE AVEC INSTRUCTIONS RÉVISÉES").apply {
                         setOnClickListener { showSuspendedAgentTaskResumeDialog(task) }
+                    })
+                }
+                if (task.status == com.orion.assistant.core.OrionAgentTaskStatus.FAILED &&
+                    task.id !in taskIdsWithChildren && task.errorCode != "child_task_failed"
+                ) {
+                    content.addView(makeButton("RÉESSAYER CETTE TÂCHE").apply {
+                        setOnClickListener { showFailedAgentTaskRetryDialog(task) }
                     })
                 }
             }
@@ -2773,6 +2781,65 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                                 Toast.LENGTH_LONG
                                             ).show()
                                             if (resumed) showMemory()
+                                        }
+                                    }
+                                }
+                            }
+                            .show()
+                    }
+                }
+                dialog.show()
+            }
+    }
+
+    private fun showFailedAgentTaskRetryDialog(
+        task: com.orion.assistant.core.OrionPersistedAgentTask
+    ) {
+        val revisedInput = EditText(this).apply {
+            hint = "Précise les corrections à apporter avant la nouvelle tentative."
+            minLines = 4
+            maxLines = 8
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setPadding(32, 24, 32, 24)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Nouvelle tentative — ${task.title}")
+            .setMessage(
+                "Échec enregistré : ${task.errorCode}. La nouvelle tentative est réservée aux tâches terminales sans sous-tâches. " +
+                    "Les tâches BLOCKED exigent d'abord une résolution des autorisations."
+            )
+            .setView(revisedInput)
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Réessayer", null)
+            .create()
+            .also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val prompt = revisedInput.text?.toString()?.trim().orEmpty()
+                        if (prompt.isBlank() || prompt.length > 16_384) {
+                            revisedInput.error = "Saisis des instructions de 1 à 16 384 caractères."
+                            return@setOnClickListener
+                        }
+                        AlertDialog.Builder(this)
+                            .setTitle("Confirmer la nouvelle tentative")
+                            .setMessage("La tâche sera remise en file avec un budget de tentatives réinitialisé. Confirmer ?")
+                            .setNegativeButton("Annuler", null)
+                            .setPositiveButton("Confirmer") { _, _ ->
+                                dialog.dismiss()
+                                runtimeExecutor.execute {
+                                    val retried = agentRuntime.taskStore.retryFailed(task.id, prompt)
+                                    if (retried) OrionAgentWorkScheduler.schedule(applicationContext)
+                                    runOnUiThread {
+                                        if (!isFinishing && !isDestroyed) {
+                                            Toast.makeText(
+                                                this,
+                                                if (retried) "Tâche remise en file. Réveil WorkManager demandé."
+                                                else "Nouvelle tentative refusée : l'état ou les dépendances ont changé.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                            if (retried) showMemory()
                                         }
                                     }
                                 }
