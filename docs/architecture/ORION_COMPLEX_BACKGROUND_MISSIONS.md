@@ -94,3 +94,14 @@ La politique CORE refuse la correction si la tâche source n'est pas terminée, 
 
 
 La supervision Android relie désormais chaque verdict QA parsé à la tâche livrée correspondante et affiche le verdict ainsi que ses constats dans la fiche de cette mission. Le journal chiffré des tâches reste la source de vérité; l'interface ne crée pas de copie d'état.
+
+
+## Suspension et reprise contrôlées après QA-01 BLOCKED
+
+Le verdict QA-01 `BLOCKED` ne se limite plus à un état de compte rendu. Le Worker demande au journal chiffré de faire passer le livrable source de `COMPLETED` à `SUSPENDED`, en conservant son résultat et en enregistrant le motif `qa_review_blocked`. La transition est atomique et refusée si la tâche source n'est plus terminée.
+
+Une mission parente qui attendait cet enfant est réconciliée comme échouée avec `child_task_failed`; les états terminaux des enfants ne sont donc pas masqués.
+
+La supervision Android distingue les missions suspendues et propose une reprise explicite. L'utilisateur doit fournir des instructions révisées et confirmer l'action. Le store remet alors la tâche en file, inclut l'ancien livrable et le motif QA dans le contexte, et refuse toute instruction qui dépasserait la limite de taille plutôt que de la tronquer. Les ancêtres échoués uniquement à cause de `child_task_failed` sont rouverts en `WAITING_CHILDREN` dans la même transaction; la réconciliation les referme immédiatement si un autre enfant reste en échec.
+
+Les reprises ne sont donc ni automatiques ni silencieuses. Les tests couvrent la suspension avec conservation du livrable, la reprise explicite, le refus d'une seconde reprise et la réactivation d'une mission parente. Ces tests sont ajoutés mais n'ont pas été exécutés.
