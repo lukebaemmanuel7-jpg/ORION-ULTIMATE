@@ -275,4 +275,70 @@ class EncryptedFileOrionAgentTaskStoreTest {
         assertEquals(OrionAgentTaskStatus.WAITING_CHILDREN, snapshot.single { it.id == parent.id }.status)
     }
 
+
+    @Test fun retriesFailedLeafOnlyWithExplicitRevisedInstructions() {
+        val root = Files.createTempDirectory("orion-agent-failed-retry")
+        val store = EncryptedFileOrionAgentTaskStore(
+            root, key(), nowEpochMillis = { 1_800_000_000_600L }
+        )
+        assertTrue(store.enqueue(task("task-retry-leaf")))
+        val claimed = assertNotNull(store.claimNext(1_800_000_000_100L))
+        assertTrue(store.fail(claimed.id, "agent_execution_failed", blocked = false))
+
+        assertFalse(store.retryFailed(claimed.id, " "))
+        assertTrue(store.retryFailed(claimed.id, "Use the available evidence and report limitations."))
+        val retried = store.snapshot().single()
+        assertEquals(OrionAgentTaskStatus.QUEUED, retried.status)
+        assertEquals(0, retried.attempt)
+        assertNull(retried.errorCode)
+        assertTrue(retried.prompt.contains("agent_execution_failed"))
+        assertTrue(retried.prompt.contains("available evidence"))
+        assertFalse(store.retryFailed(claimed.id, "Try again"))
+    }
+
+    @Test fun refusesRetryForBlockedTasksAndFailedParentsWithChildren() {
+        val root = Files.createTempDirectory("orion-agent-retry-guards")
+        val store = EncryptedFileOrionAgentTaskStore(
+            root, key(), nowEpochMillis = { 1_800_000_000_600L }
+        )
+        assertTrue(store.enqueue(task("task-blocked")))
+        val blocked = assertNotNull(store.claimNext(1_800_000_000_100L))
+        assertTrue(store.fail(blocked.id, "authorization_denied", blocked = true))
+        assertFalse(store.retryFailed(blocked.id, "Retry after bypassing permissions"))
+
+        assertTrue(store.enqueue(task("task-parent", 1_800_000_000_200L)))
+        val parent = assertNotNull(store.claimNext(1_800_000_000_300L))
+        val child = task("task-child", 1_800_000_000_400L).copy(
+            agentId = "core.architecture", parentTaskId = parent.id
+        )
+        assertTrue(store.enqueueBatch(listOf(child)))
+        assertTrue(store.fail(parent.id, "delegation_wait_persistence_failed", blocked = false))
+        assertFalse(store.retryFailed(parent.id, "Retry parent without resolving children"))
+    }
+
+    @Test fun retryingFailedChildReopensParentMission() {
+        val root = Files.createTempDirectory("orion-agent-retry-parent")
+        val store = EncryptedFileOrionAgentTaskStore(
+            root, key(), nowEpochMillis = { 1_800_000_000_600L }
+        )
+        assertTrue(store.enqueue(task("task-parent")))
+        val parent = assertNotNull(store.claimNext(1_800_000_000_100L))
+        val child = task("task-child", 1_800_000_000_200L).copy(
+            agentId = "core.architecture", parentTaskId = parent.id
+        )
+        assertTrue(store.enqueueBatch(listOf(child)))
+        assertTrue(store.awaitChildren(parent.id))
+        val claimedChild = assertNotNull(store.claimNext(1_800_000_000_300L))
+        assertTrue(store.fail(claimedChild.id, "agent_execution_failed", blocked = false))
+        assertEquals(
+            OrionAgentTaskStatus.FAILED,
+            store.snapshot().single { it.id == parent.id }.status
+        )
+
+        assertTrue(store.retryFailed(claimedChild.id, "Continue with the required evidence."))
+        val snapshot = store.snapshot()
+        assertEquals(OrionAgentTaskStatus.QUEUED, snapshot.single { it.id == child.id }.status)
+        assertEquals(OrionAgentTaskStatus.WAITING_CHILDREN, snapshot.single { it.id == parent.id }.status)
+    }
+
 }
