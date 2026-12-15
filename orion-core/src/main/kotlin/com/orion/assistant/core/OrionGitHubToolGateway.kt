@@ -183,7 +183,7 @@ class OrionGitHubToolGateway(
                     OrionGitHubResult(true, "ci_read_ok", content = backend.readCi(request.branch))
                 OrionGitHubOperation.PROPOSE_PATCH ->
                     OrionGitHubResult(true, "patch_proposed",
-                        reference = backend.proposePatch(request.branch, request.path!!, request.patch!!, request.runId))
+                        reference = backend.proposePatch(request.branch, request.path!!, request.patch!!, "${request.runId}:${request.path}"))
                 OrionGitHubOperation.CREATE_BRANCH ->
                     OrionGitHubResult(true, "branch_created",
                         reference = backend.createBranch(request.branch, baseBranch))
