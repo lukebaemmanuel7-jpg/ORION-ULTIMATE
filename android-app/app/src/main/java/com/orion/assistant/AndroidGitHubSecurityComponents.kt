@@ -1,5 +1,7 @@
 package com.orion.assistant
 
+import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -98,10 +100,41 @@ class AndroidKeystoreGitHubCredentialProvider(context: Context) : OrionGitHubCre
 class AndroidHumanGitHubApprovalStore(context: Context) : OrionGitHubApprovalVerifier {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    @Synchronized
-    fun issueAfterHumanConfirmation(request: OrionGitHubRequest, confirmedByUser: Boolean): String {
-        check(confirmedByUser) { "human_confirmation_required" }
+    /**
+     * The store owns the confirmation dialog. Callers cannot mint an approval
+     * by passing a boolean; the one-shot approval is created only from the
+     * positive-button callback after the exact operation summary is displayed.
+     */
+    fun confirmAndIssue(
+        activity: Activity,
+        request: OrionGitHubRequest,
+        summary: String,
+        onConfirmed: (String?) -> Unit,
+        onCancelled: () -> Unit = {}
+    ) {
         require(request.approvalId.isNullOrBlank()) { "request_must_not_contain_existing_approval" }
+        if (activity.isFinishing || activity.isDestroyed) {
+            onCancelled()
+            return
+        }
+        AlertDialog.Builder(activity)
+            .setTitle("Vérification obligatoire")
+            .setMessage(summary)
+            .setNegativeButton("Annuler") { _, _ -> onCancelled() }
+            .setPositiveButton("Confirmer et exécuter") { _, _ ->
+                val needsApproval = request.operation in setOf(
+                    com.orion.assistant.core.OrionGitHubOperation.PROPOSE_PATCH,
+                    com.orion.assistant.core.OrionGitHubOperation.CREATE_BRANCH,
+                    com.orion.assistant.core.OrionGitHubOperation.OPEN_PULL_REQUEST
+                )
+                val approvalId = if (needsApproval) runCatching { createApproval(request) }.getOrNull() else null
+                if (needsApproval && approvalId == null) onCancelled() else onConfirmed(approvalId)
+            }
+            .show()
+    }
+
+    @Synchronized
+    private fun createApproval(request: OrionGitHubRequest): String {
         val approvalId = ByteArray(24).also(SecureRandom()::nextBytes)
             .let { Base64.encodeToString(it, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING) }
         val record = JSONObject()
