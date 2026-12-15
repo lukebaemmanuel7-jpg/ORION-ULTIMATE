@@ -161,13 +161,16 @@ class OrionCore(
         leadAgentId: String,
         title: String,
         objective: String
-    ): Boolean = enqueueAgentTask(
-        id = id,
-        teamId = teamId,
-        agentId = leadAgentId,
-        title = title,
-        prompt = OrionAgentDelegationProtocol.wrap(objective)
-    )
+    ): Boolean {
+        if (objective.isBlank() || objective.length > 12_000) return false
+        return enqueueAgentTask(
+            id = id,
+            teamId = teamId,
+            agentId = leadAgentId,
+            title = title,
+            prompt = OrionAgentDelegationProtocol.wrap(objective)
+        )
+    }
 
     /** Execute a prevalidated task plan through the optional CORE-owned Master Agent. */
     fun orchestrate(
