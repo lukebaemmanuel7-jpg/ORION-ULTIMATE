@@ -67,3 +67,28 @@ The Android app now has a non-exported `OrionGitHubOperationReviewActivity`, rea
 This is a manually operated UI flow, not autonomous agent GitHub access. The user must provision a least-privilege token in the separate security screen. Reads also require a provisioned token. All write operations still pass the CORE authorization policy and audit gate. The UI uses the CONNECT-01 declared role as the operator identity for the manually submitted request; it does not claim that an autonomous CONNECT-01 agent performed the action.
 
 The UI flow and Android components have not been compiled or tested yet. Do not provision a production token or use the write actions until code review, build, tests, and a controlled test-repository exercise have passed.
+
+
+## Durcissement complémentaire — issue #41
+
+### Écritures GitHub ambiguës
+L'adaptateur Android utilise maintenant `AndroidGitHubWriteAttemptLedger`, un registre persistant via SharedPreferences :
+- une empreinte de la requête est associée à la clé run/path;
+- l'état `STARTED` est persisté avant le PUT GitHub;
+- une opération déjà marquée `COMPLETED` renvoie sa référence sans refaire le PUT;
+- une opération restée `STARTED` après crash/timeout est considérée comme résultat inconnu et toute relance est bloquée;
+- une clé réutilisée avec un contenu différent est refusée;
+- le registre est limité à 256 entrées et refuse les nouvelles écritures à capacité atteinte.
+
+Cette stratégie est volontairement conservatrice : après un résultat réseau ambigu, une vérification humaine de GitHub est nécessaire. Elle ne prétend pas réconcilier automatiquement le commit distant.
+
+### Journal de sécurité local
+Le fichier JSONL est maintenant limité à 1 MiB. À la limite, l'ajout échoue et le gateway bloque l'opération (fail-closed). Aucune ancienne entrée n'est supprimée ni tournée automatiquement. Une procédure d'export/archivage contrôlée reste à définir.
+
+### Sémantique UI
+L'action `PROPOSE_PATCH` effectue un remplacement intégral via l'API GitHub Contents et crée un commit immédiatement après confirmation. L'écran l'indique explicitement. Le nom du contrat CORE demeure à renommer dans une modification coordonnée ultérieure.
+
+### Limites restantes
+- Le booléen `confirmedByUser` n'est pas une preuve cryptographique d'un geste humain; le gateway n'est toutefois pas enregistré comme outil des agents.
+- Les nouvelles modifications n'ont pas encore été compilées ni testées.
+- Aucun jeton réel n'est configuré et aucune opération GitHub n'a été exécutée depuis ORION.
