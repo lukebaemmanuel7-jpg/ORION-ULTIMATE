@@ -105,7 +105,8 @@ class OrionCore(
     private val knowledgeGapRecorder: OrionKnowledgeGapRecorder? = null,
     private val learningProgressRepository: OrionLearningProgressRepository? = null,
     private val missionJournal: OrionMissionJournal? = null,
-    private val onlineSearchAllowed: () -> Boolean = { false }
+    private val onlineSearchAllowed: () -> Boolean = { false },
+    private val agentOrchestrator: OrionAgentOrchestrator? = null
 ) {
     init {
         require(maxHistoryMessages > 0)
@@ -132,6 +133,21 @@ class OrionCore(
 
     fun availableCapabilities(): List<OrionCapabilityDescriptor> =
         capabilityRegistry.available()
+
+    /**
+     * Persist one bounded specialist task. A task is not executed until the
+     * host worker calls executeNextAgentTask off the Android main thread.
+     */
+    fun enqueueAgentTask(
+        id: String,
+        teamId: String,
+        agentId: String,
+        title: String,
+        prompt: String
+    ): Boolean = agentOrchestrator?.submit(id, teamId, agentId, title, prompt) ?: false
+
+    /** Execute at most one queued specialist task; invoke from a worker thread. */
+    fun executeNextAgentTask(): OrionAgentExecutionResult? = agentOrchestrator?.runNext()
 
     /** Execute a prevalidated task plan through the optional CORE-owned Master Agent. */
     fun orchestrate(
