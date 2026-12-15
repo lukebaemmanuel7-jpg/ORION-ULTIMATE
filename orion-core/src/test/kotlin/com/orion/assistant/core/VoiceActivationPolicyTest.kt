@@ -48,4 +48,24 @@ class VoiceActivationPolicyTest {
         assertEquals(VoiceActivationPolicy.Event.NONE,
             VoiceActivationPolicy.evaluate("orionique", VoiceActivationPolicy.State.STANDBY).event)
     }
+
+    @Test fun englishWakePhrasesWorkFromStandby() {
+        listOf("ORION, wake up!", "Hey Orion", "Hello Orion", "Wake up Orion").forEach {
+            assertEquals(VoiceActivationPolicy.Event.WAKE,
+                VoiceActivationPolicy.evaluate(it, VoiceActivationPolicy.State.STANDBY).event, it)
+        }
+    }
+    @Test fun englishWakePhrasePreservesFollowingCommand() {
+        assertEquals("what time is it",
+            VoiceActivationPolicy.evaluate("Hey Orion, what time is it?",
+                VoiceActivationPolicy.State.STANDBY).command)
+    }
+    @Test fun englishSleepPhrasesOnlyWorkDuringActiveSession() {
+        assertEquals(VoiceActivationPolicy.Event.SLEEP,
+            VoiceActivationPolicy.evaluate("Orion, go to sleep",
+                VoiceActivationPolicy.State.ACTIVE).event)
+        assertEquals(VoiceActivationPolicy.Event.NONE,
+            VoiceActivationPolicy.evaluate("Good night Orion",
+                VoiceActivationPolicy.State.STANDBY).event)
+    }
 }
