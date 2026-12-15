@@ -7,7 +7,7 @@ package com.orion.assistant.core
  * host injects a model-backed executor, an authorization policy and a durable
  * task store. A task is executable only when all three are supplied.
  */
-enum class OrionAgentTaskStatus { QUEUED, RUNNING, COMPLETED, FAILED, BLOCKED }
+enum class OrionAgentTaskStatus { QUEUED, RUNNING, WAITING_CHILDREN, COMPLETED, FAILED, BLOCKED }
 
 data class OrionPersistedAgentTask(
     val id: String,
@@ -41,6 +41,8 @@ interface OrionAgentTaskStore {
     /** Atomically persist a complete delegation batch; false means no child was added. */
     fun enqueueBatch(tasks: List<OrionPersistedAgentTask>): Boolean = false
     fun claimNext(nowEpochMillis: Long): OrionPersistedAgentTask?
+    /** Persist a parent as waiting until all its child tasks reach terminal states. */
+    fun awaitChildren(taskId: String): Boolean = false
     fun complete(taskId: String, output: String): Boolean
     fun fail(taskId: String, errorCode: String, blocked: Boolean): Boolean
 }
@@ -135,6 +137,16 @@ class OrionAgentOrchestrator(
                 "No child task required."
             } else {
                 "Delegated to ${delegated.childTaskIds.size} direct report(s): ${delegated.childTaskIds.joinToString(", ")}"
+            }
+            if (delegated.childTaskIds.isNotEmpty()) {
+                if (!store.awaitChildren(task.id)) {
+                    store.fail(task.id, "delegation_wait_persistence_failed", blocked = false)
+                    return OrionAgentExecutionResult(
+                        task.id, OrionAgentTaskStatus.FAILED,
+                        errorCode = "delegation_wait_persistence_failed"
+                    )
+                }
+                return OrionAgentExecutionResult(task.id, OrionAgentTaskStatus.WAITING_CHILDREN, output = summary)
             }
             if (!store.complete(task.id, summary)) {
                 store.fail(task.id, "delegation_completion_persistence_failed", blocked = false)
