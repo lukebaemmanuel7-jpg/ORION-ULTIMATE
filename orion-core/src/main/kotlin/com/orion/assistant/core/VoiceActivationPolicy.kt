@@ -12,13 +12,16 @@ object VoiceActivationPolicy {
     private val wakePhrases = listOf(
         "orion reveille toi", "reveille toi", "orion reveille", "reveille orion",
         "orion demarre", "demarre orion", "orion ecoute", "ecoute orion",
-        "orion active toi", "active toi orion", "bonjour orion", "salut orion"
+        "orion active toi", "active toi orion", "bonjour orion", "salut orion",
+        "orion wake up", "wake up orion", "hey orion", "hello orion",
+        "orion start listening", "start listening orion"
     ).sortedByDescending { it.length }
 
     private val sleepPhrases = listOf(
         "orion mets toi en veille", "mets toi en veille", "orion passe en veille",
         "passe en veille", "orion endors toi", "endors toi", "orion bonne nuit",
-        "orion veille", "veille orion"
+        "orion veille", "veille orion", "orion go to sleep", "go to sleep orion",
+        "good night orion", "orion sleep", "sleep orion"
     ).sortedByDescending { it.length }
 
     fun normalize(input: String): String = Normalizer.normalize(
