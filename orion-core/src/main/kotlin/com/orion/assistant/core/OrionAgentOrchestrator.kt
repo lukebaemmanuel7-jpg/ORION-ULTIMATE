@@ -61,7 +61,8 @@ class OrionAgentOrchestrator(
     private val authorization: OrionAgentAuthorization,
     private val nowEpochMillis: () -> Long = System::currentTimeMillis,
     private val maxPromptCharacters: Int = 16_384,
-    private val maxOutputCharacters: Int = 32_768
+    private val maxOutputCharacters: Int = 32_768,
+    private val delegationDispatcher: OrionAgentHierarchyDispatcher? = null
 ) {
     init {
         require(maxPromptCharacters in 1..65_536)
@@ -111,6 +112,38 @@ class OrionAgentOrchestrator(
         if (!runCatching { authorization.isAllowed(task) }.getOrDefault(false)) {
             store.fail(task.id, "authorization_denied", blocked = true)
             return OrionAgentExecutionResult(task.id, OrionAgentTaskStatus.BLOCKED, errorCode = "authorization_denied")
+        }
+
+        if (task.prompt.startsWith(OrionAgentDelegationProtocol.REQUEST_PREFIX)) {
+            val dispatcher = delegationDispatcher
+            if (dispatcher == null) {
+                store.fail(task.id, "delegation_unavailable", blocked = true)
+                return OrionAgentExecutionResult(task.id, OrionAgentTaskStatus.BLOCKED, errorCode = "delegation_unavailable")
+            }
+            val delegated = dispatcher.delegate(
+                task,
+                task.prompt.removePrefix(OrionAgentDelegationProtocol.REQUEST_PREFIX)
+            )
+            if (!delegated.accepted) {
+                store.fail(task.id, delegated.errorCode ?: "delegation_failed", blocked = false)
+                return OrionAgentExecutionResult(
+                    task.id, OrionAgentTaskStatus.FAILED,
+                    errorCode = delegated.errorCode ?: "delegation_failed"
+                )
+            }
+            val summary = if (delegated.childTaskIds.isEmpty()) {
+                "No child task required."
+            } else {
+                "Delegated to ${delegated.childTaskIds.size} direct report(s): ${delegated.childTaskIds.joinToString(", ")}"
+            }
+            if (!store.complete(task.id, summary)) {
+                store.fail(task.id, "delegation_completion_persistence_failed", blocked = false)
+                return OrionAgentExecutionResult(
+                    task.id, OrionAgentTaskStatus.FAILED,
+                    errorCode = "delegation_completion_persistence_failed"
+                )
+            }
+            return OrionAgentExecutionResult(task.id, OrionAgentTaskStatus.COMPLETED, output = summary)
         }
 
         val output = try {
