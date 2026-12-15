@@ -23,7 +23,19 @@ class OrionAgentWorker(
     override fun doWork(): Result {
         val app = applicationContext as? OrionApplication ?: return Result.failure()
         return try {
-            app.agentRuntime.orchestrator.runNext()
+            val result = app.agentRuntime.orchestrator.runNext()
+            if (result?.status == OrionAgentTaskStatus.COMPLETED) {
+                val completed = app.agentRuntime.taskStore.snapshot()
+                    .firstOrNull { it.id == result.taskId }
+                if (completed != null && !result.output.isNullOrBlank()) {
+                    val role = com.orion.assistant.core.OrionAgentOrganization.agent(completed.agentId)
+                    if (role?.level == com.orion.assistant.core.OrionAgentOrganizationLevel.SPECIALIST &&
+                        role.teamId != "qa-01"
+                    ) {
+                        app.agentRuntime.enqueueIndependentQaReview(completed, result.output)
+                    }
+                }
+            }
             val moreQueued = app.agentRuntime.taskStore.snapshot().any {
                 it.status == OrionAgentTaskStatus.QUEUED
             }
