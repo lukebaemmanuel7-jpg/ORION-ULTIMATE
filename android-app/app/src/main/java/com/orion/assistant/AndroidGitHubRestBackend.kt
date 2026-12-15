@@ -99,7 +99,7 @@ class AndroidGitHubRestBackend(
         require(content.toByteArray(StandardCharsets.UTF_8).size <= 256 * 1024) {
             "replacement_content_too_large"
         }
-        require(!content.contains('\\u0000')) { "replacement_content_invalid" }
+        require(!content.contains('\u0000')) { "replacement_content_invalid" }
         val expectedSha = envelope.optString("expectedBlobSha").takeIf { it.isNotBlank() }
         if (expectedSha != null) {
             require(expectedSha.matches(Regex("[a-fA-F0-9]{40}"))) { "invalid_expected_blob_sha" }
@@ -186,10 +186,10 @@ class AndroidGitHubRestBackend(
         action: (String) -> String
     ): String {
         val token = credentials.accessToken()
-            ?.takeIf { it.isNotBlank() && it.length <= 512 && !it.contains('\\n') && !it.contains('\\r') }
+            ?.takeIf { it.isNotBlank() && it.length <= 512 && !it.contains('\n') && !it.contains('\r') }
             ?: throw IllegalStateException("github_credentials_unavailable")
-        when (val decision = writeAttemptLedger.begin(idempotencyKey, fingerprint)) {
-            is OrionGitHubWriteAttemptDecision -> when (decision.state) {
+        val decision = writeAttemptLedger.begin(idempotencyKey, fingerprint)
+        when (decision.state) {
                 OrionGitHubWriteAttemptState.STARTED -> Unit
                 OrionGitHubWriteAttemptState.ALREADY_COMPLETED ->
                     return decision.reference ?: throw IllegalStateException("github_completed_reference_missing")
@@ -199,9 +199,8 @@ class AndroidGitHubRestBackend(
                     throw IllegalStateException("github_write_idempotency_key_conflict")
                 OrionGitHubWriteAttemptState.STORAGE_UNAVAILABLE ->
                     throw IllegalStateException("github_write_ledger_unavailable")
-                OrionGitHubWriteAttemptState.CAPACITY_REACHED ->
-                    throw IllegalStateException("github_write_ledger_capacity_reached")
-            }
+            OrionGitHubWriteAttemptState.CAPACITY_REACHED ->
+                throw IllegalStateException("github_write_ledger_capacity_reached")
         }
         val reference = action(token)
         if (!writeAttemptLedger.complete(idempotencyKey, fingerprint, reference)) {
@@ -212,7 +211,7 @@ class AndroidGitHubRestBackend(
 
     private fun request(method: String, path: String, payload: JSONObject? = null, accessToken: String? = null): JSONObject {
         require(path.startsWith("/") && !path.startsWith("//")) { "invalid_api_path" }
-        val token = credentials.accessToken()
+        val token = (accessToken ?: credentials.accessToken())
             ?.takeIf { it.isNotBlank() && it.length <= 512 && !it.contains('\n') && !it.contains('\r') }
             ?: throw IllegalStateException("github_credentials_unavailable")
 
