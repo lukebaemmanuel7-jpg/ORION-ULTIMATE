@@ -1,0 +1,74 @@
+# ORION — missions complexes en arrière-plan
+
+## Cycle de vie parent/enfants
+
+Une mission complexe confiée à un responsable ne doit plus être déclarée terminée dès que ses sous-tâches sont créées.
+
+Le CORE applique désormais le cycle suivant :
+
+1. Le responsable reçoit une mission et demande une délégation structurée.
+2. Le dispatcher ne peut affecter que des collaborateurs directs, dans la limite de trois enfants par niveau.
+3. Le lot d'enfants est persisté atomiquement dans le journal chiffré.
+4. Le parent passe à l'état `WAITING_CHILDREN`; il reste ouvert pendant l'exécution des sous-tâches.
+5. WorkManager réveille séquentiellement le Worker jusqu'à épuisement de la file.
+6. Le store réconcilie les parents dans la même transaction durable que la fin ou l'échec du dernier enfant (et lors de la récupération de file) :
+   - tous les enfants terminés : parent `COMPLETED`, avec agrégation bornée des livrables, sans attendre un réveil Worker supplémentaire;
+   - au moins un enfant en échec ou bloqué : parent `FAILED` avec code générique `child_task_failed`;
+   - enfants encore actifs : parent conservé en `WAITING_CHILDREN`.
+7. Tout livrable terminé par un agent non-QA déclenche une tâche QA indépendante, y compris une réponse directe d'un responsable de département qui n'a pas eu besoin de déléguer. Les missions parentes terminées après attente des enfants déclenchent également leur propre revue QA.
+
+## Persistance et reprise
+
+- Le nouvel état est stocké dans le même journal chiffré AES-GCM; le format binaire n'ajoute aucun champ.
+- L'ancien format de tâches reste lisible : le champ statut est déjà sérialisé comme chaîne.
+- Le verrouillage inter-processus du store reste responsable de la transition atomique.
+- Les enfants sont persistés avant que le parent passe en attente.
+- Si un Worker retrouve une tâche `RUNNING` encore dans son délai de bail de dix minutes, il ajoute un réveil différé à onze minutes. Cela évite d'épuiser les reprises immédiates avant que le store puisse récupérer une tâche interrompue.
+- Une interruption ne doit pas faire passer prématurément le parent à COMPLETED.
+
+## Limites actuelles
+
+- Le Worker Android reste séquentiel et soumis aux fenêtres d'exécution et contraintes d'Android/WorkManager; le réveil différé ne garantit pas une exécution à l'heure exacte.
+- Il n'existe pas encore de parallélisme multi-processus, d'ordonnanceur cloud permanent ni de reprise utilisateur interactive.
+- L'agrégation actuelle est un résumé borné des sorties; une étape de synthèse dédiée par le responsable reste à ajouter. La revue QA de niveau mission est maintenant planifiée après la transition du parent vers `COMPLETED`.
+- Les agents n'ont pas d'accès autonome à GitHub, au shell, aux déploiements ou aux actions sensibles.
+- Aucun build, test local/CI ou essai sur appareil n'est revendiqué dans cette tranche.
+
+## Preuves requises avant activation générale
+
+- Tests CORE sur parent/enfants imbriqués : succès complet, échec partiel, blocage et redémarrage.
+- Vérification de migration/lecture du journal chiffré avec le nouvel état.
+- Test Android réel : application en arrière-plan, écran éteint, arrêt du processus et redémarrage.
+- Mesures RAM, batterie, durée et stockage sur l'Infinix cible.
+
+
+## Supervision Android des tâches agent
+
+Le panneau de supervision de l'écran Mémoire lit directement le snapshot du journal chiffré `EncryptedFileOrionAgentTaskStore`, qui reste la source de vérité de l'exécution. Il affiche les compteurs par état, les 40 tâches les plus récentes, l'équipe et l'agent, les tentatives, les erreurs et un extrait des livrables. L'interface ne déduit jamais qu'une tâche a été exécutée à partir de la seule présence d'un travail WorkManager.
+
+Le bouton d'actualisation relit le journal durable. Le bouton de relance ne fait qu'ajouter un réveil WorkManager lorsque des tâches sont en attente; il ne contourne ni l'autorisation CORE, ni les contraintes Android, ni les transitions du journal. Les missions historiques de `OrionMissionJournal` restent séparées: aucune copie parallèle des états agent n'est créée dans ce journal, afin d'éviter deux sources de vérité.
+
+
+## Mémoire opérationnelle des agents
+
+Les sorties de tâches COMPLETED sont projetées de façon déterministe dans le domaine chiffré TASK du dépôt mémoire universel déjà partagé avec le CORE. La projection est limitée aux livrables non vides de 10 000 caractères maximum; elle conserve le titre, le résultat, l'équipe, l'agent et les horodatages, mais jamais le prompt ni les codes d'erreur. Les tâches en attente, en cours, échouées ou bloquées ne sont pas mémorisées comme livrables.
+
+Cette mémoire est un index de recherche secondaire et idempotent : le journal chiffré des tâches reste l'autorité pour les états, les tentatives et la reprise. Les résultats de missions parentes agrégées sont également projetés lorsqu'elles passent à COMPLETED. Le fournisseur des agents ne reçoit que des résultats recherchés dans MemoryDomain.TASK (trois au maximum); les domaines personnels, conversationnels et système restent exclus de cette injection.
+
+La projection est couverte par des tests CORE portant sur l'isolation du domaine, le déterminisme, le rejet des tâches non terminées et les limites de taille. Ces tests sont ajoutés mais doivent encore être exécutés dans un environnement de build.
+
+
+## Soumission guidée des missions complexes
+
+Le CORE expose `submitMission` : une mission doit cibler une équipe déclarée et son responsable de département exact. Le groupe QA indépendant ne peut pas être choisi comme équipe de réalisation. L'objectif est borné à 12 000 caractères et enregistré comme tâche racine via le protocole de délégation existant; aucune génération de plan n'est exécutée au moment de la soumission. Le plan est produit par le responsable uniquement lorsque le Worker réclame la tâche et après contrôle d'autorisation.
+
+L'écran de supervision Android permet de choisir une équipe et de saisir l'objectif. Après persistance de la mission racine, l'application demande un réveil WorkManager. Ce réveil reste soumis aux contraintes Android et ne garantit pas une exécution immédiate ou permanente. QA-01 est ajouté automatiquement par le Worker pour contrôler les livrables des spécialistes et des missions parentes.
+
+Tests CORE ajoutés pour les soumissions valides, les équipes inconnues, QA indépendant, les responsables non conformes, les équipes incompatibles et les objectifs trop longs. Exécution et compilation encore requises.
+
+
+## Couverture de la revue QA indépendante
+
+Le Worker déclenche désormais QA-01 pour chaque livrable COMPLETED produit par un agent hors de l'équipe QA, quel que soit son niveau hiérarchique. Cela couvre les responsables de département lorsqu'ils répondent directement sans créer de sous-tâches, ainsi que les spécialistes. Les parents qui passent de WAITING_CHILDREN à COMPLETED sont traités séparément après la réconciliation du store. Les tâches QA ne déclenchent pas une nouvelle revue QA, ce qui évite une boucle infinie.
+
+Cette modification étend la couverture fonctionnelle; elle n'établit pas que QA-01 s'est déjà exécuté sur un appareil. Compilation et validation runtime restent à effectuer.

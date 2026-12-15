@@ -72,6 +72,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var prefs: android.content.SharedPreferences
     private lateinit var securePrefs: AndroidEncryptedOrionPreferences
     private lateinit var missionJournal: AndroidEncryptedOrionMissionJournal
+    private lateinit var agentRuntime: AndroidOrionAgentRuntime
     private lateinit var watchStore: AndroidEncryptedOrionWatchStore
     private lateinit var watchtowerEngine: OrionWatchtowerEngine
     private lateinit var skillFactory: OrionSkillFactory
@@ -155,20 +156,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             prefs.edit().remove("termux_auto_start").apply()
         }
         orionDataStore = OrionFileDataStore(filesDir)
-        missionJournal = AndroidEncryptedOrionMissionJournal(
-            java.io.File(orionDataStore.dataDirectory, "missions")
-        )
+        val orionApplication = application as OrionApplication
+        missionJournal = orionApplication.missionJournal
         encryptedDataRepository = AndroidEncryptedOrionDataRepository(
             knowledgeJournal = java.io.File(orionDataStore.dataDirectory, "knowledge/knowledge.enc"),
             historyJournal = java.io.File(orionDataStore.dataDirectory, "conversations/history.enc"),
             legacyKnowledgeJournal = java.io.File(orionDataStore.dataDirectory, "knowledge/knowledge.tsv"),
             legacyHistoryJournal = java.io.File(orionDataStore.dataDirectory, "conversations/history.tsv")
         )
-        structuredMemoryRepository = AndroidEncryptedOrionMemoryRepository(
-            encryptedJournal = java.io.File(orionDataStore.dataDirectory, "memory/facts.enc"),
-            legacyPlainJournal = java.io.File(orionDataStore.dataDirectory, "memory/facts.tsv"),
-            legacySimpleMemoryJournal = java.io.File(orionDataStore.dataDirectory, "memory/memory.tsv")
-        )
+        structuredMemoryRepository = orionApplication.structuredMemoryRepository
         // Universal CORE memory uses the same Keystore-encrypted journal; no
         // second durable store is created. Personal writes stay opt-in by default.
         universalMemoryCoordinator = UniversalMemoryCoordinator(
@@ -204,10 +200,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             service = seshatKnowledgeService,
             evidenceRecorder = knowledgeGapStore
         )
-        val orionApplication = application as OrionApplication
         nativeGgufModelGateway = orionApplication.nativeGgufModelGateway
         val modelRouter = orionApplication.modelRouter
-        val agentRuntime = orionApplication.agentRuntime
+        agentRuntime = orionApplication.agentRuntime
         actionConfirmationAuthority = OrionActionConfirmationAuthority()
         capabilityAuditSink = AndroidEncryptedOrionCapabilityAuditSink(securePrefs)
         val capabilityRegistry = OrionCapabilityRegistry(
@@ -2607,6 +2602,53 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             })
         }
 
+        addTitle("SUPERVISION DES AGENTS IA")
+        content.addView(makeButton("LANCER UNE MISSION COMPLEXE").apply {
+            setOnClickListener { showNewAgentMissionDialog() }
+        })
+        val agentTasks = agentRuntime.taskStore.snapshot()
+        val agentCounts = agentTasks.groupingBy { it.status }.eachCount()
+        addCard(
+            "FILE D'EXÉCUTION — ${agentTasks.size} tâche(s)",
+            "En attente : ${agentCounts[com.orion.assistant.core.OrionAgentTaskStatus.QUEUED] ?: 0} • " +
+                "En cours : ${agentCounts[com.orion.assistant.core.OrionAgentTaskStatus.RUNNING] ?: 0} • " +
+                "Enfants : ${agentCounts[com.orion.assistant.core.OrionAgentTaskStatus.WAITING_CHILDREN] ?: 0} • " +
+                "Terminées : ${agentCounts[com.orion.assistant.core.OrionAgentTaskStatus.COMPLETED] ?: 0} • " +
+                "Échecs : ${(agentCounts[com.orion.assistant.core.OrionAgentTaskStatus.FAILED] ?: 0) + (agentCounts[com.orion.assistant.core.OrionAgentTaskStatus.BLOCKED] ?: 0)}"
+        ) {}
+        content.addView(makeButton("ACTUALISER LA SUPERVISION").apply {
+            setOnClickListener { showMemory() }
+        })
+        if (agentTasks.isEmpty()) {
+            addCard("AUCUNE TÂCHE D'AGENT", "Aucune mission n'est actuellement enregistrée dans le journal chiffré des agents.") {}
+        } else {
+            agentTasks.asReversed().take(40).forEach { task ->
+                val state = task.status.name.replace('_', ' ')
+                val details = buildString {
+                    append("Équipe : ").append(task.teamId).append(" • Agent : ").append(task.agentId)
+                    append("\nTentatives : ").append(task.attempt)
+                    append(" • Mise à jour : ").append(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(task.updatedAtEpochMillis)))
+                    task.parentTaskId?.let { append("\nMission parente : ").append(it) }
+                    task.errorCode?.let { append("\nErreur : ").append(it) }
+                    task.output?.takeIf { it.isNotBlank() }?.let {
+                        append("\n\nLivrable :\n").append(it.take(1_200))
+                    }
+                }
+                addCard("$state — ${task.title}", details) {}
+            }
+            if (agentTasks.size > 40) {
+                addCard("AFFICHAGE LIMITÉ", "40 tâches récentes affichées sur ${agentTasks.size}. Le journal chiffré conserve la source complète.") {}
+            }
+        }
+        if (agentTasks.any { it.status == com.orion.assistant.core.OrionAgentTaskStatus.QUEUED }) {
+            content.addView(makeButton("RELANCER LA FILE DES AGENTS").apply {
+                setOnClickListener {
+                    OrionAgentWorkScheduler.schedule(applicationContext)
+                    Toast.makeText(this@MainActivity, "Réveil de la file demandé à WorkManager.", Toast.LENGTH_SHORT).show()
+                }
+            })
+        }
+
         addTitle("MISSIONS DU CORE")
         val missions = missionJournal.list(20)
         if (missions.isEmpty()) {
@@ -2663,6 +2705,71 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .show()
             }
         })
+    }
+
+    private fun showNewAgentMissionDialog() {
+        val teams = com.orion.assistant.core.OrionAgentOrganization.teams()
+            .filterNot { it.independent }
+        val labels = teams.map { it.displayName }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Choisir l'équipe responsable")
+            .setItems(labels) { _, selected ->
+                val team = teams.getOrNull(selected) ?: return@setItems
+                val objectiveInput = android.widget.EditText(this).apply {
+                    hint = "Décris le résultat attendu, les contraintes et les critères de réussite."
+                    minLines = 4
+                    maxLines = 8
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                        android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                        android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                    setPadding(32, 24, 32, 24)
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("Nouvelle mission — ${team.displayName}")
+                    .setMessage("Le responsable IA planifiera la mission et la répartira uniquement entre ses collaborateurs autorisés. QA-01 sera chargé de la revue indépendante.")
+                    .setView(object : android.widget.FrameLayout(this) {
+                        init { addView(objectiveInput) }
+                    })
+                    .setNegativeButton("Annuler", null)
+                    .setPositiveButton("Créer la mission", null)
+                    .create()
+                    .also { dialog ->
+                        dialog.setOnShowListener {
+                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                                val objective = objectiveInput.text?.toString()?.trim().orEmpty()
+                                if (objective.isBlank() || objective.length > 12_000) {
+                                    objectiveInput.error = "Saisis un objectif de 1 à 12 000 caractères."
+                                    return@setOnClickListener
+                                }
+                                dialog.dismiss()
+                                runtimeExecutor.execute {
+                                    val missionId = "mission-" + java.util.UUID.randomUUID().toString().lowercase()
+                                    val accepted = agentRuntime.orchestrator.submitMission(
+                                        id = missionId,
+                                        teamId = team.id,
+                                        title = objective.take(150),
+                                        objective = objective
+                                    )
+                                    if (accepted) OrionAgentWorkScheduler.schedule(applicationContext)
+                                    runOnUiThread {
+                                        if (!isFinishing && !isDestroyed) {
+                                            Toast.makeText(
+                                                this,
+                                                if (accepted) "Mission enregistrée. Réveil de la file demandé."
+                                                else "Mission refusée : vérifie l'équipe, l'objectif et les autorisations.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                            if (accepted) showMemory()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        dialog.show()
+                    }
+            }
+            .setNegativeButton("Fermer", null)
+            .show()
     }
 
     private fun resumeMissionFromUi(missionId: String) {

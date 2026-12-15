@@ -7,7 +7,7 @@ package com.orion.assistant.core
  * host injects a model-backed executor, an authorization policy and a durable
  * task store. A task is executable only when all three are supplied.
  */
-enum class OrionAgentTaskStatus { QUEUED, RUNNING, COMPLETED, FAILED, BLOCKED }
+enum class OrionAgentTaskStatus { QUEUED, RUNNING, WAITING_CHILDREN, COMPLETED, FAILED, BLOCKED }
 
 data class OrionPersistedAgentTask(
     val id: String,
@@ -41,6 +41,8 @@ interface OrionAgentTaskStore {
     /** Atomically persist a complete delegation batch; false means no child was added. */
     fun enqueueBatch(tasks: List<OrionPersistedAgentTask>): Boolean = false
     fun claimNext(nowEpochMillis: Long): OrionPersistedAgentTask?
+    /** Persist a parent as waiting until all its child tasks reach terminal states. */
+    fun awaitChildren(taskId: String): Boolean = false
     fun complete(taskId: String, output: String): Boolean
     fun fail(taskId: String, errorCode: String, blocked: Boolean): Boolean
 }
@@ -99,6 +101,37 @@ class OrionAgentOrchestrator(
     }
 
     /**
+     * Submit a complex mission to a declared department lead. The mission is
+     * persisted as one root task using the existing delegation protocol; actual
+     * planning and child creation happen only when the authorized worker claims it.
+     * Independent QA cannot be selected as a delivery department.
+     */
+    fun submitMission(
+        id: String,
+        teamId: String,
+        title: String,
+        objective: String,
+        leadAgentId: String = OrionAgentOrganization.team(teamId)?.departmentLeadId.orEmpty()
+    ): Boolean {
+        val team = OrionAgentOrganization.team(teamId) ?: return false
+        val lead = OrionAgentOrganization.agent(leadAgentId) ?: return false
+        if (team.independent ||
+            lead.level != OrionAgentOrganizationLevel.DEPARTMENT_LEAD ||
+            lead.teamId != team.id ||
+            lead.id != team.departmentLeadId ||
+            objective.isBlank() || objective.length > 12_000
+        ) return false
+
+        return submit(
+            id = id,
+            teamId = team.id,
+            agentId = lead.id,
+            title = title,
+            prompt = OrionAgentDelegationProtocol.wrap(objective)
+        )
+    }
+
+    /**
      * Claims and executes at most one task. The store owns atomic claiming and
      * recovery of stale RUNNING tasks; this method never starts background work.
      */
@@ -135,6 +168,16 @@ class OrionAgentOrchestrator(
                 "No child task required."
             } else {
                 "Delegated to ${delegated.childTaskIds.size} direct report(s): ${delegated.childTaskIds.joinToString(", ")}"
+            }
+            if (delegated.childTaskIds.isNotEmpty()) {
+                if (!store.awaitChildren(task.id)) {
+                    store.fail(task.id, "delegation_wait_persistence_failed", blocked = false)
+                    return OrionAgentExecutionResult(
+                        task.id, OrionAgentTaskStatus.FAILED,
+                        errorCode = "delegation_wait_persistence_failed"
+                    )
+                }
+                return OrionAgentExecutionResult(task.id, OrionAgentTaskStatus.WAITING_CHILDREN, output = summary)
             }
             if (!store.complete(task.id, summary)) {
                 store.fail(task.id, "delegation_completion_persistence_failed", blocked = false)

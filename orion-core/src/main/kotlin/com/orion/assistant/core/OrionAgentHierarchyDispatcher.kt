@@ -113,7 +113,7 @@ class OrionAgentHierarchyDispatcher(
             val role = OrionAgentOrganization.agent(agentId) ?: return OrionAgentDelegationResult(
                 false, errorCode = "delegation_agent_unknown"
             )
-            tasks += OrionPersistedAgentTask(
+            val childTask = OrionPersistedAgentTask(
                 id = "task-" + UUID.randomUUID().toString().lowercase(),
                 teamId = role.teamId,
                 agentId = agentId,
@@ -124,6 +124,12 @@ class OrionAgentHierarchyDispatcher(
                 createdAtEpochMillis = now,
                 parentTaskId = parent.id
             )
+            // Do not persist work for a declared role whose provider or policy is
+            // not enabled in this runtime. Reject the entire batch atomically.
+            if (!runCatching { authorization.isAllowed(childTask) }.getOrDefault(false)) {
+                return OrionAgentDelegationResult(false, errorCode = "delegation_child_not_authorized")
+            }
+            tasks += childTask
         }
         if (!store.enqueueBatch(tasks)) {
             return OrionAgentDelegationResult(false, errorCode = "delegation_batch_persistence_failed")
