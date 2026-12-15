@@ -386,7 +386,7 @@ class EncryptedFileOrionAgentTaskStoreTest {
     @Test fun persistsBoundedLifecycleTransitionsAcrossRestartWithoutPromptContent() {
         val root = Files.createTempDirectory("orion-agent-transition-history")
         val secret = key()
-        val first = EncryptedFileOrionAgentTaskStore(root, secret)
+        val first = EncryptedFileOrionAgentTaskStore(root, secret, nowEpochMillis = { 1_800_000_000_200L })
         assertTrue(first.enqueue(task()))
         val claimed = assertNotNull(first.claimNext(1_800_000_000_100L))
         assertTrue(first.complete(claimed.id, "Audit completed"))
