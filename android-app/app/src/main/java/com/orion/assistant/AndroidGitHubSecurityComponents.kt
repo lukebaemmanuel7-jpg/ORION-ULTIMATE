@@ -123,7 +123,7 @@ class AndroidHumanGitHubApprovalStore(context: Context) : OrionGitHubApprovalVer
             .setNegativeButton("Annuler") { _, _ -> onCancelled() }
             .setPositiveButton("Confirmer et exécuter") { _, _ ->
                 val needsApproval = request.operation in setOf(
-                    com.orion.assistant.core.OrionGitHubOperation.PROPOSE_PATCH,
+                    com.orion.assistant.core.OrionGitHubOperation.REPLACE_FILE_AND_COMMIT,
                     com.orion.assistant.core.OrionGitHubOperation.CREATE_BRANCH,
                     com.orion.assistant.core.OrionGitHubOperation.OPEN_PULL_REQUEST
                 )
