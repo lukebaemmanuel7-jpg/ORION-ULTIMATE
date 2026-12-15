@@ -51,6 +51,9 @@ class OrionReminderScheduler(context: Context) {
         val existing = readReminders()
         if (existing.none { it.id == id }) return@synchronized false
         val intent = Intent(app, OrionReminderReceiver::class.java)
+        // Remove the authenticated record first. If a previously queued alarm
+        // races with cancellation, the receiver will see no record and suppress it.
+        persist(existing.filterNot { it.id == id })
         val pending = PendingIntent.getBroadcast(
             app, id, intent, PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
         )
@@ -58,7 +61,6 @@ class OrionReminderScheduler(context: Context) {
             (app.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(pending)
             pending.cancel()
         }
-        persist(existing.filterNot { it.id == id })
         true
     }
 
@@ -69,8 +71,12 @@ class OrionReminderScheduler(context: Context) {
         }
     }
 
-    internal fun consume(id: Int) = synchronized(LOCK) {
-        if (id > 0) persist(readReminders().filterNot { it.id == id })
+    internal fun consume(id: Int): Boolean = synchronized(LOCK) {
+        if (id <= 0) return@synchronized false
+        val existing = readReminders()
+        if (existing.none { it.id == id }) return@synchronized false
+        persist(existing.filterNot { it.id == id })
+        true
     }
 
     private fun scheduleAlarm(reminder: OrionReminder) {
