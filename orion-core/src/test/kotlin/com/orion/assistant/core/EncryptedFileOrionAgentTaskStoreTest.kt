@@ -190,4 +190,32 @@ class EncryptedFileOrionAgentTaskStoreTest {
         assertTrue(store.fail("task-01", "invalid_state", blocked = true).not())
         assertEquals(OrionAgentTaskStatus.QUEUED, store.snapshot().single().status)
     }
+
+    @Test fun qaBlockedSuspendsCompletedDeliverableAndResumeRequiresRevisedPrompt() {
+        val root = Files.createTempDirectory("orion-agent-qa-suspension")
+        val secret = key()
+        val store = EncryptedFileOrionAgentTaskStore(
+            root, secret, nowEpochMillis = { 1_800_000_000_500L }
+        )
+        assertTrue(store.enqueue(task("task-review-target")))
+        val claimed = assertNotNull(store.claimNext(1_800_000_000_100L))
+        assertTrue(store.complete(claimed.id, "Original deliverable"))
+
+        assertTrue(store.suspendCompleted(claimed.id, "qa_review_blocked"))
+        val suspended = store.snapshot().single()
+        assertEquals(OrionAgentTaskStatus.SUSPENDED, suspended.status)
+        assertEquals("Original deliverable", suspended.output)
+        assertEquals("qa_review_blocked", suspended.errorCode)
+
+        val reopened = EncryptedFileOrionAgentTaskStore(root, secret)
+        assertFalse(reopened.resumeSuspended(claimed.id, " "))
+        assertTrue(reopened.resumeSuspended(claimed.id, "Revise the deliverable using the reviewed findings."))
+        val resumed = reopened.snapshot().single()
+        assertEquals(OrionAgentTaskStatus.QUEUED, resumed.status)
+        assertNull(resumed.output)
+        assertNull(resumed.errorCode)
+        assertTrue(resumed.prompt.contains("reviewed findings"))
+        assertFalse(reopened.resumeSuspended(claimed.id, "Try again"))
+    }
+
 }
