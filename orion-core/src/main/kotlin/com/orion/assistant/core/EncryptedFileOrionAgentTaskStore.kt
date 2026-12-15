@@ -121,7 +121,7 @@ class EncryptedFileOrionAgentTaskStore(
 
     /** Diagnostic snapshot. The on-disk representation remains encrypted. */
     fun snapshot(): List<OrionAgentTask> = exclusive {
-        runCatching { readAll().sortedBy { it.createdAtEpochMillis } }.getOrDefault(emptyList())
+        readAll().sortedBy { it.createdAtEpochMillis }
     }
 
     private fun <T> exclusive(action: () -> T): T = processLock.withLock {
