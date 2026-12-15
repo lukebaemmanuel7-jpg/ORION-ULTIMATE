@@ -27,7 +27,26 @@ class OrionAgentOrchestratorTest {
             batch.forEach { tasks[it.id] = it }
             return true
         }
+        override fun awaitChildren(taskId: String): Boolean {
+            val parent = tasks[taskId] ?: return false
+            if (parent.status != OrionAgentTaskStatus.RUNNING ||
+                tasks.values.none { it.parentTaskId == taskId }
+            ) return false
+            tasks[taskId] = parent.copy(status = OrionAgentTaskStatus.WAITING_CHILDREN)
+            return true
+        }
         override fun claimNext(nowEpochMillis: Long): OrionPersistedAgentTask? {
+            tasks.values.filter { it.status == OrionAgentTaskStatus.WAITING_CHILDREN }.toList().forEach { parent ->
+                val children = tasks.values.filter { it.parentTaskId == parent.id }
+                if (children.isNotEmpty() && children.all {
+                    it.status in setOf(OrionAgentTaskStatus.COMPLETED, OrionAgentTaskStatus.FAILED, OrionAgentTaskStatus.BLOCKED)
+                }) {
+                    tasks[parent.id] = if (children.all { it.status == OrionAgentTaskStatus.COMPLETED }) {
+                        parent.copy(status = OrionAgentTaskStatus.COMPLETED,
+                            output = children.joinToString("\\n") { it.output.orEmpty() })
+                    } else parent.copy(status = OrionAgentTaskStatus.FAILED, errorCode = "child_task_failed")
+                }
+            }
             val task = tasks.values.firstOrNull { it.status == OrionAgentTaskStatus.QUEUED } ?: return null
             return task.copy(status = OrionAgentTaskStatus.RUNNING, attempt = task.attempt + 1)
                 .also { tasks[task.id] = it }
@@ -46,6 +65,38 @@ class OrionAgentOrchestratorTest {
             )
             return true
         }
+    }
+
+
+    @Test fun parentMissionWaitsForAllChildrenAndAggregatesTheirResults() {
+        val store = FakeStore()
+        val parent = OrionPersistedAgentTask(
+            "task-parent", "core-01", "core.lead", "Complex mission", "delegate",
+            1_800_000_000_000L, status = OrionAgentTaskStatus.RUNNING, attempt = 1
+        )
+        store.tasks[parent.id] = parent
+        store.tasks["task-child-a"] = OrionPersistedAgentTask(
+            "task-child-a", "core-01", "core.architecture", "Architecture", "Inspect",
+            1_800_000_000_001L, parentTaskId = parent.id
+        )
+        store.tasks["task-child-b"] = OrionPersistedAgentTask(
+            "task-child-b", "core-01", "core.compatibility", "Compatibility", "Check",
+            1_800_000_000_002L, parentTaskId = parent.id
+        )
+        assertTrue(store.awaitChildren(parent.id))
+        assertEquals(OrionAgentTaskStatus.WAITING_CHILDREN, store.tasks[parent.id]?.status)
+
+        val first = store.claimNext(1_800_000_000_010L)!!
+        assertTrue(store.complete(first.id, "first result"))
+        store.claimNext(1_800_000_000_020L)
+        assertEquals(OrionAgentTaskStatus.WAITING_CHILDREN, store.tasks[parent.id]?.status)
+
+        val second = store.claimNext(1_800_000_000_030L)!!
+        assertTrue(store.complete(second.id, "second result"))
+        assertNull(store.claimNext(1_800_000_000_040L))
+        assertEquals(OrionAgentTaskStatus.COMPLETED, store.tasks[parent.id]?.status)
+        assertTrue(store.tasks[parent.id]?.output.orEmpty().contains("first result"))
+        assertTrue(store.tasks[parent.id]?.output.orEmpty().contains("second result"))
     }
 
     @Test fun submitsAndExecutesOnlyAnAuthorizedQueuedTask() {
