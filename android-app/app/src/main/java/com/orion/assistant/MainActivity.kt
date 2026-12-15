@@ -2363,6 +2363,68 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         startActivityForResult(intent, if (exporting) dataBackupExportRequestCode else dataBackupImportRequestCode)
     }
 
+    private fun createPortableDataSnapshot() {
+        AlertDialog.Builder(this)
+            .setTitle("Créer un snapshot local ?")
+            .setMessage(
+                "ORION va créer un point de restauration incrémental du dossier privé data/. " +
+                    "Les snapshots restent dans le stockage privé de l'application. " +
+                    "Cette opération ne remplace pas l'export chiffré ORION DATA."
+            )
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Créer") { _, _ ->
+                runtimeExecutor.execute {
+                    val outcome = runCatching {
+                        com.orion.assistant.core.PortableDataSnapshotStore(filesDir.toPath())
+                            .createSnapshot(System.currentTimeMillis())
+                    }
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            val message = outcome.fold(
+                                { result ->
+                                    if (result.created) {
+                                        "Snapshot créé et publié. ID : ${result.manifest?.snapshotId ?: "inconnu"}\n" +
+                                            "Objets créés : ${result.objectCountCreated} • Réutilisés : ${result.objectCountReused}"
+                                    } else {
+                                        "Snapshot non créé : ${result.status}\n${result.detail}"
+                                    }
+                                },
+                                { "Création impossible : ${it.message ?: it.javaClass.simpleName}" }
+                            )
+                            AlertDialog.Builder(this).setMessage(message).setPositiveButton("OK", null).show()
+                        }
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun verifyPortableDataSnapshots() {
+        runtimeExecutor.execute {
+            val outcome = runCatching {
+                val store = com.orion.assistant.core.PortableDataSnapshotStore(filesDir.toPath())
+                val recent = store.listSnapshots()?.takeLast(5).orEmpty()
+                recent.map { snapshot ->
+                    val valid = store.verifySnapshot(snapshot.snapshotId)
+                    "${snapshot.snapshotId} — ${if (valid) "INTÉGRITÉ OK" else "ÉCHEC D'INTÉGRITÉ"}"
+                }
+            }
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    val message = outcome.fold(
+                        { rows -> if (rows.isEmpty()) "Aucun snapshot local enregistré." else rows.joinToString("\n") },
+                        { "Vérification impossible : ${it.message ?: it.javaClass.simpleName}" }
+                    )
+                    AlertDialog.Builder(this)
+                        .setTitle("Vérification des snapshots")
+                        .setMessage(message)
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
+            }
+        }
+    }
+
     private fun promptBackupPassphrase(uri: Uri, exporting: Boolean) {
         val field = EditText(this).apply {
             hint = "Phrase secrète (12 caractères minimum)"
@@ -3377,6 +3439,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "Importer une sauvegarde chiffrée. Les fichiers existants sont préservés : les conflits interrompent la restauration."
         ) {
             launchDataBackupPicker(exporting = false)
+        }
+
+        addCard(
+            "CRÉER UN SNAPSHOT LOCAL INCRÉMENTAL",
+            "Créer un point de restauration du dossier privé data/. Les objets identiques sont réutilisés; aucune donnée n'est envoyée sur le réseau."
+        ) {
+            createPortableDataSnapshot()
+        }
+
+        addCard(
+            "VÉRIFIER LES SNAPSHOTS LOCAUX",
+            "Vérifier l'intégrité des cinq derniers snapshots et détecter toute altération."
+        ) {
+            verifyPortableDataSnapshots()
         }
 
         addTitle("SYSTÈME")
