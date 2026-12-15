@@ -1,43 +1,54 @@
 # ORION controlled GitHub gateway
 
-## Scope of this slice
+## Implemented layers
 
-The CORE now defines a narrow, host-injected contract for:
-- reading an allowed source/documentation file;
-- reading CI status for an allowed branch;
-- proposing a bounded patch to one approved path;
-- creating a work branch;
-- opening a pull request.
+The CORE contract defines a narrow host-injected boundary for reading an allowed source file, reading workflow-run metadata, submitting a single-file replacement, creating a work branch, and opening a draft pull request.
 
-The CORE contract does **not** contain a GitHub token, HTTP client, shell executor, or credentials. A trusted host adapter must implement `OrionGitHubBackend`. The adapter must be bound to the single ORION repository and must independently validate every patch before creating Git objects.
+The Android module now contains AndroidGitHubRestBackend for the fixed repository lukebaemmanuel7-jpg/ORION-ULTIMATE. It uses HTTPS HttpURLConnection, disables redirects, applies connect/read timeouts, bounds response/request sizes, rejects unsafe branch/path forms, and does not expose GitHub error bodies. It has no token persistence.
+
+## Credential boundary — not yet wired
+
+OrionGitHubCredentialProvider is an injected interface only. There is deliberately no default implementation and no credential is currently stored or fetched by the app. A production provider must use Android Keystore-backed encryption or a trusted broker that issues short-lived, repository-scoped credentials. Never place a token in source, BuildConfig, plaintext preferences, model context, task payloads, logs, analytics, or UI.
+
+The backend must not be registered or exposed to agents until all of the following exist:
+- a reviewed credential provider with rotation/revocation;
+- a human approval verifier bound to the exact run, agent, operation, branch, and payload;
+- a durable append-only audit sink;
+- application/runtime wiring that supplies those dependencies;
+- integration tests against a mock HTTP server and a controlled GitHub test repository.
+
+## Patch envelope
+
+For safety, the Android adapter does not accept a general unified diff. PROPOSE_PATCH expects a single-file JSON replacement envelope:
+
+    {
+      "format": "ORION_FILE_REPLACEMENT_V1",
+      "path": "orion-core/src/main/kotlin/example/Example.kt",
+      "expectedBlobSha": "40-character-blob-sha",
+      "content": "complete replacement file content"
+    }
+
+The path must exactly match the gateway request path. Existing files require the expected blob SHA for optimistic concurrency; omit it only when creating a new file. The adapter writes the approved content to the specified work branch using GitHub's Contents API. This is a direct commit after approval, not a dry-run proposal. The caller must therefore obtain approval before invoking it and must inspect the resulting commit.
+
+The run/path key is included in the commit message for traceability; this adapter does not yet provide durable idempotency or automatic retry reconciliation. A network timeout after GitHub accepted a write must be reconciled by reading the branch/file state before retrying.
 
 ## Authorization model
 
-- Every request carries a validated `runId` and declared `agentId`.
+- Every request carries a validated runId and declared agentId.
 - Reads are restricted to safe work branches and source/test/documentation extensions.
-- `main`, `master`, release/production branches, hidden paths, CI workflows, Gradle configuration, secrets, credentials, keystores, and binary key material are denied.
+- main, master, release/production branches, hidden paths, CI workflows, Gradle configuration, secrets, credentials, keystores, and binary key material are denied.
 - QA-01 is read/review-only and cannot write repository content.
 - Patch, branch-creation, and PR operations require an approval identifier.
-- The host-supplied `OrionGitHubApprovalVerifier` must verify that the approval was issued by the human owner and is bound to the exact run, agent, operation, branch, and payload. An approval ID supplied by the model is not proof of approval.
-- The audit sink must be durable and append-only. If the pre-operation audit write fails, the backend is not called. Patch contents and file contents are deliberately excluded from audit entries.
-- Patch idempotency is scoped to run ID and target path.
+- The host-supplied approval verifier must independently bind approval to the exact request. An approval ID supplied by a model is not proof of approval.
+- The audit sink must be durable and append-only. If the pre-operation audit write fails, the backend must not be called.
+- The adapter always opens pull requests as drafts. It exposes no merge, release, deployment, branch deletion, Actions administration, or secret-management method.
 
-## Required host adapter safeguards
+## Remaining limitations
 
-Before implementing `OrionGitHubBackend`, the host must:
-1. keep credentials outside model context and outside CORE;
-2. use a repository-scoped credential with the minimum required permissions;
-3. parse patches and reject multi-file or path-mismatched changes;
-4. re-apply the protected-path and branch rules server-side;
-5. enforce diff-size limits, secret scanning, and optimistic concurrency against the expected base SHA;
-6. create commits only on dedicated work branches;
-7. never expose merge, release, deployment, branch deletion, Actions administration, or secret-management methods;
-8. return immutable GitHub references and record the resulting commit/PR IDs.
+The adapter is code-present but not active: no secure credential provider, approval verifier, durable audit sink, or runtime binding is implemented. The gateway's post-operation audit can fail after GitHub has already accepted a write; the host must reconcile this state. The adapter's HTTP behavior and Android compilation have not been tested. There is no UI mission-control surface yet.
 
-## Current limitations
-
-This is the policy and interface layer, not a functioning GitHub network adapter. It cannot yet read or write GitHub from the Android app. The approval verifier, durable audit sink, backend implementation, mission UI, and end-to-end tests remain to be integrated. Do not register this gateway as an active capability until those host components are implemented and verified.
+Do not report GitHub access as operational, or mark agents active, until the missing host components and end-to-end tests are completed.
 
 ## Validation status
 
-Unit tests are added for branch/path denial, traversal, explicit approval, forged approval rejection, QA write denial, audit fail-closed behavior, patch bounds, and audit content minimization. Tests have not yet been executed; their presence is not evidence of a passing build.
+CORE policy tests are present but have not been executed. No Android build, mock-server test, live GitHub integration test, or physical-device validation is claimed. Code presence is not evidence of a passing build.
