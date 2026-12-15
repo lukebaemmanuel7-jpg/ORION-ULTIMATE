@@ -71,6 +71,17 @@ class OrionGitHubToolGatewayTest {
         assertEquals(0, backend.calls)
     }
 
+    @Test fun rejectsAmbiguousGitBranchNames() {
+        val policy = OrionGitHubAuthorizationPolicy()
+        assertFalse(policy.isSafeBranch("feature/a//b"))
+        assertFalse(policy.isSafeBranch("feature/a/../b"))
+        assertFalse(policy.isSafeBranch("feature/.hidden"))
+        assertFalse(policy.isSafeBranch("feature/a.lock"))
+        assertFalse(policy.isSafeBranch("feature/a/"))
+        assertTrue(policy.isSafeBranch("feature/orion-agent-work"))
+        assertTrue(policy.isSafeBranch("agent/connect-github-work"))
+    }
+
     @Test fun rejectsTraversalAndUnsafePathForms() {
         val policy = OrionGitHubAuthorizationPolicy()
         assertFalse(policy.isAllowedPath("../secrets.txt"))
