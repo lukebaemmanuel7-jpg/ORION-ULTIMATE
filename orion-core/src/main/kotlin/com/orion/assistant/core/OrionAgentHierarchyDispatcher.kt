@@ -115,7 +115,9 @@ class OrionAgentHierarchyDispatcher(
                 teamId = role.teamId,
                 agentId = agentId,
                 title = title,
-                prompt = promptText,
+                prompt = if (OrionAgentOrganization.directReports(agentId).isNotEmpty()) {
+                    OrionAgentDelegationProtocol.wrap(promptText)
+                } else promptText,
                 createdAtEpochMillis = now,
                 parentTaskId = parent.id
             )
