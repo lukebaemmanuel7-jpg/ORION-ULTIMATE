@@ -3,14 +3,13 @@ package com.orion.assistant
 import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
+import android.content.Intent
 import android.text.InputType
-import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import com.orion.assistant.core.OrionGitHubOperation
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -22,6 +21,7 @@ import java.util.Locale
 class OrionGitHubSecurityActivity : Activity() {
     private lateinit var app: OrionApplication
     private lateinit var status: TextView
+    private val auditExportRequestCode = 707
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,6 +50,7 @@ class OrionGitHubSecurityActivity : Activity() {
         body.addView(makeButton("Enregistrer un jeton GitHub") { requestTokenProvisioning() })
         body.addView(makeButton("Révoquer le jeton local") { confirmRevocation() })
         body.addView(makeButton("Consulter le journal de sécurité") { showAudit() })
+        body.addView(makeButton("Exporter une copie du journal (JSONL)") { exportAudit() })
         body.addView(makeButton("Pourquoi l'accès agent est désactivé ?") {
             AlertDialog.Builder(this)
                 .setTitle("Accès GitHub non activé")
@@ -118,13 +119,57 @@ class OrionGitHubSecurityActivity : Activity() {
             .show()
     }
 
+    private fun exportAudit() {
+        if (!app.githubAuditFile.exists()) {
+            status.text = "Aucun journal à exporter."
+            return
+        }
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/x-ndjson"
+            putExtra(Intent.EXTRA_TITLE, "orion-github-audit.jsonl")
+        }
+        startActivityForResult(intent, auditExportRequestCode)
+    }
+
+    @Deprecated("Uses the platform document picker for broad Android compatibility.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != auditExportRequestCode || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        val result = runCatching {
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            val output = contentResolver.openOutputStream(uri, "w")
+                ?: throw IllegalStateException("destination_unavailable")
+            output.use { target ->
+                app.githubAuditFile.inputStream().use { source ->
+                    val buffer = ByteArray(8_192)
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
+                        target.write(buffer, 0, count)
+                    }
+                    target.flush()
+                }
+            }
+            digest.digest().joinToString("") { "%02x".format(it) }
+        }
+        result.onSuccess { checksum ->
+            status.text = "Copie exportée. SHA-256 : $checksum. Le journal source reste intact."
+        }.onFailure {
+            status.text = "Échec de l'export. Le journal source reste intact."
+        }
+    }
+
     private fun refreshStatus() {
         val configured = !app.githubCredentials.accessToken().isNullOrBlank()
         status.text = buildString {
             append("Dépôt : lukebaemmanuel7-jpg/ORION-ULTIMATE\n")
             append("Jeton local : ").append(if (configured) "provisionné" else "absent").append("\n")
             append("Passerelle : DÉSACTIVÉE POUR LES AGENTS\n")
-            append("Journal : ").append(if (app.githubAuditFile.exists()) "présent" else "vide").append("\n")
+            append("Journal : ").append(if (app.githubAuditFile.exists()) "${app.githubAuditFile.length()} octets / 1 Mio" else "vide").append("\n")
+            append("À capacité atteinte : nouvelles entrées bloquées, aucune suppression automatique.\n")
             append("Dernière vérification : ").append(SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date()))
         }
     }
