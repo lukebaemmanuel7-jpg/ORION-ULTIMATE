@@ -72,6 +72,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var prefs: android.content.SharedPreferences
     private lateinit var securePrefs: AndroidEncryptedOrionPreferences
     private lateinit var missionJournal: AndroidEncryptedOrionMissionJournal
+    private lateinit var agentRuntime: AndroidOrionAgentRuntime
     private lateinit var watchStore: AndroidEncryptedOrionWatchStore
     private lateinit var watchtowerEngine: OrionWatchtowerEngine
     private lateinit var skillFactory: OrionSkillFactory
@@ -201,7 +202,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
         nativeGgufModelGateway = orionApplication.nativeGgufModelGateway
         val modelRouter = orionApplication.modelRouter
-        val agentRuntime = orionApplication.agentRuntime
+        agentRuntime = orionApplication.agentRuntime
         actionConfirmationAuthority = OrionActionConfirmationAuthority()
         capabilityAuditSink = AndroidEncryptedOrionCapabilityAuditSink(securePrefs)
         val capabilityRegistry = OrionCapabilityRegistry(
