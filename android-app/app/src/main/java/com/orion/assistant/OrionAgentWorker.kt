@@ -30,9 +30,16 @@ class OrionAgentWorker(
         return try {
             val beforeRun = app.agentRuntime.taskStore.snapshot().associateBy { it.id }
             val result = app.agentRuntime.orchestrator.runNext()
+            var qaOutcome: String? = null
             if (result?.status == OrionAgentTaskStatus.COMPLETED) {
                 val completed = app.agentRuntime.taskStore.snapshot()
                     .firstOrNull { it.id == result.taskId }
+                if (completed != null &&
+                    com.orion.assistant.core.OrionAgentOrganization.agent(completed.agentId)?.teamId == "qa-01"
+                ) {
+                    val review = com.orion.assistant.core.OrionQaVerdictProtocol.parse(result.output)
+                    qaOutcome = review?.verdict?.name?.lowercase() ?: "qa_invalid_verdict"
+                }
                 if (completed != null && !result.output.isNullOrBlank()) {
                     // A failed projection must not erase or retry an already committed task.
                     // The encrypted task journal remains authoritative; memory is auxiliary.
@@ -83,7 +90,7 @@ class OrionAgentWorker(
             }
             if (moreQueued) OrionAgentWorkScheduler.append(applicationContext)
             Result.success(output(
-                if (result == null) "queue_empty" else result.status.name.lowercase(),
+                qaOutcome ?: if (result == null) "queue_empty" else result.status.name.lowercase(),
                 result?.taskId
             ))
         } catch (_: Exception) {
