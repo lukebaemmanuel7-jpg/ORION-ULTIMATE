@@ -193,6 +193,7 @@ class EncryptedFileOrionAgentTaskStore(
             tasks[taskId] = current.copy(
                 status = OrionAgentTaskStatus.QUEUED,
                 prompt = resumedPrompt,
+                attempt = 0,
                 output = null,
                 errorCode = null,
                 updatedAtEpochMillis = now
