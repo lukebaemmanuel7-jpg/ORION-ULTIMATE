@@ -92,7 +92,9 @@ class EncryptedFileOrionAgentTaskStoreTest {
 
     @Test fun allowsIndependentQaTaskToReferenceCompletedCrossTeamDeliverable() {
         val root = Files.createTempDirectory("orion-agent-qa-link")
-        val store = EncryptedFileOrionAgentTaskStore(root, key())
+        val store = EncryptedFileOrionAgentTaskStore(
+            root, key(), nowEpochMillis = { 1_800_000_000_300L }
+        )
         assertTrue(store.enqueue(task()))
         val claimed = assertNotNull(store.claimNext(1_800_000_000_100L))
         assertTrue(store.complete(claimed.id, "Specialist report"))
