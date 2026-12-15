@@ -87,7 +87,14 @@ class AndroidOrionAgentRuntime private constructor(
             Réalise une revue QA indépendante du livrable ou de la mission terminée ci-dessous.
             Vérifie la cohérence, les preuves réellement fournies, les limites et les risques.
             Ne prétends pas avoir exécuté des tests ou inspecté des fichiers non fournis.
-            Conclus par PASS, NEEDS_WORK ou BLOCKED avec justification.
+            Tu es QA-01, responsable de la décision indépendante. Examine directement ce livrable;
+            ne délègue pas cette revue. Ne prétends jamais avoir exécuté des tests ou inspecté
+            des fichiers non fournis. Distingue faits, preuves, hypothèses et limites.
+            Termine obligatoirement par le marqueur ORION_QA_VERDICT_V1 sur une ligne,
+            puis un objet JSON strict de la forme:
+            {"verdict":"PASS|NEEDS_WORK|BLOCKED","findings":["constat vérifiable"]}
+            PASS exige findings vide. NEEDS_WORK et BLOCKED exigent au moins un constat.
+            Maximum cinq constats, chacun limité à 400 caractères.
             Agent : ${completedTask.agentId}
             Mission : ${completedTask.title}
             Livrable :
@@ -98,7 +105,7 @@ class AndroidOrionAgentRuntime private constructor(
             teamId = "qa-01",
             agentId = "qa.core",
             title = "QA indépendante — ${completedTask.title}".take(160),
-            prompt = com.orion.assistant.core.OrionAgentDelegationProtocol.wrap(objective),
+            prompt = objective,
             createdAtEpochMillis = System.currentTimeMillis(),
             parentTaskId = completedTask.id
         )
