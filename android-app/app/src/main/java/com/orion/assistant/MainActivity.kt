@@ -44,6 +44,9 @@ import com.orion.assistant.core.OrionModelRequirements
 import com.orion.assistant.core.OrionCapabilityRegistry
 import com.orion.assistant.core.OrionStatisticsEngine
 import com.orion.assistant.core.OrionStatisticsCapability
+import com.orion.assistant.core.OrionTaskManager
+import com.orion.assistant.core.OrionTaskState
+import com.orion.assistant.core.OrionTaskPriority
 import com.orion.assistant.core.OrionCapabilityPermission
 import com.orion.assistant.core.OrionRuntimeProfileCapability
 import com.orion.assistant.core.OrionModelRouterDiagnosticsCapability
@@ -83,6 +86,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var knowledgeGapStore: AndroidEncryptedOrionKnowledgeGapStore
     private lateinit var capabilityRegistryForSkills: OrionCapabilityRegistry
     private val statisticsEngine = OrionStatisticsEngine()
+    private lateinit var taskManager: OrionTaskManager
     private lateinit var actionConfirmationAuthority: OrionActionConfirmationAuthority
     private lateinit var capabilityAuditSink: AndroidEncryptedOrionCapabilityAuditSink
 
@@ -134,6 +138,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
         securePrefs = AndroidEncryptedOrionPreferences(java.io.File(filesDir, "data/preferences/settings.enc"))
+        taskManager = OrionTaskManager(AndroidEncryptedOrionTaskStore(securePrefs))
         watchStore = AndroidEncryptedOrionWatchStore(securePrefs)
         watchtowerEngine = OrionWatchtowerEngine(watchStore)
         skillFactory = OrionSkillFactory(AndroidEncryptedOrionSkillStore(securePrefs))
@@ -216,6 +221,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
         capabilityRegistryForSkills = capabilityRegistry
         OrionStatisticsCapability.register(capabilityRegistry, statisticsEngine)
+        OrionTaskCapabilities.register(capabilityRegistry, taskManager)
         // Expose measured Android resources through the CORE permission/capability gate.
         OrionRuntimeProfileCapability.register(capabilityRegistry) { runtimeProbe.snapshot() }
         OrionModelRouterDiagnosticsCapability.register(capabilityRegistry) { modelRouter.healthSnapshot() }
@@ -1159,6 +1165,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             showMemory()
             return
         }
+        if (trimmed.contains("tâche", true) || trimmed.contains("taches", true)) {
+            finishAssistantTurn("Ouverture de vos tâches.", conversationId = requestConversationId, speakResponse = speakResponse)
+            showTasks()
+            return
+        }
         if (trimmed.contains("statistique", true) || trimmed.contains("analyse quantitative", true)) {
             finishAssistantTurn(
                 "Ouverture de l'analyse statistique locale.",
@@ -1634,6 +1645,135 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
     }
 
+ 
+    // ------------------------------------------------
+    // TÂCHES PERSONNELLES
+    // ------------------------------------------------
+
+    private fun showTasks() {
+        page = "TÂCHES"
+        createBase("TÂCHES")
+        addTitle("TABLEAU DE BORD")
+        val stats = taskManager.stats()
+        addCard(
+            "STATISTIQUES",
+            "Total : ${stats.total}\nEn attente : ${stats.pending}\nEn cours : ${stats.inProgress}\n" +
+                "Terminées : ${stats.completed}\nEn retard : ${stats.overdue}"
+        ) {}
+
+        val suggested = taskManager.suggestNext()
+        if (suggested != null) {
+            addCard(
+                "SUGGÉRÉE MAINTENANT",
+                "${suggested.title}\nPriorité : ${suggested.priority.name}"
+            ) {
+                taskManager.updateTask(suggested.id, state = OrionTaskState.IN_PROGRESS)
+                showTasks()
+            }
+        }
+
+        val overdue = taskManager.overdueTasks()
+        if (overdue.isNotEmpty()) {
+            addTitle("EN RETARD — ${overdue.size}")
+            overdue.take(10).forEach { task ->
+                addCard(task.title, "Échéance : ${formatTaskDate(task.dueAtMillis)}\nPriorité : ${task.priority.name}") {
+                    taskManager.completeTask(task.id)
+                    showTasks()
+                }
+            }
+        }
+
+        val pending = taskManager.listTasks(state = OrionTaskState.PENDING, limit = 30)
+        if (pending.isNotEmpty()) {
+            addTitle("EN ATTENTE — ${pending.size}")
+            pending.forEach { task ->
+                addCard(
+                    task.title,
+                    task.description.take(120) +
+                        (task.dueAtMillis?.let { "\nÉchéance : ${formatTaskDate(it)}" } ?: "")
+                ) {
+                    taskManager.completeTask(task.id)
+                    showTasks()
+                }
+            }
+        }
+
+        val active = taskManager.listTasks(state = OrionTaskState.IN_PROGRESS, limit = 20)
+        if (active.isNotEmpty()) {
+            addTitle("EN COURS — ${active.size}")
+            active.forEach { task ->
+                addCard(task.title, task.description.take(120)) {
+                    taskManager.completeTask(task.id)
+                    showTasks()
+                }
+            }
+        }
+        content.addView(makeButton("＋ NOUVELLE TÂCHE").apply {
+            setOnClickListener { showCreateTaskDialog() }
+        })
+    }
+
+    private fun showCreateTaskDialog() {
+        val titleInput = EditText(this).apply { hint = "Titre de la tâche"; setSingleLine(true) }
+        val descInput = EditText(this).apply { hint = "Description (optionnelle)"; minLines = 2; maxLines = 4 }
+        val hoursInput = EditText(this).apply {
+            hint = "Échéance dans X heures (optionnel)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setSingleLine(true)
+        }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20f), dp(8f), dp(20f), 0)
+            addView(titleInput); addView(descInput); addView(hoursInput)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Nouvelle tâche")
+            .setView(form)
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Créer") { _, _ ->
+                val title = titleInput.text.toString().trim()
+                if (title.isEmpty()) {
+                    Toast.makeText(this, "Titre requis", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val hours = hoursInput.text.toString().toLongOrNull()
+                if (hours != null && hours !in 1L..8760L) {
+                    Toast.makeText(this, "L'échéance doit être comprise entre 1 heure et un an.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                val now = System.currentTimeMillis()
+                val dueAt = hours?.let { now + it * 3_600_000L }
+                val reminderAt = dueAt?.minus(600_000L)
+                val result = taskManager.createTask(
+                    title = title,
+                    description = descInput.text.toString().trim(),
+                    dueAtMillis = dueAt,
+                    reminderAtMillis = reminderAt
+                )
+                if (result.success) {
+                    // Reuse the existing encrypted, reboot-restored Android reminder scheduler.
+                    if (reminderAt != null && reminderAt > now) {
+                        val delayMinutes = ((reminderAt - now + 59_999L) / 60_000L).coerceAtLeast(1L)
+                        runCatching { OrionReminderScheduler(this).schedule("Tâche : $title", delayMinutes) }
+                            .onFailure {
+                                Toast.makeText(this, "Tâche créée, mais rappel non planifié : ${it.message}", Toast.LENGTH_LONG).show()
+                            }
+                    }
+                    Toast.makeText(this, "Tâche créée", Toast.LENGTH_SHORT).show()
+                    showTasks()
+                } else {
+                    Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
+                }
+            }
+            .show()
+    }
+
+    private fun formatTaskDate(millis: Long?): String {
+        if (millis == null) return "—"
+        return java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.FRANCE)
+            .format(java.util.Date(millis))
+    }
+
     private fun showModules() {
 
         page = "MODULES"
@@ -1673,6 +1813,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "Analyse quantitative locale : moyenne, médiane, dispersion et quartiles.",
         ) {
             showStatistics()
+        }
+
+        addCard(
+            "☰ TÂCHES ET PROJETS",
+            "Gérer les tâches personnelles, leurs priorités, échéances et états.",
+        ) {
+            showTasks()
         }
 
 
