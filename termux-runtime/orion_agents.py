@@ -218,6 +218,8 @@ class OrionAgentSwarm:
         return answer.strip()[:6000]
 
     def _delegation(self, output, role):
+        if role.team_id == "qa-01":
+            return output, []
         marker = "ORION_DELEGATION_V1"
         if marker not in output: return output, []
         before, tail = output.rsplit(marker, 1)
