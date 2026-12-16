@@ -108,13 +108,14 @@ class AdaptiveQwenManager:
             if not client.health():
                 raise RuntimeError("Le client ne confirme pas la disponibilité de Qwen.")
         except Exception:
+            # A failed startup must never leave a half-initialized supervisor
+            # registered as active. Always attempt cleanup and clear ownership
+            # references, even when stop() itself reports an error.
             try:
                 supervisor.stop()
-            except Exception:
-                raise
-            else:
+            finally:
                 if self._supervisor is supervisor:
-                    self._supervisor = None
+                    self._supervisor = self._client = self._active_name = None
             raise
         self._client, self._active_name = client, config.name
 
