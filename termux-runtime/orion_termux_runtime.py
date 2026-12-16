@@ -17,7 +17,7 @@ from urllib.request import HTTPRedirectHandler
 from typing import Callable, Mapping
 
 from orion_conversation import (
-    Decision, OfflineConversationOrchestrator, build_prompt,
+    Decision, Intent, OfflineConversationOrchestrator, build_prompt,
 )
 from orion_documents import DocumentProcessor, TranslationService, LocalModelTranslationProvider, detect_language, DocumentLanguage
 from orion_memory_service import OrionMemoryService
@@ -540,6 +540,72 @@ class OrionTermuxRuntime:
             return response
         request = prepared.resolved_request or text
         analysis = prepared.analysis
+
+        # Explicit personal-memory intents are CORE operations, not free-form
+        # generation requests. Never ask the language model to perform storage.
+        if analysis.intent == Intent.MEMORY_WRITE:
+            match = re.match(
+                r"^\\s*(?:retiens(?:-moi)?\\s+que|souviens[- ]toi\\s+que|"
+                r"m[eé]morise\\s+que|n['’]oublie\\s+pas\\s+que|remember\\s+that)\\s*(.+?)\\s*$",
+                text, flags=re.IGNORECASE,
+            )
+            fact = match.group(1).strip() if match else ""
+            if not fact:
+                response = "Quelle information souhaites-tu que j'enregistre explicitement ?"
+            elif not self.memory.personal_memory_enabled:
+                response = (
+                    "Je n'ai rien enregistré : la mémoire personnelle est désactivée. "
+                    "Active-la explicitement au démarrage d'ORION avec --enable-personal-memory, "
+                    "puis renouvelle ta demande."
+                )
+            else:
+                try:
+                    saved = self.memory.remember_explicit_personal(
+                        fact, explicitly_requested=True
+                    )
+                except Exception:
+                    saved = False
+                response = (
+                    "Information enregistrée dans la mémoire personnelle."
+                    if saved else
+                    "Je n'ai pas pu confirmer l'enregistrement; aucune réussite n'est annoncée."
+                )
+            self.dialogue.complete(response)
+            self._save_turns(text, response, save_conversation)
+            return response
+
+        if analysis.intent == Intent.MEMORY_RECALL:
+            if not self.memory.personal_memory_enabled:
+                response = (
+                    "La mémoire personnelle est désactivée. Je ne peux donc pas consulter "
+                    "de souvenirs personnels dans cette session."
+                )
+            else:
+                try:
+                    records = self.memory.repository.search(
+                        domains={"PERSONAL"}, limit=100
+                    )
+                    records.sort(
+                        key=lambda item: (
+                            -item.importance, -item.updated_at_ms, item.id
+                        )
+                    )
+                    response = (
+                        "Voici les informations personnelles explicitement enregistrées :\\n"
+                        + "\\n".join(
+                            f"- {item.content[:700]}" for item in records[:20]
+                        )
+                        if records else
+                        "Aucune information personnelle n'est actuellement enregistrée."
+                    )
+                except Exception:
+                    response = (
+                        "La mémoire personnelle est momentanément illisible; "
+                        "je ne peux pas confirmer son contenu."
+                    )
+            self.dialogue.complete(response)
+            self._save_turns(text, response, save_conversation)
+            return response
 
         memory_warning = ""
         try:
