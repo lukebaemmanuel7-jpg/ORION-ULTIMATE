@@ -414,6 +414,23 @@ class RuntimeIntegrationTests(unittest.TestCase):
 
 
 
+    def test_conversation_history_storage_failure_does_not_discard_core_response(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})(),
+                conversation_history_enabled=True,
+            )
+            try:
+                def fail_save(*_args, **_kwargs):
+                    raise OSError("storage unavailable")
+                runtime.memory.save_conversation_turn = fail_save
+                answer = runtime.respond("Explique la télécommunication.")
+                self.assertEqual("Réponse locale de test.", answer)
+                self.assertEqual("OSError", runtime.status()["conversation"]["history_error"])
+            finally:
+                runtime.close()
+
     def test_conversation_history_persists_across_runtime_restart(self):
         with tempfile.TemporaryDirectory() as root:
             provider = type("P", (), {"search": lambda *_: []})()
