@@ -66,6 +66,17 @@ class PersonalMemoryRoutingTests(unittest.TestCase):
             finally:
                 runtime.close()
 
+    def test_personal_memory_deletion_variants_are_never_sent_to_qwen(self):
+        for phrase in ("Efface ma mémoire personnelle", "Supprime ma mémoire"):
+            with self.subTest(phrase=phrase), tempfile.TemporaryDirectory() as root:
+                runtime = self.make_runtime(root, enabled=True)
+                try:
+                    response = runtime.respond(phrase)
+                    self.assertIn("Aucune donnée n'a été supprimée", response)
+                    self.assertEqual(0, runtime.memory.count("PERSONAL"))
+                finally:
+                    runtime.close()
+
     def test_memory_deletion_request_fails_closed_without_removing_records(self):
         with tempfile.TemporaryDirectory() as root:
             runtime = self.make_runtime(root, enabled=True)
