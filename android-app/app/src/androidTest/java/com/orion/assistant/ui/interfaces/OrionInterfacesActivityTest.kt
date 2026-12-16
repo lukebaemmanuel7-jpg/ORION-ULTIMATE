@@ -1,5 +1,6 @@
 package com.orion.assistant.ui.interfaces
 
+import android.content.Intent
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.assertion.ViewAssertions.matches
@@ -48,6 +49,19 @@ class OrionInterfacesActivityTest {
 
     @Test
     fun navigateToSync() = assertScreen("sync", "SYNCHRONISATION")
+
+    @Test
+    fun newIntentNavigatesToRequestedTab() {
+        ActivityScenario.launch(OrionInterfacesActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.onNewIntent(
+                    Intent(activity, OrionInterfacesActivity::class.java)
+                        .putExtra("orion_open_tab", "vault")
+                )
+            }
+            onView(withText("VAULT")).check(matches(isDisplayed()))
+        }
+    }
 
     @Test
     fun allScreensReachableWithoutCrash() {
