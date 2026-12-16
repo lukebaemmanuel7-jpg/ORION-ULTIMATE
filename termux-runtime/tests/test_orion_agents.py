@@ -27,7 +27,7 @@ class FakeModel:
             return ('Analyse initiale.\\nORION_DELEGATION_V1\\n' +
                     json.dumps({"tasks":[{"agentId":"core.contracts","title":"Contrats","prompt":"Examiner les contrats CORE."}]}))
         if "REVUE INDÉPENDANTE QA-01" in prompt:
-            return "Verdict QA: PASS. Aucun constat bloquant."
+            return "ORION_QA_VERDICT_V1\\n" + json.dumps({"verdict":"PASS","findings":[]})
         return "Livrable vérifiable de l'agent."
 
 
@@ -58,7 +58,7 @@ class AgentSwarmTests(unittest.TestCase):
             model = FakeModel()
             swarm = OrionAgentSwarm(model, root, FakeCipher())
             report = swarm.run_mission("Finaliser l'architecture et les contrats du CORE.")
-            self.assertEqual(report["status"], "COMPLETED")
+            self.assertEqual(report["status"], "COMPLETED")\n            self.assertEqual(report["qa_verdict"], "PASS")
             self.assertEqual(report["teams"], ["core-01"])
             self.assertEqual(report["results"][0]["children"][0]["agent_id"], "core.contracts")
             self.assertEqual(report["qa"]["agent_id"], "qa.core")
