@@ -43,6 +43,14 @@ class OrionIdentityRetirementCoordinatorTest {
     }
 
     @Test
+    fun authorityManifestAnchorCannotBeReadOrAdvancedAfterRetirementGateCloses() {
+        val anchor = AndroidKeystoreAuthorityManifestAnchor(context)
+        assertTrue(AndroidOrionFederationGate(context).block())
+        assertThrows(IllegalStateException::class.java) { anchor.storageStatus() }
+        assertThrows(IllegalStateException::class.java) { anchor.snapshot() }
+    }
+
+    @Test
     fun directKeystoreAccessCannotBypassRetirementGate() {
         val store = AndroidKeystoreFederationKeyStore(context)
         val deviceId = "android-" + UUID.randomUUID().toString()
