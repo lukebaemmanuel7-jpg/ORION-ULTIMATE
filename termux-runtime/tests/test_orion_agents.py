@@ -32,6 +32,21 @@ class FakeModel:
         return "Livrable vérifiable de l'agent."
 
 
+class ToolRequestModel:
+    def __init__(self):
+        self.calls = []
+        self.requested = False
+    def generate(self, prompt):
+        self.calls.append(prompt)
+        if "Tu es CORE-01" in prompt and not self.requested:
+            self.requested = True
+            return ("Consultation nécessaire.\\nORION_SKILL_REQUEST_V1\\n" +
+                    json.dumps({"skillId":"model.status","arguments":{}}))
+        if "REVUE INDÉPENDANTE QA-01" in prompt:
+            return "ORION_QA_VERDICT_V1\\n" + json.dumps({"verdict":"PASS","findings":[]})
+        return "Synthèse utilisant le résultat autorisé."
+
+
 class AgentSwarmTests(unittest.TestCase):
     def test_canonical_organization_has_ten_teams_and_sixty_roles(self):
         self.assertEqual(len(TEAMS), 10)
@@ -69,6 +84,19 @@ class AgentSwarmTests(unittest.TestCase):
             self.assertNotIn(b"secret deliverable", raw)
             reopened = EncryptedAgentTaskStore(root, cipher)
             self.assertEqual(reopened.snapshot()[0]["output"], "secret deliverable")
+
+    def test_agent_tools_use_the_existing_permission_gated_skill_executor(self):
+        with tempfile.TemporaryDirectory() as root:
+            model = ToolRequestModel()
+            calls = []
+            def execute(skill_id, arguments):
+                calls.append((skill_id, dict(arguments)))
+                return {"status":"completed","message":"Qwen local disponible."}
+            swarm = OrionAgentSwarm(model, root, FakeCipher(), skill_executor=execute)
+            report = swarm.run_mission("Vérifier l'état du moteur local.", team_ids=["core-01"])
+            self.assertEqual(report["status"], "COMPLETED")
+            self.assertEqual(calls, [("model.status", {})])
+            self.assertTrue(any("Qwen local disponible." in prompt for prompt in model.calls))
 
     def test_department_outputs_are_handed_to_the_next_team(self):
         with tempfile.TemporaryDirectory() as root:
