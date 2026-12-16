@@ -35,14 +35,15 @@ internal class AndroidOrionIdentityRetirementBackend(
         require(identity.isFederationBlockedForRetirement()) { "Fédération non verrouillée." }
         deleteDedicatedDirectory(File(noBackup, SYNC_OUTBOX_DIRECTORY))
 
-        val files = FEDERATION_FILES.map { File(noBackup, it) }
+        val files = (FEDERATION_FILES.map { File(noBackup, it) } + authorityAnchorFiles()).distinctBy { it.absolutePath }
         files.forEach(::deleteAtomicFiles)
 
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        FEDERATION_AES_ALIASES.forEach { alias ->
+        (FEDERATION_AES_ALIASES + authorityAnchorAliases(keyStore)).distinct().forEach { alias ->
             if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
         }
         FEDERATION_AES_ALIASES.none { keyStore.containsAlias(it) } &&
+            authorityAnchorAliases(keyStore).isEmpty() &&
             files.all(::absentWithBackup) &&
             !entryExists(File(noBackup, SYNC_OUTBOX_DIRECTORY))
         }.getOrDefault(false)
@@ -54,10 +55,32 @@ internal class AndroidOrionIdentityRetirementBackend(
         !identity.hasIdentityKeyMaterial(deviceId) &&
             identity.existingDeviceId() == null &&
             FEDERATION_FILES.all { absentWithBackup(File(noBackup, it)) } &&
+            authorityAnchorFiles().isEmpty() &&
             !entryExists(File(noBackup, SYNC_OUTBOX_DIRECTORY)) &&
             FEDERATION_AES_ALIASES.none { keyStore.containsAlias(it) } &&
+            authorityAnchorAliases(keyStore).isEmpty() &&
             identity.isFederationBlockedForRetirement()
         }.getOrDefault(false)
+    }
+
+    private fun authorityAnchorFiles(): List<File> {
+        val entries = requireNotNull(noBackup.listFiles()) {
+            "Inventaire du stockage fédéré inaccessible."
+        }
+        return entries.filter {
+            it.name.startsWith(AUTHORITY_ANCHOR_FILE_PREFIX) && it.name.endsWith(".enc")
+        }
+    }
+
+    private fun authorityAnchorAliases(keyStore: KeyStore): List<String> {
+        val aliases = keyStore.aliases()
+        val result = mutableListOf<String>()
+        while (aliases.hasMoreElements()) {
+            val alias = aliases.nextElement()
+            if (alias.startsWith(AUTHORITY_ANCHOR_ALIAS_PREFIX) &&
+                alias.endsWith(AUTHORITY_ANCHOR_ALIAS_SUFFIX)) result += alias
+        }
+        return result
     }
 
     private fun deleteAtomicFiles(base: File) {
@@ -107,6 +130,9 @@ internal class AndroidOrionIdentityRetirementBackend(
     companion object {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val SYNC_OUTBOX_DIRECTORY = "orion-sync-outbox"
+        private const val AUTHORITY_ANCHOR_FILE_PREFIX = "orion-authority-anchor-"
+        private const val AUTHORITY_ANCHOR_ALIAS_PREFIX = "orion.authority-anchor."
+        private const val AUTHORITY_ANCHOR_ALIAS_SUFFIX = ".aes256.v1"
         private val FEDERATION_FILES = listOf(
             "orion-peer-trust.enc",
             "orion-sync-journal.enc",
