@@ -412,7 +412,7 @@ def main() -> int:
             if line in {"/help", "/aide"}:
                 print("Utilisez /status, /skills, /skill enable|disable|grant|revoke ID,")
                 print("/skill history, /memory check|recover|backup|restore CHEMIN|rotate, /automation list|create|enable|disable|delete|run|history, /voice on|off, /listen,")
-                print("/speak TEXTE, /agents status | run MISSION, /search QUESTION, /document CHEMIN, /translate TEXTE, /sync init|unlock|lock|rotate, /quit")
+                print("/speak TEXTE, /agents status | run MISSION | run-all MISSION, /search QUESTION, /document CHEMIN, /translate TEXTE, /sync init|unlock|lock|rotate, /quit")
                 continue
 
             if line == "/agents status":
@@ -443,7 +443,7 @@ def main() -> int:
                     print("Mission multi-agents refusée ou indisponible :", type(exc).__name__, str(exc)[:240])
                 continue
             if line.startswith("/agents"):
-                print("Syntaxe : /agents status | /agents run MISSION")
+                print("Syntaxe : /agents status | /agents run MISSION | /agents run-all MISSION")
                 continue
 
             if line.startswith("/sync"):
