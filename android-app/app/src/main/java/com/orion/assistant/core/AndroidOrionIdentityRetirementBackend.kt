@@ -114,7 +114,8 @@ internal class AndroidOrionIdentityRetirementBackend(
             "orion-federation-revocation-ack-archive.enc",
             "orion-sync-peer-replay-index.enc",
             "orion-sync-ack-replay.enc",
-            "orion-sync-replay.enc"
+            "orion-sync-replay.enc",
+            "orion-authority-anchor-default.enc"
         )
         private val FEDERATION_AES_ALIASES = listOf(
             "orion.peer-trust.aes256.v1",
@@ -123,7 +124,8 @@ internal class AndroidOrionIdentityRetirementBackend(
             "orion.federation-revocation-outbox.aes256.v1",
             "orion.sync.peer-replay-index.aes256.v1",
             "orion.sync.ack-replay.aes256.v1",
-            "orion.sync.replay.aes256.v1"
+            "orion.sync.replay.aes256.v1",
+            "orion.authority-anchor.default.aes256.v1"
         )
     }
 }
