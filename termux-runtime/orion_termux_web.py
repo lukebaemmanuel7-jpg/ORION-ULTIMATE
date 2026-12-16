@@ -499,7 +499,7 @@ class OrionWebConsole:
                     language = payload.get("language", "fr")
                     if (not isinstance(spoken, str) or not spoken.strip() or len(spoken) > 1_200
                         or not isinstance(agent_id, str) or len(agent_id) > 64
-                        or language not in {"fr", "en"}):
+                        or not isinstance(language, str) or language not in {"fr", "en"}):
                         return self._json(400, {"error": "Paramètres vocaux invalides."})
                     try:
                         result = owner.runtime.speak_as_agent(agent_id, spoken, language=language)
