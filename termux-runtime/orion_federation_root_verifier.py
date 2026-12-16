@@ -9,7 +9,6 @@ import errno
 import hashlib
 import os
 import stat
-import tempfile
 from pathlib import Path
 
 from cryptography.exceptions import InvalidSignature
@@ -202,10 +201,8 @@ def persist_root_key_once(data_root: str | os.PathLike[str], pem: bytes, fingerp
             raise PermissionError("Une racine existe déjà; utiliser une procédure de rotation distincte.")
         return target
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
-    created = False
     try:
         fd = os.open(str(target), flags, 0o600)
-        created = True
     except FileExistsError:
         if _read_private_file(target) != pem:
             raise PermissionError("Une autre racine a été provisionnée simultanément.")
