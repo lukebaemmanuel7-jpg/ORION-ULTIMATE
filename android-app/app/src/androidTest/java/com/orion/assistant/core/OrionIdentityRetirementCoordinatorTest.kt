@@ -94,7 +94,7 @@ class OrionIdentityRetirementCoordinatorTest {
         assertEquals(OrionIdentityRetirementStage.VERIFIED, first.stage)
         assertEquals(first, second)
         assertTrue(backend.blocked)
-        assertEquals(6, backend.operations)
+        assertEquals(7, backend.operations)
     }
 
     @Test
