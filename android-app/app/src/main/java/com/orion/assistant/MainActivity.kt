@@ -42,6 +42,8 @@ import com.orion.assistant.core.OrionModelGatewayRouter
 import com.orion.assistant.core.OrionModelCandidate
 import com.orion.assistant.core.OrionModelRequirements
 import com.orion.assistant.core.OrionCapabilityRegistry
+import com.orion.assistant.core.OrionStatisticsEngine
+import com.orion.assistant.core.OrionStatisticsCapability
 import com.orion.assistant.core.OrionCapabilityPermission
 import com.orion.assistant.core.OrionRuntimeProfileCapability
 import com.orion.assistant.core.OrionModelRouterDiagnosticsCapability
@@ -80,6 +82,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var learningStore: AndroidEncryptedOrionLearningStore
     private lateinit var knowledgeGapStore: AndroidEncryptedOrionKnowledgeGapStore
     private lateinit var capabilityRegistryForSkills: OrionCapabilityRegistry
+    private val statisticsEngine = OrionStatisticsEngine()
     private lateinit var actionConfirmationAuthority: OrionActionConfirmationAuthority
     private lateinit var capabilityAuditSink: AndroidEncryptedOrionCapabilityAuditSink
 
@@ -212,6 +215,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             auditSink = capabilityAuditSink
         )
         capabilityRegistryForSkills = capabilityRegistry
+        OrionStatisticsCapability.register(capabilityRegistry, statisticsEngine)
         // Expose measured Android resources through the CORE permission/capability gate.
         OrionRuntimeProfileCapability.register(capabilityRegistry) { runtimeProbe.snapshot() }
         OrionModelRouterDiagnosticsCapability.register(capabilityRegistry) { modelRouter.healthSnapshot() }
@@ -385,8 +389,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getStringExtra("orion_open_section") == "watchtower") {
-            showWatchtower()
+        when (intent.getStringExtra("orion_open_section")) {
+            "watchtower" -> showWatchtower()
+            "statistics" -> showStatistics()
         }
     }
 
@@ -1154,6 +1159,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             showMemory()
             return
         }
+        if (trimmed.contains("statistique", true) || trimmed.contains("analyse quantitative", true)) {
+            finishAssistantTurn(
+                "Ouverture de l'analyse statistique locale.",
+                conversationId = requestConversationId,
+                speakResponse = speakResponse
+            )
+            showStatistics()
+            return
+        }
 
         val pendingView = addMessageView("ORION: Je consulte mes connaissances et prépare une réponse.")
         val knownSpeakerNames = OrionAgentPersonaCatalog.all().mapTo(mutableSetOf()) {
@@ -1560,6 +1574,66 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // MODULES
     // ------------------------------------------------
 
+
+    // ------------------------------------------------
+    // STATISTIQUES
+    // ------------------------------------------------
+
+    private fun showStatistics() {
+        page = "STATISTIQUES"
+        createBase("STATISTIQUES")
+        addTitle("ANALYSE QUANTITATIVE LOCALE")
+        addCard(
+            "STATISTIQUES DESCRIPTIVES",
+            "Entrez des nombres séparés par des virgules, des points-virgules ou des espaces. Les calculs restent locaux."
+        ) {}
+
+        val input = EditText(this).apply {
+            hint = "Ex. : 1, 2, 3, 4, 5, 10, 42"
+            setSingleLine(true)
+            setTextColor(textColor())
+            setHintTextColor(Color.LTGRAY)
+            setPadding(dp(12f), dp(12f), dp(12f), dp(12f))
+        }
+        content.addView(input)
+
+        val resultView = TextView(this).apply {
+            text = "Les résultats apparaîtront ici."
+            textSize = 14f
+            setTextColor(textColor())
+            setPadding(dp(12f), dp(16f), dp(12f), dp(16f))
+        }
+        content.addView(resultView)
+
+        content.addView(makeButton("CALCULER").apply {
+            setOnClickListener {
+                val values = statisticsEngine.parseValues(input.text.toString())
+                if (values == null) {
+                    resultView.text = "Format invalide. Vérifiez les nombres et les séparateurs."
+                    return@setOnClickListener
+                }
+                val stats = statisticsEngine.compute(values)
+                if (stats == null) {
+                    resultView.text = "Aucune donnée exploitable."
+                    return@setOnClickListener
+                }
+                resultView.text = buildString {
+                    append("N = ").append(stats.count).append("\n\n")
+                    append("Somme : ").append(stats.sum.toPlainString()).append("\n")
+                    append("Moyenne : ").append(stats.mean.toPlainString()).append("\n")
+                    append("Médiane : ").append(stats.median.toPlainString()).append("\n")
+                    append("Minimum : ").append(stats.min.toPlainString()).append("\n")
+                    append("Maximum : ").append(stats.max.toPlainString()).append("\n")
+                    append("Étendue : ").append(stats.range.toPlainString()).append("\n")
+                    append("Variance (population) : ").append(stats.variance.toPlainString()).append("\n")
+                    append("Écart-type : ").append(stats.standardDeviation.toPlainString()).append("\n")
+                    append("Q1 : ").append(stats.q1.toPlainString()).append("\n")
+                    append("Q3 : ").append(stats.q3.toPlainString())
+                }
+            }
+        })
+    }
+
     private fun showModules() {
 
         page = "MODULES"
@@ -1594,6 +1668,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ) {
             showLearning()
         }
+        addCard(
+            "📊 STATISTIQUES",
+            "Analyse quantitative locale : moyenne, médiane, dispersion et quartiles.",
+        ) {
+            showStatistics()
+        }
+
 
         addCard(
             "🌐 RECHERCHE",
