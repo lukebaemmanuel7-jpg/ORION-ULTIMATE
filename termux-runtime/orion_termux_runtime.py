@@ -484,7 +484,7 @@ class OrionTermuxRuntime:
             },
             "conversation": {"history_enabled": self.conversation_history_enabled},
             "runtime": runtime_state,
-            "model_local": model_ok,
+            "model_local": model_ok is True and inference_ok,
             "memory_health": memory_health,
             "readiness_reason": " ".join(readiness_reasons) or None,
             "voice_microphone_enabled": self.voice.microphone_enabled,
