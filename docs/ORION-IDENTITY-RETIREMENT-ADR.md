@@ -1,0 +1,78 @@
+# ADR — Procédure sûre de retrait de l'identité fédérée ORION
+
+Date : 16 décembre 2026  
+Statut : **contrat de conception défini; suppression destructive non implémentée**.
+
+## 1. Périmètre
+
+Cette procédure concerne uniquement l'identité cryptographique fédérée de cet appareil. Elle ne doit pas effacer implicitement :
+- l'historique des conversations;
+- la mémoire personnelle chiffrée;
+- la base de connaissances;
+- les tâches, missions ou documents locaux.
+
+La suppression de ces données constitue une opération distincte, avec son propre inventaire et consentement. Révoquer un pair n'est pas supprimer l'identité locale.
+
+## 2. Inventaire confirmé dans le code
+
+L'identité fédérée Android repose notamment sur :
+- un identifiant d'appareil non secret stocké dans `noBackupFilesDir` via `AtomicFile`, avec fichier de sauvegarde potentiel;
+- deux clés privées non exportables dans Android Keystore (signature et accord ECDH), dont les alias sont dérivés du namespace de l'application et d'un hash de l'identifiant;
+- un registre chiffré de pairs de confiance et sa clé Android Keystore;
+- des données locales de synchronisation, outbox, ACK et états de rejeu qui peuvent être liés à l'identité.
+
+Le code actuel expose la lecture de l'identité et la révocation de pairs, mais pas d'API atomique de retrait complet de l'identité. Le magasin de clés fédérées n'expose pas encore de primitive publique de suppression des alias.
+
+## 3. Invariants de sécurité
+
+- Ne jamais supprimer une clé privée avant d'avoir vérifié l'inventaire et l'état des opérations de synchronisation.
+- Ne jamais prétendre qu'une révocation distante a été reçue sans ACK signé vérifié.
+- Ne jamais effacer la mémoire personnelle ou les conversations dans une opération « identité uniquement ».
+- Ne jamais recréer automatiquement une identité après une suppression partielle ou un échec.
+- Ne jamais considérer la suppression d'un fichier comme preuve que les clés Android Keystore ont été supprimées.
+- Toutes les opérations doivent être idempotentes et reprendre après interruption.
+
+## 4. Flux obligatoire
+
+### Étape A — Préparation non destructive
+1. Charger l'identité existante sans en créer une nouvelle.
+2. Afficher un inventaire lisible : appareil, état des pairs, éléments de synchronisation en attente, présence des alias, et données qui seront conservées.
+3. Bloquer les nouvelles opérations de fédération/synchronisation pendant la transaction.
+4. Exiger une confirmation forte de l'utilisateur, par exemple la saisie exacte de `RETIRER L'IDENTITÉ FÉDÉRÉE ORION`, puis une réauthentification locale lorsque disponible.
+5. Si des envois sont en cours, attendre leur fin ou permettre l'annulation avant la phase irréversible.
+
+### Étape B — Avertissement de portée distante
+Le protocole existant sait révoquer un pair depuis l'identité locale, mais l'implémentation actuelle ne fournit pas de mécanisme complet et prouvé pour notifier tous les pairs que l'identité locale elle-même est retirée. Les pairs distants peuvent donc conserver une ancienne confiance jusqu'à expiration ou révocation par une procédure distincte.
+
+L'écran doit annoncer explicitement cette limite. Ne jamais présenter la suppression locale comme une révocation globale.
+
+### Étape C — Transaction de retrait locale
+1. Écrire un journal de transaction durable `PREPARING` avec identifiant de transaction et empreinte de l'identité ciblée; ne jamais y écrire de secret.
+2. Poser un état de retrait qui empêche toute nouvelle signature, appairage ou synchronisation.
+3. Supprimer les alias Keystore exacts de signature et ECDH de cette identité; vérifier leur absence par lecture du Keystore.
+4. Supprimer de manière atomique le fichier d'identifiant et son éventuel fichier `.bak`.
+5. Purger les entrées locales de confiance et les états de synchronisation liés à cette identité uniquement après avoir traité les éléments en attente et défini leur conservation/suppression.
+6. Marquer la transaction `COMPLETED` uniquement après vérification de chaque étape.
+7. Si l'application est interrompue, reprendre à partir du journal sans recréer les clés.
+
+Une erreur à n'importe quelle étape laisse l'état `INCOMPLETE`, bloque la création d'une nouvelle identité et propose une reprise contrôlée. Aucun faux succès.
+
+## 5. Réinitialisation ultérieure
+
+La création d'une nouvelle identité doit être une action séparée, après retrait complet vérifié. Elle génère de nouveaux identifiants et de nouvelles clés. Elle ne restaure pas automatiquement les anciennes relations de confiance.
+
+## 6. Tests obligatoires avant livraison
+
+- identité absente, présente et partiellement provisionnée;
+- fichiers AtomicFile base et backup;
+- alias Keystore manquant ou restant;
+- interruption après chaque étape et reprise idempotente;
+- outbox en attente / opération en vol;
+- échec de suppression d'un alias;
+- preuve que mémoire et conversations restent intactes;
+- preuve qu'aucune identité n'est recréée automatiquement;
+- vérification de l'état final par inventaire indépendant.
+
+## 7. Décision actuelle
+
+Le contrat de retrait est défini. **Aucune API destructive n'est exposée et aucune clé, identité, mémoire ou donnée n'a été supprimée.** Il faut d'abord implémenter le journal de transaction, les opérations Keystore et les tests d'interruption. La révocation distante de l'identité locale reste une limite de protocole à traiter séparément.

@@ -1,0 +1,59 @@
+# Décision technique — Wake Word ORION (Android)
+
+Date : 16 décembre 2026  
+Statut : **moteur retenu comme candidat d'intégration; activation microphone et modèle non intégrés**.
+
+## Décision
+
+Retenir **sherpa-onnx Keyword Spotting (KWS)** comme moteur candidat pour le détecteur local ORION, plutôt que d'utiliser Android SpeechRecognizer en écoute continue.
+
+Motifs vérifiables :
+- sherpa-onnx documente le keyword spotting et un mécanisme open-vocabulary qui permet de définir des mots-clés personnalisés sans réentraîner le système à chaque expression.
+- Le projet annonce le support Android et ARM64.
+- Le dépôt sherpa-onnx est sous licence Apache-2.0.
+
+Références :
+- Projet et licence : https://github.com/k2-fsa/sherpa-onnx
+- Documentation KWS : https://github.com/k2-fsa/sherpa/blob/master/docs/source/onnx/kws/index.rst
+- Application Android KWS de référence : https://k2-fsa.github.io/sherpa/onnx/kws/apk.html
+
+## Limite de la décision
+
+Le moteur logiciel est retenu comme candidat, mais **aucun modèle acoustique n'est encore approuvé**. Les licences des modèles sont indépendantes de la licence du moteur. Aucun modèle ne doit être téléchargé ou embarqué avant vérification de sa licence, de son empreinte, de sa taille, de sa compatibilité ARM64 et de sa capacité à détecter « ORION » en français, y compris dans un environnement bruyant.
+
+Un modèle multilingue ne sera pas présumé compatible simplement parce que le moteur supporte le KWS. Le modèle doit réussir une évaluation sur l'appareil cible avant intégration.
+
+## Politique d'activation et de confidentialité
+
+- Désactivé par défaut; aucun microphone ouvert au démarrage de l'application.
+- Activation uniquement après action explicite dans l'application visible, explication claire et permission Android RECORD_AUDIO accordée.
+- Pour une écoute en arrière-plan, service de premier plan de type microphone, notification persistante visible, action d'arrêt immédiat et état ON/OFF clairement affiché.
+- Sur Android 14+ ciblé par l'application, démarrer le service microphone pendant que l'activité est visible; respecter les restrictions while-in-use et les permissions spécifiques au type de service.
+- Traitement local uniquement; pas d'envoi de flux audio au réseau et pas d'enregistrement audio persistant.
+- Le mot-clé ne fait que réveiller le flux vocal existant. Il ne déclenche ni commande sensible ni action métier sans confirmation adaptée.
+- Arrêt immédiat en cas de retrait de permission, d'erreur du moteur, de manque de mémoire ou de demande utilisateur.
+- Le mode à la demande actuel reste disponible si KWS est indisponible.
+
+Références Android :
+- https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start
+- https://developer.android.com/about/versions/14/changes/fgs-types-required
+
+## Critères avant activation
+
+1. Sélection d'un modèle et vérification séparée de sa licence.
+2. Test de détection du mot ORION en français et faux positifs/faux négatifs.
+3. Mesure CPU, RAM, batterie et température sur l'appareil cible.
+4. Vérification du comportement permission, notification, verrouillage écran, arrêt et redémarrage.
+5. Tests confirmant qu'aucun audio brut n'est persisté ou transmis.
+6. Approbation utilisateur explicite avant toute activation permanente.
+
+## État actuel
+
+- Moteur candidat choisi : sherpa-onnx KWS.
+- Modèle ORION français : non sélectionné / non validé.
+- Service microphone : non créé.
+- Permission de fond / notification : non ajoutée.
+- Écoute permanente : non activée.
+- Voix à la demande existante : conservée.
+
+**Ne pas marquer le Wake Word comme implémenté tant que les six critères ne sont pas prouvés.**
