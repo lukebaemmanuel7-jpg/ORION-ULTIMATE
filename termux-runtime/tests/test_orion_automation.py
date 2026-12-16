@@ -74,6 +74,24 @@ class TermuxAutomationTests(unittest.TestCase):
                                   lambda _: True, now_ms=901000)
         self.assertEqual("skipped", runs[0].status)
 
+    def test_permission_revoked_after_dispatch_blocks_handler_execution(self):
+        checks = {"count": 0}
+        calls = []
+        def permission_check(_capability):
+            checks["count"] += 1
+            return checks["count"] == 1
+
+        runtime = OrionTermuxSkillsRuntime(
+            Path(self.temp.name) / "permission-race",
+            handlers={SkillCapability.DEVICE_STATUS: lambda args: calls.append(args) or "device ok"},
+            permission_check=permission_check,
+        )
+        runtime.grant_skill("device.status")
+        response = runtime.request("device.status")
+        self.assertEqual("failed", response.status)
+        self.assertEqual([], calls)
+        self.assertEqual(2, checks["count"])
+
     def test_unified_runtime_routes_skills_and_runs_due_automation(self):
         runtime = OrionTermuxSkillsRuntime(
             Path(self.temp.name) / "runtime-data",
