@@ -1,6 +1,11 @@
 package com.orion.assistant.core
 
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.BatteryManager
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -159,6 +164,41 @@ class PortableDataBackupWorkScheduler private constructor(private val context: C
                 .put("retentionKeepLatest", schedule.retentionKeepLatest)
                 .toString()
 
+        private fun collectEnvironment(context: Context): PortableDataBackupEnvironment {
+            val profile = runCatching { com.orion.assistant.AndroidOrionRuntimeProbe(context).snapshot() }.getOrNull()
+            val connectivity = runCatching {
+                context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            }.getOrNull()
+            val active = runCatching { connectivity?.activeNetwork }.getOrNull()
+            val capabilities = runCatching { active?.let { connectivity?.getNetworkCapabilities(it) } }.getOrNull()
+            val network = when {
+                capabilities == null -> PortableDataBackupNetwork.UNKNOWN
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> PortableDataBackupNetwork.WIFI
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> PortableDataBackupNetwork.CELLULAR
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> PortableDataBackupNetwork.ETHERNET
+                else -> PortableDataBackupNetwork.OFFLINE
+            }
+            val batteryIntent = runCatching {
+                context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            }.getOrNull()
+            val batteryStatus = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+            val charging = when (batteryStatus) {
+                BatteryManager.BATTERY_STATUS_CHARGING, BatteryManager.BATTERY_STATUS_FULL -> true
+                BatteryManager.BATTERY_STATUS_DISCHARGING, BatteryManager.BATTERY_STATUS_NOT_CHARGING -> false
+                else -> null
+            }
+            val totalRam = profile?.totalRamBytes ?: 0L
+            val availableRam = profile?.availableRamBytes ?: 0L
+            return PortableDataBackupEnvironment(
+                network = network,
+                batteryPercent = profile?.batteryPercent,
+                charging = charging,
+                lowMemory = profile == null || totalRam <= 0L ||
+                    availableRam < maxOf(256L * 1024L * 1024L, totalRam / 8L),
+                thermalSeverity = profile?.thermalStatus?.takeIf { it >= 0 }
+            )
+        }
+
         internal fun enqueueNext(
             context: Context,
             schedule: PortableDataBackupSchedule,
@@ -167,24 +207,7 @@ class PortableDataBackupWorkScheduler private constructor(private val context: C
             appendToRunningWork: Boolean = true
         ) {
             if (!schedule.enabled) return
-            val profile = runCatching { AndroidCapabilityProfiler.collect(context, forceRefresh = true) }.getOrNull()
-            val environment = profile?.let {
-                PortableDataBackupEnvironment(
-                    network = when (it.networkTransport.uppercase()) {
-                        "WI-FI", "WIFI" -> PortableDataBackupNetwork.WIFI
-                        "MOBILE", "CELLULAR" -> PortableDataBackupNetwork.CELLULAR
-                        "ETHERNET" -> PortableDataBackupNetwork.ETHERNET
-                        "HORS LIGNE", "OFFLINE" -> PortableDataBackupNetwork.OFFLINE
-                        else -> PortableDataBackupNetwork.UNKNOWN
-                    },
-                    batteryPercent = it.batteryPercent,
-                    charging = it.charging,
-                    lowMemory = it.availableRamBytes < maxOf(256L * 1024L * 1024L, it.totalRamBytes / 8L),
-                    thermalSeverity = it.thermalSeverity.takeIf { value -> value >= 0 }
-                )
-            } ?: PortableDataBackupEnvironment(
-                PortableDataBackupNetwork.UNKNOWN, null, null, true, null
-            )
+            val environment = collectEnvironment(context)
             val decision = PortableDataBackupSchedulePlanner.decide(schedule, state, now, environment)
             val target = decision.nextEligibleAtEpochMillis ?: decision.dueAtEpochMillis ?: (now + 15L * 60L * 1000L)
             val delay = (target - now).coerceIn(0L, TimeUnit.MINUTES.toMillis(MAX_DELAY_MINUTES))
@@ -267,22 +290,7 @@ class PortableDataBackupWorker(
             }
             return Result.success()
         }
-        val profile = runCatching { AndroidCapabilityProfiler.collect(context, forceRefresh = true) }.getOrNull()
-        val environment = profile?.let {
-            PortableDataBackupEnvironment(
-                network = when (it.networkTransport.uppercase()) {
-                    "WI-FI", "WIFI" -> PortableDataBackupNetwork.WIFI
-                    "MOBILE", "CELLULAR" -> PortableDataBackupNetwork.CELLULAR
-                    "ETHERNET" -> PortableDataBackupNetwork.ETHERNET
-                    "HORS LIGNE", "OFFLINE" -> PortableDataBackupNetwork.OFFLINE
-                    else -> PortableDataBackupNetwork.UNKNOWN
-                },
-                batteryPercent = it.batteryPercent,
-                charging = it.charging,
-                lowMemory = it.availableRamBytes < maxOf(256L * 1024L * 1024L, it.totalRamBytes / 8L),
-                thermalSeverity = it.thermalSeverity.takeIf { value -> value >= 0 }
-            )
-        } ?: PortableDataBackupEnvironment(PortableDataBackupNetwork.UNKNOWN, null, null, true, null)
+            val environment = collectEnvironment(context)
 
         val policyState = if (manual) PortableDataBackupRunState() else state
         val decision = PortableDataBackupSchedulePlanner.decide(schedule, policyState, now, environment)
