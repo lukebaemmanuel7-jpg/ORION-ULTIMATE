@@ -30,7 +30,8 @@ chiffrées à chaque démarrage. Ne réinitialisez jamais un trousseau existant.
 Aucun journal de mission en clair n'est créé. Le stockage est atomique, privé et verrouillé
 entre processus. Le journal actif est borné à 80 tâches; les tâches terminales les plus
 anciennes sont archivées automatiquement dans des fichiers chiffrés individuels. Les tâches
-non terminées ne sont jamais supprimées pour libérer de la place.
+non terminées ne sont jamais supprimées pour libérer de la place. Au redémarrage, les tâches RUNNING dont le processus propriétaire n'existe plus sont
+marquées INTERRUPTED; elles ne sont pas relancées automatiquement afin d'éviter une double exécution.
 
 ## Utilisation
 
