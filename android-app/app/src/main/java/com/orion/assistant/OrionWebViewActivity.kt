@@ -63,8 +63,20 @@ class OrionWebViewActivity : Activity() {
                 allowUniversalAccessFromFileURLs = false
                 javaScriptCanOpenWindowsAutomatically = false
                 setSupportMultipleWindows(false)
+                mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                safeBrowsingEnabled = true
             }
             webViewClient = object : WebViewClient() {
+                // The shell is a packaged local app. Never let links or script
+                // navigation turn this preview into a general-purpose browser.
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest
+                ): Boolean {
+                    val uri = request.url
+                    return uri.scheme != "https" || uri.host != APP_ASSET_HOST
+                }
+
                 override fun shouldInterceptRequest(
                     view: WebView?,
                     request: WebResourceRequest
@@ -116,6 +128,6 @@ class OrionWebViewActivity : Activity() {
     }
 
     private companion object {
-        const val APP_ASSET_ORIGIN = "https://appassets.androidplatform.net"
+        const val APP_ASSET_HOST = "appassets.androidplatform.net"\n        const val APP_ASSET_ORIGIN = "https://$APP_ASSET_HOST"
     }
 }
