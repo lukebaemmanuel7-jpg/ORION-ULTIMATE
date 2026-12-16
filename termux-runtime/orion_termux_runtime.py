@@ -718,6 +718,12 @@ class OrionTermuxRuntime:
     def speak(self, text: str) -> bool:
         return self.voice.speak(str(text)[:2_000])
 
+    def speak_as_agent(self, agent_id: str, text: str, *, language: str = "fr") -> bool:
+        from orion_agents import ROLES
+        if agent_id != "orion" and agent_id not in ROLES:
+            raise ValueError("Agent vocal inconnu.")
+        return self.voice.speak_as(agent_id, str(text)[:2_000], language=language)
+
     def run_due_automations(self):
         # No daemon: the host/user must explicitly invoke this method.
         return self.skills.run_due_automations()
