@@ -1,0 +1,47 @@
+# Registre des blocages Android / PWA — ORION
+
+État audité le 16 décembre 2026 sur `feat/android-statistics-core-integration-20261216` (PR #74). Ce registre sépare les défauts corrigeables dans le dépôt des validations qui exigent un appareil, un service distant ou une décision de conception. Aucun statut « terminé » n'est attribué sans preuve.
+
+## A. Blocages de code à corriger
+
+| ID | Blocage constaté | Cause | Résolution attendue | État |
+|---|---|---|---|---|
+| PWA-01 | `orion-ui.html` absent de `android-app/app/src/main/assets/` | Le shell WebView attend cet asset, mais le fichier source complet n'a pas été retrouvé dans le dépôt ni dans les éléments de projet récupérés. | Reconstituer les écrans à partir des spécifications validées (Accueil, Messages, Paramètres, Profil, Modules, Think Tank), puis connecter uniquement aux API CORE réellement exposées. | BLOQUÉ — source originale manquante; reconstruction possible, non assimilable à une restauration |
+| PWA-02 | Icônes PWA PNG absentes | Les scripts et SVG existent, mais les fichiers 192/512 ne sont pas générés/commités. | Exécuter le script canonique dans un environnement disposant d'un rasterizer, contrôler dimensions/alpha, intégrer les PNG. | À FAIRE — nécessite exécution du script et ajout des binaires |
+| PWA-03 | Service Worker non exploitable dans le WebView actuel | L'activité charge `file:///android_asset/`; Service Worker exige un contexte sécurisé et l'origine fichier n'est pas une origine HTTPS exploitable. | Utiliser AndroidX WebKit `WebViewAssetLoader` avec origine HTTPS locale, vérifier la compatibilité de version et enregistrer le SW depuis cette origine; sinon désactiver clairement le SW dans le WebView natif. | À CORRIGER |
+| PWA-04 | Manifest / raccourcis référencent les PNG et le shell absents | Références valides en intention, cibles manquantes. | Livrer shell + PNG et valider les URLs, ou retirer les références tant que les fichiers n'existent pas. | DÉPEND DE PWA-01/02 |
+
+## B. Fonctionnalités non implémentées / choix techniques
+
+| ID | Blocage constaté | Cause | Résolution attendue | État |
+|---|---|---|---|---|
+| VOICE-01 | Wake Word toujours absent | Le projet possède une reconnaissance vocale déclenchée à la demande, pas de détecteur local permanent. Android SpeechRecognizer n'est pas un moteur de mot-clé fiable en écoute continue. | Choisir explicitement un moteur local et un modèle/licence compatibles Android + français; concevoir service visible, opt-in, notification persistante, arrêt immédiat et contrôles batterie/confidentialité; connecter le déclenchement au flux vocal existant puis au CORE unique. | BLOQUÉ — choix moteur/modèle/licence requis |
+| SYNC-01 | Synchronisation inter-appareils non validée en réel | Aucun second appareil ORION appairé, pair actif, endpoint HTTPS opérationnel ni ACK signé réel disponible pour test. | Appairer un second appareil via le protocole de fédération existant, configurer endpoint HTTPS, effectuer livraison puis vérifier ACK/signature/transcript. | BLOQUÉ — environnement externe requis |
+| SYNC-02 | Confiance TLS de transport limitée au trust système | Le transport utilise le socket factory SSL système; aucune configuration de confiance personnalisée ORION/client-certificate n'a été confirmée. | Décider si le trust système suffit au modèle de menace; sinon concevoir et tester une politique de confiance explicite sans désactiver la validation TLS. | À DÉCIDER / À TESTER |
+| VAULT-01 | Suppression complète de l'identité indisponible | Le CORE ne fournit pas de primitive `deleteIdentity()`; révocation de pair ≠ suppression d'identité locale. | Définir une procédure de destruction/rotation sûre et atomique de l'identité, puis implémenter API CORE + confirmation + tests de récupération/échec. | BLOQUÉ — contrat CORE à définir |
+
+## C. Validation et livraison
+
+| ID | Blocage constaté | Cause | Résolution attendue | État |
+|---|---|---|---|---|
+| BUILD-01 | Compilation Android non vérifiée | Aucun build Gradle exécuté dans cette séquence; environnement de build et dépendances SDK/NDK doivent être disponibles. | Autorisation explicite, environnement Android SDK/NDK/Gradle disponible, puis build debug et correction des erreurs. | NON VÉRIFIÉ |
+| TEST-01 | Tests unitaires et Espresso non exécutés | Les tests sont présents, mais aucune exécution ni appareil/émulateur n'a été utilisée. | Après autorisation, lancer tests JVM, instrumentation et tests sur Infinix; publier rapports. | NON VÉRIFIÉ |
+| APK-01 | APK final non livré | Pas de build validé ni contrôle installation/signature. | Après BUILD-01/TEST-01, générer APK, vérifier signature, installer et faire smoke test. | NON VÉRIFIÉ |
+
+## Ordre de résolution
+
+1. Corriger l'origine WebView via WebViewAssetLoader ou neutraliser le SW natif si l'option PWA n'est pas nécessaire.
+2. Intégrer le shell HTML (restauration si la source réapparaît; sinon reconstruction déclarée) et les icônes PNG.
+3. Choisir et intégrer un moteur Wake Word local avec consentement explicite.
+4. Valider la synchronisation sur deux appareils réels et trancher la politique TLS.
+5. Définir la suppression d'identité au niveau CORE.
+6. Exécuter build, tests, installation et smoke tests après autorisation.
+
+## Garde-fous
+
+- Une seule identité, un seul CORE et une mémoire partagée.
+- Aucune API fictive, aucun faux état « connecté », aucun ACK simulé présenté comme réel.
+- Ne pas activer le microphone en arrière-plan sans opt-in explicite et indicateur permanent.
+- Ne pas désactiver la validation TLS.
+- Ne pas fusionner PR #74, modifier `main` ou toucher PR #73 dans le cadre de ce registre.
+- Les builds/tests/Actions restent à lancer seulement après feu vert explicite.
