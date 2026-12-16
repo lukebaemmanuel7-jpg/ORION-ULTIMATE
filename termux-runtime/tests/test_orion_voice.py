@@ -64,6 +64,23 @@ class VoiceActivationTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             adapter.listen_once()
 
+    def test_agent_voice_profiles_use_bounded_bilingual_tts_arguments(self):
+        calls = []
+        def runner(args, **kwargs):
+            calls.append((args, kwargs))
+            return object()
+        adapter = TermuxVoiceAdapter(
+            command_runner=runner,
+            executable_finder=lambda name: "/fake/" + name,
+        )
+        self.assertTrue(adapter.speak_as("qa.core", "Validation terminée", language="fr"))
+        args = calls[0][0]
+        self.assertEqual("/fake/termux-tts-speak", args[0])
+        self.assertEqual(["-l", "fr", "-r", "0.92", "-p", "1.00"], args[1:7])
+        self.assertNotIn("shell", calls[0][1])
+        with self.assertRaises(ValueError):
+            adapter.speak_as("orion", "hello", language="de")
+
     def test_termux_adapter_uses_argument_array_and_bounded_output(self):
         calls = []
         class Result:

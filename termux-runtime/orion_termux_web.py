@@ -43,8 +43,9 @@ h1{font-size:22px;letter-spacing:.22em;margin:4px}.tag{color:var(--muted);font-s
 </style></head><body>
 <header><div class="brand">O.R.I.O.N.</div><div class="pill" id="health">INITIALISATION…</div></header>
 <main><section class="hero"><div class="orb"><div class="core">ORION</div></div><h1 id="runtime-title">INITIALISATION</h1><div class="tag">COMPRENDRE · ANTICIPER · ANALYSER · AGIR</div></section>
-<section class="grid"><div class="card"><div class="label">Moteur local</div><div class="value" id="model">—</div></div><div class="card"><div class="label">Mémoire</div><div class="value" id="memory">—</div></div><div class="card"><div class="label">Voix</div><div class="value" id="voice">MICRO DÉSACTIVÉ</div><div class="voice-actions"><button type="button" id="voice-toggle">ACTIVER MICRO</button><button type="button" id="voice-listen">ÉCOUTER</button><button type="button" id="voice-speak">LIRE RÉPONSE</button></div></div></section>
+<section class="grid"><div class="card"><div class="label">Moteur local</div><div class="value" id="model">—</div></div><div class="card"><div class="label">Mémoire</div><div class="value" id="memory">—</div></div><div class="card"><div class="label">Voix</div><div class="value" id="voice">MICRO DÉSACTIVÉ</div><div class="voice-actions"><button type="button" id="voice-toggle">ACTIVER MICRO</button><button type="button" id="voice-listen">ÉCOUTER</button><button type="button" id="voice-speak">LIRE RÉPONSE</button><select id="voice-agent" aria-label="Profil vocal"><option value="orion">Voix ORION</option><option value="core-01">CORE-01</option><option value="mind-01">MIND-01</option><option value="mission-01">MISSION-01</option><option value="sentinel-01">SENTINEL-01</option><option value="nexus-01">NEXUS-01</option><option value="federation-01">FEDERATION-01</option><option value="connect-01">CONNECT-01</option><option value="android-01">ANDROID-01</option><option value="infra-01">INFRA-01</option><option value="qa-01">QA-01</option></select><select id="voice-language" aria-label="Langue vocale"><option value="fr">Français</option><option value="en">English</option></select></div></div></section>
 <section class="skills"><div class="skillhead">COMPÉTENCES · AUTORISATIONS EXPLICITES</div><div class="skillgrid" id="skills"><div class="skillmeta">Chargement des compétences…</div></div></section>
+<section class="skills"><div class="skillhead">ÉQUIPES IA · ORCHESTRATION HIÉRARCHIQUE</div><textarea id="agent-mission" maxlength="5000" rows="3" placeholder="Décrivez une mission à confier aux équipes ORION…"></textarea><div class="doccontrols"><button type="button" id="agent-run">ÉQUIPES PERTINENTES</button><button type="button" id="agent-run-all">MOBILISER LES 9 DÉPARTEMENTS</button></div><div class="docstatus" id="agent-status">Chargement de l'état des agents…</div><pre class="docstatus" id="agent-result" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section>
 <section class="skills"><div class="skillhead">MÉMOIRE · INTÉGRITÉ ET RÉCUPÉRATION</div><div class="doccontrols"><button type="button" id="memory-check">VÉRIFIER</button><button type="button" id="memory-recover">METTRE EN QUARANTAINE</button></div><div class="docstatus" id="memory-health">La mémoire est stockée dans data/.</div></section>
 <section class="skills"><div class="skillhead">ROUTINES · EXÉCUTION MANUELLE UNIQUEMENT</div><div class="doccontrols"><select id="automation-skill"><option value="device.status">État appareil</option><option value="model.status">État moteur IA</option></select><input id="automation-interval" type="number" min="15" max="525600" value="60" aria-label="Intervalle en minutes"><button type="button" id="automation-create">CRÉER</button><button type="button" id="automation-run">EXÉCUTER LES ROUTINES DUES</button></div><div class="skillgrid" id="automations"><div class="skillmeta">Chargement des routines…</div></div><div class="docstatus" id="automation-result"></div><div class="docstatus">Les routines ne s’exécutent pas en arrière-plan. L’action « Exécuter » lance uniquement les routines arrivées à échéance.</div></section>
 <section class="documents"><div class="skillhead">DOCUMENTS · IMPORT ET MÉMOIRE</div><div class="doccontrols"><input type="file" id="docfile" accept=".pdf,.txt,.md,.markdown,.html,.htm,.csv,.json,.docx,.odt"><label class="docmeta"><input type="checkbox" id="dococr"> Autoriser explicitement l’OCR PDF</label><button type="button" id="doc-import">IMPORTER</button></div><div class="docstatus" id="docstatus">Sélectionnez un fichier sur cet appareil.</div><div id="docchunks"></div><button type="button" id="doc-save" disabled>ENREGISTRER LES EXTRAITS CHOISIS</button></section>
@@ -61,11 +62,15 @@ $('form').addEventListener('submit',async e=>{e.preventDefault();const text=$('i
 async function voicePost(path,payload={}){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await r.json();if(!r.ok)throw Error(data.error||'Service vocal indisponible');return data}
 $('voice-toggle').addEventListener('click',async()=>{try{const data=await voicePost('/api/voice/enable',{enabled:!voiceEnabled});voiceEnabled=data.enabled;$('voice').textContent=voiceEnabled?'MICRO AUTORISÉ':'MICRO DÉSACTIVÉ';$('voice-toggle').textContent=voiceEnabled?'DÉSACTIVER':'ACTIVER MICRO'}catch{$('voice').textContent='VOIX INDISPONIBLE'}});
 $('voice-listen').addEventListener('click',async()=>{if(!voiceEnabled){$('voice').textContent='ACTIVEZ LE MICRO D’ABORD';return}try{$('voice').textContent='ÉCOUTE…';const data=await voicePost('/api/voice/listen');$('input').value=data.transcript||'';$('voice').textContent='TRANSCRIPTION PRÊTE'}catch{$('voice').textContent='RECONNAISSANCE INDISPONIBLE'}});
-$('voice-speak').addEventListener('click',async()=>{if(!lastReply){$('voice').textContent='AUCUNE RÉPONSE À LIRE';return}try{await voicePost('/api/voice/speak',{text:lastReply});$('voice').textContent='LECTURE TERMINÉE'}catch{$('voice').textContent='SYNTHÈSE VOCALE INDISPONIBLE'}});
+$('voice-speak').addEventListener('click',async()=>{if(!lastReply){$('voice').textContent='AUCUNE RÉPONSE À LIRE';return}try{await voicePost('/api/voice/speak',{text:lastReply,agent_id:$('voice-agent').value,language:$('voice-language').value});$('voice').textContent='LECTURE TERMINÉE'}catch{$('voice').textContent='SYNTHÈSE VOCALE INDISPONIBLE'}});
 async function translateText(source,target){const text=$('translation-input').value.trim();if(!text){$('translation-result').textContent='Saisissez un texte à traduire.';return}const result=$('translation-result');result.textContent='Traduction en cours…';try{const r=await fetch('/api/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,source,target})});const data=await r.json();if(!r.ok)throw Error(data.error||'Traduction indisponible');const warnings=(data.warnings||[]).join(' ');result.textContent=data.text+'\n\n'+data.quality+' · couverture '+Math.round(data.coverage*100)+'%'+(warnings?'\n'+warnings:'')}catch{result.textContent='Service de traduction indisponible.'}}
 $('fr-en').addEventListener('click',()=>translateText('fr','en'));
 $('en-fr').addEventListener('click',()=>translateText('en','fr'));
 async function history(){try{const r=await fetch('/api/history?limit=50',{cache:'no-store'});if(!r.ok)return;const data=await r.json();if(!Array.isArray(data.messages)||!data.messages.length)return;box.innerHTML='';for(const item of data.messages){bubble(item.text,item.role==='user'?'user':'orion');if(item.role==='assistant')lastReply=item.text}}catch{}}
+async function loadAgents(){try{const r=await fetch('/api/agents',{cache:'no-store'});const data=await r.json();if(!r.ok)throw Error();$('agent-status').textContent=(data.declared_agents??0)+' rôles · '+(data.teams??0)+' équipes · '+(data.execution||'indisponible')+' · '+((data.read_only_tools||[]).length)+' outils lecture seule · '+(data.archived_tasks??0)+' missions archivées · '+(data.persistent_journal||data.reason||'');}catch{$('agent-status').textContent='État des équipes indisponible.'}}
+async function runAgentMission(allTeams){const mission=$('agent-mission').value.trim();if(!mission){$('agent-result').textContent='Décrivez une mission avant de la lancer.';return}const result=$('agent-result');result.textContent='Les équipes travaillent séquentiellement. Cette opération peut prendre plusieurs minutes…';$('agent-run').disabled=true;$('agent-run-all').disabled=true;try{const r=await fetch('/api/agents/mission',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mission,all_teams:allTeams})});const data=await r.json();if(!r.ok)throw Error(data.error||'Mission indisponible');result.textContent=JSON.stringify(data,null,2).slice(0,14000);await loadAgents()}catch(e){result.textContent='Mission refusée ou interrompue : '+String(e.message||'erreur')}finally{$('agent-run').disabled=false;$('agent-run-all').disabled=false}}
+$('agent-run').addEventListener('click',()=>runAgentMission(false));
+$('agent-run-all').addEventListener('click',()=>runAgentMission(true));
 async function loadSkills(){try{const r=await fetch('/api/skills',{cache:'no-store'});if(!r.ok)return;const data=await r.json(),root=$('skills');root.replaceChildren();for(const skill of data.skills||[]){const row=document.createElement('div');row.className='skillrow';const name=document.createElement('div');name.className='skillname';name.textContent=skill.name;const meta=document.createElement('div');meta.className='skillmeta';meta.textContent=skill.id+' · '+skill.risk+' · '+(skill.registered?'ACTIVÉE':'DÉSACTIVÉE')+' · '+(skill.adapter_available?'ADAPTATEUR OK':'SANS ADAPTATEUR')+' · '+(skill.platform_available?'PLATEFORME OK':'PLATEFORME INDISPONIBLE');const actions=document.createElement('div');actions.className='skillbuttons';const grant=document.createElement('button');grant.textContent=skill.granted?'RÉVOQUER':'ACCORDER';grant.disabled=!skill.granted&&!skill.available;grant.addEventListener('click',()=>skillAction(skill.granted?'revoke':'grant',skill.id));const toggle=document.createElement('button');toggle.textContent=skill.enabled?'DÉSACTIVER':'ACTIVER';toggle.disabled=false;toggle.addEventListener('click',()=>skillAction(skill.enabled?'disable':'enable',skill.id));actions.append(grant,toggle);row.append(name,meta,actions);root.append(row)}}catch{$('skills').textContent='Compétences indisponibles.'}}
 async function skillAction(action,id){try{const r=await fetch('/api/skills/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({skill_id:id,confirm:true})});const data=await r.json();if(!r.ok)throw Error(data.error||'Autorisation refusée');await loadSkills()}catch{$('skills').textContent='Modification refusée.'}}
 async function checkMemory(){try{const r=await fetch('/api/memory/health',{cache:'no-store'});const data=await r.json();if(!r.ok)throw Error();$('memory-health').textContent=data.valid_records+' enregistrement(s) valide(s) · '+data.corrupt_records+' endommagé(s).'+((data.issues||[]).length?' Détails : '+data.issues.map(x=>x.domain+'/'+x.file+' ('+x.reason+')').join(', '):'')}catch{$('memory-health').textContent='Diagnostic mémoire indisponible.'}}
@@ -78,7 +83,7 @@ $('automation-run').addEventListener('click',async()=>{try{const r=await fetch('
 async function importDocument(){const file=$('docfile').files[0];if(!file){$('docstatus').textContent='Choisissez d’abord un fichier.';return}if(file.size<1||file.size>12*1024*1024){$('docstatus').textContent='Le fichier doit peser entre 1 octet et 12 Mio.';return}$('docstatus').textContent='Import en cours…';activeDocumentToken=null;$('docchunks').replaceChildren();$('doc-save').disabled=true;try{const ocr=$('dococr').checked?'1':'0';const r=await fetch('/api/document/import?ocr='+ocr,{method:'POST',headers:{'Content-Type':'application/octet-stream','X-ORION-File-Name':encodeURIComponent(file.name)},body:file});const data=await r.json();if(!r.ok)throw Error(data.error||'Import refusé');activeDocumentToken=data.document_token||null;$('docstatus').textContent=data.file_name+' · '+data.status+' · '+data.language+(data.warnings&&data.warnings.length?' · '+data.warnings.join(' / '):'');for(const chunk of data.chunks||[]){const row=document.createElement('label');row.className='docchunk';const check=document.createElement('input');check.type='checkbox';check.value=chunk.id;const text=document.createElement('span');text.textContent=(chunk.index+1)+'. '+chunk.text;row.append(check,text);$('docchunks').append(row)}$('doc-save').disabled=!(data.chunks||[]).length}catch(e){$('docstatus').textContent='Import indisponible : '+String(e.message||'erreur')}}
 $('doc-import').addEventListener('click',importDocument);
 $('doc-save').addEventListener('click',async()=>{const ids=[...$('docchunks').querySelectorAll('input:checked')].map(item=>item.value);if(!ids.length){$('docstatus').textContent='Cochez au moins un extrait à enregistrer.';return}try{const r=await fetch('/api/document/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chunk_ids:ids,document_token:activeDocumentToken,confirm:true})});const data=await r.json();if(!r.ok)throw Error(data.error||'Enregistrement refusé');$('docstatus').textContent=String(data.saved)+' extrait(s) enregistré(s) explicitement.';status()}catch(e){$('docstatus').textContent='Enregistrement refusé : '+String(e.message||'erreur')}});
-loadSkills();loadAutomations();checkMemory();status();history();setInterval(()=>{status();loadAutomations()},15000);
+loadAgents();loadSkills();loadAutomations();checkMemory();status();history();setInterval(()=>{status();loadAutomations()},15000);
 </script></body></html>"""
 
 
@@ -236,6 +241,11 @@ class OrionWebConsole:
                         self._json(503, {"error": "Manifeste d'autorité indisponible."})
                 elif self.path == "/api/skills":
                     self._json(200, {"skills": owner.runtime.skill_catalog()})
+                elif self.path == "/api/agents":
+                    try:
+                        self._json(200, owner.runtime.status().get("agents", {}))
+                    except Exception:
+                        self._json(503, {"error": "État des agents indisponible."})
                 elif self.path == "/api/memory/health":
                     try:
                         self._json(200, owner.runtime.memory_integrity_report())
@@ -358,18 +368,37 @@ class OrionWebConsole:
                         "format": result.format, "language": result.language.value,
                         "warnings": list(result.warnings)[:8], "chunks": chunks,
                     })
-                if self.path in ("/api/voice/enable", "/api/voice/listen", "/api/voice/speak", "/api/skills/grant", "/api/skills/revoke", "/api/skills/enable", "/api/skills/disable", "/api/automations/create", "/api/automations/enable", "/api/automations/disable", "/api/automations/delete", "/api/automations/run", "/api/memory/recover", "/api/document/save"):
+                if self.path in ("/api/voice/enable", "/api/voice/listen", "/api/voice/speak", "/api/skills/grant", "/api/skills/revoke", "/api/skills/enable", "/api/skills/disable", "/api/automations/create", "/api/automations/enable", "/api/automations/disable", "/api/automations/delete", "/api/automations/run", "/api/memory/recover", "/api/document/save", "/api/agents/mission"):
                     if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
                         return self._json(415, {"error": "JSON requis."})
                     try:
                         length = int(self.headers.get("Content-Length", "0"))
-                        if not 1 <= length <= MAX_CONTROL_BODY:
-                            return self._json(413, {"error": "Requête vocale trop volumineuse."})
+                        body_limit = MAX_BODY if self.path == "/api/agents/mission" else MAX_CONTROL_BODY
+                        if not 1 <= length <= body_limit:
+                            return self._json(413, {"error": "Requête de contrôle trop volumineuse."})
                         payload = json.loads(self.rfile.read(length).decode("utf-8"))
                         if not isinstance(payload, dict):
                             raise ValueError()
                     except (TypeError, ValueError, UnicodeDecodeError, json.JSONDecodeError):
                         return self._json(400, {"error": "Requête vocale invalide."})
+                    if self.path == "/api/agents/mission":
+                        mission = payload.get("mission")
+                        all_teams = payload.get("all_teams", False)
+                        if (not isinstance(mission, str) or not mission.strip() or len(mission) > 5_000
+                            or not isinstance(all_teams, bool)):
+                            return self._json(400, {"error": "Mission ou options invalides."})
+                        try:
+                            team_ids = None
+                            if all_teams:
+                                from orion_agents import TEAMS
+                                team_ids = [team.id for team in TEAMS if team.id != "qa-01"]
+                            with owner._chat_lock:
+                                result = owner.runtime.run_agent_mission(mission.strip(), team_ids=team_ids)
+                            return self._json(200, result)
+                        except PermissionError:
+                            return self._json(403, {"error": "Déverrouillez le chiffrement mémoire pour activer les missions."})
+                        except Exception:
+                            return self._json(503, {"error": "Exécution multi-agents indisponible."})
                     if self.path == "/api/memory/recover":
                         if payload.get("confirm") is not True:
                             return self._json(400, {"error": "Confirmation explicite requise."})
@@ -467,10 +496,17 @@ class OrionWebConsole:
                         except Exception:
                             return self._json(503, {"error": "Reconnaissance vocale indisponible."})
                     spoken = payload.get("text")
-                    if not isinstance(spoken, str) or not spoken.strip() or len(spoken) > 1_200:
-                        return self._json(400, {"error": "Texte vocal invalide."})
+                    agent_id = payload.get("agent_id", "orion")
+                    language = payload.get("language", "fr")
+                    if (not isinstance(spoken, str) or not spoken.strip() or len(spoken) > 1_200
+                        or not isinstance(agent_id, str) or len(agent_id) > 64
+                        or not isinstance(language, str) or language not in {"fr", "en"}):
+                        return self._json(400, {"error": "Paramètres vocaux invalides."})
                     try:
-                        return self._json(200, {"spoken": bool(owner.runtime.speak(spoken))})
+                        result = owner.runtime.speak_as_agent(agent_id, spoken, language=language)
+                        return self._json(200, {"spoken": bool(result), "agent_id": agent_id, "language": language})
+                    except ValueError:
+                        return self._json(400, {"error": "Agent vocal inconnu."})
                     except Exception:
                         return self._json(503, {"error": "Synthèse vocale indisponible."})
                 if self.path == "/api/translate":
