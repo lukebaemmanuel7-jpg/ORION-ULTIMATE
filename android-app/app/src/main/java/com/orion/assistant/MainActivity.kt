@@ -1693,8 +1693,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     task.description.take(120) +
                         (task.dueAtMillis?.let { "\nÉchéance : ${formatTaskDate(it)}" } ?: "")
                 ) {
-                    taskManager.completeTask(task.id)
-                    showTasks()
+                    completePersonalTask(task)
                 }
             }
         }
@@ -1704,8 +1703,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addTitle("EN COURS — ${active.size}")
             active.forEach { task ->
                 addCard(task.title, task.description.take(120)) {
-                    taskManager.completeTask(task.id)
-                    showTasks()
+                    completePersonalTask(task)
                 }
             }
         }
