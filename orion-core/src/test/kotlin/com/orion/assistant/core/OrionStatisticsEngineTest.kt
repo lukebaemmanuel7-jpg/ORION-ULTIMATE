@@ -19,6 +19,7 @@ class OrionStatisticsEngineTest {
         assertEquals(BigDecimal("3"), stats.mean)
         assertEquals(BigDecimal("3"), stats.median)
         assertEquals(BigDecimal("2"), stats.variance)
+        assertEquals(kotlin.math.sqrt(2.0), stats.standardDeviation.toDouble(), 1e-12)
         assertEquals(BigDecimal("2"), stats.q1)
         assertEquals(BigDecimal("4"), stats.q3)
     }
@@ -35,6 +36,15 @@ class OrionStatisticsEngineTest {
         assertNull(engine.parseValues(""))
         assertNull(engine.parseValues("1".repeat(65)))
         assertNull(OrionStatisticsEngine(maxValues = 2).parseValues("1 2 3"))
+    }
+
+
+    @Test fun handlesSingleValueQuartiles() {
+        val stats = engine.compute(engine.parseValues("7")!!)!!
+        assertEquals(BigDecimal("7"), stats.median)
+        assertEquals(BigDecimal("7"), stats.q1)
+        assertEquals(BigDecimal("7"), stats.q3)
+        assertEquals(BigDecimal.ZERO, stats.variance)
     }
 
     @Test fun rejectsEmptyData() {
