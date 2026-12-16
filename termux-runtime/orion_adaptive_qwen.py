@@ -107,13 +107,21 @@ class AdaptiveQwenManager:
                 client = self.client_factory(f"http://127.0.0.1:{self.port}")
             if not client.health():
                 raise RuntimeError("Le client ne confirme pas la disponibilité de Qwen.")
-        except Exception:
-            # A failed startup must never leave a half-initialized supervisor
-            # registered as active. Always attempt cleanup and clear ownership
-            # references, even when stop() itself reports an error.
+        except Exception as startup_error:
+            # Retain ownership if cleanup fails: the process may still be alive,
+            # and starting a fallback before confirming shutdown could create a
+            # competing llama-server on the same port.
             try:
                 supervisor.stop()
-            finally:
+            except Exception as cleanup_error:
+                self._last_error = (
+                    f"Démarrage: {type(startup_error).__name__}; "
+                    f"nettoyage: {type(cleanup_error).__name__}"
+                )
+                raise RuntimeError(
+                    "Échec du démarrage Qwen et du nettoyage; arrêt à retenter avant tout secours."
+                ) from cleanup_error
+            else:
                 if self._supervisor is supervisor:
                     self._supervisor = self._client = self._active_name = None
             raise
