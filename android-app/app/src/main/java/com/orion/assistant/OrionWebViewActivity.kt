@@ -126,7 +126,14 @@ class OrionWebViewActivity : Activity() {
                         requestTimes.addLast(now)
                     }
 
-                    val rawMessage = message.data
+                    if (message.type != WebMessageCompat.TYPE_STRING) {
+                        replyProxy.postMessage(errorResponse("string_payload_required"))
+                        return
+                    }
+                    val rawMessage = message.data ?: run {
+                        replyProxy.postMessage(errorResponse("empty_payload"))
+                        return
+                    }
                     if (rawMessage.length > MAX_BRIDGE_PAYLOAD_CHARS) {
                         replyProxy.postMessage(errorResponse("payload_too_large"))
                         return
