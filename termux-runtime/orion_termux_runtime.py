@@ -545,8 +545,8 @@ class OrionTermuxRuntime:
         # generation requests. Never ask the language model to perform storage.
         if analysis.intent == Intent.MEMORY_WRITE:
             match = re.match(
-                r"^\\s*(?:retiens(?:-moi)?\\s+que|souviens[- ]toi\\s+que|"
-                r"m[eé]morise\\s+que|n['’]oublie\\s+pas\\s+que|remember\\s+that)\\s*(.+?)\\s*$",
+                r"^\s*(?:retiens(?:-moi)?\s+que|souviens[- ]toi\s+que|"
+                r"m[eé]morise\s+que|n['’]oublie\s+pas\s+que|remember\s+that)\s*(.+?)\s*$",
                 text, flags=re.IGNORECASE,
             )
             fact = match.group(1).strip() if match else ""
@@ -591,8 +591,8 @@ class OrionTermuxRuntime:
                         )
                     )
                     response = (
-                        "Voici les informations personnelles explicitement enregistrées :\\n"
-                        + "\\n".join(
+                        "Voici les informations personnelles explicitement enregistrées :\n"
+                        + "\n".join(
                             f"- {item.content[:700]}" for item in records[:20]
                         )
                         if records else
