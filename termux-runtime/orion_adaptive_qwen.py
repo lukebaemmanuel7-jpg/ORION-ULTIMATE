@@ -175,6 +175,10 @@ class AdaptiveQwenManager:
             except Exception as generation_error:
                 if self._active_name != self.primary.name:
                     self._last_error = f"{type(generation_error).__name__}: {generation_error}"
+                    # A failed fallback must not remain advertised as the active
+                    # model. Keep ownership until shutdown is confirmed so close()
+                    # can retry safely if process termination itself fails.
+                    self._stop_active()
                     raise
                 self._stop_active()
                 try:
