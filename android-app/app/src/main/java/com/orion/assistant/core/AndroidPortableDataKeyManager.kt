@@ -566,6 +566,9 @@ class AndroidPortableDataKeyManager(context: Context) {
     }
 
     private fun loadOrCreateSigningKey(version: Int): SigningKeyMaterial {
+        require(Build.VERSION.SDK_INT >= 33) {
+            "Les signatures Ed25519 Android Keystore exigent Android 13 ou ultérieur; aucune clé logicielle de remplacement n'est créée."
+        }
         require(version in 1..MAX_KEY_VERSION)
         val alias = signingAlias(version)
         var store = keyStore
