@@ -75,7 +75,7 @@ La création d'une nouvelle identité doit être une action séparée, après re
 
 ## 7. Décision actuelle
 
-Le contrat de retrait est défini et la primitive interne de suppression des deux clés locales est intégrée, mais aucun écran ni orchestrateur ne l'appelle. **Aucune clé, identité, mémoire ou donnée n'a été supprimée pendant le développement.** Restent indispensables : journal durable PREPARING/INCOMPLETE/COMPLETED, blocage de la fédération, inventaire et disposition de chaque store/outbox/replay, suppression AtomicFile base + .bak, vérification finale indépendante et tests d'interruption. La révocation distante de l'identité locale reste une limite de protocole à traiter séparément.
+Le contrat, la primitive de suppression des clés, le coordinateur et le backend Android concret sont désormais intégrés. La façade et les stores fédérés partagent le même verrou de processus et vérifient le gate durable à chaque entrée publique. **Aucune clé, identité, mémoire ou donnée n'a été supprimée pendant le développement.** Restent à confirmer par build/tests sur appareil : reprise après interruption, purge effective de chaque fichier/alias, conservation des données personnelles et intégration d'un éventuel écran de gestion. La révocation distante reste distincte et ne peut être affirmée sans ACK signé.
 
 
 ## Implémentation du coordinateur — 16 décembre 2026
@@ -90,3 +90,10 @@ Le fichier `OrionIdentityRetirementCoordinator.kt` apporte désormais le journal
 Le chemin `retire()` pouvait rencontrer un journal `INCOMPLETE` et transmettre directement cet état à `resume()`. Comme `INCOMPLETE` est déclaré après `VERIFIED` dans l'enum, les comparaisons ordinales pouvaient alors ignorer toutes les étapes et retourner un état incomplet sans retenter le backend. Le coordinateur normalise désormais `INCOMPLETE` vers `PREPARING` et persiste cette transition avant toute nouvelle opération. Une transaction déjà `VERIFIED` pour le même identifiant retourne son résultat au lieu de créer une seconde transaction de retrait.
 
 Ce correctif répare un défaut de reprise du coordinateur; il ne constitue pas une preuve de reprise réelle, car le backend concret et les tests Android restent absents.
+
+
+## Verrouillage commun des stores — 16 décembre 2026
+
+Le commit a1eef4d remplace les verrous indépendants des magasins fédérés par OrionFederationProcessLock.LOCK, également utilisé par AndroidOrionFederationGate et la façade AndroidOrionFederationIdentityService. Les entrées publiques des magasins trust, sync journal, payload outbox, revocation outbox, peer replay, authenticated ACK replay et replay sequence vérifient le gate à l'intérieur du verrou commun. Le backend concret peut donc écrire le gate sous le même verrou : les opérations déjà dans leur section critique terminent d'abord; les suivantes sont refusées avant l'accès aux fichiers/Keystore.
+
+Cette garantie est une lecture statique du code source, pas une preuve runtime. Le retrait reste une opération destructive et n'a pas été exécuté. Ne pas l'appeler sans confirmation exacte et sans tests sur appareil; ne pas confondre suppression locale avec révocation des copies distantes.

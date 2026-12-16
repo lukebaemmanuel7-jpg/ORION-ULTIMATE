@@ -6,7 +6,7 @@
 
 | ID | Blocage constaté | Cause | Résolution attendue | État |
 |---|---|---|---|---|
-| PWA-01 | `orion-ui.html` absent de `android-app/app/src/main/assets/` | La source originale n'a pas été retrouvée. | Reconstituer les écrans à partir des spécifications validées, puis connecter uniquement aux API CORE réellement exposées. | RECONSTRUIT — shell local intégré; connexion CORE non faite |
+| PWA-01 | Shell Web local et accès CORE | Shell reconstruit; bridge AndroidX limité à l'origine locale et à trois actions, avec conversation.send routé vers MainActivity.processMessage(). | Compiler puis vérifier historique/envoi et erreurs sur appareil. | CODE ET ROUTAGE CORE INTÉGRÉS — runtime non vérifié |
 | PWA-02 | Icônes raster présentes mais fidélité visuelle non certifiée | Les PNG 192/512 ont été ajoutés; ils sont une interprétation simplifiée et non un rendu pixel-identique du SVG maître. | Régénérer depuis `icon-source.svg` avec le script canonique dans un environnement rasterizer, contrôler visuel/dimensions/alpha et remplacer les PNG. | ASSETS PRÉSENTS — QUALITÉ VISUELLE À FINALISER |
 | PWA-03 | Service Worker non exploitable dans le WebView actuel | L'ancien chargement `file:///android_asset/` ne fournissait pas une origine HTTPS exploitable. | Utiliser AndroidX WebKit `WebViewAssetLoader` avec origine HTTPS locale, puis vérifier l'enregistrement, le cache et le mode hors ligne sur appareil. | CODE MODIFIÉ — `https://appassets.androidplatform.net`; runtime SW non vérifié |
 | PWA-04 | Manifest / raccourcis | Le shell et les deux PNG référencés sont présents; cohérence des chemins contrôlée dans le manifeste. | Vérifier installation, affichage des icônes et raccourcis sur Android. | ASSETS PRÉSENTS — APPAREIL NON TESTÉ |
@@ -15,10 +15,10 @@
 
 | ID | Blocage constaté | Cause | Résolution attendue | État |
 |---|---|---|---|---|
-| VOICE-01 | Wake Word toujours absent | sherpa-onnx KWS est le moteur candidat. Un modèle français communautaire 3,3M a été repéré, mais sa fiche le décrit pour des phrases de sécurité/détresse, pas comme modèle validé pour « ORION ». | Obtenir un modèle réellement adapté ou démontrer par évaluation que le modèle accepte « ORION » avec un taux de faux réveils acceptable; vérifier licence, empreinte et compatibilité ARM64. Ensuite seulement, intégrer un service microphone opt-in, notification persistante, arrêt immédiat, limites thermiques/batterie et raccordement au flux vocal CORE. | BLOQUÉ — modèle français non approuvé; service non créé |
+| VOICE-01 | Wake Word non opérationnel | Aucun modèle acoustique n'est validé pour ORION; le service Android est un squelette qui s'arrête sans ouvrir le micro. | Sélectionner un modèle licencié, l'évaluer sur le mot-clé et l'appareil cible, puis implémenter adaptateur, activation opt-in, notification persistante, arrêt et raccordement au flux vocal CORE. | BLOQUÉ PAR MODÈLE / ADAPTATEUR / UX — micro non ouvert |
 | SYNC-01 | Synchronisation inter-appareils non validée en réel | Aucun second appareil ORION appairé, pair actif, endpoint HTTPS opérationnel ni ACK signé réel disponible pour test. | Appairer un second appareil via le protocole de fédération existant, configurer endpoint HTTPS, effectuer livraison puis vérifier ACK/signature/transcript. | BLOQUÉ — environnement externe requis |
 | SYNC-02 | Confiance TLS de transport limitée au trust système | Le transport utilise le socket factory SSL système; aucune configuration de confiance personnalisée ORION/client-certificate n'a été confirmée. | Décider si le trust système suffit au modèle de menace; sinon concevoir et tester une politique de confiance explicite sans désactiver la validation TLS. | À DÉCIDER / À TESTER |
-| VAULT-01 | Suppression complète de l'identité indisponible | Une primitive interne supprime les deux alias Keystore exacts de signature/ECDH; le coordinateur et son journal durable existent. Mais aucun backend concret n'est raccordé aux magasins et aucun verrouillage global des opérations n'est prouvé. | Implémenter le verrouillage global, attendre les opérations en vol, purger les fichiers AtomicFile/base + .bak et alias de chiffrement exacts, vérifier chaque suppression et préserver les données personnelles. Tester les interruptions avant toute exposition UI. | PARTIEL — primitive + coordinateur présents; backend et verrouillage global absents |
+| VAULT-01 | Retrait local de l'identité fédérée | Backend concret, inventaire explicite, journal reprenable et vérification post-retrait présents. Tous les stores fédérés et la façade partagent désormais un verrou de processus; chaque entrée publique vérifie le gate avant lecture/écriture. | Vérifier par compilation et tests d'interruption que les opérations en vol sont drainées, que chaque alias/fichier est purgé et que les données personnelles restent intactes. La révocation distante reste distincte et non garantie sans ACK signé. | CODE INTÉGRÉ — tests/build et validation distante non faits |
 
 ## C. Validation et livraison
 
@@ -152,3 +152,12 @@ Le shell est un premier déblocage de structure, pas une interface métier enti�
 ### Audit complémentaire — reprise du coordinateur
 
 Un défaut de reprise a été corrigé : une transaction marquée `INCOMPLETE` est désormais normalisée et persistée en `PREPARING` avant la nouvelle tentative. Cela évite que l'ordre ordinal de l'enum fasse sauter toutes les opérations. Le correctif est statique; aucun test d'interruption n'a été exécuté.
+
+
+## Mise à jour de progression — 16 décembre 2026 (commit a1eef4d)
+
+- VAULT-01 : OrionFederationProcessLock est maintenant le verrou commun du gate, de la façade d'identité et des stores peer-trust, sync-journal, sync-outbox, revocation-outbox, peer-replay, ACK-replay et replay-sequence. Chaque entrée publique protégée prend ce verrou puis appelle requireOpen(). Le retrait bloque d'abord le gate sous ce même verrou : une opération déjà engagée termine avant le blocage; une opération en attente voit ensuite le gate fermé et échoue.
+- Le constructeur du store de payload vérifie également le gate avant de créer son répertoire.
+- Le backend concret ne révoque pas les copies distantes; un ACK signé reste nécessaire pour prouver une révocation distante.
+- Wake Word : toujours volontairement non opérationnel. Le modèle français examiné n'est pas validé pour ORION; aucun micro n'est ouvert.
+- Validation : source uniquement. Aucun build, test, APK ou test sur téléphone n'a été lancé, conformément à la consigne. La compilation et les tests sur l'Infinix restent à faire avant usage réel.

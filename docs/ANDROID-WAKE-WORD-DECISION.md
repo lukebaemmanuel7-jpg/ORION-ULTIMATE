@@ -77,3 +77,10 @@ Le service `OrionWakeWordService` et sa déclaration Android de type microphone 
 ## Rectification de statut du service — 16 décembre 2026
 
 Le service `OrionWakeWordService` est désormais présent dans le code source. Il ne réalise aucune capture et ne détecte aucun mot-clé : en l'absence d'un moteur/adaptateur acoustique validé, il se termine volontairement après son contrôle de permission et son cycle foreground. Le service est donc une infrastructure défensive, pas une fonctionnalité Wake Word utilisable.
+
+
+## État source après intégration du backend — 16 décembre 2026
+
+Le service Android OrionWakeWordService est présent comme infrastructure de cycle de vie, mais le Wake Word reste non implémenté : aucun modèle adapté au mot ORION, adaptateur KWS, capture acoustique, détection ni déclenchement CORE ne sont disponibles. Le service s'arrête sans ouvrir le microphone. Cette limitation est volontaire et protège la confidentialité; la voix à la demande reste la voie utilisable.
+
+Aucun modèle ne sera choisi uniquement parce qu'il est en français ou compatible avec sherpa-onnx. Il doit être autorisé, licencié, évalué pour le mot-clé et mesuré sur l'appareil cible. Aucun audio n'a été collecté.
