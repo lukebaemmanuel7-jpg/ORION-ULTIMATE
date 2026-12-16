@@ -203,12 +203,12 @@ class OrionAgentSwarm:
             "respecter strictement ton rôle. N'invente jamais l'accès à un outil, l'exécution d'une action, "
             "un test ou une preuve. Distingue faits, hypothèses et limites. Réponds en français.\n"
             + ("Tu es QA-01 indépendant: ne délègue jamais et ne valide aucune preuve non fournie. "
-               "Termine par ORION_QA_VERDICT_V1 puis un JSON strict {\\"verdict\\":\\"PASS|NEEDS_WORK|BLOCKED\\","
-               "\\"findings\\":[\\"constat vérifiable\\"]}. PASS exige une liste vide.\n"
+               "Termine par ORION_QA_VERDICT_V1 puis un JSON strict {\"verdict\":\"PASS|NEEDS_WORK|BLOCKED\","
+               "\"findings\":[\"constat vérifiable\"]}. PASS exige une liste vide.\n"
                if role.team_id == "qa-01" else
                "Si une délégation à tes rapports directs est réellement utile, termine par le marqueur "
-               "ORION_DELEGATION_V1 puis un objet JSON strict {\\"tasks\\":[{\\"agentId\\":\\"id\\","
-               "\\"title\\":\\"...\\",\\"prompt\\":\\"...\\"}]}. Maximum trois tâches, uniquement "
+               "ORION_DELEGATION_V1 puis un objet JSON strict {\"tasks\":[{\"agentId\":\"id\","
+               "\"title\":\"...\",\"prompt\":\"...\"}]}. Maximum trois tâches, uniquement "
                "des rapports directs. Sinon termine sans marqueur.\n")
             + (("Contexte mémoire partagé:\n"+memory_block+"\n") if memory_block else "")
             + "\nMISSION:\n" + prompt[:5000]
