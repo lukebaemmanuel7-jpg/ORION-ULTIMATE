@@ -1,0 +1,152 @@
+package com.orion.assistant.core
+
+import android.content.Context
+import android.util.AtomicFile
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.nio.charset.StandardCharsets
+
+enum class OrionIdentityRetirementStage {
+    PREPARING, FEDERATION_BLOCKED, IDLE_CONFIRMED, KEYS_REMOVED,
+    DEVICE_ID_REMOVED, FEDERATION_STORES_REMOVED, VERIFIED, INCOMPLETE
+}
+
+data class OrionIdentityRetirementState(
+    val transactionId: String,
+    val deviceId: String,
+    val stage: OrionIdentityRetirementStage,
+    val updatedAtEpochMillis: Long
+)
+
+/**
+ * Durable, resumable transaction coordinator. The backend is deliberately injected:
+ * production wiring must provide idempotent operations for every identity-owned store.
+ * Personal conversations, memory, tasks and documents are outside this contract.
+ */
+interface OrionIdentityRetirementBackend {
+    fun blockFederation(): Boolean
+    fun awaitFederationIdle(): Boolean
+    fun removeIdentityKeys(deviceId: String): Boolean
+    fun removeDeviceIdAndBackup(deviceId: String): Boolean
+    fun removeFederationStores(): Boolean
+    fun verifyNoFederationIdentity(deviceId: String): Boolean
+}
+
+class OrionIdentityRetirementCoordinator(
+    context: Context,
+    private val backend: OrionIdentityRetirementBackend
+) {
+    private val journal = AtomicFile(File(context.applicationContext.noBackupFilesDir, JOURNAL_FILE))
+
+    @Synchronized
+    fun current(): OrionIdentityRetirementState? = readState()
+
+    /** Destructive work starts only after exact typed confirmation. */
+    @Synchronized
+    fun retire(deviceId: String, typedConfirmation: String): OrionIdentityRetirementState {
+        require(typedConfirmation == CONFIRMATION) { "Confirmation exacte requise." }
+        require(deviceId.matches(Regex("[A-Za-z0-9._-]{8,80}"))) { "Identifiant invalide." }
+        val existing = readState()
+        if (existing != null && existing.stage !in setOf(
+                OrionIdentityRetirementStage.VERIFIED, OrionIdentityRetirementStage.INCOMPLETE
+            )) {
+            require(existing.deviceId == deviceId) { "Une autre transaction est déjà en cours." }
+            return resume(existing)
+        }
+        val state = OrionIdentityRetirementState(
+            transactionId = java.util.UUID.randomUUID().toString(),
+            deviceId = deviceId,
+            stage = OrionIdentityRetirementStage.PREPARING,
+            updatedAtEpochMillis = System.currentTimeMillis()
+        )
+        writeState(state)
+        return resume(state)
+    }
+
+    /** Safe to call after process death; every backend operation must be idempotent. */
+    @Synchronized
+    fun resumePending(): OrionIdentityRetirementState? {
+        val state = readState() ?: return null
+        if (state.stage == OrionIdentityRetirementStage.VERIFIED) return state
+        return resume(state.copy(stage = if (state.stage == OrionIdentityRetirementStage.INCOMPLETE)
+            OrionIdentityRetirementStage.PREPARING else state.stage))
+    }
+
+    private fun resume(initial: OrionIdentityRetirementState): OrionIdentityRetirementState {
+        var state = initial
+        fun advance(stage: OrionIdentityRetirementStage, operation: () -> Boolean) {
+            if (!operation()) {
+                state = state.copy(stage = OrionIdentityRetirementStage.INCOMPLETE,
+                    updatedAtEpochMillis = System.currentTimeMillis())
+                writeState(state)
+                throw IllegalStateException("Retrait incomplet; fédération à maintenir bloquée.")
+            }
+            state = state.copy(stage = stage, updatedAtEpochMillis = System.currentTimeMillis())
+            writeState(state)
+        }
+        try {
+            if (state.stage.ordinal < OrionIdentityRetirementStage.FEDERATION_BLOCKED.ordinal)
+                advance(OrionIdentityRetirementStage.FEDERATION_BLOCKED, backend::blockFederation)
+            if (state.stage.ordinal < OrionIdentityRetirementStage.IDLE_CONFIRMED.ordinal)
+                advance(OrionIdentityRetirementStage.IDLE_CONFIRMED, backend::awaitFederationIdle)
+            if (state.stage.ordinal < OrionIdentityRetirementStage.KEYS_REMOVED.ordinal)
+                advance(OrionIdentityRetirementStage.KEYS_REMOVED) { backend.removeIdentityKeys(state.deviceId) }
+            if (state.stage.ordinal < OrionIdentityRetirementStage.DEVICE_ID_REMOVED.ordinal)
+                advance(OrionIdentityRetirementStage.DEVICE_ID_REMOVED) { backend.removeDeviceIdAndBackup(state.deviceId) }
+            if (state.stage.ordinal < OrionIdentityRetirementStage.FEDERATION_STORES_REMOVED.ordinal)
+                advance(OrionIdentityRetirementStage.FEDERATION_STORES_REMOVED, backend::removeFederationStores)
+            if (state.stage.ordinal < OrionIdentityRetirementStage.VERIFIED.ordinal)
+                advance(OrionIdentityRetirementStage.VERIFIED) { backend.verifyNoFederationIdentity(state.deviceId) }
+            return state
+        } catch (failure: Exception) {
+            if (state.stage != OrionIdentityRetirementStage.INCOMPLETE) {
+                state = state.copy(stage = OrionIdentityRetirementStage.INCOMPLETE,
+                    updatedAtEpochMillis = System.currentTimeMillis())
+                writeState(state)
+            }
+            throw failure
+        }
+    }
+
+    private fun readState(): OrionIdentityRetirementState? = runCatching {
+        if (!journal.baseFile.exists() && !File(journal.baseFile.path + ".bak").exists()) return null
+        DataInputStream(journal.openRead()).use { input ->
+            val magic = ByteArray(MAGIC.size).also(input::readFully)
+            require(magic.contentEquals(MAGIC))
+            val tx = input.readUTF()
+            val device = input.readUTF()
+            val stage = OrionIdentityRetirementStage.valueOf(input.readUTF())
+            val updated = input.readLong()
+            require(input.available() == 0)
+            OrionIdentityRetirementState(tx, device, stage, updated)
+        }
+    }.getOrNull()
+
+    private fun writeState(state: OrionIdentityRetirementState) {
+        val stream = journal.startWrite()
+        try {
+            DataOutputStream(stream).use { output ->
+                output.write(MAGIC)
+                output.writeUTF(state.transactionId)
+                output.writeUTF(state.deviceId)
+                output.writeUTF(state.stage.name)
+                output.writeLong(state.updatedAtEpochMillis)
+                output.flush()
+                stream.fd.sync()
+            }
+            journal.finishWrite(stream)
+        } catch (failure: Exception) {
+            journal.failWrite(stream)
+            throw failure
+        }
+    }
+
+    companion object {
+        const val CONFIRMATION = "RETIRER L'IDENTITÉ FÉDÉRÉE ORION"
+        private const val JOURNAL_FILE = "orion-identity-retirement.txn"
+        private val MAGIC = "ORION-IDENTITY-RETIREMENT-V1".toByteArray(StandardCharsets.US_ASCII)
+    }
+}
