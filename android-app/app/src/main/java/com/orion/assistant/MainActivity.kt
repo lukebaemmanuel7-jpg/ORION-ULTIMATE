@@ -400,6 +400,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         when (intent.getStringExtra("orion_open_section")) {
             "watchtower" -> showWatchtower()
             "statistics" -> showStatistics()
+            "tasks" -> showTasks()
         }
     }
 
