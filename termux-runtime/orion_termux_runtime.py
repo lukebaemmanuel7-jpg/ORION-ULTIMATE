@@ -162,6 +162,16 @@ class OrionTermuxRuntime:
             raise ValueError("Le dossier data/ doit être un répertoire local sûr.")
         self.model = model or LocalQwenClient()
         self.voice = voice or TermuxVoiceAdapter()
+        self.memory_cipher = memory_cipher
+        self.agent_swarm = None
+        if memory_cipher is not None and getattr(memory_cipher, "unlocked", False):
+            from orion_agents import OrionAgentSwarm
+            self.agent_swarm = OrionAgentSwarm(
+                self.model, self.data_root, memory_cipher,
+                memory_context=lambda query: self.memory.search_context(
+                    query, limit=3, allowed_domains=("KNOWLEDGE", "DOCUMENT", "TASK")
+                ),
+            )
         self.memory = OrionMemoryService(
             self.data_root,
             personal_memory_enabled=personal_memory_enabled,
@@ -464,7 +474,16 @@ class OrionTermuxRuntime:
             ),
             "reminders_active": active_reminders,
             "reminders_due": due_reminders,
+            "agents": self.agent_swarm.status() if self.agent_swarm is not None else {
+                "teams": 10, "declared_agents": 60, "model_bindings": 0,
+                "execution": "disabled", "reason": "Chiffrement mémoire non déverrouillé",
+            },
         }
+
+    def run_agent_mission(self, prompt: str, team_ids=None) -> dict:
+        if self.agent_swarm is None:
+            raise PermissionError("Déverrouillez le chiffrement mémoire pour activer les missions multi-agents.")
+        return self.agent_swarm.run_mission(prompt, team_ids=team_ids)
 
     def respond(self, text: str, *, save_conversation: bool | None = None) -> str:
         # Continue an explicitly started skill dialogue before general intent analysis.
