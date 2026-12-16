@@ -236,6 +236,7 @@ class OrionWebViewActivity : Activity() {
     }
 
     private companion object {
-        const val APP_ASSET_HOST = "appassets.androidplatform.net"\n        const val APP_ASSET_ORIGIN = "https://$APP_ASSET_HOST"
+        const val APP_ASSET_HOST = "appassets.androidplatform.net"
+        const val APP_ASSET_ORIGIN = "https://$APP_ASSET_HOST"
     }
 }
