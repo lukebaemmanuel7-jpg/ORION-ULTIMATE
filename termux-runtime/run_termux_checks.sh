@@ -35,7 +35,7 @@ bash -n "$TMP_HOME/.shortcuts/ORION.sh" || exit 34
 
 # Validate the deployed-runtime Termux:Widget installer without requiring Android.
 mkdir -p "$TMP_HOME/.orion/bin"
-printf '#!/bin/sh\\nexit 0\\n' > "$TMP_HOME/.orion/bin/orion"
+printf '%s\n' '#!/bin/sh' 'exit 0' > "$TMP_HOME/.orion/bin/orion"
 chmod 700 "$TMP_HOME/.orion/bin/orion"
 HOME="$TMP_HOME" bash install_orion_widget.sh >/dev/null || exit 42
 HOME="$TMP_HOME" bash install_orion_widget.sh >/dev/null || exit 43
@@ -54,7 +54,7 @@ grep -Fq "NE PAS ECRASER" "$OTHER_HOME/.shortcuts/ORION.sh" || exit 37
 
 # The Widget installer must also preserve unmanaged user shortcuts.
 mkdir -p "$OTHER_HOME/.orion/bin"
-printf '#!/bin/sh\\nexit 0\\n' > "$OTHER_HOME/.orion/bin/orion"
+printf '%s\n' '#!/bin/sh' 'exit 0' > "$OTHER_HOME/.orion/bin/orion"
 chmod 700 "$OTHER_HOME/.orion/bin/orion"
 if HOME="$OTHER_HOME" bash install_orion_widget.sh >/dev/null 2>&1; then
   echo "ERREUR: le raccourci Widget tiers a été écrasé."
