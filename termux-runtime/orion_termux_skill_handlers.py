@@ -50,11 +50,21 @@ def build_default_skill_handlers(runtime) -> dict:
         return (document.text[:1_100] or "Le document sélectionné ne contient pas de texte exploitable.")
 
     def model_status(_args):
+        # /health only confirms that the HTTP endpoint responds. It does not
+        # prove that Qwen can complete an inference; use the CORE's last
+        # observed inference state and report an unverified endpoint honestly.
         try:
-            healthy = bool(runtime.model.health())
+            endpoint_reachable = bool(runtime.model.health())
         except Exception:
-            healthy = False
-        return "Moteur IA local opérationnel." if healthy else "Moteur IA local indisponible."
+            endpoint_reachable = False
+        inference_state = getattr(runtime, "_model_inference_state", "unverified")
+        if not endpoint_reachable:
+            return "Moteur IA local indisponible : le point de santé ne répond pas."
+        if inference_state == "failed":
+            return "Moteur IA local joignable, mais la dernière inférence a échoué."
+        if inference_state == "ok":
+            return "Moteur IA local opérationnel : une inférence a été confirmée."
+        return "Moteur IA local joignable; capacité d'inférence pas encore vérifiée."
 
     def device_status(_args):
         try:
