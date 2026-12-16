@@ -37,16 +37,16 @@ class AgentTeam:
 
 
 _TEAM_ROWS = (
-    ("core-01", "CORE-01 — Architecture & CORE", "Architecture, contracts, integration boundaries and CORE coherence.", ("core", "architecture", "integration", "api", "design")),
-    ("mind-01", "MIND-01 — Intelligence & memory", "Conversation continuity, memory retrieval, context and knowledge quality.", ("memory", "conversation", "knowledge", "intelligence", "context")),
-    ("mission-01", "MISSION-01 — Missions & automation", "Task lifecycle, scheduling, queues, cancellation and recovery.", ("mission", "task", "automation", "schedule", "workflow")),
-    ("sentinel-01", "SENTINEL-01 — Security & permissions", "Authorization, least privilege, auditability and defensive security.", ("security", "permission", "privacy", "audit", "encryption")),
-    ("nexus-01", "NEXUS-01 — Models & adaptive intelligence", "Provider adapters, model routing, local/remote selection and budgets.", ("model", "qwen", "llm", "inference", "routing")),
-    ("federation-01", "FEDERATION-01 — Federation & sync", "Device identity, trusted peers, pairing, synchronization and revocation.", ("federation", "sync", "device", "pairing", "peer")),
-    ("connect-01", "CONNECT-01 — API, MCP & integrations", "API boundaries, MCP transports, integrations and approval workflows.", ("mcp", "integration", "connector", "http", "gateway")),
-    ("android-01", "ANDROID-01 — Android, APK & JARVIS UI", "Android application, native runtime, packaging and JARVIS interface.", ("android", "apk", "interface", "jarvis", "voice")),
-    ("infra-01", "INFRA-01 — Termux & infrastructure", "Termux runtime, process lifecycle, local services and device operations.", ("termux", "runtime", "infrastructure", "widget", "server")),
-    ("qa-01", "QA-01 — Assurance indépendante", "Independent verification, regression testing and evidence-based release gates.", ("test", "qa", "quality", "validation", "regression")),
+    ("core-01", "CORE-01 — Architecture & CORE", "Architecture, contracts, integration boundaries and CORE coherence.", ("core", "architecture", "integration", "api", "design", "coeur", "intégration", "conception", "contrat")),
+    ("mind-01", "MIND-01 — Intelligence & memory", "Conversation continuity, memory retrieval, context and knowledge quality.", ("memory", "conversation", "knowledge", "intelligence", "context", "mémoire", "souvenir", "connaissance", "contexte", "dialogue")),
+    ("mission-01", "MISSION-01 — Missions & automation", "Task lifecycle, scheduling, queues, cancellation and recovery.", ("mission", "task", "automation", "schedule", "workflow", "tâche", "automatisation", "rappel", "planification", "flux")),
+    ("sentinel-01", "SENTINEL-01 — Security & permissions", "Authorization, least privilege, auditability and defensive security.", ("security", "permission", "privacy", "audit", "encryption", "sécurité", "autorisation", "confidentialité", "chiffrement")),
+    ("nexus-01", "NEXUS-01 — Models & adaptive intelligence", "Provider adapters, model routing, local/remote selection and budgets.", ("model", "qwen", "llm", "inference", "routing", "modèle", "moteur", "inférence", "routage")),
+    ("federation-01", "FEDERATION-01 — Federation & sync", "Device identity, trusted peers, pairing, synchronization and revocation.", ("federation", "sync", "device", "pairing", "peer", "fédération", "synchronisation", "appareil", "appairage")),
+    ("connect-01", "CONNECT-01 — API, MCP & integrations", "API boundaries, MCP transports, integrations and approval workflows.", ("mcp", "integration", "connector", "http", "gateway", "connecteur", "passerelle", "intégration")),
+    ("android-01", "ANDROID-01 — Android, APK & JARVIS UI", "Android application, native runtime, packaging and JARVIS interface.", ("android", "apk", "interface", "jarvis", "voice", "application", "voix", "écran")),
+    ("infra-01", "INFRA-01 — Termux & infrastructure", "Termux runtime, process lifecycle, local services and device operations.", ("termux", "runtime", "infrastructure", "widget", "server", "serveur", "démarrage", "processus")),
+    ("qa-01", "QA-01 — Assurance indépendante", "Independent verification, regression testing and evidence-based release gates.", ("test", "qa", "quality", "validation", "regression", "qualité", "régression")),
 )
 _TEAM_MISSIONS = {row[0]: row[2] for row in _TEAM_ROWS}
 TEAMS = tuple(AgentTeam(row[0], row[1], row[2], row[3]) for row in _TEAM_ROWS)
