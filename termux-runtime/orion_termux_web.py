@@ -649,19 +649,22 @@ class OrionWebConsole:
             self._stop_locked()
 
     def _stop_locked(self):
-        # Keep the instance marked as running until the socket is closed, so a
-        # concurrent start cannot race a still-shutting-down listener.
+        # Keep ownership until both listener shutdown and serve-thread exit are
+        # confirmed. Losing either reference after a partial failure can leave
+        # a live listener behind and make a later start race its port.
         server = self._server
         thread = self._thread
-        try:
-            if server is not None:
-                acquired_slots = 0
+        failure = None
+        if server is not None:
+            acquired_slots = 0
+            try:
+                server.shutdown()
+            except Exception as exc:
+                failure = exc
+            if failure is None:
                 try:
-                    # Stop accepting new requests first, then allow in-flight
-                    # work to finish for a bounded grace period. The semaphore
-                    # tracks accepted handler threads without relying on private
-                    # ThreadingHTTPServer internals.
-                    server.shutdown()
+                    # Stop accepting new requests, then drain in-flight handlers
+                    # for a bounded grace period.
                     deadline = time.monotonic() + MAX_REQUEST_DRAIN_SECONDS
                     while acquired_slots < server.request_capacity:
                         remaining = deadline - time.monotonic()
@@ -669,12 +672,27 @@ class OrionWebConsole:
                             break
                         if server.request_slots.acquire(timeout=min(0.1, remaining)):
                             acquired_slots += 1
+                except Exception as exc:
+                    failure = exc
                 finally:
                     for _ in range(acquired_slots):
                         server.request_slots.release()
-                    server.server_close()
-        finally:
-            if thread is not None:
+            try:
+                server.server_close()
+            except Exception as exc:
+                if failure is None:
+                    failure = exc
+        if thread is not None:
+            try:
                 thread.join(timeout=3)
-            self._server = None
-            self._thread = None
+                if thread.is_alive() and failure is None:
+                    failure = RuntimeError("Le thread du serveur reste actif après la fermeture.")
+            except Exception as exc:
+                if failure is None:
+                    failure = exc
+        if failure is not None:
+            raise RuntimeError(
+                "Arrêt du serveur JARVIS non confirmé; ses références sont conservées pour réessayer."
+            ) from failure
+        self._server = None
+        self._thread = None
