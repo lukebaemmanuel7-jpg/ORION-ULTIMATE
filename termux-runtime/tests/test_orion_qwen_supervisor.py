@@ -110,6 +110,26 @@ class OrionQwenSupervisorTests(unittest.TestCase):
             self.assertIsNone(supervisor.process)
 
 
+    def test_stop_retains_process_handle_when_termination_fails(self):
+        class UncooperativeProcess:
+            returncode = None
+            fail_once = True
+            def poll(self): return self.returncode
+            def terminate(self):
+                if self.fail_once:
+                    self.fail_once = False
+                    raise OSError("temporary terminate failure")
+                self.returncode = 0
+            def wait(self, timeout=None): return self.returncode
+        supervisor = OrionQwenSupervisor("/bin/true", "/tmp/model.gguf")
+        process = UncooperativeProcess()
+        supervisor.process = process
+        with self.assertRaises(OSError):
+            supervisor.stop()
+        self.assertIs(supervisor.process, process)
+        supervisor.stop()
+        self.assertIsNone(supervisor.process)
+
     def test_rejects_group_or_world_readable_qwen_api_key_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             key_file = Path(tmp) / "api-key"
