@@ -2457,6 +2457,70 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         startActivityForResult(intent, if (exporting) dataBackupExportRequestCode else dataBackupImportRequestCode)
     }
 
+    private fun showAutomaticPortableBackups() {
+        val scheduler = com.orion.assistant.core.PortableDataBackupWorkScheduler.get(this)
+        val current = scheduler.currentSchedule()
+        val state = scheduler.currentState()
+        val status = buildString {
+            append(if (current?.enabled == true) "Sauvegarde automatique : ACTIVÉE" else "Sauvegarde automatique : désactivée")
+            append("\nDernière réussite : ")
+            append(state.lastSuccessEpochMillis?.let { java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it)) } ?: "aucune")
+            append("\nÉchecs consécutifs : ")
+            append(state.consecutiveFailures)
+            append("\nDernier résultat : ")
+            append(state.lastResultCode ?: "aucun")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Sauvegardes automatiques ORION")
+            .setMessage(status + "\n\nActiver un snapshot quotidien à 03:00 (heure locale), uniquement sur réseau non mesuré, avec vérification des ressources avant chaque exécution ?")
+            .setPositiveButton(if (current?.enabled == true) "Actualiser le planning" else "Activer") { _, _ ->
+                runtimeExecutor.execute {
+                    val now = System.currentTimeMillis()
+                    val schedule = com.orion.assistant.core.PortableDataBackupSchedule(
+                        enabled = true,
+                        cadence = com.orion.assistant.core.PortableDataBackupCadence.DAILY,
+                        createdAtEpochMillis = now,
+                        localTime = "03:00",
+                        zoneId = java.time.ZoneId.systemDefault().id,
+                        wifiOnly = true,
+                        chargingOnly = false,
+                        minimumBatteryPercent = 25,
+                        pauseWhenLowMemory = true,
+                        maximumThermalSeverity = 2
+                    )
+                    val result = runCatching { scheduler.configure(schedule) }.getOrDefault(false)
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            AlertDialog.Builder(this)
+                                .setMessage(if (result) "Planning quotidien activé. WorkManager le conservera après fermeture de l'application et redémarrage du téléphone. Aucun transfert réseau de vos données n'est effectué." else "Impossible d'enregistrer le planning automatique.")
+                                .setPositiveButton("OK", null).show()
+                        }
+                    }
+                }
+            }
+            .setNeutralButton("Sauvegarder maintenant") { _, _ ->
+                val queued = scheduler.requestBackupNow()
+                AlertDialog.Builder(this)
+                    .setMessage(if (queued) "Une sauvegarde locale a été mise en file. Les contrôles d'intégrité, d'espace et de ressources seront appliqués avant capture." else "Impossible de mettre la sauvegarde en file.")
+                    .setPositiveButton("OK", null).show()
+            }
+            .setNegativeButton(if (current?.enabled == true) "Désactiver" else "Fermer") { _, _ ->
+                if (current?.enabled == true) {
+                    runtimeExecutor.execute {
+                        val disabled = runCatching { scheduler.disable() }.getOrDefault(false)
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
+                                AlertDialog.Builder(this)
+                                    .setMessage(if (disabled) "Sauvegardes automatiques désactivées. Les snapshots existants sont conservés." else "Impossible de désactiver le planning.")
+                                    .setPositiveButton("OK", null).show()
+                            }
+                        }
+                    }
+                }
+            }
+            .show()
+    }
+
     private fun createPortableDataSnapshot() {
         AlertDialog.Builder(this)
             .setTitle("Créer un snapshot local ?")
@@ -3533,6 +3597,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "Importer une sauvegarde chiffrée. Les fichiers existants sont préservés : les conflits interrompent la restauration."
         ) {
             launchDataBackupPicker(exporting = false)
+        }
+
+        addCard(
+            "SAUVEGARDES AUTOMATIQUES (WORKMANAGER)",
+            "Activer ou désactiver les snapshots quotidiens locaux, consulter le dernier résultat ou lancer une sauvegarde ponctuelle. Désactivé par défaut."
+        ) {
+            showAutomaticPortableBackups()
         }
 
         addCard(
