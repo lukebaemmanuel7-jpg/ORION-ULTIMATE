@@ -1,7 +1,7 @@
 # ADR — Procédure sûre de retrait de l'identité fédérée ORION
 
 Date : 16 décembre 2026  
-Statut : **contrat et coordinateur transactionnel ajoutés; backend concret et intégration des magasins non terminés**.
+Statut : **coordinateur, backend concret, gate durable et inventaire des magasins intégrés dans la branche; compilation et validation instrumentée encore en attente**.
 
 ## 1. Périmètre
 
@@ -21,7 +21,7 @@ L'identité fédérée Android repose notamment sur :
 - un registre chiffré de pairs de confiance et sa clé Android Keystore;
 - des données locales de synchronisation, outbox, ACK et états de rejeu qui peuvent être liés à l'identité.
 
-Le code expose la lecture de l'identité et la révocation de pairs. Une primitive interne idempotente deleteIdentityKeyMaterial(deviceId) a été ajoutée au magasin Keystore : elle supprime uniquement les deux alias exacts de signature et ECDH dérivés de cet identifiant, puis vérifie leur absence. Elle ne supprime ni le fichier d'identifiant, ni le registre de confiance, ni les journaux/outbox/replay. Il n'existe toujours pas d'API atomique de retrait complet.
+Le service expose la lecture de l'identité et la révocation de pairs. Le retrait local est orchestré par un journal AtomicFile reprenable et un backend concret. Il supprime les deux alias d'identité, le fichier d'identifiant et ses variantes AtomicFile, les fichiers trust/sync/revocation/replay, les payloads outbox et les alias AES dédiés, puis vérifie leur absence. Le gate durable et le journal de retrait sont conservés; les données personnelles restent hors périmètre.
 
 ## 3. Invariants de sécurité
 
@@ -97,3 +97,12 @@ Ce correctif répare un défaut de reprise du coordinateur; il ne constitue pas 
 Le commit a1eef4d remplace les verrous indépendants des magasins fédérés par OrionFederationProcessLock.LOCK, également utilisé par AndroidOrionFederationGate et la façade AndroidOrionFederationIdentityService. Les entrées publiques des magasins trust, sync journal, payload outbox, revocation outbox, peer replay, authenticated ACK replay et replay sequence vérifient le gate à l'intérieur du verrou commun. Le backend concret peut donc écrire le gate sous le même verrou : les opérations déjà dans leur section critique terminent d'abord; les suivantes sont refusées avant l'accès aux fichiers/Keystore.
 
 Cette garantie est une lecture statique du code source, pas une preuve runtime. Le retrait reste une opération destructive et n'a pas été exécuté. Ne pas l'appeler sans confirmation exacte et sans tests sur appareil; ne pas confondre suppression locale avec révocation des copies distantes.
+
+
+## Durcissement de l'implémentation — 16 décembre 2026
+
+Le backend concret est maintenant raccordé à `AndroidOrionFederationIdentityService.identityRetirementCoordinator()`. Le verrou commun `OrionFederationProcessLock.LOCK` protège le gate, les opérations publiques des stores, l'émission des signatures, la dérivation de clés, la création du répertoire outbox, ainsi que la purge et la vérification finales.
+
+Les chemins de fichiers sont vérifiés sans suivre les liens symboliques. Les écritures AtomicFile interrompues `.new` et sauvegardes `.bak` sont prises en compte pour le journal, le gate et l'identifiant appareil. La suppression de l'identifiant traite explicitement les trois variantes de fichier.
+
+Les tests instrumentés couvrent maintenant les interruptions du journal de retrait, du gate et du fichier d'identité. Ils restent **non exécutés**. Aucun retrait réel n'a été lancé. La compilation, la reprise sur processus interrompu, la purge effective du Keystore et la préservation des données personnelles restent à prouver sur environnement Android. La révocation des copies distantes exige toujours un ACK signé distinct.
