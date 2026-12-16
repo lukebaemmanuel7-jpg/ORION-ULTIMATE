@@ -102,7 +102,7 @@ object OrionProfileInterface {
             LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = context.dp(OrionSpacing.S3) }
         )
         row2.addView(
-            OrionComponents.statCard(context, "—", "Session"),
+            OrionComponents.statCard(context, OrionStatsProvider.format(stats.conversationCount), "Conversations"),
             LinearLayout.LayoutParams(0, -2, 1f)
         )
         root.addView(row2)
@@ -134,10 +134,12 @@ object OrionProfileInterface {
             addRow(context, root, "ID local", identity.deviceId)
             addRow(context, root, "Protocole", "v${identity.protocolVersion}")
             addRow(context, root, "Clé de signature", "SHA-256 · ${identity.signingKeyId.take(16)}…")
-            val hardwareBacked = runCatching {
-                services.identityService.signingKeyHardwareBacked(identity)
-            }.getOrDefault(false)
-            addRow(context, root, "Clé protégée matériellement", if (hardwareBacked) "Oui" else "Non confirmé")
+            addRow(context, root, "Clé protégée matériellement",
+                when (stats.signingHardwareBacked) {
+                    true -> "Oui"
+                    false -> "Non"
+                    null -> "Non vérifié"
+                })
         } else {
             root.addView(OrionComponents.cardInfo(
                 context,
@@ -157,11 +159,11 @@ object OrionProfileInterface {
         } else {
             val nowSeconds = System.currentTimeMillis() / 1000L
             val activePeers = trustedPeers.filter { it.expiresAtEpochSeconds > nowSeconds }
-            if (activePeers.isEmpty()) {
-                root.addView(statusCard(context, "AUCUN PAIR ACTIF",
-                    "Aucun appareil actuellement approuvé n'est enregistré.", OrionColors.Muted))
+            if (trustedPeers.isEmpty()) {
+                root.addView(statusCard(context, "AUCUN PAIR",
+                    "Aucun appareil n'est enregistré dans le registre de confiance.", OrionColors.Muted))
             }
-            activePeers.forEach { record ->
+            trustedPeers.forEach { record ->
                 val peer = record.device
                 val card = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
@@ -176,7 +178,12 @@ object OrionProfileInterface {
                     OrionTypography.H3, OrionColors.Text))
                 card.addView(orionText(context, peer.deviceId,
                     OrionTypography.Caption, OrionColors.TextMuted))
-                card.addView(Button(context).apply {
+                val isActive = record.expiresAtEpochSeconds > nowSeconds
+                card.addView(orionText(context,
+                    if (isActive) "AUTORISATION ACTIVE" else "AUTORISATION EXPIRÉE / RÉVOQUÉE",
+                    OrionTypography.Overline,
+                    if (isActive) OrionColors.Success else OrionColors.Muted))
+                if (isActive) card.addView(Button(context).apply {
                     text = "Révoquer l'accès"
                     setOnClickListener {
                         AlertDialog.Builder(context)
@@ -194,8 +201,7 @@ object OrionProfileInterface {
                                     else -> "Révocation refusée ou impossible."
                                 }
                                 Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-                                isEnabled = false
-                                text = if (result?.name == "APPLIED" || result?.name == "ALREADY_APPLIED") "Accès révoqué" else "État à vérifier"
+                                (context as? OrionInterfacesActivity)?.reloadCurrentScreen()
                             }
                             .show()
                     }
