@@ -10,7 +10,6 @@ import android.webkit.WebViewClient
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.webkit.WebViewAssetLoader
-import com.orion.assistant.ui.design.OrionColors
 
 /**
  * Local ORION web shell served from AndroidX's HTTPS app-assets origin.
