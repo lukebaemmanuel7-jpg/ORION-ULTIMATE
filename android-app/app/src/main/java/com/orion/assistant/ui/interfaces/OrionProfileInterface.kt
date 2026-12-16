@@ -81,8 +81,15 @@ object OrionProfileInterface {
         root.addView(OrionComponents.sectionTitle(context, "STATISTIQUES"))
         val taskStats = runCatching { services.taskManager.stats() }.getOrNull()
         val messagesCount = services.conversationHistory.size
-        val knowledgeCount = runCatching { services.dataRepository.listKnowledge(limit = 100000).size }
+        val knowledgeCount = runCatching { services.dataRepository.listKnowledge(limit = 5000).size }
             .getOrNull()
+        val memoryCount = runCatching { services.memoryRepository.snapshot().size }.getOrNull()
+        val runtime = runCatching { services.runtimeProbe.snapshot() }.getOrNull()
+        val activePeerCount = runCatching {
+            services.identityService.peerTrustStore().listTrustedPeers().count {
+                it.expiresAtEpochSeconds > System.currentTimeMillis() / 1000L
+            }
+        }.getOrNull()
         val row1 = orionRow(context)
         row1.addView(
             OrionComponents.statCard(context, messagesCount.toString(), "Messages"),
@@ -104,6 +111,24 @@ object OrionProfileInterface {
             LinearLayout.LayoutParams(0, -2, 1f)
         )
         root.addView(row2)
+        val row3 = orionRow(context).apply { setPadding(0, context.dp(OrionSpacing.S3), 0, 0) }
+        row3.addView(
+            OrionComponents.statCard(context, memoryCount?.toString() ?: "—", "Faits mémoire"),
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = context.dp(OrionSpacing.S3) }
+        )
+        row3.addView(
+            OrionComponents.statCard(context, activePeerCount?.toString() ?: "—", "Pairs actifs"),
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+        root.addView(row3)
+        root.addView(statusCard(context, "ÉTAT DE L'APPAREIL",
+            runtime?.let {
+                "RAM disponible : " + (it.availableRamBytes / (1024L * 1024L)) +
+                    " MiB · Stockage disponible : " + (it.availableStorageBytes / (1024L * 1024L)) +
+                    " MiB · CPU : " + it.cpuCores + " cœurs · Réseau : " +
+                    if (it.networkAvailable) "disponible" else "indisponible"
+            } ?: "Mesures système indisponibles.",
+            OrionColors.Cyan))
         root.addView(statusCard(context, "PRÉCISION DES INDICATEURS",
             "Les messages correspondent à l'historique de la conversation active. Les connaissances sont comptées depuis le dépôt chiffré local. La durée de session n'est pas encore exposée par le CORE et reste indisponible.",
             OrionColors.Muted))
