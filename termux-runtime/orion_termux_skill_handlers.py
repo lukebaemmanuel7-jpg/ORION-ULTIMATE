@@ -113,7 +113,9 @@ def build_default_skill_handlers(runtime) -> dict:
         saved = runtime.memory.remember_explicit_personal(
             f"{args['subject']}: {args['content']}", explicitly_requested=True
         )
-        return "Information enregistrée dans la mémoire personnelle." if saved else "Enregistrement refusé."
+        if not saved:
+            raise RuntimeError("La mémoire personnelle a refusé l'enregistrement.")
+        return "Information enregistrée dans la mémoire personnelle."
 
     def speak_text(args):
         return "Lecture vocale démarrée." if runtime.speak(args["text"]) else "Synthèse vocale indisponible."
