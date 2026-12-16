@@ -107,7 +107,9 @@ def build_default_skill_handlers(runtime) -> dict:
 
     def save_explicit_memory(args):
         if not runtime.memory.personal_memory_enabled:
-            return "La mémoire personnelle est désactivée. Activez-la explicitement avant d'enregistrer."
+            raise PermissionError(
+                "La mémoire personnelle est désactivée; aucun enregistrement effectué."
+            )
         saved = runtime.memory.remember_explicit_personal(
             f"{args['subject']}: {args['content']}", explicitly_requested=True
         )
