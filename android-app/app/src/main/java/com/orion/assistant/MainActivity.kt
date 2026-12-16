@@ -1777,8 +1777,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         val reminder = runCatching {
                             OrionReminderScheduler(this).schedule("Tâche : $title", delayMinutes)
                         }.getOrNull()
-                        if (reminder != null) taskManager.updateTask(result.task!!.id, reminderId = reminder.id)
-                        else Toast.makeText(this, "Tâche créée, mais rappel non planifié.", Toast.LENGTH_LONG).show()
+                        if (reminder != null) {
+                            val linked = taskManager.updateTask(result.task!!.id, reminderId = reminder.id).success
+                            if (!linked) {
+                                OrionReminderScheduler(this).cancel(reminder.id)
+                                Toast.makeText(this, "Tâche créée, mais l'association du rappel a échoué.", Toast.LENGTH_LONG).show()
+                            }
+                        } else {
+                            Toast.makeText(this, "Tâche créée, mais rappel non planifié.", Toast.LENGTH_LONG).show()
+                        }
                     }
                     Toast.makeText(this, "Tâche créée", Toast.LENGTH_SHORT).show()
                     showTasks()
@@ -1790,10 +1797,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun completePersonalTask(task: OrionTask) {
-        task.reminderId?.let { reminderId ->
-            runCatching { OrionReminderScheduler(this).cancel(reminderId) }
+        val completed = taskManager.completeTask(task.id)
+        if (completed.success) {
+            task.reminderId?.let { reminderId ->
+                runCatching { OrionReminderScheduler(this).cancel(reminderId) }
+            }
+        } else {
+            Toast.makeText(this, completed.message, Toast.LENGTH_LONG).show()
         }
-        taskManager.completeTask(task.id)
         showTasks()
     }
 
