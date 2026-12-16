@@ -5,6 +5,9 @@ import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.EditText
+import android.widget.Button
+import android.widget.Toast
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
@@ -88,6 +91,60 @@ object OrionSettingsInterface {
         root.addView(statusCard(context, "SAUVEGARDE CHIFFRÉE",
             "L'exportation et l'importation des sauvegardes restent accessibles depuis les commandes de sauvegarde de l'application principale.",
             OrionColors.Muted))
+
+
+        root.addView(OrionComponents.sectionTitle(context, "SYNCHRONISATION"))
+        val defaultSyncEndpoint = "http://127.0.0.1:8002"
+        val configuredEndpoint = runCatching {
+            services.securePrefs.getString("orion_sync_endpoint", defaultSyncEndpoint)
+        }.getOrNull() ?: defaultSyncEndpoint
+        root.addView(statusCard(context, "ENDPOINT DE TRANSPORT",
+            "Adresse enregistrée localement. La présence d'un endpoint ne prouve ni la disponibilité du pair, ni l'autorisation fédérée, ni la validation TLS.",
+            OrionColors.Muted))
+        val endpointInput = EditText(context).apply {
+            setSingleLine(true)
+            hint = defaultSyncEndpoint
+            setText(configuredEndpoint)
+            setTextColor(OrionColors.Text)
+            setHintTextColor(OrionColors.TextMuted)
+            setPadding(context.dp(OrionSpacing.S3), context.dp(OrionSpacing.S3),
+                context.dp(OrionSpacing.S3), context.dp(OrionSpacing.S3))
+            background = OrionDrawables.card(fill = OrionColors.Panel, stroke = OrionColors.Border, radius = Radius.MD)
+        }
+        root.addView(endpointInput, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = context.dp(OrionSpacing.S2)
+        })
+        root.addView(Button(context).apply {
+            text = "Enregistrer l'endpoint"
+            setOnClickListener {
+                val value = endpointInput.text.toString().trim().trimEnd('/')
+                val valid = runCatching {
+                    val uri = java.net.URI(value)
+                    val localHttp = uri.scheme == "http" &&
+                        (uri.host == "127.0.0.1" || uri.host == "localhost") &&
+                        uri.port in 1..65535 && uri.rawUserInfo == null &&
+                        uri.rawQuery == null && uri.rawFragment == null
+                    val remoteHttps = uri.scheme == "https" &&
+                        !uri.host.isNullOrBlank() && uri.rawUserInfo == null &&
+                        uri.rawFragment == null
+                    localHttp || remoteHttps
+                }.getOrDefault(false)
+                if (!valid) {
+                    Toast.makeText(context, "Utilisez HTTPS, ou HTTP uniquement pour localhost avec un port explicite.", Toast.LENGTH_LONG).show()
+                } else {
+                    val saved = runCatching {
+                        services.securePrefs.putString("orion_sync_endpoint", value)
+                        services.securePrefs.getString("orion_sync_endpoint", null) == value
+                    }.getOrDefault(false)
+                    Toast.makeText(context,
+                        if (saved) "Endpoint enregistré." else "Échec de l'enregistrement.",
+                        Toast.LENGTH_LONG).show()
+                }
+            }
+        })
+        root.addView(statusCard(context, "ÉTAT DE LA SYNCHRONISATION",
+            "Préparation et livraison restent séparées. L'envoi exige un pair v2 autorisé, des enregistrements explicitement exportables et un transport HTTPS configuré avec sa politique de confiance. Aucun transfert n'est lancé depuis ce champ.",
+            OrionColors.Warning))
 
         root.addView(OrionComponents.sectionTitle(context, "FÉDÉRATION"))
         val identity = runCatching { services.identityService.existingIdentity() }.getOrNull()
