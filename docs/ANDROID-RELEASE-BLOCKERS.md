@@ -6,10 +6,10 @@
 
 | ID | Blocage constaté | Cause | Résolution attendue | État |
 |---|---|---|---|---|
-| PWA-01 | `orion-ui.html` absent de `android-app/app/src/main/assets/` | Le shell WebView attend cet asset, mais le fichier source complet n'a pas été retrouvé dans le dépôt ni dans les éléments de projet récupérés. | Reconstituer les écrans à partir des spécifications validées (Accueil, Messages, Paramètres, Profil, Modules, Think Tank), puis connecter uniquement aux API CORE réellement exposées. | BLOQUÉ — source originale manquante; reconstruction possible, non assimilable à une restauration |
+| PWA-01 | `orion-ui.html` absent de `android-app/app/src/main/assets/` | La source originale n'a pas été retrouvée. | Reconstituer les écrans à partir des spécifications validées, puis connecter uniquement aux API CORE réellement exposées. | RECONSTRUIT — shell local intégré; connexion CORE non faite |
 | PWA-02 | Icônes PWA PNG absentes | Les scripts et SVG existent, mais les fichiers 192/512 ne sont pas générés/commités. | Exécuter le script canonique dans un environnement disposant d'un rasterizer, contrôler dimensions/alpha, intégrer les PNG. | À FAIRE — nécessite exécution du script et ajout des binaires |
-| PWA-03 | Service Worker non exploitable dans le WebView actuel | L'activité charge `file:///android_asset/`; Service Worker exige un contexte sécurisé et l'origine fichier n'est pas une origine HTTPS exploitable. | Utiliser AndroidX WebKit `WebViewAssetLoader` avec origine HTTPS locale, vérifier la compatibilité de version et enregistrer le SW depuis cette origine; sinon désactiver clairement le SW dans le WebView natif. | À CORRIGER |
-| PWA-04 | Manifest / raccourcis référencent les PNG et le shell absents | Références valides en intention, cibles manquantes. | Livrer shell + PNG et valider les URLs, ou retirer les références tant que les fichiers n'existent pas. | DÉPEND DE PWA-01/02 |
+| PWA-03 | Service Worker non exploitable dans le WebView actuel | L'ancien chargement `file:///android_asset/` ne fournissait pas une origine HTTPS exploitable. | Utiliser AndroidX WebKit `WebViewAssetLoader` avec origine HTTPS locale, puis vérifier l'enregistrement, le cache et le mode hors ligne sur appareil. | CODE MODIFIÉ — `https://appassets.androidplatform.net`; runtime SW non vérifié |
+| PWA-04 | Manifest / raccourcis référencent les PNG et le shell absents | Le shell existe désormais; les icônes PNG référencées manquent encore. | Intégrer les PNG 192/512, puis valider les URLs du manifest et des raccourcis. | PARTIEL — shell présent; PNG manquants |
 
 ## B. Fonctionnalités non implémentées / choix techniques
 
@@ -30,8 +30,8 @@
 
 ## Ordre de résolution
 
-1. Corriger l'origine WebView via WebViewAssetLoader ou neutraliser le SW natif si l'option PWA n'est pas nécessaire.
-2. Intégrer le shell HTML (restauration si la source réapparaît; sinon reconstruction déclarée) et les icônes PNG.
+1. Origine HTTPS WebView et shell local : code intégré; vérifier le Service Worker sur appareil.
+2. Générer/intégrer les icônes PNG 192/512 et valider le manifest.
 3. Choisir et intégrer un moteur Wake Word local avec consentement explicite.
 4. Valider la synchronisation sur deux appareils réels et trancher la politique TLS.
 5. Définir la suppression d'identité au niveau CORE.
@@ -55,3 +55,8 @@ Commits supplémentaires sur la branche de travail :
 - `6b8d300` : shell `orion-ui.html` reconstruit avec six sections navigables et messages d'intégrité explicites.
 
 Le shell est un premier déblocage de structure, pas une interface métier entièrement connectée. Les icônes PNG restent à générer/intégrer. Aucun build ni test n'a été lancé; le fonctionnement du Service Worker sur l'origine appassets reste à confirmer sur appareil.
+
+
+### Correctif de cohérence source — 16 décembre 2026
+
+- `e31e1b2` : retrait d'un import `OrionColors` inutilisé et potentiellement non résolu dans `OrionWebViewActivity.kt`. Ce correctif évite une cause de compilation potentielle; aucune compilation n'a été lancée, donc il ne constitue pas une preuve de build réussi.
