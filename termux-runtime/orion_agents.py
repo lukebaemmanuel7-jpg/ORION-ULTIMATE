@@ -79,6 +79,18 @@ _CANONICAL_NAMES = {
     "infra-01": ("INFRA-01", "Termux Lead", "Runtime Lead", "Launcher Specialist", "Health Monitor Specialist", "Local Services Specialist"),
     "qa-01": ("QA-01", "CORE QA Lead", "Platform QA Lead", "Regression Specialist", "Security QA Specialist", "Device QA Specialist"),
 }
+_CANONICAL_SPECIALIST_PARENTS = {
+    "core-01": (0, 0, 1),
+    "mind-01": (0, 0, 1),
+    "mission-01": (0, 0, 1),
+    "sentinel-01": (0, 1, 0),
+    "nexus-01": (0, 0, 1),
+    "federation-01": (0, 0, 1),
+    "connect-01": (0, 1, 1),
+    "android-01": (0, 0, 1),
+    "infra-01": (0, 1, 1),
+    "qa-01": (0, 0, 1),
+}
 _ROLES = []
 for team_id, ids in _CANONICAL.items():
     names = _CANONICAL_NAMES[team_id]
@@ -86,9 +98,10 @@ for team_id, ids in _CANONICAL.items():
     _ROLES.append(_role(team_id, names[0], team_id, None, "DEPARTMENT_LEAD", mission))
     _ROLES.append(_role(ids[0], names[1], team_id, team_id, "PROJECT_LEAD", mission))
     _ROLES.append(_role(ids[1], names[2], team_id, team_id, "PROJECT_LEAD", mission))
-    _ROLES.append(_role(ids[2], names[3], team_id, ids[0], "SPECIALIST", mission))
-    _ROLES.append(_role(ids[3], names[4], team_id, ids[1], "SPECIALIST", mission))
-    _ROLES.append(_role(ids[4], names[5], team_id, ids[0] if team_id in {"core-01","mind-01","sentinel-01","nexus-01","federation-01","android-01"} else ids[1], "SPECIALIST", mission))
+    parent_indexes = _CANONICAL_SPECIALIST_PARENTS[team_id]
+    _ROLES.append(_role(ids[2], names[3], team_id, ids[parent_indexes[0]], "SPECIALIST", mission))
+    _ROLES.append(_role(ids[3], names[4], team_id, ids[parent_indexes[1]], "SPECIALIST", mission))
+    _ROLES.append(_role(ids[4], names[5], team_id, ids[parent_indexes[2]], "SPECIALIST", mission))
 ROLES = {role.id: role for role in _ROLES}
 DIRECT_REPORTS = {agent_id: tuple(r for r in ROLES.values() if r.parent_id == agent_id) for agent_id in ROLES}
 assert len(ROLES) == 60 and len(TEAMS) == 10
