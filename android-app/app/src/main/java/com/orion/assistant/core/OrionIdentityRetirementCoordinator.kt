@@ -120,8 +120,18 @@ class OrionIdentityRetirementCoordinator(
     }
 
     private fun readState(): OrionIdentityRetirementState? {
-        if (!journal.baseFile.exists() && !File(journal.baseFile.path + ".bak").exists()) return null
+        val base = journal.baseFile
+        val backup = File(base.absolutePath + ".bak")
+        val pending = File(base.absolutePath + ".new")
+        // AtomicFile's temporary write is evidence of an interrupted transaction.
+        // Never interpret a lone .new file as "no retirement": that could reopen
+        // federation after a crash between journal creation and the durable gate.
         return try {
+            require(!pending.exists()) { "Écriture du journal de retrait interrompue." }
+            if (!base.exists() && !backup.exists()) return null
+            require((!base.exists() || base.isFile) && (!backup.exists() || backup.isFile)) {
+                "Chemin du journal de retrait non sûr."
+            }
             DataInputStream(journal.openRead()).use { input ->
                 val magic = ByteArray(MAGIC.size).also(input::readFully)
                 require(magic.contentEquals(MAGIC)) { "Journal de retrait invalide." }
