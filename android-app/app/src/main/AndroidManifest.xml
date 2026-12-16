@@ -19,6 +19,7 @@
         <activity android:name=".OrionGitHubSecurityActivity" android:exported="false" />
         <activity android:name=".OrionGitHubOperationReviewActivity" android:exported="false" />
         <activity android:name=".OrionWebViewActivity" android:exported="false" />
+        <activity android:name=".ui.interfaces.OrionInterfacesActivity" android:exported="false" />
         <receiver android:name=".OrionReminderReceiver" android:exported="false" />
         <receiver
             android:name=".OrionWidgetProvider"
