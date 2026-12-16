@@ -226,7 +226,7 @@ class TermuxAutomationStore:
                 "device.status": SkillCapability.DEVICE_STATUS,
                 "model.status": SkillCapability.MODEL_STATUS,
             }.get(rule.skill_id)
-            if (skill is None or skill.risk != SkillRisk.READ_ONLY or
+            if (skill is None or not skill.enabled or skill.risk != SkillRisk.READ_ONLY or
                     expected_capability is None or skill.capability != expected_capability):
                 status, message = "skipped", "Skill unavailable or capability mismatch"
             else:
