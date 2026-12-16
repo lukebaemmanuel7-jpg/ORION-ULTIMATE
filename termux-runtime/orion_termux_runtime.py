@@ -164,14 +164,6 @@ class OrionTermuxRuntime:
         self.voice = voice or TermuxVoiceAdapter()
         self.memory_cipher = memory_cipher
         self.agent_swarm = None
-        if memory_cipher is not None and getattr(memory_cipher, "unlocked", False):
-            from orion_agents import OrionAgentSwarm
-            self.agent_swarm = OrionAgentSwarm(
-                self.model, self.data_root, memory_cipher,
-                memory_context=lambda query: self.memory.search_context(
-                    query, limit=3, allowed_domains=("KNOWLEDGE", "DOCUMENT", "TASK")
-                ),
-            )
         self.memory = OrionMemoryService(
             self.data_root,
             personal_memory_enabled=personal_memory_enabled,
@@ -208,6 +200,15 @@ class OrionTermuxRuntime:
             handlers=handlers,
             permission_check=permission_check or (lambda capability: default_skill_permission(self, capability)),
         )
+        if memory_cipher is not None and getattr(memory_cipher, "unlocked", False):
+            from orion_agents import OrionAgentSwarm
+            self.agent_swarm = OrionAgentSwarm(
+                self.model, self.data_root, memory_cipher,
+                memory_context=lambda query: self.memory.search_context(
+                    query, limit=3, allowed_domains=("KNOWLEDGE", "DOCUMENT", "TASK")
+                ),
+                skill_executor=self._execute_agent_skill,
+            )
         self._last_document = None
         self._imported_documents = OrderedDict()
         self._last_document_token = None
@@ -491,6 +492,14 @@ class OrionTermuxRuntime:
         if self.agent_swarm is None:
             raise PermissionError("Déverrouillez le chiffrement mémoire pour activer les missions multi-agents.")
         return self.agent_swarm.run_mission(prompt, team_ids=team_ids)
+
+    def _execute_agent_skill(self, skill_id: str, arguments: Mapping[str, str]) -> dict:
+        from orion_agents import OrionAgentSwarm
+        if skill_id not in OrionAgentSwarm.ALLOWED_READ_ONLY_SKILLS:
+            return {"status": "rejected", "message": "Compétence hors liste de lecture seule."}
+        request_id = "agent-" + secrets.token_hex(16)
+        result = self.skills.request(skill_id, arguments, request_id=request_id)
+        return {"status": result.status, "message": result.message}
 
     def respond(self, text: str, *, save_conversation: bool | None = None) -> str:
         # Continue an explicitly started skill dialogue before general intent analysis.
