@@ -40,10 +40,10 @@ class ToolRequestModel:
         self.calls.append(prompt)
         if "Tu es CORE-01" in prompt and not self.requested:
             self.requested = True
-            return ("Consultation nécessaire.\\nORION_SKILL_REQUEST_V1\\n" +
+            return ("Consultation nécessaire.\nORION_SKILL_REQUEST_V1\n" +
                     json.dumps({"skillId":"model.status","arguments":{}}))
         if "REVUE INDÉPENDANTE QA-01" in prompt:
-            return "ORION_QA_VERDICT_V1\\n" + json.dumps({"verdict":"PASS","findings":[]})
+            return "ORION_QA_VERDICT_V1\n" + json.dumps({"verdict":"PASS","findings":[]})
         return "Synthèse utilisant le résultat autorisé."
 
 
