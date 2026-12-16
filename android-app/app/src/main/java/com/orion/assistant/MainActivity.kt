@@ -125,6 +125,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var documentOcr: AndroidDocumentOcr
     private val responseExecutor = Executors.newSingleThreadExecutor()
     private val runtimeExecutor = Executors.newSingleThreadExecutor()
+    private val syncExecutor = Executors.newSingleThreadExecutor()
     private var termuxRuntimeStatus = "Vérification en cours…"
     private var runtimeStartAttemptedThisSession = false
 
@@ -389,7 +390,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             prefs = securePrefs,
             history = history,
             conversationId = activeConversationId,
-            sendMessage = { message -> processMessage(message) }
+            sendMessage = { message -> processMessage(message) },
+            triggerSyncForPeer = { peerDeviceId, endpoint, onResult ->
+                syncExecutor.execute {
+                    val delivered = triggerSyncForPeer(peerDeviceId, endpoint)
+                    runOnUiThread { onResult(delivered) }
+                }
+            }
         )
 
         applyTheme()
@@ -421,6 +428,49 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "tasks" -> showTasks()
             "federation" -> showFederation()
         }
+    }
+
+    /**
+     * Public CORE-owned entry point for one peer's durable sync outbox.
+     * Call from a background executor: HTTPS exchange is blocking.
+     */
+    fun triggerSyncForPeer(peerDeviceId: String, endpoint: String): Boolean {
+        val identityService = federationIdentityService
+        val now = System.currentTimeMillis() / 1000L
+        val peer = runCatching {
+            identityService.peerTrustStore().listTrustedPeers()
+                .singleOrNull {
+                    it.device.deviceId == peerDeviceId &&
+                        it.expiresAtEpochSeconds > now &&
+                        it.device.isValid()
+                }?.device
+        }.getOrNull() ?: return false
+
+        val sslFactory = runCatching {
+            javax.net.ssl.SSLContext.getDefault().socketFactory
+        }.getOrNull() ?: return false
+        val transport = AndroidOrionSyncHttpsTransport(sslFactory)
+        val coordinator = AndroidOrionSyncDeliveryCoordinator(identityService, transport)
+
+        val pending = runCatching {
+            identityService.syncOutbox().snapshot().filter {
+                it.peerDeviceId == peerDeviceId &&
+                    (it.state == com.orion.assistant.core.OrionSyncJournalState.PENDING ||
+                     it.state == com.orion.assistant.core.OrionSyncJournalState.IN_FLIGHT)
+            }
+        }.getOrNull() ?: return false
+
+        if (pending.isEmpty()) return true
+        var allAcknowledged = true
+        pending.forEach { entry ->
+            val result = runCatching {
+                coordinator.deliver(entry.id, peer, endpoint)
+            }.getOrNull()
+            if (result != AndroidOrionSyncDeliveryCoordinator.Result.ACKNOWLEDGED) {
+                allAcknowledged = false
+            }
+        }
+        return allAcknowledged
     }
 
     // ------------------------------------------------
@@ -4286,6 +4336,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         homeStatsHandler.removeCallbacks(homeStatsUpdater)
         responseExecutor.shutdownNow()
         runtimeExecutor.shutdownNow()
+        syncExecutor.shutdownNow()
         if (::orionSearchEngine.isInitialized) orionSearchEngine.close()
         if (::nativeGgufModelGateway.isInitialized) nativeGgufModelGateway.unload()
         speechRecognizer?.destroy()
