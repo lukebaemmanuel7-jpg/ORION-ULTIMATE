@@ -14,6 +14,17 @@ class TermuxRuntimeCoordinatorContractTest {
         apiVersion, service, runtimeState, ready, memoryHealth,
         modelAvailable, memoryAvailable, historyStatePresent
     )
+    @Test fun defaultBridgeAndModelEndpointsMatchIpv4LoopbackListeners() {
+        org.junit.Assert.assertEquals(
+            "http://127.0.0.1:8002/api/status",
+            TermuxRuntimeCoordinator.DEFAULT_BRIDGE_URL
+        )
+        org.junit.Assert.assertEquals(
+            "http://127.0.0.1:8080/v1/models",
+            TermuxRuntimeCoordinator.DEFAULT_MODEL_URL
+        )
+    }
+
     @Test fun acceptsCompleteVersionedOperationalStatus() { assertTrue(valid()) }
     @Test fun acceptsKnownDisabledConversationHistory() { assertTrue(valid(historyStatePresent = true)) }
     @Test fun rejectsUnknownApiVersion() { assertFalse(valid(apiVersion = "2")) }
