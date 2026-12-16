@@ -250,9 +250,13 @@ class OrionAgentSwarm:
         rows = self.store.snapshot()
         return {"teams": len(TEAMS), "declared_agents": len(ROLES), "model_bindings": len(ROLES),
                 "model_provider": "shared-local-qwen", "execution": "sequential-bounded",
-                "persistent_journal": "encrypted-aes-gcm", "pending_tasks": sum(r["status"] in ("QUEUED","RUNNING") for r in rows),
+                "collaboration": "hierarchical-cross-team-handoff", "persistent_journal": "encrypted-aes-gcm",
+                "read_only_tools": sorted(self.ALLOWED_READ_ONLY_SKILLS),
+                "pending_tasks": sum(r["status"] in ("QUEUED","RUNNING") for r in rows),
                 "completed_tasks": sum(r["status"] == "COMPLETED" for r in rows),
-                "failed_tasks": sum(r["status"] == "FAILED" for r in rows), "archived_tasks": self.store.archived_count()}
+                "partial_tasks": sum(r["status"] == "PARTIAL" for r in rows),
+                "failed_tasks": sum(r["status"] == "FAILED" for r in rows),
+                "archived_tasks": self.store.archived_count()}
 
     def _persist(self, task):
         task["updated_at"] = int(time.time() * 1000)
