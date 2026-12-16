@@ -30,7 +30,7 @@ Après déploiement dans Termux :
 
 - `~/.orion/bin/orion start` : démarre Qwen adaptatif et la console JARVIS.
 - `/agents status` : affiche les équipes, rôles, liaisons au modèle et l'état du journal.
-- `/agents run MISSION` : lance une mission multi-équipe avec délégation hiérarchique et QA.
+- `/agents run MISSION` : lance une mission sur les équipes les plus pertinentes (maximum quatre), avec délégation hiérarchique et QA.\n- `/agents run-all MISSION` : sollicite les neuf départements dans une exécution séquentielle bornée, puis QA-01. Le budget de 16 appels peut produire un rapport PARTIAL si les délégations dépassent les ressources prévues.
 - `/voice on` puis `/listen` : autorise une écoute ponctuelle.
 - `/speak TEXTE` : synthèse vocale française.
 - Les profils vocaux des équipes ajustent débit et hauteur sur le moteur TTS installé; ils
