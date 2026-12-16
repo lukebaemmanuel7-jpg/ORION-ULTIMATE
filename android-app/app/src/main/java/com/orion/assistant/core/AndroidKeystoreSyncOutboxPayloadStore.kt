@@ -43,7 +43,6 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
         }
     }
 
-    @Synchronized
     override fun put(payload: OrionSyncOutboxPayload): Boolean = synchronized(OrionFederationProcessLock.LOCK) {
         federationGate.requireOpen()
         runCatching {
@@ -89,7 +88,6 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
         }.getOrDefault(false)
     }
 
-    @Synchronized
     override fun get(entryId: String): OrionSyncOutboxPayload? = synchronized(OrionFederationProcessLock.LOCK) {
         federationGate.requireOpen()
         getLocked(entryId)?.detachedCopy()
@@ -131,7 +129,6 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
         }
     }
 
-    @Synchronized
     override fun remove(entryId: String): Boolean = synchronized(OrionFederationProcessLock.LOCK) {
         federationGate.requireOpen()
         runCatching {
@@ -147,7 +144,6 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
         }.getOrDefault(false)
     }
 
-    @Synchronized
     override fun listIds(): Set<String> = synchronized(OrionFederationProcessLock.LOCK) {
         federationGate.requireOpen()
         runCatching {
