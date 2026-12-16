@@ -1,7 +1,7 @@
 # ADR — Procédure sûre de retrait de l'identité fédérée ORION
 
 Date : 16 décembre 2026  
-Statut : **contrat de conception défini; suppression destructive non implémentée**.
+Statut : **contrat défini; primitive Keystore ciblée ajoutée; orchestrateur de suppression non implémenté**.
 
 ## 1. Périmètre
 
@@ -21,7 +21,7 @@ L'identité fédérée Android repose notamment sur :
 - un registre chiffré de pairs de confiance et sa clé Android Keystore;
 - des données locales de synchronisation, outbox, ACK et états de rejeu qui peuvent être liés à l'identité.
 
-Le code actuel expose la lecture de l'identité et la révocation de pairs, mais pas d'API atomique de retrait complet de l'identité. Le magasin de clés fédérées n'expose pas encore de primitive publique de suppression des alias.
+Le code expose la lecture de l'identité et la révocation de pairs. Une primitive interne idempotente deleteIdentityKeyMaterial(deviceId) a été ajoutée au magasin Keystore : elle supprime uniquement les deux alias exacts de signature et ECDH dérivés de cet identifiant, puis vérifie leur absence. Elle ne supprime ni le fichier d'identifiant, ni le registre de confiance, ni les journaux/outbox/replay. Il n'existe toujours pas d'API atomique de retrait complet.
 
 ## 3. Invariants de sécurité
 
@@ -75,4 +75,4 @@ La création d'une nouvelle identité doit être une action séparée, après re
 
 ## 7. Décision actuelle
 
-Le contrat de retrait est défini. **Aucune API destructive n'est exposée et aucune clé, identité, mémoire ou donnée n'a été supprimée.** Il faut d'abord implémenter le journal de transaction, les opérations Keystore et les tests d'interruption. La révocation distante de l'identité locale reste une limite de protocole à traiter séparément.
+Le contrat de retrait est défini et la primitive interne de suppression des deux clés locales est intégrée, mais aucun écran ni orchestrateur ne l'appelle. **Aucune clé, identité, mémoire ou donnée n'a été supprimée pendant le développement.** Restent indispensables : journal durable PREPARING/INCOMPLETE/COMPLETED, blocage de la fédération, inventaire et disposition de chaque store/outbox/replay, suppression AtomicFile base + .bak, vérification finale indépendante et tests d'interruption. La révocation distante de l'identité locale reste une limite de protocole à traiter séparément.

@@ -1,7 +1,7 @@
 # Décision technique — Wake Word ORION (Android)
 
 Date : 16 décembre 2026  
-Statut : **moteur retenu comme candidat d'intégration; activation microphone et modèle non intégrés**.
+Statut : **moteur candidat retenu; modèle français examiné mais non approuvé; service non intégré**.
 
 ## Décision
 
@@ -50,10 +50,17 @@ Références Android :
 ## État actuel
 
 - Moteur candidat choisi : sherpa-onnx KWS.
-- Modèle ORION français : non sélectionné / non validé.
+- Modèle ORION français : candidat communautaire repéré mais non adapté/validé pour ce mot-clé; non téléchargé.
 - Service microphone : non créé.
 - Permission de fond / notification : non ajoutée.
 - Écoute permanente : non activée.
 - Voix à la demande existante : conservée.
 
 **Ne pas marquer le Wake Word comme implémenté tant que les six critères ne sont pas prouvés.**
+
+
+## Évaluation du candidat français repéré — 16 décembre 2026
+
+La fiche publique du modèle sherpa-onnx-kws-zipformer-fr-3M-2026-08-08 le décrit comme un détecteur streaming de phrases françaises courtes orientées sécurité/détresse et déclare Apache-2.0. Cette fiche n'établit pas une validation du mot « ORION », de l'accent congolais/français, des bruits ambiants, ni de la consommation sur l'Infinix X6725.
+
+Conclusion : **candidat de recherche seulement, rejeté comme modèle de production à ce stade**. Ne pas intégrer un service microphone autour d'un modèle non validé. Il faut d'abord un corpus d'évaluation autorisé et non sensible, des tests positifs/négatifs, des mesures de faux réveils par heure, de latence, RAM, CPU, batterie et température. Aucun audio de l'utilisateur ne doit être collecté pour ce développement sans consentement explicite.

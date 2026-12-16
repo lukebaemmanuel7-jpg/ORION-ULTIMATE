@@ -350,6 +350,13 @@ class AndroidOrionFederationIdentityService(context: Context) {
         keyStore.loadIdentity(deviceId, "ORION")
     }.getOrNull()
 
+    /** Keystore-only primitive; caller must journal and block federation before use. */
+    internal fun deleteIdentityKeyMaterial(deviceId: String): Boolean =
+        synchronized(PROCESS_LOCK) {
+            require(DEVICE_ID.matches(deviceId))
+            keyStore.deleteIdentityKeyMaterial(deviceId)
+        }
+
     /** Returns the provisioned local device ID without creating or rotating identity material. */
     fun existingDeviceId(): String? = synchronized(PROCESS_LOCK) {
         if (!hasExistingIdentityFile()) return@synchronized null

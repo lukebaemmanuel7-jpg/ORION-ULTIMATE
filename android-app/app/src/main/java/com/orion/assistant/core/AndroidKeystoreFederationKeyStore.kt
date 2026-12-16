@@ -112,6 +112,23 @@ class AndroidKeystoreFederationKeyStore(context: Context) {
         return loadExistingKeyPair(alias(deviceId, "ecdh")).public.encoded.copyOf()
     }
 
+    /** Idempotent, narrowly scoped primitive for a journaled identity-retirement transaction. */
+    @Synchronized
+    internal fun deleteIdentityKeyMaterial(deviceId: String): Boolean =
+        synchronized(IDENTITY_LOCK) {
+            requireEcdhSupported()
+            validateDeviceId(deviceId)
+            val store = keyStore()
+            val signingAlias = alias(deviceId, "sign")
+            val agreementAlias = alias(deviceId, "ecdh")
+            runCatching {
+                if (store.containsAlias(signingAlias)) store.deleteEntry(signingAlias)
+                if (store.containsAlias(agreementAlias)) store.deleteEntry(agreementAlias)
+                !store.containsAlias(signingAlias) && !store.containsAlias(agreementAlias)
+            }.getOrDefault(false)
+        }
+
+
     fun deriveSharedSecret(deviceId: String, peerPublicKeyX509: ByteArray): ByteArray {
         requireEcdhSupported()
         validateDeviceId(deviceId)

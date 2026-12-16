@@ -15,10 +15,10 @@
 
 | ID | Blocage constaté | Cause | Résolution attendue | État |
 |---|---|---|---|---|
-| VOICE-01 | Wake Word toujours absent | Le projet possède une reconnaissance vocale déclenchée à la demande, pas de détecteur local permanent. Android SpeechRecognizer n'est pas un moteur de mot-clé fiable en écoute continue. | Choisir explicitement un moteur local et un modèle/licence compatibles Android + français; concevoir service visible, opt-in, notification persistante, arrêt immédiat et contrôles batterie/confidentialité; connecter le déclenchement au flux vocal existant puis au CORE unique. | BLOQUÉ — choix moteur/modèle/licence requis |
+| VOICE-01 | Wake Word toujours absent | sherpa-onnx KWS est le moteur candidat. Un modèle français communautaire 3,3M a été repéré, mais sa fiche le décrit pour des phrases de sécurité/détresse, pas comme modèle validé pour « ORION ». | Obtenir un modèle réellement adapté ou démontrer par évaluation que le modèle accepte « ORION » avec un taux de faux réveils acceptable; vérifier licence, empreinte et compatibilité ARM64. Ensuite seulement, intégrer un service microphone opt-in, notification persistante, arrêt immédiat, limites thermiques/batterie et raccordement au flux vocal CORE. | BLOQUÉ — modèle français non approuvé; service non créé |
 | SYNC-01 | Synchronisation inter-appareils non validée en réel | Aucun second appareil ORION appairé, pair actif, endpoint HTTPS opérationnel ni ACK signé réel disponible pour test. | Appairer un second appareil via le protocole de fédération existant, configurer endpoint HTTPS, effectuer livraison puis vérifier ACK/signature/transcript. | BLOQUÉ — environnement externe requis |
 | SYNC-02 | Confiance TLS de transport limitée au trust système | Le transport utilise le socket factory SSL système; aucune configuration de confiance personnalisée ORION/client-certificate n'a été confirmée. | Décider si le trust système suffit au modèle de menace; sinon concevoir et tester une politique de confiance explicite sans désactiver la validation TLS. | À DÉCIDER / À TESTER |
-| VAULT-01 | Suppression complète de l'identité indisponible | Le CORE ne fournit pas de primitive `deleteIdentity()`; révocation de pair ≠ suppression d'identité locale. | Définir une procédure de destruction/rotation sûre et atomique de l'identité, puis implémenter API CORE + confirmation + tests de récupération/échec. | BLOQUÉ — contrat CORE à définir |
+| VAULT-01 | Suppression complète de l'identité indisponible | Une primitive interne supprime désormais les deux alias Keystore exacts de signature/ECDH, mais aucun orchestrateur transactionnel n'est relié à elle. Les stores de confiance, outbox, journal et replay ont leurs propres clés/fichiers. | Ajouter un journal durable, inventaire de tous les stores, blocage fédération, politique de conservation/purge explicite, suppression AtomicFile base + backup, reprise idempotente et tests d'interruption. Ne pas exposer l'action avant ces preuves. | PARTIEL — primitive de clés intégrée; retrait effectif non disponible |
 
 ## C. Validation et livraison
 
@@ -131,3 +131,10 @@ Le shell est un premier déblocage de structure, pas une interface métier enti�
 - La procédure exige un inventaire, arrêt des nouvelles opérations fédérées, journal transactionnel reprenable, suppression vérifiée des alias Keystore et des fichiers associés, et gestion distincte des états de confiance/synchronisation.
 - La révocation distante de l'identité locale n'est pas garantie par le protocole actuel; aucune réussite distante ne doit être prétendue sans ACK signé.
 - **Statut : CONTRAT DÉFINI / API DE SUPPRESSION NON IMPLÉMENTÉE.** Aucune donnée ni clé n'a été supprimée.
+
+
+### Déblocage ciblé — 16 décembre 2026
+
+- **Identité :** ajout d'une primitive interne idempotente deleteIdentityKeyMaterial(deviceId) qui cible uniquement les alias Android Keystore de signature et ECDH de cette identité et vérifie leur absence. Elle n'est appelée par aucun parcours utilisateur et ne touche pas aux données personnelles. L'orchestrateur transactionnel, le fichier AtomicFile, les stores fédérés et les tests de reprise restent à implémenter.
+- **Wake Word :** audit documentaire d'un candidat KWS français. Sa fiche le destine à des phrases de sécurité/détresse; elle ne valide pas « ORION ». Aucun modèle embarqué et aucun service microphone créé. Le service reste bloqué jusqu'à validation acoustique adaptée.
+- **Validation :** source uniquement. Aucun build, test, téléchargement de modèle, activation micro ou suppression d'identité exécuté.
