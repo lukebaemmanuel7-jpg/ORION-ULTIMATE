@@ -13,8 +13,11 @@ préserver la RAM d'un téléphone Android d'entrée/milieu de gamme.
 - Les résultats enfants sont transmis à l'agent parent pour synthèse.
 - QA-01 est indépendant, ne délègue pas et exige un verdict JSON structuré.
 - Une mission n'est marquée COMPLETED que si QA-01 retourne PASS.
-- Les agents n'inventent pas l'exécution d'outils. Les capacités concrètes restent celles
-  réellement raccordées au runtime et protégées par les permissions existantes.
+- Les agents peuvent demander des compétences en lecture seule (mémoire, recherche Web,
+  document sélectionné, rappels, état du modèle et de l'appareil). Chaque demande passe par
+  le registre de compétences et ses autorisations explicites; les compétences non accordées
+  ou hors liste sont refusées. Les agents n'inventent pas l'exécution d'outils. Les capacités
+  concrètes restent celles réellement raccordées au runtime.
 
 ## Persistance et confidentialité
 
