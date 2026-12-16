@@ -180,7 +180,15 @@ class AdaptiveQwenManager:
                     # can retry safely if process termination itself fails.
                     self._stop_active()
                     raise
-                self._stop_active()
+                self._last_error = f"Inférence principale: {type(generation_error).__name__}: {generation_error}"
+                try:
+                    self._stop_active()
+                except Exception as cleanup_error:
+                    self._last_error += f"; arrêt du moteur principal: {type(cleanup_error).__name__}"
+                    raise RuntimeError(
+                        "Le moteur principal a échoué et son arrêt n'est pas confirmé; "
+                        "le moteur de secours ne sera pas démarré."
+                    ) from cleanup_error
                 try:
                     self._activate(self.fallback)
                     return self._client.generate(prompt)
