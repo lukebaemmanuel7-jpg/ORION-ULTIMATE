@@ -53,9 +53,25 @@ class OrionStatisticsEngine(
             sorted.size, sum.stripTrailingZeros(), mean.stripTrailingZeros(),
             median.stripTrailingZeros(), min.stripTrailingZeros(), max.stripTrailingZeros(),
             max.subtract(min, mathContext).stripTrailingZeros(), variance.stripTrailingZeros(),
-            variance.sqrt(mathContext).stripTrailingZeros(), median(lower).stripTrailingZeros(),
+            squareRoot(variance).stripTrailingZeros(), median(lower).stripTrailingZeros(),
             median(upper).stripTrailingZeros()
         )
+    }
+
+    // Newton iteration avoids relying on BigDecimal.sqrt(), which is unavailable
+    // on some Android API levels supported by this application.
+    private fun squareRoot(value: BigDecimal): BigDecimal {
+        if (value.signum() == 0) return BigDecimal.ZERO
+        val adjustedExponent = value.precision() - value.scale() - 1
+        var estimate = BigDecimal.ONE.scaleByPowerOfTen(Math.floorDiv(adjustedExponent, 2))
+        val two = BigDecimal.valueOf(2L)
+        repeat(100) {
+            val next = estimate.add(value.divide(estimate, mathContext), mathContext)
+                .divide(two, mathContext)
+            if (next.compareTo(estimate) == 0) return next
+            estimate = next
+        }
+        return estimate
     }
 
     private fun median(sorted: List<BigDecimal>): BigDecimal {
