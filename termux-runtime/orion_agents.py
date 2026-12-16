@@ -269,8 +269,8 @@ class OrionAgentSwarm:
         clean = str(prompt).strip()
         if not clean or len(clean)>5000: raise ValueError("Mission vide ou trop volumineuse.")
         selected = list(team_ids or self._select_teams(clean))
-        if not selected or len(selected)>4 or any(t not in _TEAM_MISSIONS or t=="qa-01" for t in selected):
-            raise ValueError("Sélection d'équipes invalide (maximum quatre équipes de développement).")
+        if not selected or len(selected)>9 or len(set(selected)) != len(selected) or any(t not in _TEAM_MISSIONS or t=="qa-01" for t in selected):
+            raise ValueError("Sélection d'équipes invalide (maximum neuf équipes de développement).")
         mission_id = str(uuid.uuid4()); self.last_mission=mission_id
         budget=[self.MAX_TOTAL_CALLS]
         results=[]
