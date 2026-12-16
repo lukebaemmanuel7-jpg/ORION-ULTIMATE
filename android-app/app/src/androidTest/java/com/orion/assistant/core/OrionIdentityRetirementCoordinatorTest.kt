@@ -26,7 +26,7 @@ class OrionIdentityRetirementCoordinatorTest {
         AtomicFile(journalFile).delete()
         File(journalFile.absolutePath + ".bak").delete()
         listOf(gateFile, File(gateFile.absolutePath + ".bak"), File(gateFile.absolutePath + ".new"))
-            .forEach(File::delete)
+            .forEach { it.delete() }
         backend = FakeBackend()
         coordinator = OrionIdentityRetirementCoordinator(context, backend)
     }
@@ -36,7 +36,7 @@ class OrionIdentityRetirementCoordinatorTest {
         AtomicFile(journalFile).delete()
         File(journalFile.absolutePath + ".bak").delete()
         listOf(gateFile, File(gateFile.absolutePath + ".bak"), File(gateFile.absolutePath + ".new"))
-            .forEach(File::delete)
+            .forEach { it.delete() }
     }
 
     @Test
