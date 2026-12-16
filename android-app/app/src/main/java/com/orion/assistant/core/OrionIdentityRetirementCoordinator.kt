@@ -50,9 +50,7 @@ class OrionIdentityRetirementCoordinator(
         require(typedConfirmation == CONFIRMATION) { "Confirmation exacte requise." }
         require(deviceId.matches(Regex("[A-Za-z0-9._-]{8,80}"))) { "Identifiant invalide." }
         val existing = readState()
-        if (existing != null && existing.stage !in setOf(
-                OrionIdentityRetirementStage.VERIFIED, OrionIdentityRetirementStage.INCOMPLETE
-            )) {
+        if (existing != null && existing.stage != OrionIdentityRetirementStage.VERIFIED) {
             require(existing.deviceId == deviceId) { "Une autre transaction est déjà en cours." }
             return resume(existing)
         }
