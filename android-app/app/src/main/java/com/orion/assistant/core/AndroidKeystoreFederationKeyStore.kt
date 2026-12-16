@@ -25,11 +25,13 @@ import javax.crypto.KeyAgreement
  * protocol boundary as fixed-width 64-byte r||s values with low-S normalization.
  */
 class AndroidKeystoreFederationKeyStore(context: Context) {
-    private val aliasNamespace = context.applicationContext.packageName
+    private val appContext = context.applicationContext
+    private val aliasNamespace = appContext.packageName
+    private val federationGate = AndroidOrionFederationGate(appContext)
 
-    @Synchronized
     fun createOrLoadIdentity(deviceId: String, displayName: String): OrionFederatedDevice =
-        synchronized(IDENTITY_LOCK) {
+        synchronized(OrionFederationProcessLock.LOCK) {
+            federationGate.requireOpen()
             requireEcdhSupported()
             validateDeviceId(deviceId)
             require(displayName.length in 1..80 && displayName.none { it.code < 0x20 || it.code == 0x7f })
@@ -57,7 +59,9 @@ class AndroidKeystoreFederationKeyStore(context: Context) {
             ).also { require(it.isValid()) { "Identité Android Keystore invalide." } }
         }
 
-    fun loadIdentity(deviceId: String, displayName: String): OrionFederatedDevice {
+    fun loadIdentity(deviceId: String, displayName: String): OrionFederatedDevice =
+        synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         requireEcdhSupported()
         validateDeviceId(deviceId)
         require(displayName.length in 1..80 && displayName.none { it.code < 0x20 || it.code == 0x7f })
@@ -74,7 +78,9 @@ class AndroidKeystoreFederationKeyStore(context: Context) {
         ).also { require(it.isValid()) { "Identité Android Keystore invalide." } }
     }
 
-    fun sign(deviceId: String, message: ByteArray): ByteArray {
+    fun sign(deviceId: String, message: ByteArray): ByteArray =
+        synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         validateDeviceId(deviceId)
         require(message.isNotEmpty() && message.size <= MAX_SIGNED_BYTES)
         val privateKey = loadExistingPrivateKey(alias(deviceId, "sign"))
@@ -105,17 +111,17 @@ class AndroidKeystoreFederationKeyStore(context: Context) {
         }
     }
 
-    @Synchronized
-    fun keyAgreementPublicKey(deviceId: String): ByteArray {
-        requireEcdhSupported()
-        validateDeviceId(deviceId)
-        return loadExistingKeyPair(alias(deviceId, "ecdh")).public.encoded.copyOf()
-    }
+    fun keyAgreementPublicKey(deviceId: String): ByteArray =
+        synchronized(OrionFederationProcessLock.LOCK) {
+            federationGate.requireOpen()
+            requireEcdhSupported()
+            validateDeviceId(deviceId)
+            loadExistingKeyPair(alias(deviceId, "ecdh")).public.encoded.copyOf()
+        }
 
     /** Idempotent, narrowly scoped primitive for a journaled identity-retirement transaction. */
-    @Synchronized
     internal fun deleteIdentityKeyMaterial(deviceId: String): Boolean =
-        synchronized(IDENTITY_LOCK) {
+        synchronized(OrionFederationProcessLock.LOCK) {
             requireEcdhSupported()
             validateDeviceId(deviceId)
             val store = keyStore()
@@ -129,14 +135,16 @@ class AndroidKeystoreFederationKeyStore(context: Context) {
         }
 
 
-    internal fun hasIdentityKeyMaterial(deviceId: String): Boolean = synchronized(IDENTITY_LOCK) {
+    internal fun hasIdentityKeyMaterial(deviceId: String): Boolean = synchronized(OrionFederationProcessLock.LOCK) {
         validateDeviceId(deviceId)
         val store = keyStore()
         store.containsAlias(alias(deviceId, "sign")) ||
             store.containsAlias(alias(deviceId, "ecdh"))
     }
 
-    fun deriveSharedSecret(deviceId: String, peerPublicKeyX509: ByteArray): ByteArray {
+    fun deriveSharedSecret(deviceId: String, peerPublicKeyX509: ByteArray): ByteArray =
+        synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         requireEcdhSupported()
         validateDeviceId(deviceId)
         require(peerPublicKeyX509.size in 80..256)
@@ -157,7 +165,8 @@ class AndroidKeystoreFederationKeyStore(context: Context) {
         senderDeviceId: String,
         recipientDeviceId: String,
         keyVersion: Int
-    ): ByteArray {
+    ): ByteArray = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         require(localDevice.isValid() && peerDevice.isValid())
         require(localDevice.protocolVersion == 2 && peerDevice.protocolVersion == 2)
         require(localDevice.keyAgreementPublicKey.contentEquals(
@@ -187,10 +196,16 @@ class AndroidKeystoreFederationKeyStore(context: Context) {
     }
 
     fun signingKeyHardwareBacked(deviceId: String): Boolean =
-        isHardwareBacked(loadExistingPrivateKey(alias(deviceId, "sign")))
+        synchronized(OrionFederationProcessLock.LOCK) {
+            federationGate.requireOpen()
+            isHardwareBacked(loadExistingPrivateKey(alias(deviceId, "sign")))
+        }
 
     fun agreementKeyHardwareBacked(deviceId: String): Boolean =
-        isHardwareBacked(loadExistingPrivateKey(alias(deviceId, "ecdh")))
+        synchronized(OrionFederationProcessLock.LOCK) {
+            federationGate.requireOpen()
+            isHardwareBacked(loadExistingPrivateKey(alias(deviceId, "ecdh")))
+        }
 
     private fun isHardwareBacked(privateKey: PrivateKey): Boolean {
         val factory = KeyFactory.getInstance(privateKey.algorithm, ANDROID_KEYSTORE)
@@ -317,7 +332,6 @@ class AndroidKeystoreFederationKeyStore(context: Context) {
     }
 
     companion object {
-        private val IDENTITY_LOCK = Any()
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val CURVE = "secp256r1"
         private const val MAX_SIGNED_BYTES = 6 * 1024 * 1024
