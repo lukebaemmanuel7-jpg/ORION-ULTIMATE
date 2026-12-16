@@ -23,25 +23,29 @@ done
 TMP_HOME="$(mktemp -d)" || exit 31
 OTHER_HOME=""
 LINK_HOME=""
+WIDGET_HOME=""
 cleanup() {
   rm -rf "$TMP_HOME"
   [[ -z "$OTHER_HOME" ]] || rm -rf "$OTHER_HOME"
   [[ -z "$LINK_HOME" ]] || rm -rf "$LINK_HOME"
+  [[ -z "$WIDGET_HOME" ]] || rm -rf "$WIDGET_HOME"
 }
 trap cleanup EXIT
 HOME="$TMP_HOME" bash install_orion_shortcut.sh >/dev/null || exit 32
 HOME="$TMP_HOME" bash install_orion_shortcut.sh >/dev/null || exit 33
 bash -n "$TMP_HOME/.shortcuts/ORION.sh" || exit 34
 
-# Validate the deployed-runtime Termux:Widget installer without requiring Android.
-mkdir -p "$TMP_HOME/.orion/bin"
-printf '%s\n' '#!/bin/sh' 'exit 0' > "$TMP_HOME/.orion/bin/orion"
-chmod 700 "$TMP_HOME/.orion/bin/orion"
-HOME="$TMP_HOME" bash install_orion_widget.sh >/dev/null || exit 42
-HOME="$TMP_HOME" bash install_orion_widget.sh >/dev/null || exit 43
-bash -n "$TMP_HOME/.shortcuts/ORION.sh" || exit 44
-bash -n "$TMP_HOME/.shortcuts/tasks/ORION-status.sh" || exit 45
-bash -n "$TMP_HOME/.shortcuts/tasks/ORION-stop.sh" || exit 46
+# Validate the deployed-runtime Termux:Widget installer in an isolated HOME.
+# Its managed shortcut has a distinct marker from the generic launcher installer.
+WIDGET_HOME="$(mktemp -d)" || exit 42
+mkdir -p "$WIDGET_HOME/.orion/bin"
+printf '%s\n' '#!/bin/sh' 'exit 0' > "$WIDGET_HOME/.orion/bin/orion"
+chmod 700 "$WIDGET_HOME/.orion/bin/orion"
+HOME="$WIDGET_HOME" bash install_orion_widget.sh >/dev/null || exit 43
+HOME="$WIDGET_HOME" bash install_orion_widget.sh >/dev/null || exit 44
+bash -n "$WIDGET_HOME/.shortcuts/ORION.sh" || exit 45
+bash -n "$WIDGET_HOME/.shortcuts/tasks/ORION-status.sh" || exit 46
+bash -n "$WIDGET_HOME/.shortcuts/tasks/ORION-stop.sh" || exit 49
 
 OTHER_HOME="$(mktemp -d)" || exit 35
 mkdir -p "$OTHER_HOME/.shortcuts"
