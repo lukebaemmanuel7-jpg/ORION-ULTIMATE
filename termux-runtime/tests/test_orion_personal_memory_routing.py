@@ -55,6 +55,31 @@ class PersonalMemoryRoutingTests(unittest.TestCase):
             finally:
                 runtime.close()
 
+    def test_hyphenated_remember_me_phrase_is_routed_to_core(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = self.make_runtime(root, enabled=True)
+            try:
+                response = runtime.respond("Retiens-moi que je préfère le français")
+                self.assertIn("enregistrée", response)
+                records = runtime.memory.repository.search(domains={"PERSONAL"}, limit=10)
+                self.assertTrue(any("préfère le français" in item.content for item in records))
+            finally:
+                runtime.close()
+
+    def test_memory_deletion_request_fails_closed_without_removing_records(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = self.make_runtime(root, enabled=True)
+            try:
+                self.assertTrue(runtime.memory.remember_explicit_personal(
+                    "Je préfère le français", explicitly_requested=True
+                ))
+                response = runtime.respond("Efface toute ma mémoire personnelle")
+                self.assertIn("Aucune donnée n'a été supprimée", response)
+                records = runtime.memory.repository.search(domains={"PERSONAL"}, limit=10)
+                self.assertEqual(1, len(records))
+            finally:
+                runtime.close()
+
 
 if __name__ == "__main__":
     unittest.main()
