@@ -47,6 +47,7 @@ import com.orion.assistant.core.OrionStatisticsCapability
 import com.orion.assistant.core.OrionTaskManager
 import com.orion.assistant.core.OrionTaskState
 import com.orion.assistant.core.OrionTaskPriority
+import com.orion.assistant.core.OrionTaskCapabilities
 import com.orion.assistant.core.OrionCapabilityPermission
 import com.orion.assistant.core.OrionRuntimeProfileCapability
 import com.orion.assistant.core.OrionModelRouterDiagnosticsCapability
