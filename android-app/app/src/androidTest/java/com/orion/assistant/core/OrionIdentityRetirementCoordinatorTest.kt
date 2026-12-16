@@ -88,7 +88,8 @@ class OrionIdentityRetirementCoordinatorTest {
         val first = coordinator.retire(
             DEVICE_ID, OrionIdentityRetirementCoordinator.CONFIRMATION
         )
-        val second = coordinator.retire(
+        // A fresh coordinator instance must observe the same durable transaction.
+        val second = OrionIdentityRetirementCoordinator(context, backend).retire(
             DEVICE_ID, OrionIdentityRetirementCoordinator.CONFIRMATION
         )
         assertEquals(OrionIdentityRetirementStage.VERIFIED, first.stage)
