@@ -76,3 +76,11 @@ Le shell est un premier déblocage de structure, pas une interface métier enti�
 - Motif : les requêtes émises par un Service Worker ne passent pas par le `WebViewClient` de la page. Sans client dédié, les ressources locales de l'origine `appassets` risquent de ne pas être résolues pendant les fetchs du worker.
 - PWA-03 reste **CODE MODIFIÉ / RUNTIME NON VÉRIFIÉ** : l'enregistrement, l'installation, le cache et le fonctionnement hors ligne doivent encore être confirmés sur appareil Android.
 - Aucun build ni test n'a été lancé.
+
+
+### Icônes PWA intégrées — 16 décembre 2026
+
+- `9176c67` ajoute `icon-192.png` (192 × 192) et `icon-512.png` (512 × 512) dans `android-app/app/src/main/assets/`.
+- Les deux fichiers sont de véritables PNG indexés avec dimensions encodées dans IHDR; les en-têtes Base64 relus depuis GitHub commencent par la signature PNG standard. Le manifeste référence déjà ces deux chemins.
+- **Limite visuelle à noter :** les PNG intégrés sont une interprétation raster simplifiée à deux couleurs du symbole orbital (fond sombre + cyan), pas un rendu pixel-identique du SVG maître. Une génération fidèle depuis `icon-source.svg` reste préférable avant publication finale.
+- PWA-02 passe à **ASSETS PRÉSENTS / CONFORMITÉ VISUELLE À FINALISER**. L'affichage, l'installation PWA et les icônes adaptatives n'ont pas été testés sur appareil.
