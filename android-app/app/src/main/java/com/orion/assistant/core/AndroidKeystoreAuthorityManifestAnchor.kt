@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.security.KeyFactory
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -178,7 +179,14 @@ class AndroidKeystoreAuthorityManifestAnchor(
         federationGate.requireOpen()
         val base = file.baseFile
         val backup = java.io.File(base.absolutePath + ".bak")
-        if (!base.exists() && !backup.exists()) return@synchronized StorageStatus.NOT_PROVISIONED
+        val pending = java.io.File(base.absolutePath + ".new")
+        val baseExists = Files.exists(base.toPath(), LinkOption.NOFOLLOW_LINKS)
+        val backupExists = Files.exists(backup.toPath(), LinkOption.NOFOLLOW_LINKS)
+        if (Files.exists(pending.toPath(), LinkOption.NOFOLLOW_LINKS)) return@synchronized StorageStatus.INVALID
+        if (!baseExists && !backupExists) {
+            return@synchronized if (existingKey() == null) StorageStatus.NOT_PROVISIONED
+            else StorageStatus.INVALID
+        }
         if (runCatching { readState() }.isSuccess) StorageStatus.VALID else StorageStatus.INVALID
     }
     fun snapshot(): Snapshot? = synchronized(OrionFederationProcessLock.LOCK) {
@@ -327,7 +335,15 @@ class AndroidKeystoreAuthorityManifestAnchor(
     }.getOrNull()
 
     private fun readStateOrNull(): State? {
-        if (!file.baseFile.exists() && !java.io.File(file.baseFile.absolutePath + ".bak").exists()) {
+        val base = file.baseFile
+        val backup = java.io.File(base.absolutePath + ".bak")
+        val pending = java.io.File(base.absolutePath + ".new")
+        require(!Files.exists(pending.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            "Écriture interrompue de l'ancre d'autorité."
+        }
+        if (!Files.exists(base.toPath(), LinkOption.NOFOLLOW_LINKS) &&
+            !Files.exists(backup.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            require(existingKey() == null) { "Ancre d'autorité absente alors que sa clé Keystore existe." }
             return null
         }
         return readState()
@@ -336,8 +352,12 @@ class AndroidKeystoreAuthorityManifestAnchor(
     private fun readState(): State {
         val base = file.baseFile
         val backup = java.io.File(base.absolutePath + ".bak")
-        require((!base.exists() || base.isFile) && !Files.isSymbolicLink(base.toPath()) &&
-            (!backup.exists() || backup.isFile) && !Files.isSymbolicLink(backup.toPath()))
+        val pending = java.io.File(base.absolutePath + ".new")
+        require(!Files.exists(pending.toPath(), LinkOption.NOFOLLOW_LINKS))
+        val baseExists = Files.exists(base.toPath(), LinkOption.NOFOLLOW_LINKS)
+        val backupExists = Files.exists(backup.toPath(), LinkOption.NOFOLLOW_LINKS)
+        require((!baseExists || Files.isRegularFile(base.toPath(), LinkOption.NOFOLLOW_LINKS)) &&
+            (!backupExists || Files.isRegularFile(backup.toPath(), LinkOption.NOFOLLOW_LINKS)))
         val encrypted = file.openRead().use { it.readBytes() }
         require(encrypted.size in (MAGIC.size + NONCE_BYTES + TAG_BYTES + 16)..MAX_FILE_BYTES)
         require(encrypted.copyOfRange(0, MAGIC.size).contentEquals(MAGIC))
