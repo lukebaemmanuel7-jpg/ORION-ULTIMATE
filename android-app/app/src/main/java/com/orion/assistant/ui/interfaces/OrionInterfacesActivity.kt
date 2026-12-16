@@ -107,7 +107,7 @@ class OrionInterfacesActivity : Activity() {
             "vault" -> Screen.VAULT
             "sync" -> Screen.SYNC
             "modules" -> Screen.MODULES
-            "sync", "settings", "reglages" -> Screen.SETTINGS
+            "settings", "reglages" -> Screen.SETTINGS
             "profile", "federation" -> Screen.PROFILE
             "messages" -> Screen.MESSAGES
             "workbench", "atelier" -> Screen.WORKBENCH
@@ -116,6 +116,12 @@ class OrionInterfacesActivity : Activity() {
             else -> null
         }
         target?.let(::showScreen)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra("orion_open_tab")?.let(::navigateTo)
     }
 
     /** Rebuilds the currently selected interface from the latest CORE-backed state. */
@@ -145,7 +151,9 @@ class OrionInterfacesActivity : Activity() {
                 }
                 target?.let(::showScreen)
             }
-            Screen.MESSAGES -> OrionMessagesInterface.build(this)
+            Screen.MESSAGES -> OrionMessagesInterface.build(this) {
+                reloadCurrentScreen()
+            }
             Screen.WORKBENCH -> OrionWorkbenchInterface.build(this)
             Screen.MEETING -> OrionMeetingInterface.build(this)
             Screen.MODULES -> OrionModulesInterface.build(this)
