@@ -36,6 +36,7 @@ class OrionIdentityRetirementCoordinatorTest {
     fun tearDown() {
         AtomicFile(journalFile).delete()
         File(journalFile.absolutePath + ".bak").delete()
+        File(journalFile.absolutePath + ".new").delete()
         listOf(gateFile, File(gateFile.absolutePath + ".bak"), File(gateFile.absolutePath + ".new"))
             .forEach { it.delete() }
     }
