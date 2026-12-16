@@ -1,0 +1,123 @@
+package com.orion.assistant.core
+
+import android.util.AtomicFile
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+@RunWith(AndroidJUnit4::class)
+class OrionIdentityRetirementCoordinatorTest {
+    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private val journalFile get() = File(context.noBackupFilesDir, "orion-identity-retirement.txn")
+    private lateinit var backend: FakeBackend
+    private lateinit var coordinator: OrionIdentityRetirementCoordinator
+
+    @Before
+    fun setUp() {
+        AtomicFile(journalFile).delete()
+        File(journalFile.absolutePath + ".bak").delete()
+        backend = FakeBackend()
+        coordinator = OrionIdentityRetirementCoordinator(context, backend)
+    }
+
+    @After
+    fun tearDown() {
+        AtomicFile(journalFile).delete()
+        File(journalFile.absolutePath + ".bak").delete()
+    }
+
+    @Test
+    fun exactConfirmationIsRequiredBeforeAnyBackendOperation() {
+        assertThrows(IllegalArgumentException::class.java) {
+            coordinator.retire(DEVICE_ID, "retirer identité")
+        }
+        assertFalse(backend.blocked)
+        assertEquals(0, backend.operations)
+    }
+
+    @Test
+    fun retirementPersistsVerifiedStateAndIsIdempotent() {
+        val first = coordinator.retire(
+            DEVICE_ID, OrionIdentityRetirementCoordinator.CONFIRMATION
+        )
+        val second = coordinator.retire(
+            DEVICE_ID, OrionIdentityRetirementCoordinator.CONFIRMATION
+        )
+        assertEquals(OrionIdentityRetirementStage.VERIFIED, first.stage)
+        assertEquals(first, second)
+        assertTrue(backend.blocked)
+        assertEquals(6, backend.operations)
+    }
+
+    @Test
+    fun incompleteRetirementCanResumeFromPersistedJournal() {
+        backend.failKeyRemovalOnce = true
+        assertThrows(IllegalStateException::class.java) {
+            coordinator.retire(DEVICE_ID, OrionIdentityRetirementCoordinator.CONFIRMATION)
+        }
+        assertEquals(OrionIdentityRetirementStage.INCOMPLETE, coordinator.current()?.stage)
+        val resumed = coordinator.resumePending()
+        assertEquals(OrionIdentityRetirementStage.VERIFIED, resumed?.stage)
+        assertTrue(backend.blocked)
+    }
+
+    @Test
+    fun corruptJournalClosesFederationBeforeReportingRecoveryError() {
+        journalFile.writeBytes(byteArrayOf(0x01, 0x02, 0x03))
+        assertThrows(IllegalStateException::class.java) { coordinator.current() }
+        assertTrue(backend.blocked)
+    }
+
+    private class FakeBackend : OrionIdentityRetirementBackend {
+        var blocked = false
+        var operations = 0
+        var failKeyRemovalOnce = false
+
+        override fun blockFederation(): Boolean {
+            blocked = true
+            operations++
+            return true
+        }
+
+        override fun awaitFederationIdle(): Boolean {
+            operations++
+            return blocked
+        }
+
+        override fun removeIdentityKeys(deviceId: String): Boolean {
+            operations++
+            if (failKeyRemovalOnce) {
+                failKeyRemovalOnce = false
+                return false
+            }
+            return blocked
+        }
+
+        override fun removeDeviceIdAndBackup(deviceId: String): Boolean {
+            operations++
+            return blocked
+        }
+
+        override fun removeFederationStores(): Boolean {
+            operations++
+            return blocked
+        }
+
+        override fun verifyNoFederationIdentity(deviceId: String): Boolean {
+            operations++
+            return blocked
+        }
+    }
+
+    private companion object {
+        const val DEVICE_ID = "android-12345678"
+    }
+}
