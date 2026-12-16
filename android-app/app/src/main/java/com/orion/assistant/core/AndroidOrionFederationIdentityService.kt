@@ -64,7 +64,16 @@ class AndroidOrionFederationIdentityService(context: Context) {
         }
     }
 
-    fun signatureVerifier(): OrionSignatureVerifier = keyStore.signatureVerifier()
+    fun signatureVerifier(): OrionSignatureVerifier {
+        federationGate.requireOpen()
+        val delegate = keyStore.signatureVerifier()
+        return OrionSignatureVerifier { device, message, signature ->
+            runCatching {
+                federationGate.requireOpen()
+                delegate.verify(device, message, signature)
+            }.getOrDefault(false)
+        }
+    }
 
     fun peerTrustStore(): AndroidKeystorePeerTrustStore {
         federationGate.requireOpen()
@@ -129,6 +138,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
 
     /** Retry disk cleanup only when a permanent trust tombstone already exists. */
     fun retryRevokedPeerCleanup(deviceId: String): Boolean {
+        if (runCatching { federationGate.requireOpen() }.isFailure) return false
         val tombstoned = runCatching {
             peerTrustStore.listTrustedPeers().singleOrNull {
                 it.device.deviceId == deviceId
@@ -187,12 +197,16 @@ class AndroidOrionFederationIdentityService(context: Context) {
     }
 
     /** Application-scoped ACK verifier with pinned identity, scoped consent and durable replay checks. */
-    fun syncAckVerifier(): OrionSyncAckVerifier =
-        AndroidOrionSyncAckVerifier(appContext, this)
+    fun syncAckVerifier(): OrionSyncAckVerifier {
+        federationGate.requireOpen()
+        return AndroidOrionSyncAckVerifier(appContext, this)
+    }
 
     /** Verifies signed Termux revocation ACKs against pinned peer identity and durable replay state. */
-    fun federationRevocationAckVerifier(): AndroidOrionFederationRevocationAckVerifier =
-        AndroidOrionFederationRevocationAckVerifier(appContext, this)
+    fun federationRevocationAckVerifier(): AndroidOrionFederationRevocationAckVerifier {
+        federationGate.requireOpen()
+        return AndroidOrionFederationRevocationAckVerifier(appContext, this)
+    }
 
     /** Dedicated encrypted outbox for explicitly approved signed peer-revocation events. */
     fun federationRevocationOutbox(): OrionFederationRevocationOutbox {
@@ -374,14 +388,19 @@ class AndroidOrionFederationIdentityService(context: Context) {
         )
     }
 
-    fun signingKeyHardwareBacked(identity: OrionFederatedDevice): Boolean =
-        keyStore.signingKeyHardwareBacked(identity.deviceId)
+    fun signingKeyHardwareBacked(identity: OrionFederatedDevice): Boolean {
+        federationGate.requireOpen()
+        return keyStore.signingKeyHardwareBacked(identity.deviceId)
+    }
 
-    fun agreementKeyHardwareBacked(identity: OrionFederatedDevice): Boolean =
-        keyStore.agreementKeyHardwareBacked(identity.deviceId)
+    fun agreementKeyHardwareBacked(identity: OrionFederatedDevice): Boolean {
+        federationGate.requireOpen()
+        return keyStore.agreementKeyHardwareBacked(identity.deviceId)
+    }
 
     /** Loads existing local identity keys without creating or rotating any identity material. */
     fun existingIdentity(): OrionFederatedDevice? = runCatching {
+        federationGate.requireOpen()
         val deviceId = existingDeviceId() ?: return@runCatching null
         keyStore.loadIdentity(deviceId, "ORION")
     }.getOrNull()
