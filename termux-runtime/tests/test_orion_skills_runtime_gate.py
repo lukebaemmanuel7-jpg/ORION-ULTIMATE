@@ -51,7 +51,7 @@ class SkillPermissionGateTests(unittest.TestCase):
             runtime.set_skill_enabled("model.status", False)
             result = runtime.request("model.status", {}, request_id="request-0004")
             self.assertEqual(result.status, "rejected")
-            self.assertEqual(result.message, "SKILL_PERMISSION_REQUIRED")
+            self.assertEqual(result.message, "SKILL_UNAVAILABLE")
             self.assertEqual(calls, [])
 
     def test_missing_adapter_prevents_grant(self):
