@@ -74,6 +74,50 @@ class TermuxAutomationTests(unittest.TestCase):
                                   lambda _: True, now_ms=901000)
         self.assertEqual("skipped", runs[0].status)
 
+    def test_permission_revoked_after_dispatch_blocks_handler_execution(self):
+        checks = {"count": 0}
+        calls = []
+        def permission_check(_capability):
+            checks["count"] += 1
+            return checks["count"] <= 2
+
+        runtime = OrionTermuxSkillsRuntime(
+            Path(self.temp.name) / "permission-race",
+            handlers={SkillCapability.DEVICE_STATUS: lambda args: calls.append(args) or "device ok"},
+            permission_check=permission_check,
+        )
+        runtime.grant_skill("device.status")
+        response = runtime.request("device.status")
+        self.assertEqual("failed", response.status)
+        self.assertEqual([], calls)
+        self.assertEqual(3, checks["count"])
+
+    def test_disabled_skill_cannot_be_requested_directly(self):
+        runtime = OrionTermuxSkillsRuntime(
+            Path(self.temp.name) / "disabled-skill",
+            handlers={SkillCapability.DEVICE_STATUS: lambda args: self.fail("disabled handler ran")},
+            permission_check=lambda _: True,
+        )
+        runtime.grant_skill("device.status")
+        runtime.set_skill_enabled("device.status", False)
+        response = runtime.request("device.status")
+        self.assertEqual("rejected", response.status)
+        self.assertEqual("SKILL_DISABLED", response.message)
+
+    def test_automation_skips_skill_disabled_after_rule_creation(self):
+        runtime = OrionTermuxSkillsRuntime(
+            Path(self.temp.name) / "disabled-automation",
+            handlers={SkillCapability.DEVICE_STATUS: lambda args: self.fail("disabled automation ran")},
+            permission_check=lambda _: True,
+        )
+        runtime.grant_skill("device.status")
+        rule = runtime.automation.create("device.status", 15, now_ms=1000)
+        runtime.set_skill_enabled("device.status", False)
+        runs = runtime.run_due_automations(now_ms=901000)
+        self.assertEqual(1, len(runs))
+        self.assertEqual("skipped", runs[0].status)
+        self.assertEqual(rule.rule_id, runs[0].rule_id)
+
     def test_unified_runtime_routes_skills_and_runs_due_automation(self):
         runtime = OrionTermuxSkillsRuntime(
             Path(self.temp.name) / "runtime-data",

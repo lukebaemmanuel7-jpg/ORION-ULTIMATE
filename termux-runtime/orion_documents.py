@@ -258,12 +258,29 @@ def _translation_chunks(text: str, max_chars: int) -> list[str]:
     while start < len(text):
         end = min(len(text), start + max_chars)
         if end < len(text):
-            boundary = text.rfind(" ", start + max_chars // 2, end)
+            search_start = start + max_chars // 2
+            boundary = max(
+                text.rfind(mark, search_start, end)
+                for mark in ("\n", " ", "\t")
+            )
             if boundary > start:
                 end = boundary + 1
         chunks.append(text[start:end])
         start = end
     return chunks
+
+def _translate_chunks_preserving_separators(text: str, max_chars: int, translate) -> str:
+    """Translate bounded chunks while retaining their original whitespace separators."""
+    translated_parts = []
+    for chunk in _translation_chunks(text, max_chars):
+        separator = chunk[len(chunk.rstrip()):]
+        source = chunk[:-len(separator)] if separator else chunk
+        result = str(translate(source)).strip()
+        if not result:
+            raise RuntimeError("Translation provider returned an empty chunk.")
+        translated_parts.append(result + separator)
+    return "".join(translated_parts)
+
 
 class TranslationService:
     def __init__(self,provider=None,local_provider=None,max_input_characters=100_000,max_provider_chunk=3500):
@@ -280,24 +297,34 @@ class TranslationService:
                                      ("Texte vide, trop long ou langues invalides.",))
         if allow_external_provider and self.provider:
             try:
-                chunks=[self.provider.translate(text[i:i+self.max_provider_chunk],source_language,target_language)
-                        for i in range(0,len(text),self.max_provider_chunk)]
-                return TranslationResult(source_language,target_language,"\n".join(chunks)[:self.max_input_characters*2],
-                    TranslationQuality.PROVIDER_TRANSLATION,1,getattr(self.provider,"provider_id","configured-provider"))
+                translated = _translate_chunks_preserving_separators(
+                    text, self.max_provider_chunk,
+                    lambda chunk: self.provider.translate(
+                        chunk, source_language, target_language
+                    ),
+                )
+                return TranslationResult(
+                    source_language, target_language,
+                    translated[:self.max_input_characters * 2],
+                    TranslationQuality.PROVIDER_TRANSLATION, 1.0,
+                    getattr(self.provider, "provider_id", "configured-provider"),
+                )
             except Exception:
                 # Continue with the on-device model or labelled dictionary fallback.
                 pass
         if self.local_provider is not None:
             try:
-                chunks = _translation_chunks(text, self.max_provider_chunk)
-                translated = " ".join(
-                    self.local_provider.translate(chunk, source_language, target_language)
-                    for chunk in chunks
-                ).strip()
-                if not translated:
+                translated = _translate_chunks_preserving_separators(
+                    text, self.max_provider_chunk,
+                    lambda chunk: self.local_provider.translate(
+                        chunk, source_language, target_language
+                    ),
+                )
+                if not translated.strip():
                     raise RuntimeError("Local translation returned empty output.")
                 return TranslationResult(
-                    source_language, target_language, translated[:self.max_input_characters * 2],
+                    source_language, target_language,
+                    translated[:self.max_input_characters * 2],
                     TranslationQuality.LOCAL_MODEL_TRANSLATION, 1.0,
                     getattr(self.local_provider, "provider_id", "orion-local-model"),
                     ("Traduction générée par le modèle local; vérifiez les noms propres et les termes techniques.",),

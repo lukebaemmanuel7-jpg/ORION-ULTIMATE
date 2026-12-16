@@ -13,6 +13,13 @@ class FakeModel:
         return "Réponse locale de test."
 
 
+class FailingInferenceModel:
+    def health(self):
+        return True
+    def generate(self, _prompt):
+        raise RuntimeError("inference failed")
+
+
 class RuntimeIntegrationTests(unittest.TestCase):
     def test_federation_revocation_handler_requires_explicit_trust_and_signing_adapters(self):
         with tempfile.TemporaryDirectory() as root:
@@ -64,10 +71,61 @@ class RuntimeIntegrationTests(unittest.TestCase):
             model = FakeModel()
             runtime = OrionTermuxRuntime(root, model=model, search_provider=type("P", (), {"search": lambda *_: []})())
             status = runtime.status()
-            self.assertTrue(status["runtime"] == "ready")
+            self.assertEqual("degraded", status["runtime"])
+            self.assertEqual("unverified", status["model_status"]["inference"])
+            self.assertTrue(status["model_status"]["endpoint_reachable"])
+            self.assertFalse(status["model_status"]["available"])
+            self.assertIn("aucune inférence", status["readiness_reason"])
             self.assertFalse(status["voice_microphone_enabled"])
             self.assertFalse(status["background_daemon"])
             runtime.close()
+
+    def test_status_does_not_report_qwen_ready_after_inference_failure(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FailingInferenceModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})()
+            )
+            try:
+                self.assertTrue(runtime.status()["model_status"]["endpoint_reachable"])
+                runtime.respond("Explique brièvement la photosynthèse")
+                status = runtime.status()
+                self.assertFalse(status["model_status"]["available"])
+                self.assertEqual("failed", status["model_status"]["inference"])
+                self.assertFalse(status["model_local"])
+                self.assertEqual("degraded", status["runtime_state"])
+            finally:
+                runtime.close()
+
+    def test_status_records_successful_local_inference(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})()
+            )
+            try:
+                runtime.respond("Explique brièvement la photosynthèse")
+                status = runtime.status()
+                self.assertTrue(status["model_status"]["available"])
+                self.assertEqual("ok", status["model_status"]["inference"])
+            finally:
+                runtime.close()
+
+    def test_memory_skill_reports_local_adapter_separately_from_personal_opt_in(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})()
+            )
+            try:
+                skill = next(item for item in runtime.skill_catalog()
+                             if item["id"] == "memory.save_explicit")
+                self.assertTrue(skill["adapter_available"])
+                self.assertTrue(skill["platform_available"])
+                self.assertFalse(skill["permission_granted"])
+                self.assertTrue(skill["available"])
+            finally:
+                runtime.close()
 
     def test_federation_startup_diagnostics_are_exposed_without_provisioning_trust(self):
         with tempfile.TemporaryDirectory() as root:
@@ -355,6 +413,23 @@ class RuntimeIntegrationTests(unittest.TestCase):
             runtime.close()
 
 
+
+    def test_conversation_history_storage_failure_does_not_discard_core_response(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})(),
+                conversation_history_enabled=True,
+            )
+            try:
+                def fail_save(*_args, **_kwargs):
+                    raise OSError("storage unavailable")
+                runtime.memory.save_conversation_turn = fail_save
+                answer = runtime.respond("Explique la télécommunication.")
+                self.assertEqual("Réponse locale de test.", answer)
+                self.assertEqual("OSError", runtime.status()["conversation"]["history_error"])
+            finally:
+                runtime.close()
 
     def test_conversation_history_persists_across_runtime_restart(self):
         with tempfile.TemporaryDirectory() as root:

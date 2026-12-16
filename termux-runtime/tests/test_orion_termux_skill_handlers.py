@@ -49,6 +49,24 @@ class DefaultTermuxSkillHandlerTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 self.handlers[SkillCapability.OPEN_APP]({"package_name": "com.example.app"})
 
+    def test_explicit_memory_handler_refuses_without_reporting_a_successful_write(self):
+        with self.assertRaises(PermissionError):
+            self.handlers[SkillCapability.MEMORY_SAVE_EXPLICIT]({
+                "subject": "Projet", "content": "Information"
+            })
+
+    def test_explicit_memory_handler_reports_storage_rejection_as_failure(self):
+        self.runtime.memory.personal_memory_enabled = True
+        self.runtime.memory.remember_explicit_personal = lambda *_args, **_kwargs: False
+        with self.assertRaises(RuntimeError):
+            self.handlers[SkillCapability.MEMORY_SAVE_EXPLICIT]({
+                "subject": "Projet", "content": "Information"
+            })
+
+    def test_model_status_does_not_confuse_health_ping_with_inference(self):
+        result = self.handlers[SkillCapability.MODEL_STATUS]({})
+        self.assertIn("pas encore vérifiée", result)
+
 
 if __name__ == "__main__":
     unittest.main()

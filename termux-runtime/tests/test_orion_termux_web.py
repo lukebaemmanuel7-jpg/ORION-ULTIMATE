@@ -150,6 +150,8 @@ class FakeRuntime:
         return types.SimpleNamespace(text=f"{target}: {text}", quality=types.SimpleNamespace(value="local_model_translation"), coverage=1.0, warnings=("Vérification recommandée.",))
 
     def conversation_history(self, limit=50):
+        if getattr(self, "history_unavailable", False):
+            raise OSError("history storage unavailable")
         return [{"role": "user", "text": "Bonjour", "created_at_ms": 1},
                 {"role": "assistant", "text": "Bonjour à vous.", "created_at_ms": 2}][:limit]
 
@@ -189,6 +191,40 @@ class OrionWebConsoleTests(unittest.TestCase):
             console.stop()
             runtime._temp.cleanup()
 
+    def test_failed_server_shutdown_retains_listener_ownership_for_retry(self):
+        runtime = FakeRuntime()
+        console = OrionWebConsole(runtime, host="127.0.0.1", port=0)
+
+        class BrokenServer:
+            request_capacity = 1
+            request_slots = threading.BoundedSemaphore(1)
+            closed = False
+            def shutdown(self):
+                raise OSError("shutdown failed")
+            def server_close(self):
+                self.closed = True
+
+        class LiveThread:
+            joined = False
+            def join(self, timeout=None):
+                self.joined = True
+            def is_alive(self):
+                return True
+
+        server, thread = BrokenServer(), LiveThread()
+        console._server, console._thread = server, thread
+        try:
+            with self.assertRaisesRegex(RuntimeError, "non confirmé"):
+                console.stop()
+            self.assertIs(console._server, server)
+            self.assertIs(console._thread, thread)
+            self.assertTrue(server.closed)
+            self.assertTrue(thread.joined)
+        finally:
+            console._server = None
+            console._thread = None
+            runtime._temp.cleanup()
+
     def test_default_api_port_is_8002(self):
         console = OrionWebConsole(FakeRuntime())
         try:
@@ -196,6 +232,14 @@ class OrionWebConsoleTests(unittest.TestCase):
         finally:
             console.stop()
             console.runtime._temp.cleanup()
+
+    def test_history_storage_failure_returns_controlled_service_error(self):
+        self.console.runtime.history_unavailable = True
+        with self.assertRaises(HTTPError) as failed:
+            self.open(self.url + "api/history?limit=10", timeout=3)
+        self.assertEqual(503, failed.exception.code)
+        payload = json.loads(failed.exception.read())
+        self.assertEqual("Historique des conversations indisponible.", payload["error"])
 
     def test_health_endpoint_requires_bridge_authentication(self):
         # /health is part of the protected runtime API, not a public liveness leak.

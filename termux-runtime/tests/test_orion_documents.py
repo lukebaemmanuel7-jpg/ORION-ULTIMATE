@@ -71,6 +71,32 @@ class DocumentPipelineTests(unittest.TestCase):
         chunks = _translation_chunks(source, 256)
         self.assertGreater(len(chunks), 1)
         self.assertEqual(source, "".join(chunks))
+    def test_translation_chunking_preserves_paragraph_breaks(self):
+        class Local:
+            provider_id = "test-local"
+            def translate(self, text, source, target):
+                return "T:" + text
+        source = "A" * 130 + "\n" + "B" * 130
+        result = TranslationService(local_provider=Local(), max_provider_chunk=256).translate(
+            source, "fr", "en"
+        )
+        self.assertEqual(TranslationQuality.LOCAL_MODEL_TRANSLATION, result.quality)
+        self.assertIn("\n", result.text)
+        self.assertTrue(result.text.startswith("T:" + "A" * 130 + "\nT:" + "B" * 130))
+
+    def test_translation_external_chunks_preserve_original_separators(self):
+        class Provider:
+            provider_id = "test-provider"
+            def translate(self, text, source, target):
+                return "T:" + text
+        source = "A" * 130 + "\n" + "B" * 130
+        result = TranslationService(provider=Provider(), max_provider_chunk=256).translate(
+            source, "fr", "en", allow_external_provider=True
+        )
+        self.assertEqual(TranslationQuality.PROVIDER_TRANSLATION, result.quality)
+        self.assertIn("\n", result.text)
+        self.assertTrue(result.text.startswith("T:" + "A" * 130 + "\nT:" + "B" * 130))
+
     def test_translation_rejects_non_string_input_safely(self):
         result = TranslationService().translate(None, "fr", "en")
         self.assertEqual(TranslationQuality.REJECTED, result.quality)

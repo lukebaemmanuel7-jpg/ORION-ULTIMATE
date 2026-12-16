@@ -50,11 +50,21 @@ def build_default_skill_handlers(runtime) -> dict:
         return (document.text[:1_100] or "Le document sélectionné ne contient pas de texte exploitable.")
 
     def model_status(_args):
+        # /health only confirms that the HTTP endpoint responds. It does not
+        # prove that Qwen can complete an inference; use the CORE's last
+        # observed inference state and report an unverified endpoint honestly.
         try:
-            healthy = bool(runtime.model.health())
+            endpoint_reachable = bool(runtime.model.health())
         except Exception:
-            healthy = False
-        return "Moteur IA local opérationnel." if healthy else "Moteur IA local indisponible."
+            endpoint_reachable = False
+        inference_state = getattr(runtime, "_model_inference_state", "unverified")
+        if not endpoint_reachable:
+            return "Moteur IA local indisponible : le point de santé ne répond pas."
+        if inference_state == "failed":
+            return "Moteur IA local joignable, mais la dernière inférence a échoué."
+        if inference_state == "ok":
+            return "Moteur IA local opérationnel : une inférence a été confirmée."
+        return "Moteur IA local joignable; capacité d'inférence pas encore vérifiée."
 
     def device_status(_args):
         try:
@@ -97,11 +107,15 @@ def build_default_skill_handlers(runtime) -> dict:
 
     def save_explicit_memory(args):
         if not runtime.memory.personal_memory_enabled:
-            return "La mémoire personnelle est désactivée. Activez-la explicitement avant d'enregistrer."
+            raise PermissionError(
+                "La mémoire personnelle est désactivée; aucun enregistrement effectué."
+            )
         saved = runtime.memory.remember_explicit_personal(
             f"{args['subject']}: {args['content']}", explicitly_requested=True
         )
-        return "Information enregistrée dans la mémoire personnelle." if saved else "Enregistrement refusé."
+        if not saved:
+            raise RuntimeError("La mémoire personnelle a refusé l'enregistrement.")
+        return "Information enregistrée dans la mémoire personnelle."
 
     def speak_text(args):
         return "Lecture vocale démarrée." if runtime.speak(args["text"]) else "Synthèse vocale indisponible."

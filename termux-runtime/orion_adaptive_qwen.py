@@ -107,14 +107,23 @@ class AdaptiveQwenManager:
                 client = self.client_factory(f"http://127.0.0.1:{self.port}")
             if not client.health():
                 raise RuntimeError("Le client ne confirme pas la disponibilité de Qwen.")
-        except Exception:
+        except Exception as startup_error:
+            # Retain ownership if cleanup fails: the process may still be alive,
+            # and starting a fallback before confirming shutdown could create a
+            # competing llama-server on the same port.
             try:
                 supervisor.stop()
-            except Exception:
-                raise
+            except Exception as cleanup_error:
+                self._last_error = (
+                    f"Démarrage: {type(startup_error).__name__}; "
+                    f"nettoyage: {type(cleanup_error).__name__}"
+                )
+                raise RuntimeError(
+                    "Échec du démarrage Qwen et du nettoyage; arrêt à retenter avant tout secours."
+                ) from cleanup_error
             else:
                 if self._supervisor is supervisor:
-                    self._supervisor = None
+                    self._supervisor = self._client = self._active_name = None
             raise
         self._client, self._active_name = client, config.name
 
@@ -166,8 +175,20 @@ class AdaptiveQwenManager:
             except Exception as generation_error:
                 if self._active_name != self.primary.name:
                     self._last_error = f"{type(generation_error).__name__}: {generation_error}"
+                    # A failed fallback must not remain advertised as the active
+                    # model. Keep ownership until shutdown is confirmed so close()
+                    # can retry safely if process termination itself fails.
+                    self._stop_active()
                     raise
-                self._stop_active()
+                self._last_error = f"Inférence principale: {type(generation_error).__name__}: {generation_error}"
+                try:
+                    self._stop_active()
+                except Exception as cleanup_error:
+                    self._last_error += f"; arrêt du moteur principal: {type(cleanup_error).__name__}"
+                    raise RuntimeError(
+                        "Le moteur principal a échoué et son arrêt n'est pas confirmé; "
+                        "le moteur de secours ne sera pas démarré."
+                    ) from cleanup_error
                 try:
                     self._activate(self.fallback)
                     return self._client.generate(prompt)

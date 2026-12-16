@@ -274,7 +274,8 @@ class OrionAgentSwarm:
 
     def status(self):
         rows = self.store.snapshot()
-        return {"teams": len(TEAMS), "declared_agents": len(ROLES), "model_bindings": len(ROLES),
+        return {"teams": len(TEAMS), "declared_agents": len(ROLES),
+                "model_bindings": 1, "role_prompts": len(ROLES),
                 "model_provider": "shared-local-qwen", "execution": "sequential-bounded",
                 "collaboration": "hierarchical-cross-team-handoff", "persistent_journal": "encrypted-aes-gcm",
                 "read_only_tools": sorted(self.ALLOWED_READ_ONLY_SKILLS),
@@ -410,9 +411,17 @@ class OrionAgentSwarm:
                     synthesis = "Synthétise le travail des agents subordonnés. Ne masque aucun désaccord ni aucune limite.\n"
                     synthesis += "Mission initiale:\n"+prompt[:2500]+"\n"
                     synthesis += "\n".join(f"Agent {r['agent_id']} ({r['status']}):\n{r['output'][:1800]}" for r in child_results)
-                    budget[0] -= 1
-                    output = self._call_agent(role, synthesis)
-            final_status = "PARTIAL" if any(child.get("status") != "COMPLETED" for child in child_results) else "COMPLETED"
+                    if budget[0] > 0:
+                        budget[0] -= 1
+                        output = self._call_agent(role, synthesis)
+                    else:
+                        output += "\nSynthèse finale non exécutée : budget global d'appels épuisé."
+            final_status = (
+                "PARTIAL"
+                if any(child.get("status") != "COMPLETED" for child in child_results)
+                or (children and budget[0] <= 0)
+                else "COMPLETED"
+            )
             task["status"] = final_status; task["output"] = output[:6000]
             self._persist(task)
             return {"agent_id":role.id,"status":final_status,"output":output[:6000],"children":child_results,"task_id":task["id"]}
@@ -424,7 +433,7 @@ class OrionAgentSwarm:
     def run_mission(self, prompt, team_ids=None):
         clean = str(prompt).strip()
         if not clean or len(clean)>5000: raise ValueError("Mission vide ou trop volumineuse.")
-        selected = list(team_ids or self._select_teams(clean))
+        selected = list(self._select_teams(clean) if team_ids is None else team_ids)
         if not selected or len(selected)>9 or len(set(selected)) != len(selected) or any(t not in _TEAM_MISSIONS or t=="qa-01" for t in selected):
             raise ValueError("Sélection d'équipes invalide (maximum neuf équipes de développement).")
         mission_id = str(uuid.uuid4()); self.last_mission=mission_id

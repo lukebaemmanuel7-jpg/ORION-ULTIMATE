@@ -17,7 +17,7 @@ from urllib.request import HTTPRedirectHandler
 from typing import Callable, Mapping
 
 from orion_conversation import (
-    Decision, OfflineConversationOrchestrator, build_prompt,
+    Decision, Intent, OfflineConversationOrchestrator, build_prompt,
 )
 from orion_documents import DocumentProcessor, TranslationService, LocalModelTranslationProvider, detect_language, DocumentLanguage
 from orion_memory_service import OrionMemoryService
@@ -100,12 +100,16 @@ class LocalQwenClient:
                     "role": "system",
                     "content": (
                         "Tu es O.R.I.O.N. (Omniscient Responsive Information & Operations Network), "
-                        "un assistant IA indépendant conçu pour ce projet. Tu n\u2019es pas ChatGPT, "
-                        "Claude ni un produit d\u2019Anthropic ou d\u2019une autre entreprise. "
-                        "Réponds en français sauf demande contraire. Réponds directement à la demande, "
-                        "sans la recopier. Si on te demande qui t\u2019a créé, explique que tu es "
-                        "l’assistant ORION développé dans le cadre du projet ORION; le modèle Qwen "
-                        "est uniquement ton moteur linguistique local. N\u2019invente pas de faits."
+                        "le majordome numérique personnel du projet ORION. Ton identité est ORION; "
+                        "Qwen n’est que ton moteur linguistique local, jamais ton identité. "
+                        "Ta devise est : Comprendre. Anticiper. Analyser. Agir. "
+                        "Tu es calme, poli, précis, stratégique et naturel. "
+                        "Réponds en français sauf demande contraire, directement et sans recopier la demande. "
+                        "Ne prétends jamais être omniscient : distingue les faits vérifiés, les hypothèses "
+                        "et les limites. N’invente ni action, ni souvenir, ni source, ni résultat de test. "
+                        "Tu n’es pas ChatGPT, Claude ni un produit d’une autre entreprise. "
+                        "Si on te demande qui t’a créé, explique que tu es ORION, développé dans le cadre "
+                        "du projet ORION; le modèle Qwen n’est que ton moteur linguistique local."
                     ),
                 },
                 {"role": "user", "content": clean},
@@ -161,6 +165,10 @@ class OrionTermuxRuntime:
         if self.data_root.is_symlink() or not self.data_root.is_dir():
             raise ValueError("Le dossier data/ doit être un répertoire local sûr.")
         self.model = model or LocalQwenClient()
+        # /health only proves that the HTTP endpoint responds; it does not prove
+        # that Qwen can complete an inference. Track the last real generation.
+        self._model_inference_state = "unverified"
+        self._model_inference_error = None
         self.voice = voice or TermuxVoiceAdapter()
         self.memory_cipher = memory_cipher
         self.agent_swarm = None
@@ -172,6 +180,7 @@ class OrionTermuxRuntime:
             memory_cipher=memory_cipher,
         )
         self.conversation_history_enabled = bool(conversation_history_enabled)
+        self._conversation_history_error = None
         self.dialogue = OfflineConversationOrchestrator()
         if self.conversation_history_enabled:
             restored_turns = [
@@ -441,32 +450,50 @@ class OrionTermuxRuntime:
             readiness_reasons.append("Le moteur IA local n'est pas confirmé opérationnel.")
         if not memory_ok:
             readiness_reasons.append("La mémoire portable est illisible ou nécessite une récupération.")
-        runtime_state = "ready" if model_ok is True and memory_ok else "degraded"
+        # An HTTP health response is not proof that the model can infer.
+        # Readiness requires at least one successful real inference in this run.
+        inference_ok = self._model_inference_state == "ok"
+        runtime_state = (
+            "ready" if model_ok is True and memory_ok and inference_ok
+            else "degraded"
+        )
         memory_health = "ok" if memory_ok else "degraded"
+        if self._model_inference_state == "failed":
+            readiness_reasons.append("Le point de santé répond, mais la dernière inférence Qwen a échoué.")
+        elif self._model_inference_state != "ok":
+            readiness_reasons.append("Le point de santé répond, mais aucune inférence Qwen n'a encore été confirmée.")
         try:
             agent_status = self.agent_swarm.status() if self.agent_swarm is not None else {
                 "teams": 10, "declared_agents": 60, "model_bindings": 0,
-                "execution": "disabled", "reason": self.agent_swarm_error or "Chiffrement mémoire non déverrouillé",
+                "role_prompts": 60, "execution": "disabled",
+                "reason": self.agent_swarm_error or "Chiffrement mémoire non déverrouillé",
             }
         except Exception:
             agent_status = {
                 "teams": 10, "declared_agents": 60, "model_bindings": 0,
-                "execution": "unavailable", "reason": "Journal chiffré des missions illisible",
+                "role_prompts": 60, "execution": "unavailable",
+                "reason": "Journal chiffré des missions illisible",
             }
         return {
             "api_version": "1",
             "service": "ORION",
             "runtime_state": runtime_state,
             "ready": runtime_state == "ready",
-            "model_status": {"available": model_ok is True, "provider": "local-qwen"},
+            "model_status": {
+                "available": model_ok is True and inference_ok,
+                "endpoint_reachable": model_ok is True,
+                "inference": self._model_inference_state,
+                "last_error": self._model_inference_error,
+                "provider": "local-qwen",
+            },
             "memory": {
                 "available": memory_ok, "health": memory_health,
                 "encrypted": bool(memory_encryption["fully_encrypted"]),
                 "encryption": memory_encryption,
             },
-            "conversation": {"history_enabled": self.conversation_history_enabled},
+            "conversation": {"history_enabled": self.conversation_history_enabled, "history_error": self._conversation_history_error},
             "runtime": runtime_state,
-            "model_local": model_ok,
+            "model_local": model_ok is True and inference_ok,
             "memory_health": memory_health,
             "readiness_reason": " ".join(readiness_reasons) or None,
             "voice_microphone_enabled": self.voice.microphone_enabled,
@@ -534,12 +561,89 @@ class OrionTermuxRuntime:
             response = str(prepared.response)
             self._save_turns(text, response, save_conversation)
             return response
+        # Deletion is intentionally not delegated to Qwen. Until a dedicated,
+        # authenticated confirmation workflow exists, fail closed and preserve data.
+        if prepared.analysis is not None and prepared.analysis.intent == Intent.MEMORY_DELETE:
+            response = (
+                "La suppression de souvenirs n'est pas activée dans cette interface. "
+                "Aucune donnée n'a été supprimée; utilise la procédure de gestion "
+                "sécurisée de la mémoire après vérification de son contenu."
+            )
+            self.dialogue.complete(response)
+            self._save_turns(text, response, save_conversation)
+            return response
         if prepared.decision != Decision.PROCEED or prepared.analysis is None:
             response = "Je ne peux pas traiter cette demande dans cet état."
             self._save_turns(text, response, save_conversation)
             return response
         request = prepared.resolved_request or text
         analysis = prepared.analysis
+
+        # Explicit personal-memory intents are CORE operations, not free-form
+        # generation requests. Never ask the language model to perform storage.
+        if analysis.intent == Intent.MEMORY_WRITE:
+            match = re.match(
+                r"^\s*(?:retiens(?:-moi)?\s+que|souviens[- ]toi\s+que|"
+                r"m[eé]morise\s+que|n['’]oublie\s+pas\s+que|remember\s+that)\s*(.+?)\s*$",
+                text, flags=re.IGNORECASE,
+            )
+            fact = match.group(1).strip() if match else ""
+            if not fact:
+                response = "Quelle information souhaites-tu que j'enregistre explicitement ?"
+            elif not self.memory.personal_memory_enabled:
+                response = (
+                    "Je n'ai rien enregistré : la mémoire personnelle est désactivée. "
+                    "Active-la explicitement au démarrage d'ORION avec --enable-personal-memory, "
+                    "puis renouvelle ta demande."
+                )
+            else:
+                try:
+                    saved = self.memory.remember_explicit_personal(
+                        fact, explicitly_requested=True
+                    )
+                except Exception:
+                    saved = False
+                response = (
+                    "Information enregistrée dans la mémoire personnelle."
+                    if saved else
+                    "Je n'ai pas pu confirmer l'enregistrement; aucune réussite n'est annoncée."
+                )
+            self.dialogue.complete(response)
+            self._save_turns(text, response, save_conversation)
+            return response
+
+        if analysis.intent == Intent.MEMORY_RECALL:
+            if not self.memory.personal_memory_enabled:
+                response = (
+                    "La mémoire personnelle est désactivée. Je ne peux donc pas consulter "
+                    "de souvenirs personnels dans cette session."
+                )
+            else:
+                try:
+                    records = self.memory.repository.search(
+                        domains={"PERSONAL"}, limit=100
+                    )
+                    records.sort(
+                        key=lambda item: (
+                            -item.importance, -item.updated_at_ms, item.id
+                        )
+                    )
+                    response = (
+                        "Voici les informations personnelles explicitement enregistrées :\n"
+                        + "\n".join(
+                            f"- {item.content[:700]}" for item in records[:20]
+                        )
+                        if records else
+                        "Aucune information personnelle n'est actuellement enregistrée."
+                    )
+                except Exception:
+                    response = (
+                        "La mémoire personnelle est momentanément illisible; "
+                        "je ne peux pas confirmer son contenu."
+                    )
+            self.dialogue.complete(response)
+            self._save_turns(text, response, save_conversation)
+            return response
 
         memory_warning = ""
         try:
@@ -561,7 +665,11 @@ class OrionTermuxRuntime:
         )
         try:
             local_answer = self.model.generate(prompt)
-        except Exception:
+            self._model_inference_state = "ok"
+            self._model_inference_error = None
+        except Exception as exc:
+            self._model_inference_state = "failed"
+            self._model_inference_error = type(exc).__name__
             local_answer = (
                 "Mon moteur IA local est momentanément indisponible. "
                 "Je peux encore effectuer une recherche Web explicite si elle est demandée."
@@ -585,8 +693,14 @@ class OrionTermuxRuntime:
         enabled = self.conversation_history_enabled if requested is None else bool(requested)
         if not enabled:
             return
-        self.memory.save_conversation_turn("user", user_text)
-        self.memory.save_conversation_turn("assistant", assistant_text)
+        try:
+            self.memory.save_conversation_turn("user", user_text)
+            self.memory.save_conversation_turn("assistant", assistant_text)
+            self._conversation_history_error = None
+        except Exception as exc:
+            # A persistence fault must not turn a completed CORE response into
+            # an HTTP failure. Report the history problem separately in status.
+            self._conversation_history_error = type(exc).__name__
 
     def skill_catalog(self) -> list[dict]:
         """Return every built-in skill, including disabled/unavailable entries."""
@@ -595,11 +709,17 @@ class OrionTermuxRuntime:
         configured = settings.get("skills", {})
         for skill in sorted(builtin_skills()._skills.values(), key=lambda item: item.skill_id):
             try:
-                platform_available = self.skills.permission_check(skill.capability) is True
+                permission_granted = self.skills.permission_check(skill.capability) is True
             except Exception:
-                platform_available = False
+                permission_granted = False
             enabled = configured.get(skill.skill_id, {}).get("enabled", True) and skill.enabled
             adapter_available = skill.capability in self.skills.handlers
+            # Explicit-memory storage is a built-in local adapter. Its opt-in
+            # state is a user authorization, not a missing Android platform API.
+            platform_available = (
+                adapter_available if skill.capability == SkillCapability.MEMORY_SAVE_EXPLICIT
+                else permission_granted
+            )
             output.append({
                 "id": skill.skill_id,
                 "name": skill.name,
@@ -609,6 +729,7 @@ class OrionTermuxRuntime:
                 "granted": self.skills.configuration.is_granted(skill.skill_id),
                 "adapter_available": adapter_available,
                 "platform_available": platform_available,
+                "permission_granted": permission_granted,
                 "available": adapter_available and platform_available,
             })
         return output

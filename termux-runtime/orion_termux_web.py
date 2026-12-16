@@ -40,16 +40,63 @@ h1{font-size:22px;letter-spacing:.22em;margin:4px}.tag{color:var(--muted);font-s
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:18px 0}.card{background:#0a1929cc;border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}.label{font-size:10px;color:var(--muted);letter-spacing:.12em;text-transform:uppercase}.value{margin-top:6px;font-weight:650;overflow-wrap:anywhere}.voice-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}.voice-actions button{font-size:10px;padding:7px 8px}.translator{margin-top:14px}.translation-actions{display:flex;gap:8px;margin-top:8px}.translation-actions button{padding:9px 12px}.translation-result{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;color:var(--cyan)}.skills{margin:14px 0;border:1px solid var(--line);border-radius:14px;background:#081525dd;padding:13px}.skillhead{color:var(--cyan);font-size:12px;letter-spacing:.13em;margin-bottom:10px}.skillgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.skillrow{border:1px solid #173958;border-radius:10px;padding:10px;min-width:0}.skillname{font-size:13px;font-weight:700}.skillmeta{font-size:10px;color:var(--muted);margin:4px 0 8px}.skillbuttons{display:flex;gap:5px;flex-wrap:wrap}.skillbuttons button{font-size:10px;padding:7px 8px}.documents{margin:14px 0;border:1px solid var(--line);border-radius:14px;background:#081525dd;padding:13px}.doccontrols{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.doccontrols input[type=file]{max-width:100%;font-size:12px}.docmeta{color:var(--muted);font-size:11px}.docchunk{display:flex;gap:8px;padding:8px;border-top:1px solid #173958;font-size:12px}.docchunk input{flex:0 0 auto}.docchunk span{white-space:pre-wrap;overflow-wrap:anywhere}.docstatus{font-size:12px;color:var(--cyan);margin:8px 0}@media(max-width:560px){.skillgrid{grid-template-columns:1fr}}
 .chat{border:1px solid var(--line);border-radius:16px;background:#081525dd;overflow:hidden}.chathead{padding:13px 15px;border-bottom:1px solid var(--line);color:var(--cyan);letter-spacing:.12em;font-size:12px}.messages{height:min(48vh,460px);min-height:230px;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:12px}.bubble{max-width:88%;white-space:pre-wrap;overflow-wrap:anywhere;padding:11px 13px;border-radius:13px;line-height:1.45}.orion{align-self:flex-start;background:#10273b;border:1px solid #1d5274}.user{align-self:flex-end;background:#123c59;border:1px solid #2679a6}.composer{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line)}textarea{flex:1;resize:vertical;min-height:46px;max-height:130px;background:#06101d;border:1px solid #1b4564;border-radius:10px;padding:12px;color:white;font:inherit}button{background:linear-gradient(135deg,#167cb4,#15517c);border:1px solid #39baff;border-radius:10px;color:white;padding:0 17px;font-weight:700}button:disabled{opacity:.5}.foot{text-align:center;color:#718ba1;font-size:11px;padding:18px}
 @media(max-width:560px){.grid{grid-template-columns:1fr 1fr}.orb{width:120px;height:120px}.messages{height:48vh}.composer{position:sticky;bottom:0;background:#081525}}
+
+/* ORION JARVIS visual-parity layer: presentation only; existing API and controls stay intact. */
+:root{--bg:#030812;--panel:#071525;--line:#16456a;--blue:#26b9ff;--cyan:#9beaff;--muted:#86a9c3;--glow:0 0 24px #12a8ff28}
+html{scroll-behavior:smooth;scroll-padding-top:86px}
+body{background:radial-gradient(ellipse at 50% 8%,#123b5a 0,#071626 32%,#030812 76%);background-attachment:fixed}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;opacity:.16;background-image:linear-gradient(#2baeff12 1px,transparent 1px),linear-gradient(90deg,#2baeff12 1px,transparent 1px);background-size:34px 34px;mask-image:linear-gradient(to bottom,#000,transparent 85%)}
+header{height:66px;padding:0 max(18px,calc((100vw - 1380px)/2));border-bottom-color:#1b5a80;background:#030b16ed;box-shadow:0 8px 28px #0008;z-index:10}
+.brand{font-size:15px;letter-spacing:.28em;text-shadow:0 0 14px #27baff88}
+.pill{letter-spacing:.08em;text-transform:uppercase;background:#092c28aa}
+.hud-nav{max-width:1380px;margin:0 auto;padding:9px 14px 0;display:flex;gap:7px;overflow-x:auto;scrollbar-width:none}
+.hud-nav::-webkit-scrollbar{display:none}
+.hud-nav a{flex:0 0 auto;text-decoration:none;color:#9dc7df;border:1px solid #164365;background:#071626c9;border-radius:7px;padding:8px 12px;font-size:10px;letter-spacing:.13em;font-weight:750}
+.hud-nav a:hover,.hud-nav a:focus{color:#fff;border-color:var(--blue);box-shadow:0 0 14px #159bdb44;outline:none}
+main{max-width:1380px;padding:20px 18px 70px;display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,1.18fr) minmax(0,1fr);gap:14px;align-items:start}
+.hero{grid-column:2;grid-row:1;padding:12px 0 8px;min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.orb{width:166px;height:166px;margin:0 auto 12px;border:1px solid #55d3ffb8;box-shadow:0 0 22px #19a9ff66,0 0 70px #1687d933,inset 0 0 35px #1687d966;background:radial-gradient(circle at 50% 45%,#2b92b9 0,#125075 24%,#09243d 56%,#030c18 76%);animation:orionPulse 5s ease-in-out infinite}
+.orb:before{inset:-12px;border-color:#40c8ff99;transform:rotateX(66deg) rotateZ(12deg)}
+.orb:after{inset:-23px;border-color:#278bc477;transform:rotateY(65deg) rotateZ(-12deg)}
+.core{font-size:27px;font-weight:800;letter-spacing:.16em;text-shadow:0 0 8px #fff,0 0 24px var(--blue)}
+@keyframes orionPulse{0%,100%{filter:brightness(.94)}50%{filter:brightness(1.18)}}
+h1{font-size:18px;letter-spacing:.2em;text-align:center}
+.tag{font-size:9px;letter-spacing:.16em;text-align:center}
+.grid{grid-column:1/-1;grid-row:2;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 2px}
+.card,.skills,.documents,.chat{background:linear-gradient(145deg,#0b2033ed,#06111fef);border:1px solid #174b70;border-radius:13px;box-shadow:var(--glow),inset 0 1px #8bdcff0d}
+.card{padding:15px}
+.skills,.documents{margin:0;padding:15px;min-width:0}
+.skillhead,.chathead{font-size:10px;letter-spacing:.18em;color:#9beaff;text-shadow:0 0 12px #1aaeff44}
+.label{letter-spacing:.16em}.value{font-size:14px}
+main>section:nth-of-type(3){grid-column:1;grid-row:3}
+main>section:nth-of-type(4){grid-column:2;grid-row:3}
+main>section:nth-of-type(5){grid-column:1;grid-row:4}
+main>section:nth-of-type(6){grid-column:3;grid-row:3}
+main>section:nth-of-type(7){grid-column:3;grid-row:4}
+main>section:nth-of-type(8){grid-column:2;grid-row:4 / span 2}
+main>section:nth-of-type(9){grid-column:1;grid-row:5}
+.skillrow{background:#061321;border-color:#174260}
+button{min-height:36px;cursor:pointer;letter-spacing:.04em;box-shadow:0 0 12px #128bd522}
+button:hover{filter:brightness(1.15);box-shadow:0 0 16px #168bd955}
+textarea,select,input[type=number]{background:#030d18;border-color:#1b4b6c}
+.chat{overflow:hidden}.chathead{padding:14px 16px}
+.messages{height:min(56vh,620px);min-height:280px}
+.composer{background:#061321;border-top-color:#174260}.composer button{min-width:100px}
+.translator{margin:0}.foot{grid-column:1/-1;color:#7394ad;letter-spacing:.08em}
+@media(max-width:980px){main{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.hero{grid-column:1/-1;grid-row:auto}.grid{grid-column:1/-1;grid-row:auto}main>section:nth-of-type(n){grid-column:auto;grid-row:auto}main>section:nth-of-type(8){grid-column:1/-1}.foot{grid-column:1/-1}}
+@media(max-width:620px){header{padding:0 13px}.hud-nav{padding:8px 10px 0}main{display:flex;flex-direction:column;padding:14px 11px 54px;gap:11px}.hero{width:100%;min-height:190px}.orb{width:136px;height:136px}.grid{width:100%;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.grid .card:last-child{grid-column:1/-1}.skills,.documents,.chat,.translator{width:100%}.messages{height:46vh;min-height:230px}.composer{position:static}.composer button{min-width:82px;padding:0 10px}.foot{width:100%}}
+@media(prefers-reduced-motion:reduce){.orb{animation:none}html{scroll-behavior:auto}}
 </style></head><body>
 <header><div class="brand">O.R.I.O.N.</div><div class="pill" id="health">INITIALISATION…</div></header>
+<nav class="hud-nav" aria-label="Navigation ORION"><a href="#status-grid">SYSTÈME</a><a href="#skills-panel">COMPÉTENCES</a><a href="#agents-panel">ÉQUIPES IA</a><a href="#memory-panel">MÉMOIRE</a><a href="#automation-panel">ROUTINES</a><a href="#documents-panel">DOCUMENTS</a><a href="#chat-panel">CONVERSATION</a><a href="#translator-panel">TRADUCTION</a></nav>
 <main><section class="hero"><div class="orb"><div class="core">ORION</div></div><h1 id="runtime-title">INITIALISATION</h1><div class="tag">COMPRENDRE · ANTICIPER · ANALYSER · AGIR</div></section>
-<section class="grid"><div class="card"><div class="label">Moteur local</div><div class="value" id="model">—</div></div><div class="card"><div class="label">Mémoire</div><div class="value" id="memory">—</div></div><div class="card"><div class="label">Voix</div><div class="value" id="voice">MICRO DÉSACTIVÉ</div><div class="voice-actions"><button type="button" id="voice-toggle">ACTIVER MICRO</button><button type="button" id="voice-listen">ÉCOUTER</button><button type="button" id="voice-speak">LIRE RÉPONSE</button><select id="voice-agent" aria-label="Profil vocal"><option value="orion">Voix ORION</option><option value="core-01">CORE-01</option><option value="mind-01">MIND-01</option><option value="mission-01">MISSION-01</option><option value="sentinel-01">SENTINEL-01</option><option value="nexus-01">NEXUS-01</option><option value="federation-01">FEDERATION-01</option><option value="connect-01">CONNECT-01</option><option value="android-01">ANDROID-01</option><option value="infra-01">INFRA-01</option><option value="qa-01">QA-01</option></select><select id="voice-language" aria-label="Langue vocale"><option value="fr">Français</option><option value="en">English</option></select></div></div></section>
-<section class="skills"><div class="skillhead">COMPÉTENCES · AUTORISATIONS EXPLICITES</div><div class="skillgrid" id="skills"><div class="skillmeta">Chargement des compétences…</div></div></section>
-<section class="skills"><div class="skillhead">ÉQUIPES IA · ORCHESTRATION HIÉRARCHIQUE</div><textarea id="agent-mission" maxlength="5000" rows="3" placeholder="Décrivez une mission à confier aux équipes ORION…"></textarea><div class="doccontrols"><button type="button" id="agent-run">ÉQUIPES PERTINENTES</button><button type="button" id="agent-run-all">MOBILISER LES 9 DÉPARTEMENTS</button></div><div class="docstatus" id="agent-status">Chargement de l'état des agents…</div><pre class="docstatus" id="agent-result" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section>
-<section class="skills"><div class="skillhead">MÉMOIRE · INTÉGRITÉ ET RÉCUPÉRATION</div><div class="doccontrols"><button type="button" id="memory-check">VÉRIFIER</button><button type="button" id="memory-recover">METTRE EN QUARANTAINE</button></div><div class="docstatus" id="memory-health">La mémoire est stockée dans data/.</div></section>
-<section class="skills"><div class="skillhead">ROUTINES · EXÉCUTION MANUELLE UNIQUEMENT</div><div class="doccontrols"><select id="automation-skill"><option value="device.status">État appareil</option><option value="model.status">État moteur IA</option></select><input id="automation-interval" type="number" min="15" max="525600" value="60" aria-label="Intervalle en minutes"><button type="button" id="automation-create">CRÉER</button><button type="button" id="automation-run">EXÉCUTER LES ROUTINES DUES</button></div><div class="skillgrid" id="automations"><div class="skillmeta">Chargement des routines…</div></div><div class="docstatus" id="automation-result"></div><div class="docstatus">Les routines ne s’exécutent pas en arrière-plan. L’action « Exécuter » lance uniquement les routines arrivées à échéance.</div></section>
-<section class="documents"><div class="skillhead">DOCUMENTS · IMPORT ET MÉMOIRE</div><div class="doccontrols"><input type="file" id="docfile" accept=".pdf,.txt,.md,.markdown,.html,.htm,.csv,.json,.docx,.odt"><label class="docmeta"><input type="checkbox" id="dococr"> Autoriser explicitement l’OCR PDF</label><button type="button" id="doc-import">IMPORTER</button></div><div class="docstatus" id="docstatus">Sélectionnez un fichier sur cet appareil.</div><div id="docchunks"></div><button type="button" id="doc-save" disabled>ENREGISTRER LES EXTRAITS CHOISIS</button></section>
-<section class="chat"><div class="chathead">CONSOLE DE CONVERSATION</div><div class="messages" id="messages"><div class="bubble orion">Systèmes ORION initialisés. Je suis prêt à recevoir votre demande.</div></div><form class="composer" id="form"><textarea id="input" maxlength="8000" rows="1" placeholder="Écrivez votre message à ORION…" required></textarea><button id="send" type="submit">ENVOYER</button></form></section><section class="card translator"><div class="label">TRADUCTEUR HORS LIGNE FRANÇAIS ↔ ANGLAIS</div><textarea id="translation-input" maxlength="10000" rows="3" placeholder="Texte à traduire…"></textarea><div class="translation-actions"><button type="button" id="fr-en">FR → EN</button><button type="button" id="en-fr">EN → FR</button></div><div class="translation-result" id="translation-result">Le modèle Qwen local est utilisé en priorité. Le dictionnaire de secours est partiel.</div></section><div class="foot">Interface locale · Les messages sont traités par le runtime ORION de cet appareil.</div></main>
+<section class="grid" id="status-grid"><div class="card"><div class="label">Moteur local</div><div class="value" id="model">—</div></div><div class="card"><div class="label">Mémoire</div><div class="value" id="memory">—</div></div><div class="card"><div class="label">Voix</div><div class="value" id="voice">MICRO DÉSACTIVÉ</div><div class="voice-actions"><button type="button" id="voice-toggle">ACTIVER MICRO</button><button type="button" id="voice-listen">ÉCOUTER</button><button type="button" id="voice-speak">LIRE RÉPONSE</button><select id="voice-agent" aria-label="Profil vocal"><option value="orion">Voix ORION</option><option value="core-01">CORE-01</option><option value="mind-01">MIND-01</option><option value="mission-01">MISSION-01</option><option value="sentinel-01">SENTINEL-01</option><option value="nexus-01">NEXUS-01</option><option value="federation-01">FEDERATION-01</option><option value="connect-01">CONNECT-01</option><option value="android-01">ANDROID-01</option><option value="infra-01">INFRA-01</option><option value="qa-01">QA-01</option></select><select id="voice-language" aria-label="Langue vocale"><option value="fr">Français</option><option value="en">English</option></select><select id="voice-recognition-language" aria-label="Langue de reconnaissance"><option value="auto">Automatique</option><option value="fr">Français</option><option value="en">English</option></select></div></div></section>
+<section class="skills" id="skills-panel"><div class="skillhead">COMPÉTENCES · AUTORISATIONS EXPLICITES</div><div class="skillgrid" id="skills"><div class="skillmeta">Chargement des compétences…</div></div></section>
+<section class="skills" id="agents-panel"><div class="skillhead">ÉQUIPES IA · ORCHESTRATION HIÉRARCHIQUE</div><textarea id="agent-mission" maxlength="5000" rows="3" placeholder="Décrivez une mission à confier aux équipes ORION…"></textarea><div class="doccontrols"><button type="button" id="agent-run">ÉQUIPES PERTINENTES</button><button type="button" id="agent-run-all">MOBILISER LES 9 DÉPARTEMENTS</button></div><div class="docstatus" id="agent-status">Chargement de l'état des agents…</div><pre class="docstatus" id="agent-result" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section>
+<section class="skills" id="memory-panel"><div class="skillhead">MÉMOIRE · INTÉGRITÉ ET RÉCUPÉRATION</div><div class="doccontrols"><button type="button" id="memory-check">VÉRIFIER</button><button type="button" id="memory-recover">METTRE EN QUARANTAINE</button></div><div class="docstatus" id="memory-health">La mémoire est stockée dans data/.</div></section>
+<section class="skills" id="automation-panel"><div class="skillhead">ROUTINES · EXÉCUTION MANUELLE UNIQUEMENT</div><div class="doccontrols"><select id="automation-skill"><option value="device.status">État appareil</option><option value="model.status">État moteur IA</option></select><input id="automation-interval" type="number" min="15" max="525600" value="60" aria-label="Intervalle en minutes"><button type="button" id="automation-create">CRÉER</button><button type="button" id="automation-run">EXÉCUTER LES ROUTINES DUES</button></div><div class="skillgrid" id="automations"><div class="skillmeta">Chargement des routines…</div></div><div class="docstatus" id="automation-result"></div><div class="docstatus">Les routines ne s’exécutent pas en arrière-plan. L’action « Exécuter » lance uniquement les routines arrivées à échéance.</div></section>
+<section class="documents" id="documents-panel"><div class="skillhead">DOCUMENTS · IMPORT ET MÉMOIRE</div><div class="doccontrols"><input type="file" id="docfile" accept=".pdf,.txt,.md,.markdown,.html,.htm,.csv,.json,.docx,.odt"><label class="docmeta"><input type="checkbox" id="dococr"> Autoriser explicitement l’OCR PDF</label><button type="button" id="doc-import">IMPORTER</button></div><div class="docstatus" id="docstatus">Sélectionnez un fichier sur cet appareil.</div><div id="docchunks"></div><button type="button" id="doc-save" disabled>ENREGISTRER LES EXTRAITS CHOISIS</button></section>
+<section class="chat" id="chat-panel"><div class="chathead">CONSOLE DE CONVERSATION</div><div class="messages" id="messages"><div class="bubble orion">Systèmes ORION initialisés. Je suis prêt à recevoir votre demande.</div></div><form class="composer" id="form"><textarea id="input" maxlength="8000" rows="1" placeholder="Écrivez votre message à ORION…" required></textarea><button id="send" type="submit">ENVOYER</button></form></section><section class="card translator" id="translator-panel"><div class="label">TRADUCTEUR HORS LIGNE FRANÇAIS ↔ ANGLAIS</div><textarea id="translation-input" maxlength="10000" rows="3" placeholder="Texte à traduire…"></textarea><div class="translation-actions"><button type="button" id="fr-en">FR → EN</button><button type="button" id="en-fr">EN → FR</button></div><div class="translation-result" id="translation-result">Le modèle Qwen local est utilisé en priorité. Le dictionnaire de secours est partiel.</div></section><div class="foot">Interface locale · Les messages sont traités par le runtime ORION de cet appareil.</div></main>
 <script>
 const orionBridgeToken=sessionStorage.getItem('orionBridgeToken')||prompt('Jeton privé de liaison ORION (Termux) :')||'';
 if(orionBridgeToken)sessionStorage.setItem('orionBridgeToken',orionBridgeToken);
@@ -57,11 +104,11 @@ const orionNativeFetch=window.fetch.bind(window);
 window.fetch=(input,init={})=>{const headers=new Headers(init.headers||{});headers.set('Authorization','Bearer '+orionBridgeToken);return orionNativeFetch(input,{...init,headers})};
 const $=id=>document.getElementById(id), box=$('messages');let voiceEnabled=false,lastReply='',activeDocumentToken=null;
 function bubble(text,kind){const d=document.createElement('div');d.className='bubble '+kind;d.textContent=text;box.appendChild(d);box.scrollTop=box.scrollHeight;return d}
-async function status(){try{const r=await fetch('/api/status',{cache:'no-store'});if(!r.ok)throw Error();const s=await r.json();$('health').textContent=s.runtime==='ready'?'SYSTÈME EN LIGNE':(s.runtime==='degraded'?'SYSTÈME DÉGRADÉ':'ÉTAT INCONNU');$('runtime-title').textContent=s.runtime==='ready'?'ASSISTANT OPÉRATIONNEL':'FONCTIONNEMENT DÉGRADÉ';$('model').textContent=s.model_local?'QWEN LOCAL · OK':'MOTEUR INDISPONIBLE';$('memory').textContent=s.memory_health==='ok'?String(s.memory_records)+' éléments · '+String(s.reminders_active??0)+' rappels · '+String(s.reminders_due??0)+' à traiter':'MÉMOIRE INDISPONIBLE';voiceEnabled=!!s.voice_microphone_enabled;$('voice').textContent=voiceEnabled?'MICRO AUTORISÉ':'MICRO DÉSACTIVÉ';$('voice-toggle').textContent=voiceEnabled?'DÉSACTIVER':'ACTIVER MICRO'}catch{$('health').textContent='API INDISPONIBLE'}}
+async function status(){try{const r=await fetch('/api/status',{cache:'no-store'});if(!r.ok)throw Error();const s=await r.json();$('health').textContent=s.runtime==='ready'?'SYSTÈME EN LIGNE':(s.runtime==='degraded'?'SYSTÈME DÉGRADÉ':'ÉTAT INCONNU');$('runtime-title').textContent=s.runtime==='ready'?'ASSISTANT OPÉRATIONNEL':'FONCTIONNEMENT DÉGRADÉ';$('model').textContent=s.model_status?.inference==='ok'?'QWEN LOCAL · INFÉRENCE OK':s.model_status?.inference==='failed'?'QWEN JOIGNABLE · INFÉRENCE ÉCHOUÉE':s.model_status?.endpoint_reachable?'QWEN JOIGNABLE · TEST REQUIS':'MOTEUR INDISPONIBLE';$('memory').textContent=s.memory_health==='ok'?String(s.memory_records)+' éléments · '+String(s.reminders_active??0)+' rappels · '+String(s.reminders_due??0)+' à traiter':'MÉMOIRE INDISPONIBLE';voiceEnabled=!!s.voice_microphone_enabled;$('voice').textContent=voiceEnabled?'MICRO AUTORISÉ':'MICRO DÉSACTIVÉ';$('voice-toggle').textContent=voiceEnabled?'DÉSACTIVER':'ACTIVER MICRO'}catch{$('health').textContent='API INDISPONIBLE'}}
 $('form').addEventListener('submit',async e=>{e.preventDefault();const text=$('input').value.trim();if(!text)return;$('input').value='';bubble(text,'user');const pending=bubble('Analyse en cours…','orion');$('send').disabled=true;try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text})});const data=await r.json();if(!r.ok)throw Error(data.error||'Erreur de communication');pending.textContent=data.reply;lastReply=data.reply}catch{pending.textContent='Le service ORION est momentanément indisponible.'}finally{$('send').disabled=false;status()}});
 async function voicePost(path,payload={}){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await r.json();if(!r.ok)throw Error(data.error||'Service vocal indisponible');return data}
 $('voice-toggle').addEventListener('click',async()=>{try{const data=await voicePost('/api/voice/enable',{enabled:!voiceEnabled});voiceEnabled=data.enabled;$('voice').textContent=voiceEnabled?'MICRO AUTORISÉ':'MICRO DÉSACTIVÉ';$('voice-toggle').textContent=voiceEnabled?'DÉSACTIVER':'ACTIVER MICRO'}catch{$('voice').textContent='VOIX INDISPONIBLE'}});
-$('voice-listen').addEventListener('click',async()=>{if(!voiceEnabled){$('voice').textContent='ACTIVEZ LE MICRO D’ABORD';return}try{$('voice').textContent='ÉCOUTE…';const data=await voicePost('/api/voice/listen');$('input').value=data.transcript||'';$('voice').textContent='TRANSCRIPTION PRÊTE'}catch{$('voice').textContent='RECONNAISSANCE INDISPONIBLE'}});
+$('voice-listen').addEventListener('click',async()=>{if(!voiceEnabled){$('voice').textContent='ACTIVEZ LE MICRO D’ABORD';return}try{$('voice').textContent='ÉCOUTE…';const data=await voicePost('/api/voice/listen',{language:$('voice-recognition-language').value});$('input').value=data.transcript||'';$('voice').textContent='TRANSCRIPTION PRÊTE'}catch{$('voice').textContent='RECONNAISSANCE INDISPONIBLE'}});
 $('voice-speak').addEventListener('click',async()=>{if(!lastReply){$('voice').textContent='AUCUNE RÉPONSE À LIRE';return}try{await voicePost('/api/voice/speak',{text:lastReply,agent_id:$('voice-agent').value,language:$('voice-language').value});$('voice').textContent='LECTURE TERMINÉE'}catch{$('voice').textContent='SYNTHÈSE VOCALE INDISPONIBLE'}});
 async function translateText(source,target){const text=$('translation-input').value.trim();if(!text){$('translation-result').textContent='Saisissez un texte à traduire.';return}const result=$('translation-result');result.textContent='Traduction en cours…';try{const r=await fetch('/api/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,source,target})});const data=await r.json();if(!r.ok)throw Error(data.error||'Traduction indisponible');const warnings=(data.warnings||[]).join(' ');result.textContent=data.text+'\n\n'+data.quality+' · couverture '+Math.round(data.coverage*100)+'%'+(warnings?'\n'+warnings:'')}catch{result.textContent='Service de traduction indisponible.'}}
 $('fr-en').addEventListener('click',()=>translateText('fr','en'));
@@ -71,7 +118,7 @@ async function loadAgents(){try{const r=await fetch('/api/agents',{cache:'no-sto
 async function runAgentMission(allTeams){const mission=$('agent-mission').value.trim();if(!mission){$('agent-result').textContent='Décrivez une mission avant de la lancer.';return}const result=$('agent-result');result.textContent='Les équipes travaillent séquentiellement. Cette opération peut prendre plusieurs minutes…';$('agent-run').disabled=true;$('agent-run-all').disabled=true;try{const r=await fetch('/api/agents/mission',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mission,all_teams:allTeams})});const data=await r.json();if(!r.ok)throw Error(data.error||'Mission indisponible');result.textContent=JSON.stringify(data,null,2).slice(0,14000);await loadAgents()}catch(e){result.textContent='Mission refusée ou interrompue : '+String(e.message||'erreur')}finally{$('agent-run').disabled=false;$('agent-run-all').disabled=false}}
 $('agent-run').addEventListener('click',()=>runAgentMission(false));
 $('agent-run-all').addEventListener('click',()=>runAgentMission(true));
-async function loadSkills(){try{const r=await fetch('/api/skills',{cache:'no-store'});if(!r.ok)return;const data=await r.json(),root=$('skills');root.replaceChildren();for(const skill of data.skills||[]){const row=document.createElement('div');row.className='skillrow';const name=document.createElement('div');name.className='skillname';name.textContent=skill.name;const meta=document.createElement('div');meta.className='skillmeta';meta.textContent=skill.id+' · '+skill.risk+' · '+(skill.registered?'ACTIVÉE':'DÉSACTIVÉE')+' · '+(skill.adapter_available?'ADAPTATEUR OK':'SANS ADAPTATEUR')+' · '+(skill.platform_available?'PLATEFORME OK':'PLATEFORME INDISPONIBLE');const actions=document.createElement('div');actions.className='skillbuttons';const grant=document.createElement('button');grant.textContent=skill.granted?'RÉVOQUER':'ACCORDER';grant.disabled=!skill.granted&&!skill.available;grant.addEventListener('click',()=>skillAction(skill.granted?'revoke':'grant',skill.id));const toggle=document.createElement('button');toggle.textContent=skill.enabled?'DÉSACTIVER':'ACTIVER';toggle.disabled=false;toggle.addEventListener('click',()=>skillAction(skill.enabled?'disable':'enable',skill.id));actions.append(grant,toggle);row.append(name,meta,actions);root.append(row)}}catch{$('skills').textContent='Compétences indisponibles.'}}
+async function loadSkills(){try{const r=await fetch('/api/skills',{cache:'no-store'});if(!r.ok)return;const data=await r.json(),root=$('skills');root.replaceChildren();for(const skill of data.skills||[]){const row=document.createElement('div');row.className='skillrow';const name=document.createElement('div');name.className='skillname';name.textContent=skill.name;const meta=document.createElement('div');meta.className='skillmeta';meta.textContent=skill.id+' · '+skill.risk+' · '+(skill.registered?'ACTIVÉE':'DÉSACTIVÉE')+' · '+(skill.adapter_available?'ADAPTATEUR OK':'SANS ADAPTATEUR')+' · '+(skill.platform_available?'PLATEFORME OK':'PLATEFORME INDISPONIBLE')+' · '+(skill.permission_granted?'AUTORISATION OK':'AUTORISATION REQUISE');const actions=document.createElement('div');actions.className='skillbuttons';const grant=document.createElement('button');grant.textContent=skill.granted?'RÉVOQUER':'ACCORDER';grant.disabled=!skill.granted&&!skill.available;grant.addEventListener('click',()=>skillAction(skill.granted?'revoke':'grant',skill.id));const toggle=document.createElement('button');toggle.textContent=skill.enabled?'DÉSACTIVER':'ACTIVER';toggle.disabled=false;toggle.addEventListener('click',()=>skillAction(skill.enabled?'disable':'enable',skill.id));actions.append(grant,toggle);row.append(name,meta,actions);root.append(row)}}catch{$('skills').textContent='Compétences indisponibles.'}}
 async function skillAction(action,id){try{const r=await fetch('/api/skills/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({skill_id:id,confirm:true})});const data=await r.json();if(!r.ok)throw Error(data.error||'Autorisation refusée');await loadSkills()}catch{$('skills').textContent='Modification refusée.'}}
 async function checkMemory(){try{const r=await fetch('/api/memory/health',{cache:'no-store'});const data=await r.json();if(!r.ok)throw Error();$('memory-health').textContent=data.valid_records+' enregistrement(s) valide(s) · '+data.corrupt_records+' endommagé(s).'+((data.issues||[]).length?' Détails : '+data.issues.map(x=>x.domain+'/'+x.file+' ('+x.reason+')').join(', '):'')}catch{$('memory-health').textContent='Diagnostic mémoire indisponible.'}}
 $('memory-check').addEventListener('click',checkMemory);
@@ -133,10 +180,10 @@ class OrionWebConsole:
                 if not self.request_slots.acquire(blocking=False):
                     try:
                         request.sendall(
-                            b"HTTP/1.1 503 Service Unavailable\\r\\n"
-                            b"Connection: close\\r\\n"
-                            b"Content-Length: 0\\r\\n"
-                            b"Retry-After: 1\\r\\n\\r\\n"
+                            b"HTTP/1.1 503 Service Unavailable\r\n"
+                            b"Connection: close\r\n"
+                            b"Content-Length: 0\r\n"
+                            b"Retry-After: 1\r\n\r\n"
                         )
                     except OSError:
                         pass
@@ -275,7 +322,11 @@ class OrionWebConsole:
                         return self._json(400, {"error": "Limite invalide."})
                     if not 1 <= limit <= 100:
                         return self._json(400, {"error": "Limite hors bornes."})
-                    self._json(200, {"messages": owner.runtime.conversation_history(limit)})
+                    try:
+                        messages = owner.runtime.conversation_history(limit)
+                    except Exception:
+                        return self._json(503, {"error": "Historique des conversations indisponible."})
+                    self._json(200, {"messages": messages})
                 else:
                     self._json(404, {"error": "Introuvable."})
 
@@ -602,19 +653,22 @@ class OrionWebConsole:
             self._stop_locked()
 
     def _stop_locked(self):
-        # Keep the instance marked as running until the socket is closed, so a
-        # concurrent start cannot race a still-shutting-down listener.
+        # Keep ownership until both listener shutdown and serve-thread exit are
+        # confirmed. Losing either reference after a partial failure can leave
+        # a live listener behind and make a later start race its port.
         server = self._server
         thread = self._thread
-        try:
-            if server is not None:
-                acquired_slots = 0
+        failure = None
+        if server is not None:
+            acquired_slots = 0
+            try:
+                server.shutdown()
+            except Exception as exc:
+                failure = exc
+            if failure is None:
                 try:
-                    # Stop accepting new requests first, then allow in-flight
-                    # work to finish for a bounded grace period. The semaphore
-                    # tracks accepted handler threads without relying on private
-                    # ThreadingHTTPServer internals.
-                    server.shutdown()
+                    # Stop accepting new requests, then drain in-flight handlers
+                    # for a bounded grace period.
                     deadline = time.monotonic() + MAX_REQUEST_DRAIN_SECONDS
                     while acquired_slots < server.request_capacity:
                         remaining = deadline - time.monotonic()
@@ -622,12 +676,27 @@ class OrionWebConsole:
                             break
                         if server.request_slots.acquire(timeout=min(0.1, remaining)):
                             acquired_slots += 1
+                except Exception as exc:
+                    failure = exc
                 finally:
                     for _ in range(acquired_slots):
                         server.request_slots.release()
-                    server.server_close()
-        finally:
-            if thread is not None:
+            try:
+                server.server_close()
+            except Exception as exc:
+                if failure is None:
+                    failure = exc
+        if thread is not None:
+            try:
                 thread.join(timeout=3)
-            self._server = None
-            self._thread = None
+                if thread.is_alive() and failure is None:
+                    failure = RuntimeError("Le thread du serveur reste actif après la fermeture.")
+            except Exception as exc:
+                if failure is None:
+                    failure = exc
+        if failure is not None:
+            raise RuntimeError(
+                "Arrêt du serveur JARVIS non confirmé; ses références sont conservées pour réessayer."
+            ) from failure
+        self._server = None
+        self._thread = None
