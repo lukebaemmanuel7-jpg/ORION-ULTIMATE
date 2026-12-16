@@ -19,7 +19,7 @@ import java.util.Base64
 class TermuxRuntimeCoordinator(
     context: Context,
     private val bridgeUrl: String = "http://127.0.0.1:8002/api/status",
-    private val modelUrl: String = "http://localhost:8080/v1/models",
+    private val modelUrl: String = "http://127.0.0.1:8080/v1/models",
     private val startupScript: String =
         "/data/data/com.termux/files/home/.orion/bin/orion-android-start.sh",
     private val shutdownScript: String =
