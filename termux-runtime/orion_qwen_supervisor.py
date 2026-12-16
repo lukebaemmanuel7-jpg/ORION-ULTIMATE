@@ -143,15 +143,31 @@ class OrionQwenSupervisor:
         raise TimeoutError("Qwen n'est pas devenu disponible dans le délai prévu.")
 
     def stop(self):
-        process, self.process = self.process, None
-        if process is None or process.poll() is not None:
+        # Keep the process handle until termination is confirmed. Clearing it
+        # before terminate()/wait() succeeds would make a failed cleanup
+        # impossible to retry and could allow a second llama-server to start.
+        process = self.process
+        if process is None:
             return
-        process.terminate()
+        if process.poll() is not None:
+            if self.process is process:
+                self.process = None
+            return
+        try:
+            process.terminate()
+        except ProcessLookupError:
+            if process.poll() is not None:
+                if self.process is process:
+                    self.process = None
+                return
+            raise
         try:
             process.wait(timeout=8)
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait(timeout=3)
+        if self.process is process:
+            self.process = None
 
     def status(self):
         return {
