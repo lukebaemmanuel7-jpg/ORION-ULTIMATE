@@ -200,7 +200,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
             signature = ByteArray(64)
         )
         val signature = keyStore.sign(local.deviceId, unsigned.signingPayload())
-        return OrionFederationRevocationJsonCodec.encode(unsigned.copy(signature = signature))
+        OrionFederationRevocationJsonCodec.encode(unsigned.copy(signature = signature))
     }
 
     /** Application-scoped durable outbox backed by an encrypted Android Keystore store. */
@@ -396,27 +396,31 @@ class AndroidOrionFederationIdentityService(context: Context) {
         ) {
             "L'identité cryptographique du pair diffère de celle qui a été approuvée."
         }
-        return keyStore.deriveSyncKey(
+        keyStore.deriveSyncKey(
             localIdentity, trustedIdentity, senderDeviceId, recipientDeviceId, keyVersion
         )
     }
 
-    fun signingKeyHardwareBacked(identity: OrionFederatedDevice): Boolean {
-        federationGate.requireOpen()
-        return keyStore.signingKeyHardwareBacked(identity.deviceId)
-    }
+    fun signingKeyHardwareBacked(identity: OrionFederatedDevice): Boolean =
+        synchronized(PROCESS_LOCK) {
+            federationGate.requireOpen()
+            keyStore.signingKeyHardwareBacked(identity.deviceId)
+        }
 
-    fun agreementKeyHardwareBacked(identity: OrionFederatedDevice): Boolean {
-        federationGate.requireOpen()
-        return keyStore.agreementKeyHardwareBacked(identity.deviceId)
-    }
+    fun agreementKeyHardwareBacked(identity: OrionFederatedDevice): Boolean =
+        synchronized(PROCESS_LOCK) {
+            federationGate.requireOpen()
+            keyStore.agreementKeyHardwareBacked(identity.deviceId)
+        }
 
     /** Loads existing local identity keys without creating or rotating any identity material. */
-    fun existingIdentity(): OrionFederatedDevice? = runCatching {
-        federationGate.requireOpen()
-        val deviceId = existingDeviceId() ?: return@runCatching null
-        keyStore.loadIdentity(deviceId, "ORION")
-    }.getOrNull()
+    fun existingIdentity(): OrionFederatedDevice? = synchronized(PROCESS_LOCK) {
+        runCatching {
+            federationGate.requireOpen()
+            val deviceId = existingDeviceId() ?: return@runCatching null
+            keyStore.loadIdentity(deviceId, "ORION")
+        }.getOrNull()
+    }
 
     /** Keystore-only primitive; caller must journal and block federation before use. */
     internal fun deleteIdentityKeyMaterial(deviceId: String): Boolean =
