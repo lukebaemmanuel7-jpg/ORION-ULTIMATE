@@ -5,9 +5,11 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import com.orion.assistant.ui.design.OrionColors
 import com.orion.assistant.ui.design.OrionComponents
 import com.orion.assistant.ui.design.OrionServiceLocator
+import com.orion.assistant.ui.design.OrionDrawables
 import com.orion.assistant.ui.design.OrionSpacing
 import com.orion.assistant.ui.design.OrionTypography
 import com.orion.assistant.ui.design.dp
@@ -152,6 +154,32 @@ object OrionHomeInterface {
             )
         }
         root.addView(actions)
+
+        // Explicit preview entry: this shell is local and intentionally has no JS-to-CORE bridge.
+        root.addView(TextView(context).apply {
+            text = "APERÇU WEB  ·  NON CONNECTÉ AU CORE"
+            textSize = 11f
+            letterSpacing = 0.04f
+            gravity = Gravity.CENTER
+            setTextColor(OrionColors.Cyan)
+            setPadding(
+                context.dp(OrionSpacing.S4),
+                context.dp(OrionSpacing.S4),
+                context.dp(OrionSpacing.S4),
+                context.dp(OrionSpacing.S4)
+            )
+            isFocusable = true
+            isClickable = true
+            background = OrionDrawables.card(
+                fill = OrionColors.Panel,
+                stroke = OrionColors.Border,
+                radius = OrionSpacing.Radius.MD
+            )
+            setOnClickListener { onNavigate("web") }
+        }, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = context.dp(OrionSpacing.S3)
+        })
+
         root.addView(
             OrionComponents.cardInfo(
                 context,
