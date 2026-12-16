@@ -476,7 +476,19 @@ class AndroidOrionFederationIdentityService(context: Context) {
 
     private fun hasExistingIdentityFile(): Boolean {
         val base = deviceIdFile.baseFile
-        return base.exists() || File(base.absolutePath + ".bak").exists()
+        val backup = File(base.absolutePath + ".bak")
+        val pending = File(base.absolutePath + ".new")
+        // An interrupted AtomicFile write is not equivalent to an absent identity.
+        // Treat it as existing so reads fail closed and identity creation cannot
+        // silently mint a second device ID over recoverable state.
+        if (pending.exists()) {
+            throw IllegalStateException("Écriture de l'identité fédérée interrompue; récupération requise.")
+        }
+        require((!base.exists() || base.isFile) && !Files.isSymbolicLink(base.toPath()) &&
+            (!backup.exists() || backup.isFile) && !Files.isSymbolicLink(backup.toPath())) {
+            "Fichier d'identité ORION non sûr."
+        }
+        return base.exists() || backup.exists()
     }
 
     private fun loadOrCreateDeviceId(): String {
