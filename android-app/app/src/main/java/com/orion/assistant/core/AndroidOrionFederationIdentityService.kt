@@ -177,7 +177,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
         nextRegistryVersion: Long,
         explicitlyApproved: Boolean,
         issuedAtEpochSeconds: Long = Instant.now().epochSecond
-    ): ByteArray {
+    ): ByteArray = synchronized(PROCESS_LOCK) {
         federationGate.requireOpen()
         require(explicitlyApproved) { "Une approbation explicite est requise pour révoquer un pair." }
         require(targetDeviceId.matches(Regex("[A-Za-z0-9._-]{8,80}")))
@@ -366,7 +366,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
         senderDeviceId: String,
         recipientDeviceId: String,
         keyVersion: Int
-    ): ByteArray {
+    ): ByteArray = synchronized(PROCESS_LOCK) {
         federationGate.requireOpen()
         require(localIdentity.isValid() && peerIdentity.isValid())
         require(localIdentity.deviceId != peerIdentity.deviceId)
