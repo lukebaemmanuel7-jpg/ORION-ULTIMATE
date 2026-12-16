@@ -99,7 +99,7 @@ object OrionSettingsInterface {
             services.securePrefs.getString("orion_sync_endpoint", defaultSyncEndpoint)
         }.getOrNull() ?: defaultSyncEndpoint
         root.addView(statusCard(context, "ENDPOINT DE TRANSPORT",
-            "Adresse enregistrée localement. La présence d'un endpoint ne prouve ni la disponibilité du pair, ni l'autorisation fédérée, ni la validation TLS.",
+            "Valeur locale proposée : Termux / JARVIS sur le port 8002. Cet endpoint de pont local n'est pas un endpoint de pair fédéré et ne peut pas être remis au transport HTTPS de synchronisation.",
             OrionColors.Muted))
         val endpointInput = EditText(context).apply {
             setSingleLine(true)
@@ -143,7 +143,7 @@ object OrionSettingsInterface {
             }
         })
         root.addView(statusCard(context, "ÉTAT DE LA SYNCHRONISATION",
-            "Préparation et livraison restent séparées. L'envoi exige un pair v2 autorisé, des enregistrements explicitement exportables et un transport HTTPS configuré avec sa politique de confiance. Aucun transfert n'est lancé depuis ce champ.",
+            "Le champ mémorise une adresse, sans lancer de transfert. La livraison fédérée exige une URL HTTPS de pair, un pair v2 autorisé, des données explicitement exportables et une politique de confiance TLS. Le défaut Termux http://127.0.0.1:8002 sert uniquement au pont local.",
             OrionColors.Warning))
 
         root.addView(OrionComponents.sectionTitle(context, "FÉDÉRATION"))
