@@ -167,7 +167,8 @@ class AndroidKeystoreAuthorityManifestAnchor(
     ): Result = synchronized(OrionFederationProcessLock.LOCK) {
         federationGate.requireOpen()
         val state = try { readState() } catch (_: Exception) {
-            return@synchronized if (hasAnyAnchorState()) Result.STORAGE_FAILURE
+            val persistedStateExists = runCatching { hasAnyAnchorState() }.getOrDefault(true)
+            return@synchronized if (persistedStateExists) Result.STORAGE_FAILURE
                 else Result.NO_PINNED_ROOT
         }
         acceptAgainstState(state, canonicalManifestPayload, rootSignatureDer,
