@@ -36,6 +36,15 @@ class OrionInterfacesActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         renderShell()
+        selectedScreen = when (intent.getStringExtra("orion_open_tab")?.lowercase()) {
+            "messages" -> Screen.MESSAGES
+            "workbench", "atelier" -> Screen.WORKBENCH
+            "meeting", "reunion" -> Screen.MEETING
+            "modules" -> Screen.MODULES
+            "profile" -> Screen.PROFILE
+            "settings", "reglages" -> Screen.SETTINGS
+            else -> Screen.HOME
+        }
         showScreen(selectedScreen)
     }
 
@@ -88,7 +97,18 @@ class OrionInterfacesActivity : Activity() {
     private fun showScreen(screen: Screen) {
         selectedScreen = screen
         val view: View = when (screen) {
-            Screen.HOME -> OrionHomeInterface.build(this)
+            Screen.HOME -> OrionHomeInterface.build(this) { destination ->
+                val target = when (destination.lowercase()) {
+                    "messages" -> Screen.MESSAGES
+                    "workbench", "atelier" -> Screen.WORKBENCH
+                    "meeting", "reunion" -> Screen.MEETING
+                    "modules" -> Screen.MODULES
+                    "profile" -> Screen.PROFILE
+                    "settings", "reglages" -> Screen.SETTINGS
+                    else -> null
+                }
+                target?.let(::showScreen)
+            }
             Screen.MESSAGES -> OrionMessagesInterface.build(this)
             Screen.WORKBENCH -> OrionWorkbenchInterface.build(this)
             Screen.MEETING -> OrionMeetingInterface.build(this)
