@@ -696,11 +696,17 @@ class OrionTermuxRuntime:
         configured = settings.get("skills", {})
         for skill in sorted(builtin_skills()._skills.values(), key=lambda item: item.skill_id):
             try:
-                platform_available = self.skills.permission_check(skill.capability) is True
+                permission_granted = self.skills.permission_check(skill.capability) is True
             except Exception:
-                platform_available = False
+                permission_granted = False
             enabled = configured.get(skill.skill_id, {}).get("enabled", True) and skill.enabled
             adapter_available = skill.capability in self.skills.handlers
+            # Explicit-memory storage is a built-in local adapter. Its opt-in
+            # state is a user authorization, not a missing Android platform API.
+            platform_available = (
+                adapter_available if skill.capability == SkillCapability.MEMORY_SAVE_EXPLICIT
+                else permission_granted
+            )
             output.append({
                 "id": skill.skill_id,
                 "name": skill.name,
@@ -710,6 +716,7 @@ class OrionTermuxRuntime:
                 "granted": self.skills.configuration.is_granted(skill.skill_id),
                 "adapter_available": adapter_available,
                 "platform_available": platform_available,
+                "permission_granted": permission_granted,
                 "available": adapter_available and platform_available,
             })
         return output
