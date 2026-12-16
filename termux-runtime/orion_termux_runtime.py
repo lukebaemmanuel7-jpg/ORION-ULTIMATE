@@ -534,6 +534,17 @@ class OrionTermuxRuntime:
             response = str(prepared.response)
             self._save_turns(text, response, save_conversation)
             return response
+        # Deletion is intentionally not delegated to Qwen. Until a dedicated,
+        # authenticated confirmation workflow exists, fail closed and preserve data.
+        if prepared.analysis is not None and prepared.analysis.intent == Intent.MEMORY_DELETE:
+            response = (
+                "La suppression de souvenirs n'est pas activée dans cette interface. "
+                "Aucune donnée n'a été supprimée; utilise la procédure de gestion "
+                "sécurisée de la mémoire après vérification de son contenu."
+            )
+            self.dialogue.complete(response)
+            self._save_turns(text, response, save_conversation)
+            return response
         if prepared.decision != Decision.PROCEED or prepared.analysis is None:
             response = "Je ne peux pas traiter cette demande dans cet état."
             self._save_turns(text, response, save_conversation)
