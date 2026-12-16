@@ -248,6 +248,8 @@ class SkillExecutionGate:
         skill = self.registry.get(skill_id)
         if skill is None:
             return SkillResult("rejected", "SKILL_UNAVAILABLE")
+        if not skill.enabled:
+            return SkillResult("rejected", "SKILL_DISABLED")
         args = dict(arguments or {})
         if len(args) > 16 or any(
             not isinstance(k, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", k)
@@ -290,8 +292,8 @@ class SkillExecutionGate:
             return SkillResult("rejected", "PENDING_ACTION_NOT_FOUND")
         skill_id, args, request_id = pending
         skill = self.registry.get(skill_id)
-        if skill is None:
-            return SkillResult("rejected", "SKILL_UNAVAILABLE")
+        if skill is None or not skill.enabled:
+            return SkillResult("rejected", "SKILL_UNAVAILABLE" if skill is None else "SKILL_DISABLED")
         if not self._has_permission(skill.capability):
             return SkillResult("rejected", "PERMISSION_REVOKED")
         return self._execute(skill, args, request_id)
