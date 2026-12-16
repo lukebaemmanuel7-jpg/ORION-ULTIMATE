@@ -147,6 +147,10 @@ class OrionInterfacesActivity : Activity() {
                             .putExtra("orion_open_section", "voice"))
                         null
                     }
+                    "web" -> {
+                        startActivity(android.content.Intent(this, com.orion.assistant.OrionWebViewActivity::class.java))
+                        null
+                    }
                     else -> null
                 }
                 target?.let(::showScreen)
