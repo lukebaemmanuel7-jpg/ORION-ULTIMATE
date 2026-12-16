@@ -1,13 +1,31 @@
-/* ORION PWA service worker. API, authenticated and non-GET requests are never cached. */
-const CACHE_NAME = "orion-assets-v1";
-const PRECACHE = ["./orion-ui.html", "./manifest.json"];
+/* ORION PWA service worker.
+ * API, authenticated and non-GET requests are never cached.
+ * Optional static assets are cached when present; a missing HTML shell must
+ * not prevent the worker itself from installing during staged integration.
+ */
+const CACHE_NAME = "orion-assets-v2";
+const OPTIONAL_PRECACHE = [
+  "./orion-ui.html",
+  "./manifest.json",
+  "./icon-192.png",
+  "./icon-512.png"
+];
 
 self.addEventListener("install", event => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(PRECACHE))
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await Promise.all(OPTIONAL_PRECACHE.map(async path => {
+      try {
+        const response = await fetch(path, { cache: "reload" });
+        if (response.ok && response.type === "basic") {
+          await cache.put(path, response);
+        }
+      } catch (_) {
+        // Asset not integrated or temporarily unavailable: keep installation viable.
+      }
+    }));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("activate", event => {
