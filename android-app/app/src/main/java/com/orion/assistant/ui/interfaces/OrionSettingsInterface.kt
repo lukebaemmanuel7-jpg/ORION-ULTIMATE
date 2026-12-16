@@ -53,6 +53,17 @@ object OrionSettingsInterface {
             "Thème officiel actif : noir profond, bleu électrique et cyan. Cette interface conserve la charte commune Android / Web / PWA.",
             OrionColors.Cyan))
 
+        root.addView(OrionComponents.sectionTitle(context, "ACCÈS RAPIDE"))
+        addNavigationRow(context, root, "Vault", "Dépôts et préférences chiffrés · lecture seule") {
+            (context as? OrionInterfacesActivity)?.navigateTo("vault")
+        }
+        addNavigationRow(context, root, "Agents", "Catalogue central des personas ORION") {
+            (context as? OrionInterfacesActivity)?.navigateTo("agents")
+        }
+        addNavigationRow(context, root, "Synchronisation", "Configuration du transport et état déclaré") {
+            (context as? OrionInterfacesActivity)?.navigateTo("sync")
+        }
+
         root.addView(OrionComponents.sectionTitle(context, "INTELLIGENCE ARTIFICIELLE"))
         val modelDescription = runCatching {
             "Profil matériel : " + (services.runtimeProbe.snapshot()?.let {
@@ -158,6 +169,39 @@ object OrionSettingsInterface {
 
         scroll.addView(root)
         return scroll
+    }
+
+    private fun addNavigationRow(
+        context: Context,
+        parent: LinearLayout,
+        title: String,
+        subtitle: String,
+        onClick: () -> Unit
+    ) {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(context.dp(OrionSpacing.S4), context.dp(OrionSpacing.S3),
+                context.dp(OrionSpacing.S4), context.dp(OrionSpacing.S3))
+            background = OrionDrawables.card(fill = OrionColors.Panel, stroke = OrionColors.Border, radius = Radius.MD)
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = context.dp(OrionSpacing.S2)
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+        }
+        val labels = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        labels.addView(orionText(context, title, OrionTypography.Body, OrionColors.Text))
+        labels.addView(orionText(context, subtitle, OrionTypography.Caption, OrionColors.TextMuted).apply {
+            setPadding(0, context.dp(OrionSpacing.S1), 0, 0)
+        })
+        row.addView(labels)
+        row.addView(orionText(context, "›", OrionTypography.H1, OrionColors.TextMuted))
+        parent.addView(row)
     }
 
     private fun addSwitch(
