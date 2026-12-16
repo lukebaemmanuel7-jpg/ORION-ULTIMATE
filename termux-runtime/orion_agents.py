@@ -182,7 +182,7 @@ class EncryptedAgentTaskStore:
                 if len(envelope) <= 65_600:
                     break
             candidates = sorted(
-                (row for row in rows if row.get("status") in {"COMPLETED", "FAILED", "BLOCKED", "PARTIAL"}),
+                (row for row in rows if row.get("status") in {"COMPLETED", "FAILED", "BLOCKED", "PARTIAL", "INTERRUPTED"}),
                 key=lambda row: (int(row.get("updated_at", 0)), str(row.get("id", ""))),
             )
             if not candidates:
@@ -207,6 +207,31 @@ class EncryptedAgentTaskStore:
 
     def archived_count(self):
         return sum(1 for path in self.archive_dir.glob("task-*.enc") if path.is_file() and not path.is_symlink())
+
+    def recover_interrupted(self):
+        """Mark orphaned RUNNING tasks after a process crash; never replay side effects."""
+        recovered = 0
+        with self._locked():
+            rows = self._read()
+            for row in rows:
+                if row.get("status") != "RUNNING":
+                    continue
+                try:
+                    pid = int(row.get("owner_pid", 0))
+                    if pid > 0:
+                        os.kill(pid, 0)
+                        continue
+                except PermissionError:
+                    continue
+                except (ProcessLookupError, ValueError, TypeError, OverflowError):
+                    pass
+                row["status"] = "INTERRUPTED"
+                row["updated_at"] = int(time.time() * 1000)
+                row["output"] = (str(row.get("output", "")) + "\\nMission interrompue par l'arrêt du processus; aucune relance automatique.").strip()[:6000]
+                recovered += 1
+            if recovered:
+                self._write(rows)
+        return recovered
 
     def upsert(self, task):
         with self._locked():
@@ -242,6 +267,7 @@ class OrionAgentSwarm:
         if not callable(getattr(model, "generate", None)): raise ValueError("Moteur local non conforme.")
         self.model = model
         self.store = EncryptedAgentTaskStore(data_root, memory_cipher)
+        self.recovered_interrupted_tasks = self.store.recover_interrupted()
         self.memory_context = memory_context or (lambda _q: [])
         self.skill_executor = skill_executor
         self.last_mission = None
@@ -255,6 +281,8 @@ class OrionAgentSwarm:
                 "pending_tasks": sum(r["status"] in ("QUEUED","RUNNING") for r in rows),
                 "completed_tasks": sum(r["status"] == "COMPLETED" for r in rows),
                 "partial_tasks": sum(r["status"] == "PARTIAL" for r in rows),
+                "interrupted_tasks": sum(r["status"] == "INTERRUPTED" for r in rows),
+                "recovered_on_startup": self.recovered_interrupted_tasks,
                 "failed_tasks": sum(r["status"] == "FAILED" for r in rows),
                 "archived_tasks": self.store.archived_count()}
 
@@ -266,7 +294,7 @@ class OrionAgentSwarm:
         return {"id": str(uuid.uuid4()), "mission_id": mission_id, "team_id": role.team_id,
                 "agent_id": role.id, "title": title[:160], "prompt": prompt[:5000],
                 "status": "QUEUED", "output": "", "parent_id": parent,
-                "created_at": int(time.time()*1000), "updated_at": int(time.time()*1000)}
+                "created_at": int(time.time()*1000), "updated_at": int(time.time()*1000), "owner_pid": os.getpid()}
 
     def _call_agent(self, role, prompt):
         memories = self.memory_context(prompt)[:3]
