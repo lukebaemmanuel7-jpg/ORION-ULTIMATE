@@ -412,7 +412,7 @@ def main() -> int:
             if line in {"/help", "/aide"}:
                 print("Utilisez /status, /skills, /skill enable|disable|grant|revoke ID,")
                 print("/skill history, /memory check|recover|backup|restore CHEMIN|rotate, /automation list|create|enable|disable|delete|run|history, /voice on|off, /listen,")
-                print("/speak TEXTE, /agents status | run MISSION | run-all MISSION, /search QUESTION, /document CHEMIN, /translate TEXTE, /sync init|unlock|lock|rotate, /quit")
+                print("/speak TEXTE, /listen [auto|fr|en], /agents status | run MISSION | run-all MISSION, /search QUESTION, /document CHEMIN, /translate TEXTE, /sync init|unlock|lock|rotate, /quit")
                 continue
 
             if line == "/agents status":
@@ -591,13 +591,17 @@ def main() -> int:
                 runtime.enable_microphone(False)
                 print("Microphone désactivé.")
                 continue
-            if line == "/listen":
+            if line == "/listen" or line.startswith("/listen "):
+                language = line.partition(" ")[2].strip() or "auto"
+                if language not in {"auto", "fr", "en"}:
+                    print("Syntaxe : /listen [auto|fr|en]")
+                    continue
                 try:
-                    heard = runtime.listen_once()
+                    heard = runtime.listen_once(language=language)
                     print("Vous (voix) :", heard)
                     print("ORION :", runtime.respond(heard))
                 except Exception as exc:
-                    print("Voix indisponible :", type(exc).__name__)
+                    print("Voix indisponible :", type(exc).__name__, str(exc)[:180])
                 continue
             if line.startswith("/speak "):
                 print("Synthèse vocale :", "OK" if runtime.speak(line[7:]) else "indisponible")

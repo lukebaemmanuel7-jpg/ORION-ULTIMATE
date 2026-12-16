@@ -9,7 +9,6 @@ import errno
 import hashlib
 import os
 import stat
-import tempfile
 from pathlib import Path
 
 from cryptography.exceptions import InvalidSignature
@@ -201,26 +200,27 @@ def persist_root_key_once(data_root: str | os.PathLike[str], pem: bytes, fingerp
         if existing != pem:
             raise PermissionError("Une racine existe déjà; utiliser une procédure de rotation distincte.")
         return target
-    fd, temporary = tempfile.mkstemp(prefix=".authority-root-", dir=str(security))
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
     try:
-        os.fchmod(fd, 0o600)
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(pem)
-            stream.flush()
-            os.fsync(stream.fileno())
+        fd = os.open(str(target), flags, 0o600)
+    except FileExistsError:
+        if _read_private_file(target) != pem:
+            raise PermissionError("Une autre racine a été provisionnée simultanément.")
+    else:
         try:
-            os.link(temporary, target, follow_symlinks=False)
-        except FileExistsError:
-            if _read_private_file(target) != pem:
-                raise PermissionError("Une autre racine a été provisionnée simultanément.")
-        directory_fd = os.open(str(security), os.O_RDONLY)
-        try:
-            os.fsync(directory_fd)
-        finally:
-            os.close(directory_fd)
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(pem)
+                stream.flush()
+                os.fsync(stream.fileno())
+        except BaseException:
+            try:
+                target.unlink()
+            except OSError:
+                pass
+            raise
+    directory_fd = os.open(str(security), os.O_RDONLY)
+    try:
+        os.fsync(directory_fd)
     finally:
-        try:
-            os.unlink(temporary)
-        except FileNotFoundError:
-            pass
+        os.close(directory_fd)
     return target

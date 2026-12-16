@@ -1,13 +1,14 @@
 """Optional explicit one-shot voice adapter for Termux:API."""
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 from typing import Callable, Any
 
 
 class TermuxVoiceAdapter:
-    """Does not listen until explicitly enabled by the caller."""
+    """Microphone access is opt-in; recognition locale is never silently misreported."""
 
     def __init__(
         self,
@@ -19,6 +20,7 @@ class TermuxVoiceAdapter:
         self._find = executable_finder
         self._timeout = max(5.0, min(float(timeout_seconds), 60.0))
         self._microphone_enabled = False
+        self._language_option_cache: bool | None = None
 
     @property
     def microphone_enabled(self) -> bool:
@@ -27,14 +29,47 @@ class TermuxVoiceAdapter:
     def set_microphone_enabled(self, explicitly_requested: bool) -> None:
         self._microphone_enabled = bool(explicitly_requested)
 
-    def listen_once(self) -> str:
+    def supports_recognition_language(self) -> bool:
+        """Detect whether the installed CLI advertises -l; older releases do not."""
+        if self._language_option_cache is not None:
+            return self._language_option_cache
+        executable = self._find("termux-speech-to-text")
+        if not executable:
+            return False
+        try:
+            result = self._runner(
+                [executable, "-h"], capture_output=True, text=True,
+                timeout=min(self._timeout, 5.0), check=False,
+            )
+            help_text = str(getattr(result, "stdout", "") or "") + "\n" + str(
+                getattr(result, "stderr", "") or ""
+            )
+            self._language_option_cache = bool(
+                re.search(r"(?:^|[\s\[])-l(?:\s|,|$)", help_text)
+                and "language" in help_text.lower()
+            )
+        except Exception:
+            self._language_option_cache = False
+        return self._language_option_cache
+
+    def listen_once(self, *, language: str = "auto") -> str:
         if not self._microphone_enabled:
             raise PermissionError("Microphone disabled: explicit consent is required")
+        if language not in {"auto", "fr", "en"}:
+            raise ValueError("Unsupported recognition language")
         executable = self._find("termux-speech-to-text")
         if not executable:
             raise FileNotFoundError("termux-speech-to-text unavailable; install/configure Termux:API")
+        command = [executable]
+        if language != "auto":
+            if not self.supports_recognition_language():
+                raise RuntimeError(
+                    "La version installée de termux-speech-to-text ne permet pas de choisir la langue; "
+                    "utilisez auto ou configurez la langue de reconnaissance dans Android."
+                )
+            command.extend(["-l", language])
         result = self._runner(
-            [executable], capture_output=True, text=True,
+            command, capture_output=True, text=True,
             timeout=self._timeout, check=True
         )
         return str(result.stdout or "").strip()[:4000]

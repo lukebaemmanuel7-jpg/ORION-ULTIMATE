@@ -726,9 +726,13 @@ class OrionTermuxRuntime:
     def enable_microphone(self, explicitly_requested: bool) -> None:
         self.voice.set_microphone_enabled(explicitly_requested)
 
-    def listen_once(self) -> str:
-        # The adapter itself enforces explicit microphone enablement.
-        return self.voice.listen_once()
+    def listen_once(self, *, language: str = "auto") -> str:
+        # Preserve compatibility with older injected adapters for automatic locale.
+        if language == "auto":
+            return self.voice.listen_once()
+        if language not in {"fr", "en"}:
+            raise ValueError("Langue de reconnaissance invalide.")
+        return self.voice.listen_once(language=language)
 
     def speak(self, text: str) -> bool:
         return self.voice.speak(str(text)[:2_000])

@@ -7,6 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from orion_agents import EncryptedAgentTaskStore, OrionAgentSwarm, ROLES, TEAMS, DIRECT_REPORTS
+from orion_memory_crypto import OrionMemoryEncryption
 
 
 class FakeCipher:
@@ -171,6 +172,50 @@ class AgentSwarmTests(unittest.TestCase):
             self.assertEqual(report["qa"]["agent_id"], "qa.core")
             self.assertGreaterEqual(len(model.calls), 4)
             self.assertEqual(swarm.status()["completed_tasks"], 3)
+
+
+    def test_task_journal_uses_real_aes_gcm_and_survives_lock_unlock(self):
+        with tempfile.TemporaryDirectory() as root:
+            cipher = OrionMemoryEncryption(Path(root) / "memory-keyring.json")
+            cipher.initialize("ORION test passphrase 2026")
+            store = EncryptedAgentTaskStore(root, cipher)
+            store.upsert({
+                "id": "real-aead-task", "status": "COMPLETED",
+                "output": "secret deliverable protected by AES-GCM",
+                "created_at": 1, "updated_at": 1,
+            })
+            journal = Path(root) / "data/security/agent-tasks.enc"
+            raw = journal.read_bytes()
+            self.assertNotIn(b"secret deliverable", raw)
+            reopened = EncryptedAgentTaskStore(root, cipher)
+            self.assertEqual(
+                "secret deliverable protected by AES-GCM",
+                reopened.snapshot()[0]["output"],
+            )
+            cipher.lock()
+            with self.assertRaises(RuntimeError):
+                reopened.snapshot()
+            cipher.unlock("ORION test passphrase 2026")
+            resumed = EncryptedAgentTaskStore(root, cipher)
+            self.assertEqual("COMPLETED", resumed.snapshot()[0]["status"])
+            cipher.lock()
+
+    def test_task_journal_rejects_tampered_real_aes_gcm_ciphertext(self):
+        with tempfile.TemporaryDirectory() as root:
+            cipher = OrionMemoryEncryption(Path(root) / "memory-keyring.json")
+            cipher.initialize("ORION tamper test passphrase")
+            store = EncryptedAgentTaskStore(root, cipher)
+            store.upsert({
+                "id": "tamper-task", "status": "COMPLETED",
+                "output": "authenticated payload", "created_at": 1, "updated_at": 1,
+            })
+            journal = Path(root) / "data/security/agent-tasks.enc"
+            raw = bytearray(journal.read_bytes())
+            raw[-1] ^= 1
+            journal.write_bytes(raw)
+            with self.assertRaises(ValueError):
+                EncryptedAgentTaskStore(root, cipher).snapshot()
+            cipher.lock()
 
 
 if __name__ == "__main__":

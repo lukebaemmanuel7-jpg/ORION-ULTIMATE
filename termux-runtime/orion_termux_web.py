@@ -488,11 +488,19 @@ class OrionWebConsole:
                         owner.runtime.enable_microphone(enabled)
                         return self._json(200, {"enabled": enabled})
                     if self.path == "/api/voice/listen":
+                        language = payload.get("language", "auto")
+                        if language not in {"auto", "fr", "en"}:
+                            return self._json(400, {"error": "Langue de reconnaissance invalide."})
                         try:
-                            transcript = owner.runtime.listen_once()
-                            return self._json(200, {"transcript": str(transcript)[:4_000]})
+                            transcript = owner.runtime.listen_once(language=language)
+                            return self._json(200, {
+                                "transcript": str(transcript)[:4_000],
+                                "requested_language": language,
+                            })
                         except PermissionError:
                             return self._json(403, {"error": "Activez explicitement le microphone avant l’écoute."})
+                        except RuntimeError:
+                            return self._json(409, {"error": "La version de Termux:API ne permet pas de forcer la langue; utilisez auto ou configurez Android."})
                         except Exception:
                             return self._json(503, {"error": "Reconnaissance vocale indisponible."})
                     spoken = payload.get("text")
