@@ -180,6 +180,7 @@ class OrionTermuxRuntime:
             memory_cipher=memory_cipher,
         )
         self.conversation_history_enabled = bool(conversation_history_enabled)
+        self._conversation_history_error = None
         self.dialogue = OfflineConversationOrchestrator()
         if self.conversation_history_enabled:
             restored_turns = [
@@ -490,7 +491,7 @@ class OrionTermuxRuntime:
                 "encrypted": bool(memory_encryption["fully_encrypted"]),
                 "encryption": memory_encryption,
             },
-            "conversation": {"history_enabled": self.conversation_history_enabled},
+            "conversation": {"history_enabled": self.conversation_history_enabled, "history_error": self._conversation_history_error},
             "runtime": runtime_state,
             "model_local": model_ok is True and inference_ok,
             "memory_health": memory_health,
@@ -692,8 +693,14 @@ class OrionTermuxRuntime:
         enabled = self.conversation_history_enabled if requested is None else bool(requested)
         if not enabled:
             return
-        self.memory.save_conversation_turn("user", user_text)
-        self.memory.save_conversation_turn("assistant", assistant_text)
+        try:
+            self.memory.save_conversation_turn("user", user_text)
+            self.memory.save_conversation_turn("assistant", assistant_text)
+            self._conversation_history_error = None
+        except Exception as exc:
+            # A persistence fault must not turn a completed CORE response into
+            # an HTTP failure. Report the history problem separately in status.
+            self._conversation_history_error = type(exc).__name__
 
     def skill_catalog(self) -> list[dict]:
         """Return every built-in skill, including disabled/unavailable entries."""
