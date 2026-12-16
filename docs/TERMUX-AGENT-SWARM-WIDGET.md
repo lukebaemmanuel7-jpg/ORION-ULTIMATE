@@ -1,0 +1,59 @@
+# ORION — agents et Termux:Widget
+
+## Architecture d'exécution
+
+Le runtime Termux expose le catalogue canonique de 10 équipes et 60 rôles du CORE Android.
+Les rôles sont des agents spécialisés pilotés par le même moteur Qwen local : ils ne sont
+pas 60 processus ou 60 modèles distincts. L'exécution est séquentielle et bornée pour
+préserver la RAM d'un téléphone Android d'entrée/milieu de gamme.
+
+- Les missions sont réparties vers un maximum de quatre équipes de développement.
+- Un agent peut déléguer au maximum trois tâches à ses rapports directs.
+- La profondeur de délégation est limitée à deux niveaux et le budget à 16 appels modèle.
+- Les résultats enfants sont transmis à l'agent parent pour synthèse.
+- QA-01 est indépendant, ne délègue pas et exige un verdict JSON structuré.
+- Une mission n'est marquée COMPLETED que si QA-01 retourne PASS.
+- Les agents n'inventent pas l'exécution d'outils. Les capacités concrètes restent celles
+  réellement raccordées au runtime et protégées par les permissions existantes.
+
+## Persistance et confidentialité
+
+Le journal des missions est chiffré avec le chiffrement AES-GCM de la mémoire ORION.
+L'orchestration est désactivée si le trousseau mémoire n'est pas initialisé et déverrouillé.
+Aucun journal de mission en clair n'est créé. Le stockage est atomique, privé et verrouillé
+entre processus. Le journal est borné; il faut conserver une capacité suffisante et prévoir
+l'archivage des anciennes missions avant d'atteindre sa limite.
+
+## Utilisation
+
+Après déploiement dans Termux :
+
+- `~/.orion/bin/orion start` : démarre Qwen adaptatif et la console JARVIS.
+- `/agents status` : affiche les équipes, rôles, liaisons au modèle et l'état du journal.
+- `/agents run MISSION` : lance une mission multi-équipe avec délégation hiérarchique et QA.
+- `/voice on` puis `/listen` : autorise une écoute ponctuelle.
+- `/speak TEXTE` : synthèse vocale française.
+- Les profils vocaux des équipes ajustent débit et hauteur sur le moteur TTS installé; ils
+  ne garantissent pas des voix neuronales distinctes si Termux ne fournit qu'une seule voix.
+
+## Termux:Widget
+
+Le déploiement installe les raccourcis gérés dans `~/.shortcuts` et
+`~/.shortcuts/tasks` sans écraser un raccourci tiers :
+
+- `ORION` démarre le runtime au premier plan.
+- `ORION-status` écrit le diagnostic dans `~/.orion/widget-status.json`.
+- `ORION-stop` arrête le runtime.
+
+L'application Android Termux:Widget doit être installée séparément depuis la même source
+que Termux, puis son widget ajouté à l'écran d'accueil. Le raccourci de démarrage conserve
+une session Termux active; il ne contourne pas les restrictions de batterie ou d'arrière-plan
+d'Android.
+
+## Validation
+
+Lancer `bash termux-runtime/run_termux_checks.sh` depuis le dépôt après synchronisation.
+Le script exécute compileall, les contrôles shell, les tests unitaires et les vérifications
+d'installation du widget. La validation sur le vrai téléphone reste obligatoire pour
+Qwen, les permissions Termux:API, le TTS, le microphone, le widget et la persistance après
+arrêt/redémarrage.
