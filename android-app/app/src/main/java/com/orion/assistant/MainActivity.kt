@@ -396,10 +396,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         tts = TextToSpeech(this, this)
 
-        if (intent.getStringExtra("orion_open_section") == "watchtower") {
-            showWatchtower()
-        } else {
-            showHome()
+        when (intent.getStringExtra("orion_open_section")) {
+            "watchtower" -> showWatchtower()
+            "voice" -> showVoice()
+            else -> showHome()
         }
         if (
             securePrefs.getBoolean("watchtower_auto_enabled", false) &&
@@ -416,6 +416,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         setIntent(intent)
         when (intent.getStringExtra("orion_open_section")) {
             "watchtower" -> showWatchtower()
+            "voice" -> showVoice()
             "statistics" -> showStatistics()
             "tasks" -> showTasks()
             "federation" -> showFederation()
