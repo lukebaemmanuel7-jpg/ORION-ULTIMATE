@@ -23,6 +23,10 @@ préserver la RAM d'un téléphone Android d'entrée/milieu de gamme.
 
 Le journal des missions est chiffré avec le chiffrement AES-GCM de la mémoire ORION.
 L'orchestration est désactivée si le trousseau mémoire n'est pas initialisé et déverrouillé.
+Si aucun trousseau n'existe encore, initialisez-le lors d'un premier lancement avec
+`python ~/.orion/termux-runtime/start_orion_termux.py --adaptive-model --web --save-conversations --memory-encryption initialize`.
+Choisissez une phrase secrète forte et conservez-la : elle est nécessaire pour rouvrir les missions
+chiffrées à chaque démarrage. Ne réinitialisez jamais un trousseau existant.
 Aucun journal de mission en clair n'est créé. Le stockage est atomique, privé et verrouillé
 entre processus. Le journal actif est borné à 80 tâches; les tâches terminales les plus
 anciennes sont archivées automatiquement dans des fichiers chiffrés individuels. Les tâches
