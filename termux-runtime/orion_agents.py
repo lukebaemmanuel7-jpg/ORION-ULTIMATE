@@ -119,9 +119,12 @@ class EncryptedAgentTaskStore:
             raise ValueError("Dossier du journal agent non sûr.")
         os.chmod(self.root, 0o700)
         self.path = self.root / "agent-tasks.enc"
+        self.archive_dir = self.root / "agent-archive"
         self.lock_path = self.root / "agent-tasks.lock"
-        if self.path.is_symlink() or self.lock_path.is_symlink():
+        if self.path.is_symlink() or self.lock_path.is_symlink() or self.archive_dir.is_symlink():
             raise ValueError("Lien symbolique refusé pour le journal agent.")
+        self.archive_dir.mkdir(mode=0o700, exist_ok=True)
+        os.chmod(self.archive_dir, 0o700)
         self.lock_path.touch(mode=0o600, exist_ok=True)
         os.chmod(self.lock_path, 0o600)
 
@@ -139,17 +142,50 @@ class EncryptedAgentTaskStore:
 
     def _read(self):
         if not self.path.exists(): return []
-        raw = self.path.read_bytes()
-        if len(raw) > 65_600: raise ValueError("Journal agent chiffré hors limites.")
-        decoded = zlib.decompress(self.cipher.decrypt_blob(raw))
+        if self.path.is_symlink() or not self.path.is_file():
+            raise ValueError("Journal agent non régulier.")
+        if self.path.stat().st_size > 65_600:
+            raise ValueError("Journal agent chiffré hors limites.")
+        decoded = zlib.decompress(self.cipher.decrypt_blob(self.path.read_bytes()))
         value = json.loads(decoded.decode("utf-8"))
-        if not isinstance(value, list) or len(value) > 80: raise ValueError("Journal agent invalide.")
+        if not isinstance(value, list) or len(value) > 80:
+            raise ValueError("Journal agent invalide.")
         return value
 
-    def _write(self, records):
-        raw = zlib.compress(json.dumps(records, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), 9)
+    def _archive_task(self, task):
+        archive_path = self.archive_dir / ("task-" + task["id"] + ".enc")
+        if archive_path.exists():
+            return
+        raw = zlib.compress(json.dumps(task, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), 9)
         envelope = self.cipher.encrypt_blob(raw)
-        if len(envelope) > 65_600: raise ValueError("Journal agent trop volumineux; archivez les anciennes missions.")
+        if len(envelope) > 65_600:
+            raise ValueError("Tâche trop volumineuse pour l'archive chiffrée.")
+        fd, tmp = tempfile.mkstemp(prefix=".agent-archive-", dir=str(self.archive_dir))
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(envelope); stream.flush(); os.fsync(stream.fileno())
+            os.replace(tmp, archive_path)
+        finally:
+            if os.path.exists(tmp): os.unlink(tmp)
+
+    def _write(self, records):
+        rows = list(records)
+        while True:
+            raw = zlib.compress(json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), 9)
+            if len(raw) <= 65_536:
+                envelope = self.cipher.encrypt_blob(raw)
+                if len(envelope) <= 65_600:
+                    break
+            candidates = sorted(
+                (row for row in rows if row.get("status") in {"COMPLETED", "FAILED", "BLOCKED"}),
+                key=lambda row: (int(row.get("updated_at", 0)), str(row.get("id", ""))),
+            )
+            if not candidates:
+                raise RuntimeError("Journal agent saturé par des missions non terminées.")
+            oldest = candidates[0]
+            self._archive_task(oldest)
+            rows.remove(oldest)
         fd, tmp = tempfile.mkstemp(prefix=".agent-tasks-", dir=str(self.root))
         try:
             os.fchmod(fd, 0o600)
@@ -165,14 +201,26 @@ class EncryptedAgentTaskStore:
     def snapshot(self):
         with self._locked(): return [dict(x) for x in self._read()]
 
+    def archived_count(self):
+        return sum(1 for path in self.archive_dir.glob("task-*.enc") if path.is_file() and not path.is_symlink())
+
     def upsert(self, task):
         with self._locked():
             rows = self._read()
             existing = next((i for i, row in enumerate(rows) if row["id"] == task["id"]), None)
             if existing is None:
-                if len(rows) >= 80: raise RuntimeError("Capacité du journal atteinte; archive requise.")
+                if len(rows) >= 80:
+                    candidates = sorted(
+                        (row for row in rows if row.get("status") in {"COMPLETED", "FAILED", "BLOCKED"}),
+                        key=lambda row: (int(row.get("updated_at", 0)), str(row.get("id", ""))),
+                    )
+                    if not candidates:
+                        raise RuntimeError("Capacité du journal atteinte sans tâche terminale archivable.")
+                    self._archive_task(candidates[0])
+                    rows.remove(candidates[0])
                 rows.append(dict(task))
-            else: rows[existing] = dict(task)
+            else:
+                rows[existing] = dict(task)
             self._write(rows)
 
 
@@ -194,7 +242,7 @@ class OrionAgentSwarm:
                 "model_provider": "shared-local-qwen", "execution": "sequential-bounded",
                 "persistent_journal": "encrypted-aes-gcm", "pending_tasks": sum(r["status"] in ("QUEUED","RUNNING") for r in rows),
                 "completed_tasks": sum(r["status"] == "COMPLETED" for r in rows),
-                "failed_tasks": sum(r["status"] == "FAILED" for r in rows)}
+                "failed_tasks": sum(r["status"] == "FAILED" for r in rows), "archived_tasks": self.store.archived_count()}
 
     def _persist(self, task):
         task["updated_at"] = int(time.time() * 1000)
