@@ -401,6 +401,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "watchtower" -> showWatchtower()
             "statistics" -> showStatistics()
             "tasks" -> showTasks()
+            "federation" -> showFederation()
         }
     }
 
@@ -1182,6 +1183,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             showStatistics()
             return
         }
+        if (trimmed.contains("fédération", true) || trimmed.contains("appareils de confiance", true)) {
+            finishAssistantTurn(
+                "Ouverture de la fédération ORION.",
+                conversationId = requestConversationId,
+                speakResponse = speakResponse
+            )
+            showFederation()
+            return
+        }
 
         val pendingView = addMessageView("ORION: Je consulte mes connaissances et prépare une réponse.")
         val knownSpeakerNames = OrionAgentPersonaCatalog.all().mapTo(mutableSetOf()) {
@@ -1716,6 +1726,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun showCreateTaskDialog() {
         val titleInput = EditText(this).apply { hint = "Titre de la tâche"; setSingleLine(true) }
         val descInput = EditText(this).apply { hint = "Description (optionnelle)"; minLines = 2; maxLines = 4 }
+        val priorityInput = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                OrionTaskPriority.values().map { it.name }
+            )
+            setSelection(OrionTaskPriority.values().indexOf(OrionTaskPriority.NORMAL))
+        }
         val hoursInput = EditText(this).apply {
             hint = "Échéance dans X heures (optionnel)"
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
@@ -1724,7 +1742,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20f), dp(8f), dp(20f), 0)
-            addView(titleInput); addView(descInput); addView(hoursInput)
+            addView(titleInput); addView(descInput); addView(priorityInput); addView(hoursInput)
         }
         AlertDialog.Builder(this)
             .setTitle("Nouvelle tâche")
@@ -1748,7 +1766,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     title = title,
                     description = descInput.text.toString().trim(),
                     dueAtMillis = dueAt,
-                    reminderAtMillis = reminderAt
+                    reminderAtMillis = reminderAt,
+                    priority = runCatching { OrionTaskPriority.valueOf(priorityInput.selectedItem.toString()) }
+                        .getOrDefault(OrionTaskPriority.NORMAL)
                 )
                 if (result.success) {
                     // Reuse the existing encrypted, reboot-restored Android reminder scheduler.
@@ -1829,6 +1849,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "Gérer les tâches personnelles, leurs priorités, échéances et états.",
         ) {
             showTasks()
+        }
+
+        addCard(
+            "🔗 FÉDÉRATION ET APPARIEMENT",
+            "Identité locale, appareils de confiance, révocation et liaison sécurisée du runtime Termux.",
+        ) {
+            showFederation()
         }
 
 
@@ -3965,6 +3992,45 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+
+    // ------------------------------------------------
+    // FÉDÉRATION
+    // ------------------------------------------------
+
+    private fun showFederation() {
+        page = "FÉDÉRATION"
+        createBase("FÉDÉRATION")
+        addTitle("ÉCOSYSTÈME MULTI-APPAREILS")
+        val identity = runCatching { federationIdentityService.existingIdentity() }.getOrNull()
+        addCard(
+            "IDENTITÉ LOCALE",
+            if (identity == null) {
+                "Aucune identité fédérée Android n'est provisionnée. Elle ne sera créée qu'au lancement explicite d'un flux d'appairage pris en charge."
+            } else {
+                "Appareil : ${identity.deviceId}\nProtocole : v${identity.protocolVersion}\n" +
+                    "Clé de signature protégée matériellement : ${federationIdentityService.signingKeyHardwareBacked(identity)}"
+            }
+        ) {}
+
+        addCard(
+            "PAIRS DE CONFIANCE",
+            "Consulter les appareils épinglés, leurs permissions, leurs domaines et leur état de révocation."
+        ) { showFederationPeers() }
+
+        content.addView(makeButton("OUVRIR LES PAIRS DE CONFIANCE").apply {
+            setOnClickListener { showFederationPeers() }
+        })
+        content.addView(makeButton("APPAIRER LE RUNTIME TERMUX").apply {
+            setOnClickListener { showTermuxBridgePairing() }
+        })
+        content.addView(makeButton("VÉRIFIER LA RACINE D'AUTORITÉ").apply {
+            setOnClickListener { showFederationAuthorityConsent() }
+        })
+        addCard(
+            "GARDE-FOUS",
+            "La liaison Android–Termux utilise un challenge authentifié. La fédération multi-appareils exige une invitation vérifiée, une preuve bilatérale et une approbation explicite ; aucune confiance automatique n'est créée."
+        ) {}
+    }
 
     private fun showFederationPeers() {
         val peers = runCatching { federationIdentityService.peerTrustStore().listTrustedPeers() }
