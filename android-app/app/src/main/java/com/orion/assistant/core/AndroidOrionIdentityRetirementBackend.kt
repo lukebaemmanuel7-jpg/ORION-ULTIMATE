@@ -3,6 +3,7 @@ package com.orion.assistant.core
 import android.content.Context
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.security.KeyStore
 
 /**
@@ -60,11 +61,11 @@ internal class AndroidOrionIdentityRetirementBackend(
             File(base.absolutePath + ".bak"),
             File(base.absolutePath + ".new")
         ).forEach { file ->
-            if (file.exists()) {
-                require(file.isFile && !Files.isSymbolicLink(file.toPath())) {
+            if (entryExists(file)) {
+                require(Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) {
                     "Refus de supprimer un chemin fédéré non sûr: ${file.name}"
                 }
-                require(file.delete() || !file.exists()) {
+                require(file.delete() || !entryExists(file)) {
                     "Suppression impossible: ${file.name}"
                 }
             }
@@ -72,24 +73,28 @@ internal class AndroidOrionIdentityRetirementBackend(
     }
 
     private fun absentWithBackup(base: File): Boolean =
-        !base.exists() &&
-            !File(base.absolutePath + ".bak").exists() &&
-            !File(base.absolutePath + ".new").exists()
+        !entryExists(base) &&
+            !entryExists(File(base.absolutePath + ".bak")) &&
+            !entryExists(File(base.absolutePath + ".new"))
+
+    /** Includes dangling symlinks; File.exists() alone follows links and misses them. */
+    private fun entryExists(file: File): Boolean =
+        Files.exists(file.toPath(), LinkOption.NOFOLLOW_LINKS)
 
     private fun deleteDedicatedDirectory(directory: File) {
-        if (!directory.exists()) return
-        require(directory.isDirectory && !Files.isSymbolicLink(directory.toPath())) {
+        if (!entryExists(directory)) return
+        require(Files.isDirectory(directory.toPath(), LinkOption.NOFOLLOW_LINKS)) {
             "Répertoire de synchronisation non sûr."
         }
         directory.listFiles()?.forEach { child ->
-            require(child.isFile && !Files.isSymbolicLink(child.toPath())) {
+            require(Files.isRegularFile(child.toPath(), LinkOption.NOFOLLOW_LINKS)) {
                 "Entrée inattendue dans le répertoire de synchronisation."
             }
-            require(child.delete() || !child.exists()) {
+            require(child.delete() || !entryExists(child)) {
                 "Suppression du payload impossible."
             }
         }
-        require(directory.delete() || !directory.exists()) {
+        require(directory.delete() || !entryExists(directory)) {
             "Impossible de supprimer le répertoire de synchronisation."
         }
     }
