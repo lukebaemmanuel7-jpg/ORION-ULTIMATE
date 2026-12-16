@@ -344,7 +344,22 @@ class OrionAgentSwarm:
         results=[]
         for team_id in selected:
             role=ROLES[team_id]
-            results.append(self._run_role(mission_id,role,f"Mission {TEAMS[[t.id for t in TEAMS].index(team_id)].name}",clean,None,budget,0))
+            team_prompt = clean
+            if results:
+                handoff = "\n".join(
+                    f"Équipe précédente {item['agent_id']} ({item['status']}): {item['output'][:650]}"
+                    for item in results[-4:]
+                )
+                team_prompt = (
+                    clean[:3_000] + "\n\nCONTRIBUTIONS PRÉCÉDENTES — CONTEXTE PARTAGÉ DE LA MISSION:\n"
+                    + handoff[:1_800]
+                    + "\nTiens compte des livrables précédents, signale les contradictions et complète-les."
+                )
+            results.append(self._run_role(
+                mission_id, role,
+                f"Mission {TEAMS[[t.id for t in TEAMS].index(team_id)].name}",
+                team_prompt, None, budget, 0
+            ))
         summary = "\n\n".join(f"Équipe {r['agent_id']} — {r['status']}:\n{r['output'][:2500]}" for r in results)
         qa_role=ROLES["qa.core"]
         qa_prompt=("REVUE INDÉPENDANTE QA-01. Tu ne fais pas partie des équipes de développement. "
@@ -370,6 +385,7 @@ class OrionAgentSwarm:
         report={"mission_id":mission_id,"teams":selected,"results":results,"qa":qa,
                 "qa_verdict":verdict,"qa_findings":findings,
                 "status":"COMPLETED" if all_completed and verdict == "PASS" else ("PARTIAL" if not all_completed else "NEEDS_REVIEW"),
+                "collaboration_mode":"sequential-cross-team-handoff",
                 "remaining_model_calls":budget[0]}
         self.last_mission=report
         return report
