@@ -451,7 +451,19 @@ class AndroidOrionFederationIdentityService(context: Context) {
             val current = runCatching { existingDeviceId() }.getOrNull()
             if (current != null && current != expectedDeviceId) return@synchronized false
             runCatching {
-                deviceIdFile.delete()
+                val base = deviceIdFile.baseFile
+                listOf(base, File(base.absolutePath + ".bak"), File(base.absolutePath + ".new"))
+                    .forEach { file ->
+                        if (Files.exists(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                            require(Files.isRegularFile(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                                "Chemin d'identité fédérée non sûr pendant le retrait."
+                            }
+                            require(file.delete() ||
+                                !Files.exists(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                                "Suppression du fichier d'identité fédérée impossible."
+                            }
+                        }
+                    }
                 !hasExistingIdentityFile()
             }.getOrDefault(false)
         }
