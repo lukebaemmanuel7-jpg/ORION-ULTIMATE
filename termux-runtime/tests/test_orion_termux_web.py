@@ -189,6 +189,40 @@ class OrionWebConsoleTests(unittest.TestCase):
             console.stop()
             runtime._temp.cleanup()
 
+    def test_failed_server_shutdown_retains_listener_ownership_for_retry(self):
+        runtime = FakeRuntime()
+        console = OrionWebConsole(runtime, host="127.0.0.1", port=0)
+
+        class BrokenServer:
+            request_capacity = 1
+            request_slots = threading.BoundedSemaphore(1)
+            closed = False
+            def shutdown(self):
+                raise OSError("shutdown failed")
+            def server_close(self):
+                self.closed = True
+
+        class LiveThread:
+            joined = False
+            def join(self, timeout=None):
+                self.joined = True
+            def is_alive(self):
+                return True
+
+        server, thread = BrokenServer(), LiveThread()
+        console._server, console._thread = server, thread
+        try:
+            with self.assertRaisesRegex(RuntimeError, "non confirmé"):
+                console.stop()
+            self.assertIs(console._server, server)
+            self.assertIs(console._thread, thread)
+            self.assertTrue(server.closed)
+            self.assertTrue(thread.joined)
+        finally:
+            console._server = None
+            console._thread = None
+            runtime._temp.cleanup()
+
     def test_default_api_port_is_8002(self):
         console = OrionWebConsole(FakeRuntime())
         try:
