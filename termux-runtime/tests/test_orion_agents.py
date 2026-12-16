@@ -1,0 +1,70 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from orion_agents import EncryptedAgentTaskStore, OrionAgentSwarm, ROLES, TEAMS, DIRECT_REPORTS
+
+
+class FakeCipher:
+    unlocked = True
+    def encrypt_blob(self, value):
+        return b"TEST-ENCRYPTED:" + bytes(b ^ 0xA5 for b in value)
+    def decrypt_blob(self, value):
+        if not value.startswith(b"TEST-ENCRYPTED:"):
+            raise ValueError("bad envelope")
+        return bytes(b ^ 0xA5 for b in value[len(b"TEST-ENCRYPTED:"):])
+
+
+class FakeModel:
+    def __init__(self):
+        self.calls = []
+        self.delegated = False
+    def generate(self, prompt):
+        self.calls.append(prompt)
+        if "Tu es CORE-01" in prompt and not self.delegated:
+            self.delegated = True
+            return ('Analyse initiale.\\nORION_DELEGATION_V1\\n' +
+                    json.dumps({"tasks":[{"agentId":"core.contracts","title":"Contrats","prompt":"Examiner les contrats CORE."}]}))
+        if "REVUE INDÉPENDANTE QA-01" in prompt:
+            return "Verdict QA: PASS. Aucun constat bloquant."
+        return "Livrable vérifiable de l'agent."
+
+
+class AgentSwarmTests(unittest.TestCase):
+    def test_canonical_organization_has_ten_teams_and_sixty_roles(self):
+        self.assertEqual(len(TEAMS), 10)
+        self.assertEqual(len(ROLES), 60)
+        self.assertEqual(len([r for r in ROLES.values() if r.level == "DEPARTMENT_LEAD"]), 10)
+        self.assertTrue(all(len(DIRECT_REPORTS[r.id]) <= 2 for r in ROLES.values()))
+
+    def test_store_fails_closed_without_unlocked_encryption(self):
+        with tempfile.TemporaryDirectory() as root:
+            with self.assertRaises(RuntimeError):
+                EncryptedAgentTaskStore(root, None)
+
+    def test_task_journal_is_encrypted_and_survives_reopen(self):
+        with tempfile.TemporaryDirectory() as root:
+            cipher = FakeCipher()
+            store = EncryptedAgentTaskStore(root, cipher)
+            store.upsert({"id":"task-1","status":"COMPLETED","output":"secret deliverable"})
+            raw = (Path(root) / "data/security/agent-tasks.enc").read_bytes()
+            self.assertNotIn(b"secret deliverable", raw)
+            reopened = EncryptedAgentTaskStore(root, cipher)
+            self.assertEqual(reopened.snapshot()[0]["output"], "secret deliverable")
+
+    def test_hierarchical_collaboration_and_independent_qa(self):
+        with tempfile.TemporaryDirectory() as root:
+            model = FakeModel()
+            swarm = OrionAgentSwarm(model, root, FakeCipher())
+            report = swarm.run_mission("Finaliser l'architecture et les contrats du CORE.")
+            self.assertEqual(report["status"], "COMPLETED")
+            self.assertEqual(report["teams"], ["core-01"])
+            self.assertEqual(report["results"][0]["children"][0]["agent_id"], "core.contracts")
+            self.assertEqual(report["qa"]["agent_id"], "qa.core")
+            self.assertGreaterEqual(len(model.calls), 4)
+            self.assertEqual(swarm.status()["completed_tasks"], 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
