@@ -210,29 +210,28 @@ class OrionWebConsoleTests(unittest.TestCase):
         runtime = FakeRuntime()
         with patch("orion_termux_web.MAX_CONCURRENT_REQUESTS", 1):
             console = OrionWebConsole(runtime, port=0)
+            first = None
             try:
                 console.start(open_browser=False)
+                first = socket.create_connection(("127.0.0.1", console.port), timeout=3)
+                first.sendall(b"GET /")
+                slots = console._server.request_slots
+                self.assertFalse(slots.acquire(blocking=False))
+                with socket.create_connection(("127.0.0.1", console.port), timeout=3) as second:
+                    second.sendall(
+                        f"GET /health HTTP/1.1\r\nHost: 127.0.0.1:{console.port}\r\n\r\n".encode()
+                    )
+                    response = second.recv(1024)
+                    self.assertIn(b"503 Service Unavailable", response)
+                first.close()
                 first = None
-                try:
-                    first = socket.create_connection(("127.0.0.1", console.port), timeout=3)
-                    first.sendall(b"GET /")
-                    slots = console._server.request_slots
-                    self.assertFalse(slots.acquire(blocking=False))
-                    with socket.create_connection(("127.0.0.1", console.port), timeout=3) as second:
-                        second.sendall(
-                            f"GET /health HTTP/1.1\r\nHost: 127.0.0.1:{console.port}\r\n\r\n".encode()
-                        )
-                        response = second.recv(1024)
-                        self.assertIn(b"503 Service Unavailable", response)
+                self.assertTrue(slots.acquire(timeout=2))
+                slots.release()
+            finally:
+                if first is not None:
                     first.close()
-                    first = None
-                    self.assertTrue(slots.acquire(timeout=2))
-                    slots.release()
-                finally:
-                    if first is not None:
-                        first.close()
-                    console.stop()
-                    runtime._temp.cleanup()
+                console.stop()
+                runtime._temp.cleanup()
 
     def test_post_rejects_ambiguous_or_chunked_http_framing(self):
         token = self.console.authenticator.pairing_token
