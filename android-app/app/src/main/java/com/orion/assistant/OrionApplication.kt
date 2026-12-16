@@ -14,6 +14,10 @@ import com.orion.assistant.core.MemorySearchRequest
  * The same CORE model router and encrypted task journal survive Activity teardown.
  */
 class OrionApplication : Application() {
+    // Memory callbacks run on the main thread; native unload may wait for an active decode.
+    private val modelMaintenanceExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { task ->
+        Thread(task, "orion-model-maintenance").apply { isDaemon = true }
+    }
     lateinit var modelRouter: OrionModelGatewayRouter
         private set
     lateinit var nativeGgufModelGateway: NativeGgufModelGateway
@@ -127,15 +131,18 @@ class OrionApplication : Application() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (::nativeGgufModelGateway.isInitialized &&
-            (level == TRIM_MEMORY_UI_HIDDEN || level >= TRIM_MEMORY_RUNNING_LOW)
+            (level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
+                level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
         ) {
-            nativeGgufModelGateway.unload()
+            modelMaintenanceExecutor.execute { nativeGgufModelGateway.unload() }
         }
     }
 
     override fun onLowMemory() {
         super.onLowMemory()
-        if (::nativeGgufModelGateway.isInitialized) nativeGgufModelGateway.unload()
+        if (::nativeGgufModelGateway.isInitialized) {
+            modelMaintenanceExecutor.execute { nativeGgufModelGateway.unload() }
+        }
     }
 
 }
