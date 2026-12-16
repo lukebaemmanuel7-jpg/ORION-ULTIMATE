@@ -3,5 +3,6 @@
     <!-- Cleartext is permitted only for the same-device Termux bridge. -->
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
     </domain-config>
 </network-security-config>
