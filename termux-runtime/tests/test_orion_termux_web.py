@@ -720,6 +720,60 @@ class OrionWebConsoleTests(unittest.TestCase):
         self.assertFalse(worker.is_alive())
         self.assertEqual(["terminé"], result)
 
+    def test_shutdown_bounds_drain_when_inflight_request_is_stalled(self):
+        entered = threading.Event()
+        release = threading.Event()
+
+        class StalledRuntime(FakeRuntime):
+            def respond(self, message):
+                entered.set()
+                release.wait(2)
+                return "terminé après reprise"
+
+        runtime = StalledRuntime()
+        console = OrionWebConsole(runtime, port=0)
+        url = console.start(open_browser=False)
+        result = []
+        errors = []
+
+        def send():
+            request = Request(
+                url + "api/chat",
+                data=json.dumps({"message": "attendre"}).encode(),
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": "Bearer " + console.authenticator.pairing_token,
+                },
+                method="POST",
+            )
+            try:
+                with _urlopen(request, timeout=3) as response:
+                    result.append(json.loads(response.read())["reply"])
+            except Exception as exc:
+                errors.append(exc)
+
+        worker = threading.Thread(target=send)
+        worker.start()
+        try:
+            self.assertTrue(entered.wait(1))
+            with patch("orion_termux_web.MAX_REQUEST_DRAIN_SECONDS", 0.05):
+                started = time.monotonic()
+                console.stop()
+                elapsed = time.monotonic() - started
+            self.assertLess(elapsed, 2)
+            self.assertTrue(worker.is_alive())
+            release.set()
+            worker.join(2)
+            self.assertFalse(worker.is_alive())
+            self.assertEqual([], errors)
+            self.assertEqual(["terminé après reprise"], result)
+        finally:
+            release.set()
+            console.stop()
+            worker.join(2)
+            runtime._temp.cleanup()
+
+
     def test_api_rejects_missing_or_invalid_bearer_token(self):
         with self.assertRaises(HTTPError) as missing:
             _urlopen(self.url + "api/status", timeout=3)

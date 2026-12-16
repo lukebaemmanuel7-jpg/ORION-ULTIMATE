@@ -129,7 +129,11 @@ def stop(data_root: str | os.PathLike[str], *, timeout: float = 60.0) -> dict:
 
 def restart(data_root: str | os.PathLike[str]) -> None:
     state = _inspect(data_root)
-    saved = state.get("payload") or {}
+    if state.get("payload") is None:
+        raise RuntimeError(
+            "Aucun contexte de lancement ORION n'est enregistré; utilisez la commande start complète."
+        )
+    saved = state["payload"]
     if saved.get("restartable") is False:
         raise RuntimeError("Arguments de lancement trop volumineux: arrêt possible, redémarrage automatique refusé.")
     argv = saved.get("argv", [])

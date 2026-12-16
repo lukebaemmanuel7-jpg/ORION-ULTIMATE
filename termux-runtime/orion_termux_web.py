@@ -12,6 +12,7 @@ import secrets
 import shutil
 import subprocess
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 import webbrowser
@@ -23,6 +24,7 @@ MAX_CONTROL_BODY = 8 * 1024
 MAX_TRANSLATION_BODY = 40 * 1024
 MAX_MESSAGE = 8_000
 MAX_CONCURRENT_REQUESTS = 12
+MAX_REQUEST_DRAIN_SECONDS = 8.0
 
 _PAGE = r"""<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -109,12 +111,15 @@ class OrionWebConsole:
         owner = self
 
         class Server(ThreadingHTTPServer):
-            daemon_threads = False
-            block_on_close = True
+            # Drain active requests explicitly with a deadline; never let a slow
+            # model request block Termux shutdown indefinitely.
+            daemon_threads = True
+            block_on_close = False
             allow_reuse_address = True
 
             def __init__(self, *args, **kwargs):
-                self.request_slots = threading.BoundedSemaphore(MAX_CONCURRENT_REQUESTS)
+                self.request_capacity = MAX_CONCURRENT_REQUESTS
+                self.request_slots = threading.BoundedSemaphore(self.request_capacity)
                 super().__init__(*args, **kwargs)
 
             def process_request(self, request, client_address):
@@ -559,9 +564,23 @@ class OrionWebConsole:
         thread = self._thread
         try:
             if server is not None:
+                acquired_slots = 0
                 try:
+                    # Stop accepting new requests first, then allow in-flight
+                    # work to finish for a bounded grace period. The semaphore
+                    # tracks accepted handler threads without relying on private
+                    # ThreadingHTTPServer internals.
                     server.shutdown()
+                    deadline = time.monotonic() + MAX_REQUEST_DRAIN_SECONDS
+                    while acquired_slots < server.request_capacity:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            break
+                        if server.request_slots.acquire(timeout=min(0.1, remaining)):
+                            acquired_slots += 1
                 finally:
+                    for _ in range(acquired_slots):
+                        server.request_slots.release()
                     server.server_close()
         finally:
             if thread is not None:
