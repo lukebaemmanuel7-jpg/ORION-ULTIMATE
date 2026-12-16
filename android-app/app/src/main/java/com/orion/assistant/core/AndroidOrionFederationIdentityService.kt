@@ -66,7 +66,13 @@ class AndroidOrionFederationIdentityService(context: Context) {
 
     fun signatureVerifier(): OrionSignatureVerifier = keyStore.signatureVerifier()
 
-    fun peerTrustStore(): AndroidKeystorePeerTrustStore = peerTrustStore
+    fun peerTrustStore(): AndroidKeystorePeerTrustStore {
+        federationGate.requireOpen()
+        return peerTrustStore
+    }
+
+    /** Internal retirement hook: persists the local fail-closed federation gate. */
+    internal fun blockFederationForRetirement(): Boolean = federationGate.block()
 
     /** Android-owned monotonic manifest anchor; root pinning still requires explicit approval. */
     fun authorityManifestAnchor(): AndroidKeystoreAuthorityManifestAnchor =
@@ -79,6 +85,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
         event: OrionFederationRevocation,
         issuerHasRevocationAuthority: (OrionFederatedDevice) -> Boolean
     ): OrionRevocationApplyResult {
+        if (runCatching { federationGate.requireOpen() }.isFailure) return OrionRevocationApplyResult.REJECTED
         val applied = peerTrustStore.verifyAndApplyFederationRevocation(
             event, signatureVerifier(), issuerHasRevocationAuthority
         )
@@ -101,6 +108,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
         deviceId: String,
         explicitlyApproved: Boolean
     ): OrionRevocationApplyResult {
+        if (runCatching { federationGate.requireOpen() }.isFailure) return OrionRevocationApplyResult.REJECTED
         if (!explicitlyApproved) return OrionRevocationApplyResult.REJECTED
         val wasAlreadyRevoked = runCatching {
             peerTrustStore.listTrustedPeers().singleOrNull {
@@ -173,7 +181,10 @@ class AndroidOrionFederationIdentityService(context: Context) {
     }
 
     /** Application-scoped durable outbox backed by an encrypted Android Keystore store. */
-    fun syncJournal(): OrionSyncJournal = durableSyncJournal
+    fun syncJournal(): OrionSyncJournal {
+        federationGate.requireOpen()
+        return durableSyncJournal
+    }
 
     /** Application-scoped ACK verifier with pinned identity, scoped consent and durable replay checks. */
     fun syncAckVerifier(): OrionSyncAckVerifier =
@@ -184,8 +195,10 @@ class AndroidOrionFederationIdentityService(context: Context) {
         AndroidOrionFederationRevocationAckVerifier(appContext, this)
 
     /** Dedicated encrypted outbox for explicitly approved signed peer-revocation events. */
-    fun federationRevocationOutbox(): OrionFederationRevocationOutbox =
-        durableFederationRevocationOutbox
+    fun federationRevocationOutbox(): OrionFederationRevocationOutbox {
+        federationGate.requireOpen()
+        return durableFederationRevocationOutbox
+    }
 
     /** Persist an approved event without sending it or creating any new identity material. */
     fun enqueueFederationRevocation(
@@ -237,7 +250,10 @@ class AndroidOrionFederationIdentityService(context: Context) {
     }
 
     /** Construct the durable payload/journal coordinator for the Android sync worker. */
-    fun syncOutbox(): OrionSyncOutbox = durableSyncOutbox
+    fun syncOutbox(): OrionSyncOutbox {
+        federationGate.requireOpen()
+        return durableSyncOutbox
+    }
 
     fun createPairingInvitation(displayName: String): OrionPairingInvitation =
         OrionPairingInvitation.create(loadOrCreateIdentity(displayName), Instant.now())
@@ -293,6 +309,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
         permission: String,
         domain: String
     ): Boolean {
+        if (runCatching { federationGate.requireOpen() }.isFailure) return false
         if (!peerIdentity.isValid() ||
             permission !in setOf("sync:read", "sync:write") ||
             domain !in setOf("KNOWLEDGE", "DOCUMENT", "TASK")) return false
