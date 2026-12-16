@@ -27,8 +27,14 @@ class OrionMemoryService:
             memory_cipher.repository(root) if memory_cipher is not None
             else PortableMemoryRepository(root)
         )
-        self.personal_memory_enabled = personal_memory_enabled
-        # Désactivé par défaut; l'appelant doit exposer un réglage explicite à l'utilisateur.
+        # Personal records must never silently fall back to plaintext storage.
+        # The feature is effective only when the user opted in AND the memory
+        # encryption keyring is present and unlocked.
+        self.personal_memory_enabled = bool(
+            personal_memory_enabled
+            and memory_cipher is not None
+            and getattr(memory_cipher, "unlocked", False) is True
+        )
         self.knowledge_auto_save_enabled = bool(knowledge_auto_save_enabled)
 
     @staticmethod
@@ -39,7 +45,9 @@ class OrionMemoryService:
 
     def remember_explicit_personal(self, fact: str, *, explicitly_requested: bool) -> bool:
         """Personal data is rejected unless both explicit intent and setting are true."""
-        if not explicitly_requested or not self.personal_memory_enabled:
+        if (not explicitly_requested or not self.personal_memory_enabled
+                or self.memory_cipher is None
+                or getattr(self.memory_cipher, "unlocked", False) is not True):
             return False
         clean = fact.strip()
         if not clean:
