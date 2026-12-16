@@ -6,6 +6,8 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.LinkOption
 
 /**
  * Durable fail-closed switch for the local federation boundary.
@@ -21,11 +23,12 @@ internal class AndroidOrionFederationGate(context: Context) {
         val base = file.baseFile
         val backup = File(base.absolutePath + ".bak")
         val pending = File(base.absolutePath + ".new")
-        require(!pending.exists()) {
+        require(!entryExists(pending)) {
             "Écriture inachevée du verrou fédéré ORION; refus d'accès jusqu'à récupération."
         }
-        if (!base.exists() && !backup.exists()) return@synchronized false
-        require((!base.exists() || base.isFile) && (!backup.exists() || backup.isFile)) {
+        if (!entryExists(base) && !entryExists(backup)) return@synchronized false
+        require((!entryExists(base) || Files.isRegularFile(base.toPath(), LinkOption.NOFOLLOW_LINKS)) &&
+            (!entryExists(backup) || Files.isRegularFile(backup.toPath(), LinkOption.NOFOLLOW_LINKS))) {
             "État du verrou fédéré ORION non sûr; blocage conservateur requis."
         }
         DataInputStream(file.openRead()).use { input ->
@@ -64,6 +67,9 @@ internal class AndroidOrionFederationGate(context: Context) {
             false
         }
     }
+
+    private fun entryExists(file: File): Boolean =
+        Files.exists(file.toPath(), LinkOption.NOFOLLOW_LINKS)
 
     companion object {
         private const val FILE_NAME = "orion-federation-blocked.v1"
