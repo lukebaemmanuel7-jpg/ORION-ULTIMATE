@@ -59,8 +59,13 @@ class AndroidOrionFederationIdentityService(context: Context) {
                 identity.keyAgreementPublicKey.contentEquals(pinned.keyAgreementPublicKey)
         ) { "L'identité de signature ne correspond pas aux clés Android Keystore locales." }
         return { message ->
-            federationGate.requireOpen()
-            keyStore.sign(identity.deviceId, message)
+            synchronized(PROCESS_LOCK) {
+                // Serialize an already-issued signer with retirement. Once the
+                // retirement gate is committed under PROCESS_LOCK, no later
+                // signature can cross this facade boundary.
+                federationGate.requireOpen()
+                keyStore.sign(identity.deviceId, message)
+            }
         }
     }
 
@@ -68,10 +73,12 @@ class AndroidOrionFederationIdentityService(context: Context) {
         federationGate.requireOpen()
         val delegate = keyStore.signatureVerifier()
         return OrionSignatureVerifier { device, message, signature ->
-            runCatching {
-                federationGate.requireOpen()
-                delegate.verify(device, message, signature)
-            }.getOrDefault(false)
+            synchronized(PROCESS_LOCK) {
+                runCatching {
+                    federationGate.requireOpen()
+                    delegate.verify(device, message, signature)
+                }.getOrDefault(false)
+            }
         }
     }
 
@@ -81,7 +88,13 @@ class AndroidOrionFederationIdentityService(context: Context) {
     }
 
     /** Internal retirement hook: persists the local fail-closed federation gate. */
-    internal fun blockFederationForRetirement(): Boolean = federationGate.block()
+    internal fun blockFederationForRetirement(): Boolean = synchronized(PROCESS_LOCK) {
+        // The same process lock guards facade operations and previously-issued
+        // signer/verifier closures. Persisting the gate while holding it gives
+        // retirement a linearization point: operations already inside finish
+        // first; operations arriving afterwards observe the durable block.
+        federationGate.block()
+    }
 
     /** Android-owned monotonic manifest anchor; root pinning still requires explicit approval. */
     fun authorityManifestAnchor(): AndroidKeystoreAuthorityManifestAnchor =
