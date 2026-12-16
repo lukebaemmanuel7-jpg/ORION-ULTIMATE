@@ -20,6 +20,10 @@ internal class AndroidOrionFederationGate(context: Context) {
     fun isBlocked(): Boolean = synchronized(OrionFederationProcessLock.LOCK) {
         val base = file.baseFile
         val backup = File(base.absolutePath + ".bak")
+        val pending = File(base.absolutePath + ".new")
+        require(!pending.exists()) {
+            "Écriture inachevée du verrou fédéré ORION; refus d'accès jusqu'à récupération."
+        }
         if (!base.exists() && !backup.exists()) return@synchronized false
         require((!base.exists() || base.isFile) && (!backup.exists() || backup.isFile)) {
             "État du verrou fédéré ORION non sûr; blocage conservateur requis."
@@ -42,7 +46,9 @@ internal class AndroidOrionFederationGate(context: Context) {
 
     /** Durable, idempotent and deliberately irreversible from this API. */
     fun block(): Boolean = synchronized(OrionFederationProcessLock.LOCK) {
-        if (isBlocked()) return@synchronized true
+        // Corrupt or interrupted state must not prevent the retirement path from
+        // replacing it with a valid durable block. requireOpen() still fails closed.
+        if (runCatching { isBlocked() }.getOrDefault(false)) return@synchronized true
         val stream = file.startWrite()
         try {
             val output = DataOutputStream(stream)
