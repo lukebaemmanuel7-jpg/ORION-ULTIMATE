@@ -71,6 +71,7 @@ import com.orion.assistant.core.OrionUrgentKnowledgeRequestRouter
 import com.orion.assistant.core.AndroidKeystoreAuthorityManifestAnchor
 import com.orion.assistant.core.AndroidOrionFederationIdentityService
 import java.util.concurrent.Executors
+import com.orion.assistant.ui.design.OrionServiceLocator
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
@@ -374,6 +375,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (migrationPersisted) {
             prefs.edit().remove("history").remove("history_ordered").apply()
         }
+
+        // Publie les instances déjà construites : aucune seconde instance ni mémoire parallèle.
+        OrionServiceLocator.register(
+            owner = this,
+            core = orionCore,
+            registry = capabilityRegistry,
+            taskManager = taskManager,
+            memoryRepo = structuredMemoryRepository,
+            dataRepo = encryptedDataRepository,
+            identity = federationIdentityService,
+            probe = runtimeProbe,
+            prefs = securePrefs
+        )
 
         applyTheme()
 
@@ -4250,6 +4264,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // ------------------------------------------------
 
     override fun onDestroy() {
+
+        OrionServiceLocator.clear(this)
 
         // Stop UI polling and both background queues with the Activity lifecycle.
         homeStatsHandler.removeCallbacks(homeStatsUpdater)
