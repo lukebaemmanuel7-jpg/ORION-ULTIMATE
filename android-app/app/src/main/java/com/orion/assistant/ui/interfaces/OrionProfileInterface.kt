@@ -1,11 +1,14 @@
 package com.orion.assistant.ui.interfaces
 
 import android.content.Context
+import android.app.AlertDialog
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Button
+import android.widget.Toast
 import com.orion.assistant.ui.design.OrionColors
 import com.orion.assistant.ui.design.OrionComponents
 import com.orion.assistant.ui.design.OrionDrawables
@@ -120,6 +123,64 @@ object OrionProfileInterface {
                 "AUCUNE IDENTITÉ FÉDÉRÉE",
                 "Aucune identité cryptographique locale existante. Cette page ne crée pas de clés et ne lance aucun appairage."
             ))
+        }
+
+
+        root.addView(OrionComponents.sectionTitle(context, "PAIRS FÉDÉRÉS"))
+        val trustedPeers = runCatching {
+            services.identityService.peerTrustStore().listTrustedPeers()
+        }.getOrNull()
+        if (trustedPeers == null) {
+            root.addView(statusCard(context, "REGISTRE INDISPONIBLE",
+                "Le registre chiffré des pairs n'a pas pu être lu.", OrionColors.Warning))
+        } else {
+            val nowSeconds = System.currentTimeMillis() / 1000L
+            val activePeers = trustedPeers.filter { it.expiresAtEpochSeconds > nowSeconds }
+            if (activePeers.isEmpty()) {
+                root.addView(statusCard(context, "AUCUN PAIR ACTIF",
+                    "Aucun appareil actuellement approuvé n'est enregistré.", OrionColors.Muted))
+            }
+            activePeers.forEach { record ->
+                val peer = record.device
+                val card = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(context.dp(OrionSpacing.S4), context.dp(OrionSpacing.S3),
+                        context.dp(OrionSpacing.S4), context.dp(OrionSpacing.S3))
+                    background = OrionDrawables.card(fill = OrionColors.Panel, stroke = OrionColors.Border, radius = Radius.MD)
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                        bottomMargin = context.dp(OrionSpacing.S2)
+                    }
+                }
+                card.addView(orionText(context, peer.displayName.ifBlank { peer.deviceId },
+                    OrionTypography.H3, OrionColors.Text))
+                card.addView(orionText(context, peer.deviceId,
+                    OrionTypography.Caption, OrionColors.TextMuted))
+                card.addView(Button(context).apply {
+                    text = "Révoquer l'accès"
+                    setOnClickListener {
+                        AlertDialog.Builder(context)
+                            .setTitle("Révoquer ce pair ?")
+                            .setMessage("L'accès de " + peer.deviceId + " sera révoqué localement. Les autorisations seront supprimées et une révocation permanente sera enregistrée. Cette action ne peut pas être annulée.")
+                            .setNegativeButton("Annuler", null)
+                            .setPositiveButton("Confirmer la révocation") { _, _ ->
+                                val result = runCatching {
+                                    services.identityService.revokePeer(peer.deviceId, explicitlyApproved = true)
+                                }.getOrNull()
+                                val message = when (result?.name) {
+                                    "APPLIED" -> "Pair révoqué."
+                                    "ALREADY_APPLIED" -> "Pair déjà révoqué."
+                                    "STORAGE_FAILURE" -> "Révocation enregistrée, nettoyage à reprendre."
+                                    else -> "Révocation refusée ou impossible."
+                                }
+                                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                                isEnabled = false
+                                text = if (result?.name == "APPLIED" || result?.name == "ALREADY_APPLIED") "Accès révoqué" else "État à vérifier"
+                            }
+                            .show()
+                    }
+                })
+                root.addView(card)
+            }
         }
 
         root.addView(OrionComponents.sectionTitle(context, "ACTIVITÉ"))
