@@ -240,7 +240,7 @@ class EncryptedAgentTaskStore:
             if existing is None:
                 if len(rows) >= 80:
                     candidates = sorted(
-                        (row for row in rows if row.get("status") in {"COMPLETED", "FAILED", "BLOCKED", "PARTIAL"}),
+                        (row for row in rows if row.get("status") in {"COMPLETED", "FAILED", "BLOCKED", "PARTIAL", "INTERRUPTED"}),
                         key=lambda row: (int(row.get("updated_at", 0)), str(row.get("id", ""))),
                     )
                     if not candidates:
