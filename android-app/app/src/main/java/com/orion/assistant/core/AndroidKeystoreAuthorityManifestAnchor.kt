@@ -167,8 +167,8 @@ class AndroidKeystoreAuthorityManifestAnchor(
     ): Result = synchronized(OrionFederationProcessLock.LOCK) {
         federationGate.requireOpen()
         val state = try { readState() } catch (_: Exception) {
-            return@synchronized if (!file.baseFile.exists()) Result.NO_PINNED_ROOT
-                else Result.STORAGE_FAILURE
+            return@synchronized if (hasAnyAnchorState()) Result.STORAGE_FAILURE
+                else Result.NO_PINNED_ROOT
         }
         acceptAgainstState(state, canonicalManifestPayload, rootSignatureDer,
             manifestVersion, issuedAtEpochSeconds)
@@ -333,6 +333,14 @@ class AndroidKeystoreAuthorityManifestAnchor(
         (KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(encoded)) as ECPublicKey)
             .also { require(it.params.curve.field.fieldSize == 256) }
     }.getOrNull()
+
+    private fun hasAnyAnchorState(): Boolean {
+        val base = file.baseFile
+        return Files.exists(base.toPath(), LinkOption.NOFOLLOW_LINKS) ||
+            Files.exists(java.io.File(base.absolutePath + ".bak").toPath(), LinkOption.NOFOLLOW_LINKS) ||
+            Files.exists(java.io.File(base.absolutePath + ".new").toPath(), LinkOption.NOFOLLOW_LINKS) ||
+            existingKey() != null
+    }
 
     private fun readStateOrNull(): State? {
         val base = file.baseFile
