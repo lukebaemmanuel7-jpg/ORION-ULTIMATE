@@ -460,12 +460,14 @@ class OrionTermuxRuntime:
         try:
             agent_status = self.agent_swarm.status() if self.agent_swarm is not None else {
                 "teams": 10, "declared_agents": 60, "model_bindings": 0,
-                "execution": "disabled", "reason": self.agent_swarm_error or "Chiffrement mémoire non déverrouillé",
+                "role_prompts": 60, "execution": "disabled",
+                "reason": self.agent_swarm_error or "Chiffrement mémoire non déverrouillé",
             }
         except Exception:
             agent_status = {
                 "teams": 10, "declared_agents": 60, "model_bindings": 0,
-                "execution": "unavailable", "reason": "Journal chiffré des missions illisible",
+                "role_prompts": 60, "execution": "unavailable",
+                "reason": "Journal chiffré des missions illisible",
             }
         return {
             "api_version": "1",
