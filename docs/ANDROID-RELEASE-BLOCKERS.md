@@ -181,3 +181,13 @@ Un défaut de reprise a été corrigé : une transaction marquée `INCOMPLETE` e
 - La création du répertoire de payloads de synchronisation est elle aussi sérialisée avec le gate et le retrait, afin qu'un constructeur concurrent ne puisse pas recréer le répertoire après sa purge.
 - Les tests instrumentés ajoutés couvrent maintenant l'interruption du journal de retrait, du gate et de l'écriture de l'identifiant appareil. Ils n'ont pas été exécutés.
 - La source a fait l'objet d'une relecture statique après les modifications. Cela ne remplace pas la compilation Kotlin ni les essais Android.
+
+
+### Audit de frontière fédérée et ordre transactionnel — 16 décembre 2026
+
+- L'audit a identifié un chemin d'accès direct à `AndroidKeystoreFederationKeyStore` qui ne passait pas nécessairement par la façade. Les méthodes publiques de création, chargement, signature, dérivation et diagnostic matériel vérifient maintenant elles-mêmes le gate durable sous le verrou global. Les primitives internes de purge restent disponibles au backend après blocage.
+- L'ancre du manifeste d'autorités (`orion-authority-anchor-*.enc` et ses alias AES) faisait partie de l'état fédéré mais n'était pas dans l'inventaire de retrait. Elle est maintenant verrouillée par le même gate et le même moniteur, et tous ses namespaces de stockage sont inclus dans la purge/vérification.
+- L'ordre transactionnel a été corrigé : le gate durable est écrit **avant** le journal de retrait. Si le processus s'interrompt entre les deux, la fédération reste fermée. Les appels de retrait/reprise réaffirment aussi le gate sous le verrou global, y compris pour une transaction déjà marquée VERIFIED.
+- Le coordinateur, les stores, l'ancre et le backend utilisent maintenant le même moniteur de processus pour sérialiser la reprise et les accès fédérés.
+- Tests instrumentés supplémentaires ajoutés : accès direct Keystore après blocage et lecture/consultation de l'ancre après blocage. Non exécutés.
+- Limite restante : un arrêt brutal après le verrouillage mais avant la création du journal laisse la fédération fermée sans transaction reprenable. La récupération exige alors une reprise explicite avec l'identifiant appareil et la confirmation exacte; c'est volontairement fail-closed.
