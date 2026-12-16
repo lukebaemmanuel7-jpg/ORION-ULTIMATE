@@ -263,7 +263,7 @@ class OrionAgentSwarm:
             output, children = self._delegation(raw, role)
             child_results = []
             if children:
-                if depth >= self.MAX_DEPTH or budget[0] < len(children):
+                if depth >= self.MAX_DEPTH or budget[0] < len(children) + 1:
                     output += "\nDélégation refusée: limite de profondeur ou de budget atteinte."
                 else:
                     for child_role, child_title, child_prompt in children:
@@ -271,6 +271,7 @@ class OrionAgentSwarm:
                     synthesis = "Synthétise le travail des agents subordonnés. Ne masque aucun désaccord ni aucune limite.\n"
                     synthesis += "Mission initiale:\n"+prompt[:2500]+"\n"
                     synthesis += "\n".join(f"Agent {r['agent_id']} ({r['status']}):\n{r['output'][:1800]}" for r in child_results)
+                    budget[0] -= 1
                     output = self._call_agent(role, synthesis)
             task["status"] = "COMPLETED"; task["output"] = output[:6000]
             self._persist(task)
