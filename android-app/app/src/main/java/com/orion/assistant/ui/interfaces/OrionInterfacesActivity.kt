@@ -30,7 +30,8 @@ class OrionInterfacesActivity : Activity() {
         MEETING("◎ RÉUNION", "RÉUNION / THINK TANK"),
         MODULES("▦ MODULES", "MODULES"),
         PROFILE("◉ PROFIL", "PROFIL"),
-        SETTINGS("⚙ RÉGLAGES", "RÉGLAGES")
+        SETTINGS("⚙ RÉGLAGES", "RÉGLAGES"),
+        AGENTS("◇ AGENTS", "AGENTS")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,6 +44,7 @@ class OrionInterfacesActivity : Activity() {
             "modules" -> Screen.MODULES
             "profile" -> Screen.PROFILE
             "settings", "reglages" -> Screen.SETTINGS
+            "agents" -> Screen.AGENTS
             else -> Screen.HOME
         }
         showScreen(selectedScreen)
@@ -111,6 +113,7 @@ class OrionInterfacesActivity : Activity() {
                     "modules" -> Screen.MODULES
                     "profile" -> Screen.PROFILE
                     "settings", "reglages" -> Screen.SETTINGS
+                    "agents" -> Screen.AGENTS
                     "voice", "voix" -> {
                         startActivity(android.content.Intent(this, com.orion.assistant.MainActivity::class.java)
                             .putExtra("orion_open_section", "voice"))
@@ -126,6 +129,7 @@ class OrionInterfacesActivity : Activity() {
             Screen.MODULES -> OrionModulesInterface.build(this)
             Screen.PROFILE -> OrionProfileInterface.build(this)
             Screen.SETTINGS -> OrionSettingsInterface.build(this)
+            Screen.AGENTS -> OrionAgentsInterface.build(this)
         }
 
         screenHost.removeAllViews()
