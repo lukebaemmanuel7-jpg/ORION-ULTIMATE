@@ -161,7 +161,6 @@ internal class AndroidKeystorePeerReplayIndex(context: Context) {
     }.generateKey()
 
     companion object {
-        private val LOCK = Any()
         private val random = SecureRandom()
         private val MAGIC = "ORION-PEER-REPLAY-V1".toByteArray(StandardCharsets.US_ASCII)
         private const val FILE_NAME = "orion-sync-peer-replay-index.enc"

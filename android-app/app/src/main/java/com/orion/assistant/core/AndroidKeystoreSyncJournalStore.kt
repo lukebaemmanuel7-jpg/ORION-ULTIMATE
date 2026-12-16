@@ -227,7 +227,6 @@ class AndroidKeystoreSyncJournalStore(
     }
 
     companion object {
-        private val PROCESS_LOCK = Any()
         private val random = SecureRandom()
         private val MAGIC = "ORION-SYNC-JOURNAL-AEAD-V1".toByteArray(StandardCharsets.US_ASCII)
         private const val VERSION = 1

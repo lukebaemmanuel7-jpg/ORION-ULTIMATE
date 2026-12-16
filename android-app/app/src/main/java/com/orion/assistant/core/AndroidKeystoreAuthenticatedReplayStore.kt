@@ -201,7 +201,6 @@ class AndroidKeystoreAuthenticatedReplayStore(context: Context) : OrionAuthentic
     }
 
     companion object {
-        private val LOCK = Any()
         private val random = SecureRandom()
         private val MAGIC = "ORION-ACK-REPLAY-V1".toByteArray(StandardCharsets.US_ASCII)
         private const val FILE_NAME = "orion-sync-ack-replay.enc"

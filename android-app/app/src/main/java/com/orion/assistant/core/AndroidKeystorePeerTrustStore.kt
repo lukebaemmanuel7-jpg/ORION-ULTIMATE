@@ -439,7 +439,6 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore, Ori
     private fun nowSeconds(): Long = System.currentTimeMillis() / 1000L
 
     companion object {
-        private val PROCESS_LOCK = Any()
         private val random = SecureRandom()
         private val MAGIC_V1 = "ORION-PEER-TRUST-V1".toByteArray(StandardCharsets.US_ASCII)
         private val MAGIC_V2 = "ORION-PEER-TRUST-V2".toByteArray(StandardCharsets.US_ASCII)

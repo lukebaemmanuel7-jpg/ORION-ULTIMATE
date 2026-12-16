@@ -486,7 +486,6 @@ class AndroidKeystoreFederationRevocationOutboxStore(
     }
 
     companion object {
-        private val LOCK = Any()
         private val random = SecureRandom()
         private val MAGIC = "ORION-FEDERATION-REVOCATION-OUTBOX-AEAD-V1".toByteArray(StandardCharsets.US_ASCII)
         private const val FILE_NAME = "orion-federation-revocation-outbox.enc"

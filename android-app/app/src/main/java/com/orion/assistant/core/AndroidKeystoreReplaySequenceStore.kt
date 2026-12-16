@@ -151,7 +151,6 @@ class AndroidKeystoreReplaySequenceStore(context: Context) : OrionReplaySequence
     }
 
     companion object {
-        private val PROCESS_LOCK = Any()
         private val random = java.security.SecureRandom()
         private val MAGIC = "ORION-RPLY1".toByteArray(StandardCharsets.US_ASCII)
         private val SESSION = Regex("[A-Za-z0-9-]{16,64}")

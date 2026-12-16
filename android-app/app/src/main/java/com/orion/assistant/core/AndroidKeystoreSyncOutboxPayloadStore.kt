@@ -248,7 +248,6 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
     }
 
     companion object {
-        private val LOCK = Any()
         private val random = SecureRandom()
         private val MAGIC = "ORION-SYNC-OUTBOX-AEAD-V1".toByteArray(StandardCharsets.US_ASCII)
         private const val DIRECTORY_NAME = "orion-sync-outbox"
