@@ -425,6 +425,12 @@ class AndroidOrionFederationIdentityService(context: Context) {
             keyStore.deleteIdentityKeyMaterial(deviceId)
         }
 
+    internal fun hasIdentityKeyMaterial(deviceId: String): Boolean =
+        synchronized(PROCESS_LOCK) { keyStore.hasIdentityKeyMaterial(deviceId) }
+
+    internal fun isFederationBlockedForRetirement(): Boolean =
+        runCatching { federationGate.isBlocked() }.getOrDefault(false)
+
     /** Returns the provisioned local device ID without creating or rotating identity material. */
     fun existingDeviceId(): String? = synchronized(PROCESS_LOCK) {
         if (!hasExistingIdentityFile()) return@synchronized null

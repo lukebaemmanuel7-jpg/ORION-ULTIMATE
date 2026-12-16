@@ -129,6 +129,13 @@ class AndroidKeystoreFederationKeyStore(context: Context) {
         }
 
 
+    internal fun hasIdentityKeyMaterial(deviceId: String): Boolean = synchronized(IDENTITY_LOCK) {
+        validateDeviceId(deviceId)
+        val store = keyStore()
+        store.containsAlias(alias(deviceId, "sign")) ||
+            store.containsAlias(alias(deviceId, "ecdh"))
+    }
+
     fun deriveSharedSecret(deviceId: String, peerPublicKeyX509: ByteArray): ByteArray {
         requireEcdhSupported()
         validateDeviceId(deviceId)
