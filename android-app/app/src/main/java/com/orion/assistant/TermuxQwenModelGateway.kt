@@ -15,9 +15,30 @@ import java.net.URL
  * started by Termux. It never contacts a remote host.
  */
 class TermuxQwenModelGateway(
-    private val baseUrl: String = "http://localhost:8080",
+    baseUrl: String = DEFAULT_BASE_URL,
     private val bridgeTokenProvider: () -> String? = { null }
 ) : OrionModelGateway {
+    private val baseUrl = normalizeLocalBaseUrl(baseUrl)
+
+    companion object {
+        internal const val DEFAULT_BASE_URL = "http://127.0.0.1:8080"
+
+        internal fun normalizeLocalBaseUrl(address: String): String {
+            val parsed = runCatching { URL(address) }
+                .getOrElse { throw IllegalArgumentException("URL Termux invalide.", it) }
+            require(
+                parsed.protocol == "http" &&
+                    parsed.host == "127.0.0.1" &&
+                    parsed.userInfo == null &&
+                    parsed.path in setOf("", "/") &&
+                    parsed.query == null &&
+                    parsed.ref == null &&
+                    (parsed.port == -1 || parsed.port in 1..65535)
+            ) { "La passerelle Qwen Termux doit rester sur http://127.0.0.1." }
+            val port = if (parsed.port == -1) 80 else parsed.port
+            return "http://127.0.0.1:$port"
+        }
+    }
 
     override fun generate(request: OrionModelRequest): OrionModelResult? {
         val model = discoverModel() ?: return null
