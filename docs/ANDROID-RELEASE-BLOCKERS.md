@@ -60,3 +60,11 @@ Le shell est un premier déblocage de structure, pas une interface métier enti�
 ### Correctif de cohérence source — 16 décembre 2026
 
 - `e31e1b2` : retrait d'un import `OrionColors` inutilisé et potentiellement non résolu dans `OrionWebViewActivity.kt`. Ce correctif évite une cause de compilation potentielle; aucune compilation n'a été lancée, donc il ne constitue pas une preuve de build réussi.
+
+
+### Correctif de maintenance PWA — 16 décembre 2026
+
+- Unification du point d'entrée de génération des icônes : `android-app/tools/generate-icons.sh` délègue désormais au script canonique `android-app/scripts/generate-pwa-icons.sh`. Cela évite que deux implémentations divergent.
+- Le générateur n'a pas été exécuté et les PNG ne sont pas encore présents : PWA-02 reste ouvert.
+- Vérification de cohérence du shell : les fragments de raccourcis `#messages` et `#meeting` ciblent bien les sections `messages` et `meeting` présentes dans `orion-ui.html`.
+- Le Service Worker reste à valider dans le WebView réel; aucune réussite d'installation/cache hors ligne n'est revendiquée.
