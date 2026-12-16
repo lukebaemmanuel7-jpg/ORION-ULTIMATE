@@ -481,14 +481,16 @@ class AndroidOrionFederationIdentityService(context: Context) {
         // An interrupted AtomicFile write is not equivalent to an absent identity.
         // Treat it as existing so reads fail closed and identity creation cannot
         // silently mint a second device ID over recoverable state.
-        if (pending.exists()) {
+        if (Files.exists(pending.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             throw IllegalStateException("Écriture de l'identité fédérée interrompue; récupération requise.")
         }
-        require((!base.exists() || base.isFile) && !Files.isSymbolicLink(base.toPath()) &&
-            (!backup.exists() || backup.isFile) && !Files.isSymbolicLink(backup.toPath())) {
+        val baseExists = Files.exists(base.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        val backupExists = Files.exists(backup.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        require((!baseExists || Files.isRegularFile(base.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) &&
+            (!backupExists || Files.isRegularFile(backup.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))) {
             "Fichier d'identité ORION non sûr."
         }
-        return base.exists() || backup.exists()
+        return baseExists || backupExists
     }
 
     private fun loadOrCreateDeviceId(): String {
