@@ -24,10 +24,10 @@ class FakeModel:
         self.calls.append(prompt)
         if "Tu es CORE-01" in prompt and not self.delegated:
             self.delegated = True
-            return ('Analyse initiale.\\nORION_DELEGATION_V1\\n' +
+            return ('Analyse initiale.\nORION_DELEGATION_V1\n' +
                     json.dumps({"tasks":[{"agentId":"core.contracts","title":"Contrats","prompt":"Examiner les contrats CORE."}]}))
         if "REVUE INDÉPENDANTE QA-01" in prompt:
-            return "ORION_QA_VERDICT_V1\\n" + json.dumps({"verdict":"PASS","findings":[]})
+            return "ORION_QA_VERDICT_V1\n" + json.dumps({"verdict":"PASS","findings":[]})
         return "Livrable vérifiable de l'agent."
 
 
