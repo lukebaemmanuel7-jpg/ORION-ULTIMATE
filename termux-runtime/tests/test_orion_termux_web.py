@@ -111,13 +111,16 @@ class FakeRuntime:
     def enable_microphone(self, enabled):
         self.voice_enabled = bool(enabled)
 
-    def listen_once(self):
+    def listen_once(self, *, language="auto"):
         if not self.voice_enabled:
             raise PermissionError("Microphone disabled")
         return "Transcription de test"
 
     def speak(self, text):
         return bool(text.strip())
+
+    def speak_as_agent(self, agent_id, text, *, language="fr"):
+        return self.speak(text)
 
     def import_document_bytes(self, name, data, allow_ocr=False):
         if "/" in name or chr(92) in name:
