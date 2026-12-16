@@ -15,7 +15,6 @@ import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewFeature
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebMessageCompat
-import androidx.webkit.WebMessageListener
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -104,7 +103,7 @@ class OrionWebViewActivity : Activity() {
             target,
             BRIDGE_NAME,
             setOf(APP_ASSET_ORIGIN),
-            object : WebMessageListener {
+            object : WebViewCompat.WebMessageListener {
                 override fun onPostMessage(
                     view: WebView,
                     message: WebMessageCompat,
@@ -127,8 +126,13 @@ class OrionWebViewActivity : Activity() {
                         requestTimes.addLast(now)
                     }
 
+                    val rawMessage = message.data
+                    if (rawMessage.length > MAX_BRIDGE_PAYLOAD_CHARS) {
+                        replyProxy.postMessage(errorResponse("payload_too_large"))
+                        return
+                    }
                     val payload = runCatching {
-                        JSONObject(message.data ?: throw IllegalArgumentException("empty"))
+                        JSONObject(rawMessage)
                     }.getOrNull() ?: run {
                         replyProxy.postMessage(errorResponse("invalid_json"))
                         return
