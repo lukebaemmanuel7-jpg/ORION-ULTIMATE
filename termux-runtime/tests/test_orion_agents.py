@@ -37,6 +37,22 @@ class AgentSwarmTests(unittest.TestCase):
         self.assertEqual(len(ROLES), 60)
         self.assertEqual(len([r for r in ROLES.values() if r.level == "DEPARTMENT_LEAD"]), 10)
         self.assertTrue(all(len(DIRECT_REPORTS[r.id]) <= 2 for r in ROLES.values()))
+        expected_reports = {
+            "core.contracts": {"core.architecture", "core.compatibility"},
+            "core.integration": {"core.integration-tests"},
+            "mind.memory": {"mind.retrieval", "mind.integrity"},
+            "mind.context": {"mind.conversation"},
+            "mission.queue": {"mission.scheduler", "mission.persistence"},
+            "mission.lifecycle": {"mission.recovery"},
+            "nexus.providers": {"nexus.local", "nexus.remote"},
+            "nexus.routing": {"nexus.adaptive"},
+            "android.native": {"android.gguf", "android.build"},
+            "android.experience": {"android.jarvis"},
+            "qa.core": {"qa.regression", "qa.security"},
+            "qa.platform": {"qa.device"},
+        }
+        for parent, children in expected_reports.items():
+            self.assertEqual({role.id for role in DIRECT_REPORTS[parent]}, children)
 
     def test_store_fails_closed_without_unlocked_encryption(self):
         with tempfile.TemporaryDirectory() as root:
