@@ -191,3 +191,15 @@ Un défaut de reprise a été corrigé : une transaction marquée `INCOMPLETE` e
 - Le coordinateur, les stores, l'ancre et le backend utilisent maintenant le même moniteur de processus pour sérialiser la reprise et les accès fédérés.
 - Tests instrumentés supplémentaires ajoutés : accès direct Keystore après blocage et lecture/consultation de l'ancre après blocage. Non exécutés.
 - Limite restante : un arrêt brutal après le verrouillage mais avant la création du journal laisse la fédération fermée sans transaction reprenable. La récupération exige alors une reprise explicite avec l'identifiant appareil et la confirmation exacte; c'est volontairement fail-closed.
+
+
+
+### Audit du cycle de vie Android et du moteur natif — 16 décembre 2026
+
+- **Défaut corrigé :** `OrionApplication` possède le routeur et le `NativeGgufModelGateway` partagés avec les workers WorkManager, mais `MainActivity.onDestroy()` déchargeait ce moteur lors de la destruction de l'activité. Une rotation, une fermeture de l'écran ou une recréation pouvait donc provoquer un déchargement inutile d'un composant qui n'appartient pas à l'activité.
+- Le déchargement a été retiré de `MainActivity.onDestroy()`. Le moteur reste sous la responsabilité du processus Android.
+- **Gestion mémoire ajoutée :** `OrionApplication.onTrimMemory()` et `onLowMemory()` demandent le déchargement sur un exécuteur dédié, jamais directement dans le callback UI. Le verrou interne du gateway sérialise cette opération avec une génération en cours.
+- Le déchargement est donc différé en cas d'inférence active; aucune garantie de délai n'est revendiquée. Une génération ultérieure peut recharger le modèle si les conditions mémoire le permettent.
+- **Audit statique complémentaire :** le modèle natif est bien un composant de portée processus; `OrionAgentWorker` réutilise le même routeur via `OrionApplication`. Le cycle de vie de l'activité ne doit pas détruire cette dépendance partagée.
+- **Statut : CORRECTION SOURCE INTÉGRÉE / RELECTURE STATIQUE EFFECTUÉE / COMPILATION, TESTS WORKMANAGER ET TESTS MÉMOIRE NON EXÉCUTÉS.**
+- Aucun build, test, APK, GitHub Actions ou essai sur Infinix n'a été lancé. L'état opérationnel final reste soumis aux essais et à l'approbation de l'utilisateur.
