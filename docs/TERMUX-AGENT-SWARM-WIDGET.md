@@ -21,8 +21,9 @@ préserver la RAM d'un téléphone Android d'entrée/milieu de gamme.
 Le journal des missions est chiffré avec le chiffrement AES-GCM de la mémoire ORION.
 L'orchestration est désactivée si le trousseau mémoire n'est pas initialisé et déverrouillé.
 Aucun journal de mission en clair n'est créé. Le stockage est atomique, privé et verrouillé
-entre processus. Le journal est borné; il faut conserver une capacité suffisante et prévoir
-l'archivage des anciennes missions avant d'atteindre sa limite.
+entre processus. Le journal actif est borné à 80 tâches; les tâches terminales les plus
+anciennes sont archivées automatiquement dans des fichiers chiffrés individuels. Les tâches
+non terminées ne sont jamais supprimées pour libérer de la place.
 
 ## Utilisation
 
