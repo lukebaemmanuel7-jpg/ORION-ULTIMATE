@@ -122,7 +122,10 @@ def analyze(text: str, previous_user_text: str | None = None, previous_assistant
         intent = Intent.TIME
     elif has("quelle date", "quel jour sommes nous", "what is the date"):
         intent = Intent.DATE
-    elif value.startswith(("souviens toi que", "retiens que", "memorise que", "n oublie pas que", "remember that")):
+    elif value.startswith((
+        "souviens toi que", "retiens que", "retiens moi que",
+        "memorise que", "n oublie pas que", "remember that"
+    )):
         intent = Intent.MEMORY_WRITE
     elif value.startswith(("supprime de ma memoire", "efface de ma memoire", "supprime tous mes souvenirs",
                            "efface toute ma memoire", "delete all my memories", "delete my memory")) or (
