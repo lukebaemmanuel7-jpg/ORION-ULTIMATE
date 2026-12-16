@@ -278,8 +278,8 @@ class OrionAgentSwarm:
                "\"findings\":[\"constat vérifiable\"]}. PASS exige une liste vide.\n"
                if role.team_id == "qa-01" else
                "Tu peux demander un seul outil en lecture seule si nécessaire: termine par ORION_SKILL_REQUEST_V1 "
-               "puis un JSON strict {\\"skillId\\":\\"memory.search|web.search|document.read_selected|reminder.list|model.status|device.status\\","
-               "\\"arguments\\":{}}. Aucun autre outil n'est autorisé; l'autorisation existante doit être accordée. "
+               "puis un JSON strict {\"skillId\":\"memory.search|web.search|document.read_selected|reminder.list|model.status|device.status\","
+               "\"arguments\":{}}. Aucun autre outil n'est autorisé; l'autorisation existante doit être accordée. "
                "Après le résultat, fournis ta conclusion.\n"
                "Si une délégation à tes rapports directs est réellement utile, termine par le marqueur "
                "ORION_DELEGATION_V1 puis un objet JSON strict {\"tasks\":[{\"agentId\":\"id\","
