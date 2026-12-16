@@ -45,7 +45,7 @@ class TermuxVoiceAdapter:
                 getattr(result, "stderr", "") or ""
             )
             self._language_option_cache = bool(
-                re.search(r"(?:^|\\s)-l(?:\\s|,|$)", help_text)
+                re.search(r"(?:^|\s)-l(?:\s|,|$)", help_text)
                 and "language" in help_text.lower()
             )
         except Exception:
