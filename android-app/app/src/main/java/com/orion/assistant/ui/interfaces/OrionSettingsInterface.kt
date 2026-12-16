@@ -15,6 +15,7 @@ import com.orion.assistant.ui.design.OrionColors
 import com.orion.assistant.ui.design.OrionComponents
 import com.orion.assistant.ui.design.OrionDrawables
 import com.orion.assistant.ui.design.OrionServiceLocator
+import com.orion.assistant.ui.design.OrionStatsProvider
 import com.orion.assistant.ui.design.OrionSpacing
 import com.orion.assistant.ui.design.OrionSpacing.Radius
 import com.orion.assistant.ui.design.OrionTypography
