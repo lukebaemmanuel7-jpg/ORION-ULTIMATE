@@ -19,6 +19,18 @@
         <activity android:name=".OrionGitHubSecurityActivity" android:exported="false" />
         <activity android:name=".OrionGitHubOperationReviewActivity" android:exported="false" />
         <receiver android:name=".OrionReminderReceiver" android:exported="false" />
+        <receiver
+            android:name=".OrionWidgetProvider"
+            android:label="@string/orion_widget_title"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.orion.assistant.WIDGET_CLOCK_TICK" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/orion_widget_info" />
+        </receiver>
         <receiver android:name=".OrionReminderBootReceiver" android:enabled="true" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
