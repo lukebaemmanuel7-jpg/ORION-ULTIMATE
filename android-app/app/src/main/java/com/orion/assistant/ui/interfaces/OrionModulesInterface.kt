@@ -96,6 +96,20 @@ object OrionModulesInterface {
             identityExists
         ))
 
+        // Vault en lecture seule : expose les index des dépôts chiffrés existants.
+        // Aucun export, effacement ou accès aux clés n'est déclenché depuis cet écran.
+        root.addView(OrionComponents.sectionTitle(context, "VAULT — STOCKAGE CHIFFRÉ"))
+        val vaultKnowledge = runCatching { services.dataRepository.listKnowledge(limit = 100000).size }
+        val vaultConversations = runCatching { services.dataRepository.listConversationIds().size }
+        root.addView(OrionComponents.cardInfo(
+            context,
+            if (vaultKnowledge.isSuccess && vaultConversations.isSuccess) "DÉPÔTS LOCAUX ACCESSIBLES"
+            else "ÉTAT DU VAULT PARTIELLEMENT INDISPONIBLE",
+            "Connaissances chiffrées : ${vaultKnowledge.getOrNull()?.toString() ?: "—"}\n" +
+                "Conversations indexées : ${vaultConversations.getOrNull()?.toString() ?: "—"}\n" +
+                "Protection : dépôt applicatif chiffré existant. Les clés ne sont ni affichées ni exportées ici."
+        ))
+
         root.addView(OrionComponents.sectionTitle(context, "AGENTS SPÉCIALISÉS"))
         root.addView(agentCatalogueCard(context))
 
