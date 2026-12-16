@@ -79,7 +79,7 @@ class TermuxAutomationTests(unittest.TestCase):
         calls = []
         def permission_check(_capability):
             checks["count"] += 1
-            return checks["count"] == 1
+            return checks["count"] <= 2
 
         runtime = OrionTermuxSkillsRuntime(
             Path(self.temp.name) / "permission-race",
@@ -90,7 +90,7 @@ class TermuxAutomationTests(unittest.TestCase):
         response = runtime.request("device.status")
         self.assertEqual("failed", response.status)
         self.assertEqual([], calls)
-        self.assertEqual(2, checks["count"])
+        self.assertEqual(3, checks["count"])
 
     def test_disabled_skill_cannot_be_requested_directly(self):
         runtime = OrionTermuxSkillsRuntime(
