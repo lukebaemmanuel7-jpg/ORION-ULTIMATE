@@ -135,7 +135,7 @@ object OrionHomeInterface {
             Triple("💬", "Messages", "messages"),
             Triple("✧", "Atelier", "workbench"),
             Triple("◉", "Réunion", "meeting"),
-            Triple("♫", "Voix", "messages")
+            Triple("♫", "Voix", "voice")
         )
         quickActions.forEach { (icon, label, destination) ->
             actions.addView(
