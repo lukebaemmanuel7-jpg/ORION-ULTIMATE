@@ -107,6 +107,22 @@ class RuntimeIntegrationTests(unittest.TestCase):
             finally:
                 runtime.close()
 
+    def test_memory_skill_reports_local_adapter_separately_from_personal_opt_in(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})()
+            )
+            try:
+                skill = next(item for item in runtime.skill_catalog()
+                             if item["id"] == "memory.save_explicit")
+                self.assertTrue(skill["adapter_available"])
+                self.assertTrue(skill["platform_available"])
+                self.assertFalse(skill["permission_granted"])
+                self.assertTrue(skill["available"])
+            finally:
+                runtime.close()
+
     def test_federation_startup_diagnostics_are_exposed_without_provisioning_trust(self):
         with tempfile.TemporaryDirectory() as root:
             runtime = OrionTermuxRuntime(
