@@ -43,47 +43,61 @@ class OrionIdentityRetirementCoordinator(
 ) {
     private val journal = AtomicFile(File(context.applicationContext.noBackupFilesDir, JOURNAL_FILE))
 
-    @Synchronized
-    fun current(): OrionIdentityRetirementState? = readState()
+    fun current(): OrionIdentityRetirementState? =
+        synchronized(OrionFederationProcessLock.LOCK) { readState() }
 
-    /** Destructive work starts only after exact typed confirmation. */
-    @Synchronized
-    fun retire(deviceId: String, typedConfirmation: String): OrionIdentityRetirementState {
-        require(typedConfirmation == CONFIRMATION) { "Confirmation exacte requise." }
-        require(deviceId.matches(Regex("[A-Za-z0-9._-]{8,80}"))) { "Identifiant invalide." }
-        val existing = readState()
-        if (existing != null && existing.stage == OrionIdentityRetirementStage.VERIFIED &&
-            existing.deviceId == deviceId) return existing
-        if (existing != null && existing.stage != OrionIdentityRetirementStage.VERIFIED) {
-            require(existing.deviceId == deviceId) { "Une autre transaction est déjà en cours." }
-            return resume(existing)
+    /**
+     * The durable gate is committed BEFORE the transaction journal. A crash in
+     * between may require manual recovery, but can never leave federation open
+     * with a pending retirement intent.
+     */
+    fun retire(deviceId: String, typedConfirmation: String): OrionIdentityRetirementState =
+        synchronized(OrionFederationProcessLock.LOCK) {
+            require(typedConfirmation == CONFIRMATION) { "Confirmation exacte requise." }
+            require(deviceId.matches(Regex("[A-Za-z0-9._-]{8,80}"))) { "Identifiant invalide." }
+            val existing = readState()
+
+            // Reassert the fail-closed boundary before any journal mutation or
+            // destructive step, including retries and already-verified calls.
+            check(backend.blockFederation()) {
+                "Impossible de confirmer le verrouillage fédéré; aucune suppression ne sera exécutée."
+            }
+
+            if (existing != null && existing.stage == OrionIdentityRetirementStage.VERIFIED &&
+                existing.deviceId == deviceId) return@synchronized existing
+            if (existing != null && existing.stage != OrionIdentityRetirementStage.VERIFIED) {
+                require(existing.deviceId == deviceId) { "Une autre transaction est déjà en cours." }
+                return@synchronized resume(existing)
+            }
+
+            val state = OrionIdentityRetirementState(
+                transactionId = java.util.UUID.randomUUID().toString(),
+                deviceId = deviceId,
+                stage = OrionIdentityRetirementStage.FEDERATION_BLOCKED,
+                updatedAtEpochMillis = System.currentTimeMillis()
+            )
+            writeState(state)
+            resume(state)
         }
-        val state = OrionIdentityRetirementState(
-            transactionId = java.util.UUID.randomUUID().toString(),
-            deviceId = deviceId,
-            stage = OrionIdentityRetirementStage.PREPARING,
-            updatedAtEpochMillis = System.currentTimeMillis()
-        )
-        writeState(state)
-        return resume(state)
-    }
 
-    /** Safe to call after process death; every backend operation must be idempotent. */
-    @Synchronized
-    fun resumePending(): OrionIdentityRetirementState? {
-        val state = readState() ?: return null
-        if (state.stage == OrionIdentityRetirementStage.VERIFIED) return state
-        return resume(state.copy(stage = if (state.stage == OrionIdentityRetirementStage.INCOMPLETE)
-            OrionIdentityRetirementStage.PREPARING else state.stage))
-    }
+    /** Reassert the gate before resuming after process death. */
+    fun resumePending(): OrionIdentityRetirementState? =
+        synchronized(OrionFederationProcessLock.LOCK) {
+            val state = readState() ?: return@synchronized null
+            check(backend.blockFederation()) {
+                "Impossible de confirmer le verrouillage fédéré; reprise suspendue."
+            }
+            if (state.stage == OrionIdentityRetirementStage.VERIFIED) return@synchronized state
+            resume(state)
+        }
 
     private fun resume(initial: OrionIdentityRetirementState): OrionIdentityRetirementState {
-        // INCOMPLETE is a failure marker, not a terminal progress stage. Normalize it
-        // before ordinal comparisons; otherwise retire() could return INCOMPLETE without
-        // retrying any backend operation after a prior interruption.
+        // Callers reassert the durable gate before entering resume(). INCOMPLETE
+        // therefore resumes at FEDERATION_BLOCKED, never at a state that could
+        // permit federation to reopen between process death and recovery.
         var state = if (initial.stage == OrionIdentityRetirementStage.INCOMPLETE) {
             initial.copy(
-                stage = OrionIdentityRetirementStage.PREPARING,
+                stage = OrionIdentityRetirementStage.FEDERATION_BLOCKED,
                 updatedAtEpochMillis = System.currentTimeMillis()
             ).also(::writeState)
         } else initial
