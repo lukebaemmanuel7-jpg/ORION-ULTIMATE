@@ -25,6 +25,7 @@ class OrionIdentityRetirementCoordinatorTest {
     fun setUp() {
         AtomicFile(journalFile).delete()
         File(journalFile.absolutePath + ".bak").delete()
+        File(journalFile.absolutePath + ".new").delete()
         listOf(gateFile, File(gateFile.absolutePath + ".bak"), File(gateFile.absolutePath + ".new"))
             .forEach { it.delete() }
         backend = FakeBackend()
@@ -80,6 +81,13 @@ class OrionIdentityRetirementCoordinatorTest {
         assertEquals(OrionIdentityRetirementStage.INCOMPLETE, coordinator.current()?.stage)
         val resumed = coordinator.resumePending()
         assertEquals(OrionIdentityRetirementStage.VERIFIED, resumed?.stage)
+        assertTrue(backend.blocked)
+    }
+
+    @Test
+    fun interruptedJournalWriteClosesFederationInsteadOfStartingFresh() {
+        File(journalFile.absolutePath + ".new").writeBytes(byteArrayOf(0x01, 0x02))
+        assertThrows(IllegalStateException::class.java) { coordinator.current() }
         assertTrue(backend.blocked)
     }
 
