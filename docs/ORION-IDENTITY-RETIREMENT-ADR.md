@@ -47,15 +47,18 @@ Le protocole existant sait révoquer un pair depuis l'identité locale, mais l'i
 L'écran doit annoncer explicitement cette limite. Ne jamais présenter la suppression locale comme une révocation globale.
 
 ### Étape C — Transaction de retrait locale
-1. Écrire un journal de transaction durable `PREPARING` avec identifiant de transaction et empreinte de l'identité ciblée; ne jamais y écrire de secret.
-2. Poser un état de retrait qui empêche toute nouvelle signature, appairage ou synchronisation.
-3. Supprimer les alias Keystore exacts de signature et ECDH de cette identité; vérifier leur absence par lecture du Keystore.
-4. Supprimer de manière atomique le fichier d'identifiant et son éventuel fichier `.bak`.
-5. Purger les entrées locales de confiance et les états de synchronisation liés à cette identité uniquement après avoir traité les éléments en attente et défini leur conservation/suppression.
-6. Marquer la transaction `COMPLETED` uniquement après vérification de chaque étape.
-7. Si l'application est interrompue, reprendre à partir du journal sans recréer les clés.
 
-Une erreur à n'importe quelle étape laisse l'état `INCOMPLETE`, bloque la création d'une nouvelle identité et propose une reprise contrôlée. Aucun faux succès.
+Ordre réellement appliqué par le coordinateur Android (gate-first) :
+
+1. Acquérir `OrionFederationProcessLock.LOCK`, le verrou commun à toutes les opérations fédérées locales.
+2. Persister le gate durable de fermeture de la fédération. Cette opération précède le journal : aucune nouvelle signature, création de clé, lecture/écriture de store, appairage ou synchronisation ne peut franchir le gate après sa fermeture.
+3. Écrire le journal AtomicFile durable `PREPARING` avec identifiant de transaction et empreinte de l'identité ciblée; ne jamais y écrire de secret.
+4. Attendre/constater l'absence d'opération fédérée en vol sous le verrou commun, puis supprimer les alias Keystore exacts de signature et ECDH de cette identité; vérifier leur absence par lecture du Keystore.
+5. Supprimer de manière contrôlée le fichier d'identifiant appareil et ses variantes AtomicFile (`base`, `.bak`, `.new`).
+6. Purger les entrées locales de confiance et les états de synchronisation liés à cette identité, y compris les payloads outbox et l'ancre de manifeste d'autorités, ainsi que leurs alias/fichiers chiffrés; vérifier leur absence.
+7. Marquer la transaction `VERIFIED` uniquement après vérification de chaque élément inventorié. Le gate durable et le journal de retrait sont conservés.
+
+Une erreur après la fermeture du gate laisse la fédération bloquée et le journal en état reprenable (`INCOMPLETE` si la transaction a commencé). Si le processus s'interrompt après l'écriture du gate mais avant la création du journal, la fédération reste volontairement fermée sans transaction reprenable : une reprise explicite avec l'identifiant appareil et la confirmation exacte est nécessaire. Aucun faux succès et aucune recréation automatique de clé.
 
 ## 5. Réinitialisation ultérieure
 
