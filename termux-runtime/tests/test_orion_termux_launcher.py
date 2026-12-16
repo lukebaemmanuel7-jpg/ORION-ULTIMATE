@@ -21,6 +21,23 @@ class CleanupResourcesTests(unittest.TestCase):
         self.assertIn('--model-url "http://127.0.0.1:\\${ORION_QWEN_PORT:-8080}"', source)
         self.assertIn('--adaptive-model', source)
 
+    def test_android_run_command_launches_the_unified_adaptive_runtime(self):
+        root = Path(__file__).resolve().parents[1]
+        start_wrapper = (root / "bin" / "orion-android-start.sh").read_text(encoding="utf-8")
+        cli = (root / "bin" / "orion").read_text(encoding="utf-8")
+        self.assertIn('"$CLI" start', start_wrapper)
+        self.assertIn("start_orion_termux.py", cli)
+        self.assertIn("--adaptive-model --web --save-conversations", cli)
+        self.assertIn("ORION_DATA_ROOT", cli)
+
+    def test_deployment_installs_the_android_lifecycle_wrappers(self):
+        root = Path(__file__).resolve().parents[1]
+        deploy = (root / "deploy_orion_runtime.sh").read_text(encoding="utf-8")
+        self.assertIn("install_wrapper orion", deploy)
+        self.assertIn("install_wrapper orion-android-start.sh", deploy)
+        self.assertIn("install_wrapper orion-android-stop.sh", deploy)
+        self.assertIn("RUNTIME_DEST", deploy)
+
     def test_passive_federation_status_cli_never_claims_runtime_activation(self):
         source = Path(__file__).resolve().parents[1] / "start_orion_termux.py"
         source_text = source.read_text(encoding="utf-8")
