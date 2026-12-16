@@ -41,6 +41,7 @@ class AndroidKeystoreAuthorityManifestAnchor(
     private val nowEpochSeconds: () -> Long = { System.currentTimeMillis() / 1000L }
 ) {
     private val appContext = context.applicationContext
+    private val federationGate = AndroidOrionFederationGate(appContext)
     private val file: AtomicFile
     private val keyAlias: String
 
@@ -71,13 +72,13 @@ class AndroidKeystoreAuthorityManifestAnchor(
      * Decode the Termux-supplied signed envelope, canonicalize its payload locally,
      * and verify it against the Android-pinned root before advancing the anchor.
      */
-    @Synchronized
     fun acceptSignedEnvelope(
         rootPublicKeyX509: ByteArray,
         expectedRootFingerprintSha256: String,
         signedEnvelope: ByteArray,
         explicitlyApproved: Boolean
-    ): Result = synchronized(LOCK) {
+    ): Result = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         if (!explicitlyApproved) return@synchronized Result.APPROVAL_REQUIRED
         if (signedEnvelope.isEmpty() || signedEnvelope.size > MAX_ENVELOPE_BYTES) {
             return@synchronized Result.INVALID_MANIFEST
@@ -107,7 +108,6 @@ class AndroidKeystoreAuthorityManifestAnchor(
     }
 
     /** First-time root pinning is an explicit user-approved trust decision. */
-    @Synchronized
     fun pinRootAndAcceptManifest(
         rootPublicKeyX509: ByteArray,
         expectedRootFingerprintSha256: String,
@@ -116,7 +116,8 @@ class AndroidKeystoreAuthorityManifestAnchor(
         manifestVersion: Long,
         issuedAtEpochSeconds: Long,
         explicitlyApproved: Boolean
-    ): Result = synchronized(LOCK) {
+    ): Result = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         if (!explicitlyApproved) return@synchronized Result.APPROVAL_REQUIRED
         val existingState = runCatching { readStateOrNull() }
             .getOrElse { return@synchronized Result.STORAGE_FAILURE }
@@ -157,13 +158,13 @@ class AndroidKeystoreAuthorityManifestAnchor(
     }
 
     /** Accept only a newer, independently root-verified manifest under the pinned root. */
-    @Synchronized
     fun acceptManifest(
         canonicalManifestPayload: ByteArray,
         rootSignatureDer: ByteArray,
         manifestVersion: Long,
         issuedAtEpochSeconds: Long
-    ): Result = synchronized(LOCK) {
+    ): Result = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         val state = try { readState() } catch (_: Exception) {
             return@synchronized if (!file.baseFile.exists()) Result.NO_PINNED_ROOT
                 else Result.STORAGE_FAILURE
@@ -173,15 +174,15 @@ class AndroidKeystoreAuthorityManifestAnchor(
     }
 
     /** Distinguish a genuinely absent anchor from a corrupt/unreadable persisted anchor. */
-    @Synchronized
-    fun storageStatus(): StorageStatus = synchronized(LOCK) {
+    fun storageStatus(): StorageStatus = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         val base = file.baseFile
         val backup = java.io.File(base.absolutePath + ".bak")
         if (!base.exists() && !backup.exists()) return@synchronized StorageStatus.NOT_PROVISIONED
         if (runCatching { readState() }.isSuccess) StorageStatus.VALID else StorageStatus.INVALID
     }
-    @Synchronized
-    fun snapshot(): Snapshot? = synchronized(LOCK) {
+    fun snapshot(): Snapshot? = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         runCatching {
             readState().let {
                 Snapshot(it.rootFingerprintSha256, it.version, it.issuedAt, it.digest)
@@ -445,7 +446,6 @@ class AndroidKeystoreAuthorityManifestAnchor(
     )
 
     companion object {
-        private val LOCK = Any()
         private val random = java.security.SecureRandom()
         private val MAGIC = "ORION-AUTHORITY-ANCHOR-AEAD-V1".toByteArray(StandardCharsets.US_ASCII)
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
