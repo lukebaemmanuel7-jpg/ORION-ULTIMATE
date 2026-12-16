@@ -378,7 +378,7 @@ def main() -> int:
         print("Contrôle externe : python start_orion_termux.py --control status|stop|restart --data CHEMIN")
         print("Commandes : /status, /skills, /skill enable|disable|grant|revoke ID,")
         print("            /skill history, /memory check|recover|backup|restore|rotate, /automation list|create|enable|disable|delete|run|history, /voice on|off, /listen, /speak TEXTE,")
-        print("            /agents status | run MISSION, /search QUESTION, /document [--ocr] CHEMIN, /translate TEXTE, /sync init|unlock|lock|rotate, /quit")
+        print("            /agents status | run MISSION | run-all MISSION, /search QUESTION, /document [--ocr] CHEMIN, /translate TEXTE, /sync init|unlock|lock|rotate, /quit")
         print("La voix reste désactivée tant que /voice on n'a pas été demandé.")
         if args.web:
             from orion_termux_web import OrionWebConsole
@@ -417,6 +417,19 @@ def main() -> int:
 
             if line == "/agents status":
                 print(json_status(runtime.status().get("agents", {})))
+                continue
+            if line.startswith("/agents run-all "):
+                mission = line[len("/agents run-all "):].strip()
+                if not mission:
+                    print("Syntaxe : /agents run-all MISSION")
+                    continue
+                try:
+                    from orion_agents import TEAMS
+                    team_ids = [team.id for team in TEAMS if team.id != "qa-01"]
+                    result = runtime.run_agent_mission(mission, team_ids=team_ids)
+                    print(json_status(result))
+                except Exception as exc:
+                    print("Mission complète refusée ou indisponible :", type(exc).__name__, str(exc)[:240])
                 continue
             if line.startswith("/agents run "):
                 mission = line[len("/agents run "):].strip()
