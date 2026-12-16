@@ -182,7 +182,7 @@ class EncryptedAgentTaskStore:
                 if len(envelope) <= 65_600:
                     break
             candidates = sorted(
-                (row for row in rows if row.get("status") in {"COMPLETED", "FAILED", "BLOCKED"}),
+                (row for row in rows if row.get("status") in {"COMPLETED", "FAILED", "BLOCKED", "PARTIAL"}),
                 key=lambda row: (int(row.get("updated_at", 0)), str(row.get("id", ""))),
             )
             if not candidates:
@@ -325,9 +325,10 @@ class OrionAgentSwarm:
                     synthesis += "\n".join(f"Agent {r['agent_id']} ({r['status']}):\n{r['output'][:1800]}" for r in child_results)
                     budget[0] -= 1
                     output = self._call_agent(role, synthesis)
-            task["status"] = "COMPLETED"; task["output"] = output[:6000]
+            final_status = "PARTIAL" if any(child.get("status") != "COMPLETED" for child in child_results) else "COMPLETED"
+            task["status"] = final_status; task["output"] = output[:6000]
             self._persist(task)
-            return {"agent_id":role.id,"status":"COMPLETED","output":output[:6000],"children":child_results,"task_id":task["id"]}
+            return {"agent_id":role.id,"status":final_status,"output":output[:6000],"children":child_results,"task_id":task["id"]}
         except Exception as exc:
             task["status"] = "FAILED"; task["output"] = f"{type(exc).__name__}: {str(exc)[:300]}"
             self._persist(task)
