@@ -120,6 +120,12 @@ class OrionTermuxSkillsRuntime:
             self.configuration.record(skill, status, duration_ms, arguments)
 
     def _execute(self, skill: SkillDefinition, arguments: Mapping[str, str]) -> str:
+        # Revalidate at the execution boundary as well as at request/confirmation.
+        # This closes the gap for revocation or platform-permission changes between
+        # dispatch and handler invocation, and protects automation executions too.
+        if not self._permission_granted(skill.capability):
+            self._audit(skill.skill_id, "rejected", arguments=arguments)
+            raise PermissionError("Skill permission is no longer granted")
         handler = self.handlers.get(skill.capability)
         if handler is None:
             raise PermissionError("No adapter is registered for this capability")
