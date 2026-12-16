@@ -161,6 +161,10 @@ class OrionTermuxRuntime:
         if self.data_root.is_symlink() or not self.data_root.is_dir():
             raise ValueError("Le dossier data/ doit être un répertoire local sûr.")
         self.model = model or LocalQwenClient()
+        # /health only proves that the HTTP endpoint responds; it does not prove
+        # that Qwen can complete an inference. Track the last real generation.
+        self._model_inference_state = "unverified"
+        self._model_inference_error = None
         self.voice = voice or TermuxVoiceAdapter()
         self.memory_cipher = memory_cipher
         self.agent_swarm = None
@@ -441,8 +445,16 @@ class OrionTermuxRuntime:
             readiness_reasons.append("Le moteur IA local n'est pas confirmé opérationnel.")
         if not memory_ok:
             readiness_reasons.append("La mémoire portable est illisible ou nécessite une récupération.")
-        runtime_state = "ready" if model_ok is True and memory_ok else "degraded"
+        inference_ok = self._model_inference_state == "ok"
+        runtime_state = (
+            "ready" if model_ok is True and memory_ok and inference_ok
+            else "degraded"
+        )
         memory_health = "ok" if memory_ok else "degraded"
+        if self._model_inference_state == "unverified":
+            readiness_reasons.append("Le point de santé répond, mais aucune inférence Qwen n'a encore été confirmée.")
+        elif self._model_inference_state == "failed":
+            readiness_reasons.append("Le point de santé répond, mais la dernière inférence Qwen a échoué.")
         try:
             agent_status = self.agent_swarm.status() if self.agent_swarm is not None else {
                 "teams": 10, "declared_agents": 60, "model_bindings": 0,
@@ -458,7 +470,13 @@ class OrionTermuxRuntime:
             "service": "ORION",
             "runtime_state": runtime_state,
             "ready": runtime_state == "ready",
-            "model_status": {"available": model_ok is True, "provider": "local-qwen"},
+            "model_status": {
+                "available": model_ok is True and inference_ok,
+                "endpoint_reachable": model_ok is True,
+                "inference": self._model_inference_state,
+                "last_error": self._model_inference_error,
+                "provider": "local-qwen",
+            },
             "memory": {
                 "available": memory_ok, "health": memory_health,
                 "encrypted": bool(memory_encryption["fully_encrypted"]),
@@ -638,7 +656,11 @@ class OrionTermuxRuntime:
         )
         try:
             local_answer = self.model.generate(prompt)
-        except Exception:
+            self._model_inference_state = "ok"
+            self._model_inference_error = None
+        except Exception as exc:
+            self._model_inference_state = "failed"
+            self._model_inference_error = type(exc).__name__
             local_answer = (
                 "Mon moteur IA local est momentanément indisponible. "
                 "Je peux encore effectuer une recherche Web explicite si elle est demandée."
