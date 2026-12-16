@@ -173,12 +173,13 @@ object OrionSyncInterface {
             isEnabled = false
             text = "Synchronisation en cours…"
             services.triggerSyncForPeer(peerId, endpoint) { acknowledged ->
-                if (activity.isFinishing || activity.isDestroyed) return@triggerSyncForPeer
-                Toast.makeText(activity,
-                    if (acknowledged) "Lots acquittés par le pair."
-                    else "Synchronisation incomplète : vérifier l'autorisation, le réseau et les tentatives.",
-                    Toast.LENGTH_LONG).show()
-                (activity as? OrionInterfacesActivity)?.reloadCurrentScreen()
+                if (!activity.isFinishing && !activity.isDestroyed) {
+                    Toast.makeText(activity,
+                        if (acknowledged) "Lots acquittés par le pair."
+                        else "Synchronisation incomplète : vérifier l'autorisation, le réseau et les tentatives.",
+                        Toast.LENGTH_LONG).show()
+                    (activity as? OrionInterfacesActivity)?.reloadCurrentScreen()
+                }
             }
         }.apply {
             setPadding(0, context.dp(OrionSpacing.S3), 0, 0)
