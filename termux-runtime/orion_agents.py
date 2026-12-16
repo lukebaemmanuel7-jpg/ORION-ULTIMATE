@@ -274,7 +274,8 @@ class OrionAgentSwarm:
 
     def status(self):
         rows = self.store.snapshot()
-        return {"teams": len(TEAMS), "declared_agents": len(ROLES), "model_bindings": len(ROLES),
+        return {"teams": len(TEAMS), "declared_agents": len(ROLES),
+                "model_bindings": 1, "role_prompts": len(ROLES),
                 "model_provider": "shared-local-qwen", "execution": "sequential-bounded",
                 "collaboration": "hierarchical-cross-team-handoff", "persistent_journal": "encrypted-aes-gcm",
                 "read_only_tools": sorted(self.ALLOWED_READ_ONLY_SKILLS),
