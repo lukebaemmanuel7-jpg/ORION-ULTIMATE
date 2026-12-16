@@ -7,9 +7,9 @@
 | ID | Blocage constaté | Cause | Résolution attendue | État |
 |---|---|---|---|---|
 | PWA-01 | `orion-ui.html` absent de `android-app/app/src/main/assets/` | La source originale n'a pas été retrouvée. | Reconstituer les écrans à partir des spécifications validées, puis connecter uniquement aux API CORE réellement exposées. | RECONSTRUIT — shell local intégré; connexion CORE non faite |
-| PWA-02 | Icônes PWA PNG absentes | Les scripts et SVG existent, mais les fichiers 192/512 ne sont pas générés/commités. | Exécuter le script canonique dans un environnement disposant d'un rasterizer, contrôler dimensions/alpha, intégrer les PNG. | À FAIRE — nécessite exécution du script et ajout des binaires |
+| PWA-02 | Icônes raster présentes mais fidélité visuelle non certifiée | Les PNG 192/512 ont été ajoutés; ils sont une interprétation simplifiée et non un rendu pixel-identique du SVG maître. | Régénérer depuis `icon-source.svg` avec le script canonique dans un environnement rasterizer, contrôler visuel/dimensions/alpha et remplacer les PNG. | ASSETS PRÉSENTS — QUALITÉ VISUELLE À FINALISER |
 | PWA-03 | Service Worker non exploitable dans le WebView actuel | L'ancien chargement `file:///android_asset/` ne fournissait pas une origine HTTPS exploitable. | Utiliser AndroidX WebKit `WebViewAssetLoader` avec origine HTTPS locale, puis vérifier l'enregistrement, le cache et le mode hors ligne sur appareil. | CODE MODIFIÉ — `https://appassets.androidplatform.net`; runtime SW non vérifié |
-| PWA-04 | Manifest / raccourcis référencent les PNG et le shell absents | Le shell existe désormais; les icônes PNG référencées manquent encore. | Intégrer les PNG 192/512, puis valider les URLs du manifest et des raccourcis. | PARTIEL — shell présent; PNG manquants |
+| PWA-04 | Manifest / raccourcis | Le shell et les deux PNG référencés sont présents; cohérence des chemins contrôlée dans le manifeste. | Vérifier installation, affichage des icônes et raccourcis sur Android. | ASSETS PRÉSENTS — APPAREIL NON TESTÉ |
 
 ## B. Fonctionnalités non implémentées / choix techniques
 
@@ -84,3 +84,12 @@ Le shell est un premier déblocage de structure, pas une interface métier enti�
 - Les deux fichiers sont de véritables PNG indexés avec dimensions encodées dans IHDR; les en-têtes Base64 relus depuis GitHub commencent par la signature PNG standard. Le manifeste référence déjà ces deux chemins.
 - **Limite visuelle à noter :** les PNG intégrés sont une interprétation raster simplifiée à deux couleurs du symbole orbital (fond sombre + cyan), pas un rendu pixel-identique du SVG maître. Une génération fidèle depuis `icon-source.svg` reste préférable avant publication finale.
 - PWA-02 passe à **ASSETS PRÉSENTS / CONFORMITÉ VISUELLE À FINALISER**. L'affichage, l'installation PWA et les icônes adaptatives n'ont pas été testés sur appareil.
+
+
+### Accès explicite à l'aperçu Web — 16 décembre 2026
+
+- `3d7e5ee` ajoute à l'accueil natif un bouton « APERÇU WEB · NON CONNECTÉ AU CORE ».
+- `dd78092` route cette action vers `OrionWebViewActivity`, déjà déclarée dans le manifeste avec `exported=false`.
+- L'accès à l'activité WebView n'était auparavant pas visible depuis la navigation utilisateur : ce blocage de découvrabilité est corrigé au niveau source.
+- Le libellé prévient explicitement que le shell Web n'est pas connecté au CORE. Aucun pont JavaScript ni accès métier supplémentaire n'a été ajouté.
+- **Statut : CODE INTÉGRÉ / COMPILATION ET PARCOURS SUR APPAREIL NON VÉRIFIÉS.**
