@@ -154,7 +154,11 @@ class EncryptedAgentTaskStore:
 
     def _archive_task(self, task):
         archive_path = self.archive_dir / ("task-" + task["id"] + ".enc")
+        if archive_path.is_symlink():
+            raise ValueError("Lien symbolique refusé dans l'archive agent.")
         if archive_path.exists():
+            if not archive_path.is_file():
+                raise ValueError("Archive agent non régulière.")
             return
         raw = zlib.compress(json.dumps(task, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), 9)
         envelope = self.cipher.encrypt_blob(raw)
