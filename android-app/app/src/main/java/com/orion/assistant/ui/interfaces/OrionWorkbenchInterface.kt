@@ -138,7 +138,7 @@ object OrionWorkbenchInterface {
         val matching = installed.filter { descriptor ->
             val searchable = (descriptor.id + " " + descriptor.title).lowercase()
             when (tab.id) {
-                "image" -> listOf("image", "vision", "visual", "photo", "camera").any(searchable::contains)
+                "image" -> listOf("image", "vision", "visual", "photo", "camera").any { searchable.contains(it) }
                 "hologram" -> listOf("3d", "hologram", "spatial", "render", "visual").any(searchable::contains)
                 "code" -> listOf("code", "git", "repository", "file", "terminal", "developer").any(searchable::contains)
                 "sources" -> listOf("search", "web", "source", "research", "document").any(searchable::contains)
