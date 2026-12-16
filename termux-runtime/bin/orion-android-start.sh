@@ -2,7 +2,7 @@
 set -euo pipefail
 CLI="${HOME}/.orion/bin/orion"
 if [[ ! -x "$CLI" ]]; then
-  echo "Runtime ORION absent. Installe d'abord termux-runtime/bin/orion et orion_runtime.py dans ~/.orion." >&2
+  echo "Runtime ORION unifié absent. Exécute d'abord deploy_orion_runtime.sh pour installer ~/.orion/termux-runtime et les lanceurs." >&2
   exit 78
 fi
 exec "$CLI" start
