@@ -94,6 +94,12 @@ class OrionInterfacesActivity : Activity() {
         setContentView(root)
     }
 
+    /** Rebuilds the currently selected interface from the latest CORE-backed state. */
+    fun reloadCurrentScreen() {
+        if (!::screenHost.isInitialized || isFinishing) return
+        showScreen(selectedScreen)
+    }
+
     private fun showScreen(screen: Screen) {
         selectedScreen = screen
         val view: View = when (screen) {
