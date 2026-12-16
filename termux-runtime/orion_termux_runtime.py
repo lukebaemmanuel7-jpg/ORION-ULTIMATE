@@ -438,6 +438,16 @@ class OrionTermuxRuntime:
             readiness_reasons.append("La mémoire portable est illisible ou nécessite une récupération.")
         runtime_state = "ready" if model_ok is True and memory_ok else "degraded"
         memory_health = "ok" if memory_ok else "degraded"
+        try:
+            agent_status = self.agent_swarm.status() if self.agent_swarm is not None else {
+                "teams": 10, "declared_agents": 60, "model_bindings": 0,
+                "execution": "disabled", "reason": "Chiffrement mémoire non déverrouillé",
+            }
+        except Exception:
+            agent_status = {
+                "teams": 10, "declared_agents": 60, "model_bindings": 0,
+                "execution": "unavailable", "reason": "Journal chiffré des missions illisible",
+            }
         return {
             "api_version": "1",
             "service": "ORION",
@@ -474,10 +484,7 @@ class OrionTermuxRuntime:
             ),
             "reminders_active": active_reminders,
             "reminders_due": due_reminders,
-            "agents": self.agent_swarm.status() if self.agent_swarm is not None else {
-                "teams": 10, "declared_agents": 60, "model_bindings": 0,
-                "execution": "disabled", "reason": "Chiffrement mémoire non déverrouillé",
-            },
+            "agents": agent_status,
         }
 
     def run_agent_mission(self, prompt: str, team_ids=None) -> dict:
