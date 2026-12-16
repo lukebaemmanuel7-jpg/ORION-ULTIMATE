@@ -373,8 +373,9 @@ class OrionWebConsole:
                         return self._json(415, {"error": "JSON requis."})
                     try:
                         length = int(self.headers.get("Content-Length", "0"))
-                        if not 1 <= length <= MAX_CONTROL_BODY:
-                            return self._json(413, {"error": "Requête vocale trop volumineuse."})
+                        body_limit = MAX_BODY if self.path == "/api/agents/mission" else MAX_CONTROL_BODY
+                        if not 1 <= length <= body_limit:
+                            return self._json(413, {"error": "Requête de contrôle trop volumineuse."})
                         payload = json.loads(self.rfile.read(length).decode("utf-8"))
                         if not isinstance(payload, dict):
                             raise ValueError()
