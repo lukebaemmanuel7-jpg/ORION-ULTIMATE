@@ -17,6 +17,7 @@ import java.io.File
 class OrionIdentityRetirementCoordinatorTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private val journalFile get() = File(context.noBackupFilesDir, "orion-identity-retirement.txn")
+    private val gateFile get() = File(context.noBackupFilesDir, "orion-federation-blocked.v1")
     private lateinit var backend: FakeBackend
     private lateinit var coordinator: OrionIdentityRetirementCoordinator
 
@@ -24,6 +25,8 @@ class OrionIdentityRetirementCoordinatorTest {
     fun setUp() {
         AtomicFile(journalFile).delete()
         File(journalFile.absolutePath + ".bak").delete()
+        listOf(gateFile, File(gateFile.absolutePath + ".bak"), File(gateFile.absolutePath + ".new"))
+            .forEach(File::delete)
         backend = FakeBackend()
         coordinator = OrionIdentityRetirementCoordinator(context, backend)
     }
@@ -32,6 +35,17 @@ class OrionIdentityRetirementCoordinatorTest {
     fun tearDown() {
         AtomicFile(journalFile).delete()
         File(journalFile.absolutePath + ".bak").delete()
+        listOf(gateFile, File(gateFile.absolutePath + ".bak"), File(gateFile.absolutePath + ".new"))
+            .forEach(File::delete)
+    }
+
+    @Test
+    fun interruptedGateWriteFailsClosedAndCanBeRepairedByRetirement() {
+        File(gateFile.absolutePath + ".new").writeBytes(byteArrayOf(0x01, 0x02))
+        val gate = AndroidOrionFederationGate(context)
+        assertThrows(IllegalStateException::class.java) { gate.requireOpen() }
+        assertTrue(gate.block())
+        assertThrows(IllegalStateException::class.java) { gate.requireOpen() }
     }
 
     @Test
