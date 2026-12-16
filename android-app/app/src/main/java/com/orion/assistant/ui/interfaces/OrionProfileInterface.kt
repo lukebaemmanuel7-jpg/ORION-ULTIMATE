@@ -78,6 +78,8 @@ object OrionProfileInterface {
         root.addView(OrionComponents.sectionTitle(context, "STATISTIQUES"))
         val taskStats = runCatching { services.taskManager.stats() }.getOrNull()
         val messagesCount = services.conversationHistory.size
+        val knowledgeCount = runCatching { services.dataRepository.listKnowledge(limit = 100000).size }
+            .getOrNull()
         val row1 = orionRow(context)
         row1.addView(
             OrionComponents.statCard(context, messagesCount.toString(), "Messages"),
@@ -91,7 +93,7 @@ object OrionProfileInterface {
 
         val row2 = orionRow(context).apply { setPadding(0, context.dp(OrionSpacing.S3), 0, 0) }
         row2.addView(
-            OrionComponents.statCard(context, "—", "Connaissances"),
+            OrionComponents.statCard(context, knowledgeCount?.toString() ?: "—", "Connaissances"),
             LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = context.dp(OrionSpacing.S3) }
         )
         row2.addView(
@@ -100,7 +102,7 @@ object OrionProfileInterface {
         )
         root.addView(row2)
         root.addView(statusCard(context, "PRÉCISION DES INDICATEURS",
-            "Les messages correspondent à l'historique de la conversation active. Le compteur de connaissances et la durée de session ne sont pas encore exposés par le CORE. Les valeurs non disponibles restent indiquées par un tiret.",
+            "Les messages correspondent à l'historique de la conversation active. Les connaissances sont comptées depuis le dépôt chiffré local. La durée de session n'est pas encore exposée par le CORE et reste indisponible.",
             OrionColors.Muted))
 
         root.addView(OrionComponents.sectionTitle(context, "IDENTITÉ FÉDÉRÉE"))
