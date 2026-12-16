@@ -4338,7 +4338,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         runtimeExecutor.shutdownNow()
         syncExecutor.shutdownNow()
         if (::orionSearchEngine.isInitialized) orionSearchEngine.close()
-        if (::nativeGgufModelGateway.isInitialized) nativeGgufModelGateway.unload()
+        // The native gateway is owned by OrionApplication and is shared with WorkManager.
+        // Activity teardown (including rotation) must not unload a process-scoped model.
         speechRecognizer?.destroy()
         speechRecognizer = null
 
