@@ -62,6 +62,9 @@ class OrionIdentityRetirementCoordinatorTest {
         assertThrows(IllegalStateException::class.java) {
             store.loadIdentity(deviceId, identity.displayName)
         }
+        assertThrows(IllegalStateException::class.java) {
+            store.createOrLoadIdentity("android-" + UUID.randomUUID().toString(), "ORION blocked")
+        }
         assertTrue(store.deleteIdentityKeyMaterial(deviceId))
     }
 
