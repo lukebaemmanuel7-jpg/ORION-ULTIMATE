@@ -127,8 +127,13 @@ def analyze(text: str, previous_user_text: str | None = None, previous_assistant
         "memorise que", "n oublie pas que", "remember that"
     )):
         intent = Intent.MEMORY_WRITE
-    elif value.startswith(("supprime de ma memoire", "efface de ma memoire", "supprime tous mes souvenirs",
-                           "efface toute ma memoire", "delete all my memories", "delete my memory")) or (
+    elif value.startswith((
+        "supprime de ma memoire", "efface de ma memoire",
+        "supprime ma memoire", "efface ma memoire",
+        "supprime toute ma memoire", "efface toute ma memoire",
+        "supprime tous mes souvenirs", "efface tous mes souvenirs",
+        "delete all my memories", "delete my memory", "clear my memory",
+    )) or (
         value.startswith(("oublie ", "forget ")) and not value.startswith(("oublie de ", "forget to "))
     ):
         intent = Intent.MEMORY_DELETE
