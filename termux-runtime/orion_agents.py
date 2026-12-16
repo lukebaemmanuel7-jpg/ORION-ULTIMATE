@@ -54,27 +54,6 @@ TEAMS = tuple(AgentTeam(row[0], row[1], row[2], row[3]) for row in _TEAM_ROWS)
 def _role(agent_id, name, team, parent, level, responsibility):
     return AgentRole(agent_id, name, team, parent, level, responsibility)
 
-_ROLES = []
-for team_id, team_name, mission, _keywords in _TEAM_ROWS:
-    short = team_id.split("-")[0]
-    lead_name = team_name.split(" — ")[0]
-    p1, p2 = f"{short}.contracts", f"{short}.delivery"
-    if team_id == "mind-01": p1, p2 = "mind.memory", "mind.context"
-    elif team_id == "mission-01": p1, p2 = "mission.queue", "mission.lifecycle"
-    elif team_id == "sentinel-01": p1, p2 = "sentinel.permissions", "sentinel.audit"
-    elif team_id == "nexus-01": p1, p2 = "nexus.providers", "nexus.routing"
-    elif team_id == "federation-01": p1, p2 = "federation.identity", "federation.sync"
-    elif team_id == "connect-01": p1, p2 = "connect.api", "connect.mcp"
-    elif team_id == "android-01": p1, p2 = "android.native", "android.experience"
-    elif team_id == "infra-01": p1, p2 = "infra.termux", "infra.runtime"
-    elif team_id == "qa-01": p1, p2 = "qa.core", "qa.platform"
-    _ROLES.append(_role(team_id, lead_name, team_id, None, "DEPARTMENT_LEAD", mission))
-    _ROLES.append(_role(p1, "Responsable " + p1.split(".")[-1], team_id, team_id, "PROJECT_LEAD", mission))
-    _ROLES.append(_role(p2, "Responsable " + p2.split(".")[-1], team_id, team_id, "PROJECT_LEAD", mission))
-    suffixes = ("analysis", "implementation", "verification")
-    for idx, suffix in enumerate(suffixes):
-        parent = p1 if idx == 0 else p2
-        _ROLES.append(_role(f"{short}.{suffix}", suffix.capitalize(), team_id, parent, "SPECIALIST", mission))
 # Preserve the canonical Android CORE IDs and the exact 60-role topology.
 _CANONICAL = {
     "core-01": ("core.contracts", "core.integration", "core.architecture", "core.compatibility", "core.integration-tests"),
@@ -301,8 +280,24 @@ class OrionAgentSwarm:
                    "Retourne un verdict PASS, NEEDS_WORK ou BLOCKED, avec constats vérifiables et limites.\n\n"
                    + summary[:9000])
         qa=self._run_role(mission_id,qa_role,"QA indépendante",qa_prompt,None,budget,0)
+        verdict = "INVALID"
+        findings = ["Le rapport QA ne respecte pas le protocole structuré."]
+        if qa["status"] == "COMPLETED" and "ORION_QA_VERDICT_V1" in qa["output"]:
+            try:
+                raw_verdict = qa["output"].rsplit("ORION_QA_VERDICT_V1", 1)[1].strip()
+                parsed = json.loads(raw_verdict)
+                if set(parsed) == {"verdict", "findings"} and parsed["verdict"] in {"PASS", "NEEDS_WORK", "BLOCKED"} and isinstance(parsed["findings"], list) and len(parsed["findings"]) <= 5 and all(isinstance(x, str) and 0 < len(x) <= 400 for x in parsed["findings"]):
+                    if parsed["verdict"] == "PASS" and parsed["findings"]:
+                        raise ValueError("PASS ne peut pas contenir de constats.")
+                    if parsed["verdict"] != "PASS" and not parsed["findings"]:
+                        raise ValueError("Un verdict négatif doit expliquer ses constats.")
+                    verdict, findings = parsed["verdict"], parsed["findings"]
+            except (ValueError, TypeError, json.JSONDecodeError):
+                pass
+        all_completed = all(x["status"] == "COMPLETED" for x in results) and qa["status"] == "COMPLETED"
         report={"mission_id":mission_id,"teams":selected,"results":results,"qa":qa,
-                "status":"COMPLETED" if all(x["status"]=="COMPLETED" for x in results) and qa["status"]=="COMPLETED" else "PARTIAL",
+                "qa_verdict":verdict,"qa_findings":findings,
+                "status":"COMPLETED" if all_completed and verdict == "PASS" else ("PARTIAL" if not all_completed else "NEEDS_REVIEW"),
                 "remaining_model_calls":budget[0]}
         self.last_mission=report
         return report
