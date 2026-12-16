@@ -3,4 +3,5 @@
     <string name="orion_widget_accessibility">Noyau ORION</string>
     <string name="orion_widget_title">O R I O N</string>
     <string name="orion_widget_status_unknown">● ÉTAT À VÉRIFIER</string>
+    <string name="orion_widget_description">Widget ORION : heure locale et accès rapide à l’application.</string>
 </resources>
