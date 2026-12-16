@@ -8,6 +8,8 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.LinkOption
 
 enum class OrionIdentityRetirementStage {
     PREPARING, FEDERATION_BLOCKED, IDLE_CONFIRMED, KEYS_REMOVED,
@@ -127,9 +129,14 @@ class OrionIdentityRetirementCoordinator(
         // Never interpret a lone .new file as "no retirement": that could reopen
         // federation after a crash between journal creation and the durable gate.
         return try {
-            require(!pending.exists()) { "Écriture du journal de retrait interrompue." }
-            if (!base.exists() && !backup.exists()) return null
-            require((!base.exists() || base.isFile) && (!backup.exists() || backup.isFile)) {
+            val baseExists = Files.exists(base.toPath(), LinkOption.NOFOLLOW_LINKS)
+            val backupExists = Files.exists(backup.toPath(), LinkOption.NOFOLLOW_LINKS)
+            require(!Files.exists(pending.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                "Écriture du journal de retrait interrompue."
+            }
+            if (!baseExists && !backupExists) return null
+            require((!baseExists || Files.isRegularFile(base.toPath(), LinkOption.NOFOLLOW_LINKS)) &&
+                (!backupExists || Files.isRegularFile(backup.toPath(), LinkOption.NOFOLLOW_LINKS))) {
                 "Chemin du journal de retrait non sûr."
             }
             DataInputStream(journal.openRead()).use { input ->
