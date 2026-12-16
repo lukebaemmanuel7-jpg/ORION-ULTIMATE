@@ -39,7 +39,6 @@ class AndroidKeystoreSyncJournalStore(
         require(maxEntries in 1..OrionSyncJournal.MAX_CAPACITY)
     }
 
-    @Synchronized
     override fun loadAll(): List<OrionSyncJournalEntry> = synchronized(OrionFederationProcessLock.LOCK) {
         federationGate.requireOpen()
         val base = file.baseFile
@@ -67,7 +66,6 @@ class AndroidKeystoreSyncJournalStore(
         }
     }
 
-    @Synchronized
     override fun put(entry: OrionSyncJournalEntry): Boolean = synchronized(OrionFederationProcessLock.LOCK) {
         federationGate.requireOpen() runCatching {
         require(validEntry(entry))
@@ -79,7 +77,6 @@ class AndroidKeystoreSyncJournalStore(
         ))
     }.isSuccess }
 
-    @Synchronized
     override fun remove(id: String): Boolean = synchronized(OrionFederationProcessLock.LOCK) {
         federationGate.requireOpen()
         runCatching {
