@@ -18,7 +18,7 @@
 | VOICE-01 | Wake Word non opérationnel | Aucun modèle acoustique n'est validé pour ORION; le service Android est un squelette qui s'arrête sans ouvrir le micro. | Sélectionner un modèle licencié, l'évaluer sur le mot-clé et l'appareil cible, puis implémenter adaptateur, activation opt-in, notification persistante, arrêt et raccordement au flux vocal CORE. | BLOQUÉ PAR MODÈLE / ADAPTATEUR / UX — micro non ouvert |
 | SYNC-01 | Synchronisation inter-appareils non validée en réel | Aucun second appareil ORION appairé, pair actif, endpoint HTTPS opérationnel ni ACK signé réel disponible pour test. | Appairer un second appareil via le protocole de fédération existant, configurer endpoint HTTPS, effectuer livraison puis vérifier ACK/signature/transcript. | BLOQUÉ — environnement externe requis |
 | SYNC-02 | Confiance TLS de transport limitée au trust système | Le transport utilise le socket factory SSL système; aucune configuration de confiance personnalisée ORION/client-certificate n'a été confirmée. | Décider si le trust système suffit au modèle de menace; sinon concevoir et tester une politique de confiance explicite sans désactiver la validation TLS. | À DÉCIDER / À TESTER |
-| VAULT-01 | Retrait local de l'identité fédérée | Backend concret, inventaire explicite, journal reprenable et vérification post-retrait présents. Tous les stores fédérés et la façade partagent désormais un verrou de processus; chaque entrée publique vérifie le gate avant lecture/écriture. | Vérifier par compilation et tests d'interruption que les opérations en vol sont drainées, que chaque alias/fichier est purgé et que les données personnelles restent intactes. La révocation distante reste distincte et non garantie sans ACK signé. | CODE INTÉGRÉ — tests/build et validation distante non faits |
+| VAULT-01 | Retrait local de l'identité fédérée | Backend concret et inventaire explicite présents. Gate, façade, stores, création du répertoire outbox, purge et vérification partagent le verrou de processus. Les écritures temporaires `.new`, sauvegardes `.bak` et entrées filesystem non suivies (dont liens symboliques pendants) sont traitées en échec fermé. | Vérifier par compilation et tests d'interruption que les opérations en vol sont drainées, que chaque alias/fichier est purgé et que les données personnelles restent intactes. La révocation distante reste distincte et non garantie sans ACK signé. | CODE RENFORCÉ — tests/build et validation distante non faits |
 
 ## C. Validation et livraison
 
@@ -171,3 +171,13 @@ Un défaut de reprise a été corrigé : une transaction marquée `INCOMPLETE` e
 - **Tests ajoutés, non exécutés :** `OrionIdentityRetirementCoordinatorTest` couvre la confirmation exacte, l'idempotence, la reprise après échec, le journal corrompu et un fichier temporaire de verrou interrompu. Ces tests attendent l'exécution Android instrumentée.
 - **Limites fonctionnelles assumées :** le Wake Word demeure désactivé/non implémenté (aucun modèle acoustique ORION validé); la synchronisation multi-appareils et l'ACK distant restent à valider avec un second appareil et un endpoint réel. Ces deux fonctions ne doivent pas être présentées comme opérationnelles ni empêcher l'usage local de la conversation CORE si les tests de base réussissent.
 - **État de livraison inchangé :** aucun Gradle build, test JVM/instrumenté, APK, installation ou test Infinix n'a été lancé. PR #74 reste en brouillon et non fusionnée; `main` reste intact.
+
+
+### Audit approfondi du retrait fédéré — 16 décembre 2026
+
+- Le journal de retrait, le fichier d'identité appareil et le gate vérifient désormais les entrées filesystem avec `NOFOLLOW_LINKS`; un lien symbolique pendant n'est plus confondu avec une absence de fichier.
+- Le retrait de l'identifiant appareil supprime et vérifie explicitement le fichier de base, `.bak` et `.new`.
+- La suppression et la vérification des magasins fédérés sont sérialisées par `OrionFederationProcessLock.LOCK`.
+- La création du répertoire de payloads de synchronisation est elle aussi sérialisée avec le gate et le retrait, afin qu'un constructeur concurrent ne puisse pas recréer le répertoire après sa purge.
+- Les tests instrumentés ajoutés couvrent maintenant l'interruption du journal de retrait, du gate et de l'écriture de l'identifiant appareil. Ils n'ont pas été exécutés.
+- La source a fait l'objet d'une relecture statique après les modifications. Cela ne remplace pas la compilation Kotlin ni les essais Android.
