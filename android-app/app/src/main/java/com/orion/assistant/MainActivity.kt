@@ -2463,16 +2463,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val state = scheduler.currentState()
         val status = buildString {
             append(if (current?.enabled == true) "Sauvegarde automatique : ACTIVÉE" else "Sauvegarde automatique : désactivée")
-            append("\\nDernière réussite : ")
+            append("\nDernière réussite : ")
             append(state.lastSuccessEpochMillis?.let { java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it)) } ?: "aucune")
-            append("\\nÉchecs consécutifs : ")
+            append("\nÉchecs consécutifs : ")
             append(state.consecutiveFailures)
-            append("\\nDernier résultat : ")
+            append("\nDernier résultat : ")
             append(state.lastResultCode ?: "aucun")
         }
         AlertDialog.Builder(this)
             .setTitle("Sauvegardes automatiques ORION")
-            .setMessage(status + "\\n\\nActiver un snapshot quotidien à 03:00 (heure locale), uniquement sur réseau non mesuré, avec vérification des ressources avant chaque exécution ?")
+            .setMessage(status + "\n\nActiver un snapshot quotidien à 03:00 (heure locale), uniquement sur réseau non mesuré, avec vérification des ressources avant chaque exécution ?")
             .setPositiveButton(if (current?.enabled == true) "Actualiser le planning" else "Activer") { _, _ ->
                 runtimeExecutor.execute {
                     val now = System.currentTimeMillis()
