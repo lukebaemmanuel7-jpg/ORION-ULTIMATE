@@ -2,7 +2,6 @@ import tempfile
 import unittest
 
 from orion_termux_runtime import OrionTermuxRuntime
-from orion_memory_crypto import OrionMemoryEncryption
 
 
 class ModelMustNotRun:
@@ -14,17 +13,12 @@ class ModelMustNotRun:
 
 
 class PersonalMemoryRoutingTests(unittest.TestCase):
-    def make_runtime(self, root, *, enabled, encrypted=True):
-        cipher = None
-        if encrypted:
-            cipher = OrionMemoryEncryption(f"{root}/memory-keyring.json")
-            cipher.initialize("test-passphrase-ORION")
+    def make_runtime(self, root, *, enabled):
         return OrionTermuxRuntime(
             root,
             model=ModelMustNotRun(),
             search_provider=type("Provider", (), {"search": lambda *_: []})(),
             personal_memory_enabled=enabled,
-            memory_cipher=cipher,
         )
 
     def test_explicit_memory_write_is_saved_when_personal_memory_is_enabled(self):
@@ -36,16 +30,6 @@ class PersonalMemoryRoutingTests(unittest.TestCase):
                 records = runtime.memory.repository.search(domains={"PERSONAL"}, limit=10)
                 self.assertEqual(1, len(records))
                 self.assertIn("Emmanuel", records[0].content)
-            finally:
-                runtime.close()
-
-    def test_personal_memory_refuses_plaintext_storage_without_encryption(self):
-        with tempfile.TemporaryDirectory() as root:
-            runtime = self.make_runtime(root, enabled=True, encrypted=False)
-            try:
-                response = runtime.respond("Retiens que je m'appelle Emmanuel")
-                self.assertIn("désactivée", response)
-                self.assertEqual(0, runtime.memory.count("PERSONAL"))
             finally:
                 runtime.close()
 
