@@ -117,7 +117,8 @@ object OrionMeetingInterface {
             textSize = 13f
             setPadding(0, context.dp(OrionSpacing.S2), 0, context.dp(OrionSpacing.S2))
         }
-        val submit = Button(context).apply {
+        lateinit var submit: Button
+        submit = Button(context).apply {
             text = "LANCER LA CONSULTATION"
             minHeight = context.dp(OrionSpacing.TouchMin)
             setOnClickListener {
