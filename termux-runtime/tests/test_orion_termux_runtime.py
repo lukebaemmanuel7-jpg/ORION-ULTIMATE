@@ -13,6 +13,13 @@ class FakeModel:
         return "Réponse locale de test."
 
 
+class FailingInferenceModel:
+    def health(self):
+        return True
+    def generate(self, _prompt):
+        raise RuntimeError("inference failed")
+
+
 class RuntimeIntegrationTests(unittest.TestCase):
     def test_federation_revocation_handler_requires_explicit_trust_and_signing_adapters(self):
         with tempfile.TemporaryDirectory() as root:
@@ -68,6 +75,37 @@ class RuntimeIntegrationTests(unittest.TestCase):
             self.assertFalse(status["voice_microphone_enabled"])
             self.assertFalse(status["background_daemon"])
             runtime.close()
+
+    def test_status_does_not_report_qwen_ready_after_inference_failure(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FailingInferenceModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})()
+            )
+            try:
+                self.assertTrue(runtime.status()["model_status"]["endpoint_reachable"])
+                runtime.respond("Explique brièvement la photosynthèse")
+                status = runtime.status()
+                self.assertFalse(status["model_status"]["available"])
+                self.assertEqual("failed", status["model_status"]["inference"])
+                self.assertFalse(status["model_local"])
+                self.assertEqual("degraded", status["runtime_state"])
+            finally:
+                runtime.close()
+
+    def test_status_records_successful_local_inference(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})()
+            )
+            try:
+                runtime.respond("Explique brièvement la photosynthèse")
+                status = runtime.status()
+                self.assertTrue(status["model_status"]["available"])
+                self.assertEqual("ok", status["model_status"]["inference"])
+            finally:
+                runtime.close()
 
     def test_federation_startup_diagnostics_are_exposed_without_provisioning_trust(self):
         with tempfile.TemporaryDirectory() as root:
