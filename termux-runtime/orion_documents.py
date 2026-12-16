@@ -261,7 +261,7 @@ def _translation_chunks(text: str, max_chars: int) -> list[str]:
             search_start = start + max_chars // 2
             boundary = max(
                 text.rfind(mark, search_start, end)
-                for mark in ("\\n", " ", "\\t")
+                for mark in ("\n", " ", "\t")
             )
             if boundary > start:
                 end = boundary + 1
