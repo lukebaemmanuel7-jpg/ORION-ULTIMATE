@@ -233,11 +233,17 @@ class OrionAgentSwarm:
     MAX_TEAM_FANOUT = 3
     MAX_TOTAL_CALLS = 16
     MAX_DEPTH = 2
-    def __init__(self, model, data_root, memory_cipher, memory_context=None):
+    ALLOWED_READ_ONLY_SKILLS = {
+        "memory.search", "web.search", "document.read_selected",
+        "reminder.list", "model.status", "device.status",
+    }
+
+    def __init__(self, model, data_root, memory_cipher, memory_context=None, skill_executor=None):
         if not callable(getattr(model, "generate", None)): raise ValueError("Moteur local non conforme.")
         self.model = model
         self.store = EncryptedAgentTaskStore(data_root, memory_cipher)
         self.memory_context = memory_context or (lambda _q: [])
+        self.skill_executor = skill_executor
         self.last_mission = None
 
     def status(self):
@@ -271,6 +277,10 @@ class OrionAgentSwarm:
                "Termine par ORION_QA_VERDICT_V1 puis un JSON strict {\"verdict\":\"PASS|NEEDS_WORK|BLOCKED\","
                "\"findings\":[\"constat vérifiable\"]}. PASS exige une liste vide.\n"
                if role.team_id == "qa-01" else
+               "Tu peux demander un seul outil en lecture seule si nécessaire: termine par ORION_SKILL_REQUEST_V1 "
+               "puis un JSON strict {\\"skillId\\":\\"memory.search|web.search|document.read_selected|reminder.list|model.status|device.status\\","
+               "\\"arguments\\":{}}. Aucun autre outil n'est autorisé; l'autorisation existante doit être accordée. "
+               "Après le résultat, fournis ta conclusion.\n"
                "Si une délégation à tes rapports directs est réellement utile, termine par le marqueur "
                "ORION_DELEGATION_V1 puis un objet JSON strict {\"tasks\":[{\"agentId\":\"id\","
                "\"title\":\"...\",\"prompt\":\"...\"}]}. Maximum trois tâches, uniquement "
@@ -281,6 +291,27 @@ class OrionAgentSwarm:
         answer = self.model.generate(framed)
         if not isinstance(answer, str) or not answer.strip(): raise RuntimeError("Réponse locale vide.")
         return answer.strip()[:6000]
+
+    def _tool_request(self, output):
+        marker = "ORION_SKILL_REQUEST_V1"
+        if marker not in output:
+            return output, None
+        before, tail = output.rsplit(marker, 1)
+        try:
+            payload = json.loads(tail.strip())
+            if not isinstance(payload, dict) or set(payload) != {"skillId", "arguments"}:
+                return output, None
+            skill_id, arguments = payload["skillId"], payload["arguments"]
+            if skill_id not in self.ALLOWED_READ_ONLY_SKILLS or not isinstance(arguments, dict):
+                return output, None
+            if len(arguments) > 8 or any(
+                not isinstance(key, str) or not isinstance(value, str)
+                or len(key) > 40 or len(value) > 1200 for key, value in arguments.items()
+            ):
+                return output, None
+            return before.strip(), (skill_id, arguments)
+        except (ValueError, TypeError, KeyError):
+            return output, None
 
     def _delegation(self, output, role):
         if role.team_id == "qa-01":
@@ -312,7 +343,29 @@ class OrionAgentSwarm:
         task["status"] = "RUNNING"; self._persist(task)
         try:
             raw = self._call_agent(role, prompt)
-            output, children = self._delegation(raw, role)
+            output, tool_request = self._tool_request(raw)
+            if tool_request is not None:
+                skill_id, arguments = tool_request
+                if self.skill_executor is None:
+                    output += "\nOutil refusé: aucun adaptateur CORE n'est raccordé."
+                else:
+                    try:
+                        tool_result = self.skill_executor(skill_id, arguments)
+                    except Exception:
+                        tool_result = {"status": "failed", "message": "Échec contrôlé de l'adaptateur."}
+                    tool_status = str(tool_result.get("status", "failed"))
+                    tool_message = str(tool_result.get("message", ""))[:1200]
+                    if tool_status == "completed" and budget[0] > 0:
+                        budget[0] -= 1
+                        follow_up = (
+                            "Résultat de l'outil autorisé " + skill_id + " (" + tool_status + "):\n"
+                            + tool_message + "\n\nReprends la mission avec ce résultat. "
+                            "Ne prétends pas avoir utilisé d'autres outils."
+                        )
+                        output = self._call_agent(role, prompt[:3000] + "\n\n" + follow_up)
+                    else:
+                        output += "\nRésultat outil " + skill_id + " (" + tool_status + "): " + tool_message
+            output, children = self._delegation(output, role)
             child_results = []
             if children:
                 if depth >= self.MAX_DEPTH or budget[0] < len(children) + 1:
