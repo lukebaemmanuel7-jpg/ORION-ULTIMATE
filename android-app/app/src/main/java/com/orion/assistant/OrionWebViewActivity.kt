@@ -13,6 +13,11 @@ import androidx.webkit.ServiceWorkerClientCompat
 import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewFeature
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebMessageListener
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Local ORION web shell served from AndroidX's HTTPS app-assets origin.
@@ -84,9 +89,108 @@ class OrionWebViewActivity : Activity() {
                     assetLoader.shouldInterceptRequest(request.url)
             }
         }
+        webView?.let { localWebView ->
+            installCoreBridge(localWebView)
+        }
         setContentView(webView)
         webView?.loadUrl("$APP_ASSET_ORIGIN/assets/orion-ui.html")
     }
+
+    private fun installCoreBridge(target: WebView) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
+
+        val requestTimes = ArrayDeque<Long>()
+        WebViewCompat.addWebMessageListener(
+            target,
+            BRIDGE_NAME,
+            setOf(APP_ASSET_ORIGIN),
+            object : WebMessageListener {
+                override fun onPostMessage(
+                    view: WebView,
+                    message: WebMessageCompat,
+                    sourceOrigin: android.net.Uri,
+                    isMainFrame: Boolean,
+                    replyProxy: androidx.webkit.JavaScriptReplyProxy
+                ) {
+                    if (!isMainFrame || sourceOrigin.scheme != "https" ||
+                        sourceOrigin.host != APP_ASSET_HOST) return
+
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    synchronized(requestTimes) {
+                        while (requestTimes.isNotEmpty() && now - requestTimes.first() > RATE_WINDOW_MS) {
+                            requestTimes.removeFirst()
+                        }
+                        if (requestTimes.size >= MAX_REQUESTS_PER_WINDOW) {
+                            replyProxy.postMessage(errorResponse("rate_limited"))
+                            return
+                        }
+                        requestTimes.addLast(now)
+                    }
+
+                    val payload = runCatching {
+                        JSONObject(message.data ?: throw IllegalArgumentException("empty"))
+                    }.getOrNull() ?: run {
+                        replyProxy.postMessage(errorResponse("invalid_json"))
+                        return
+                    }
+                    val requestId = payload.optString("id").take(64)
+                    val action = payload.optString("action")
+                    val services = com.orion.assistant.ui.design.OrionServiceLocator.snapshot()
+                    val response = when (action) {
+                        "core.status" -> JSONObject()
+                            .put("ok", true)
+                            .put("id", requestId)
+                            .put("ready", services != null)
+                            .put("core", if (services != null) "available" else "unavailable")
+                        "conversation.history" -> {
+                            if (services == null) {
+                                errorObject(requestId, "core_unavailable")
+                            } else {
+                                val items = JSONArray()
+                                services.conversationHistory.takeLast(MAX_HISTORY_ITEMS).forEach(items::put)
+                                JSONObject().put("ok", true).put("id", requestId)
+                                    .put("conversationId", services.activeConversationId)
+                                    .put("history", items)
+                            }
+                        }
+                        "conversation.send" -> {
+                            val text = payload.optString("text").trim()
+                            when {
+                                services == null -> errorObject(requestId, "core_unavailable")
+                                text.isEmpty() -> errorObject(requestId, "empty_message")
+                                text.length > MAX_MESSAGE_CHARS -> errorObject(requestId, "message_too_long")
+                                else -> {
+                                    // The registered callback is MainActivity's existing processMessage()
+                                    // pipeline; it persists into the existing encrypted conversation store.
+                                    view.post {
+                                        runCatching { services.sendMessage(text) }
+                                            .onSuccess {
+                                                replyProxy.postMessage(
+                                                    JSONObject().put("ok", true).put("id", requestId)
+                                                        .put("accepted", true).toString()
+                                                )
+                                            }
+                                            .onFailure {
+                                                replyProxy.postMessage(errorResponse("send_failed", requestId))
+                                            }
+                                    }
+                                    null
+                                }
+                            }
+                        }
+                        else -> errorObject(requestId, "action_not_allowed")
+                    }
+                    response?.let { replyProxy.postMessage(it.toString()) }
+                }
+            }
+        )
+    }
+
+    private fun errorObject(id: String, code: String): JSONObject =
+        JSONObject().put("ok", false).put("id", id).put("error", code)
+
+    private fun errorResponse(code: String, id: String = ""): String =
+        errorObject(id, code).toString()
 
     private fun showMissingAsset() {
         val root = LinearLayout(this).apply {
