@@ -50,6 +50,8 @@ class OrionIdentityRetirementCoordinator(
         require(typedConfirmation == CONFIRMATION) { "Confirmation exacte requise." }
         require(deviceId.matches(Regex("[A-Za-z0-9._-]{8,80}"))) { "Identifiant invalide." }
         val existing = readState()
+        if (existing != null && existing.stage == OrionIdentityRetirementStage.VERIFIED &&
+            existing.deviceId == deviceId) return existing
         if (existing != null && existing.stage != OrionIdentityRetirementStage.VERIFIED) {
             require(existing.deviceId == deviceId) { "Une autre transaction est déjà en cours." }
             return resume(existing)
@@ -74,7 +76,15 @@ class OrionIdentityRetirementCoordinator(
     }
 
     private fun resume(initial: OrionIdentityRetirementState): OrionIdentityRetirementState {
-        var state = initial
+        // INCOMPLETE is a failure marker, not a terminal progress stage. Normalize it
+        // before ordinal comparisons; otherwise retire() could return INCOMPLETE without
+        // retrying any backend operation after a prior interruption.
+        var state = if (initial.stage == OrionIdentityRetirementStage.INCOMPLETE) {
+            initial.copy(
+                stage = OrionIdentityRetirementStage.PREPARING,
+                updatedAtEpochMillis = System.currentTimeMillis()
+            ).also(::writeState)
+        } else initial
         fun advance(stage: OrionIdentityRetirementStage, operation: () -> Boolean) {
             if (!operation()) {
                 state = state.copy(stage = OrionIdentityRetirementStage.INCOMPLETE,

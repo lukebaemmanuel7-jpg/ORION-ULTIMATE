@@ -51,8 +51,9 @@ Références Android :
 
 - Moteur candidat choisi : sherpa-onnx KWS.
 - Modèle ORION français : candidat communautaire repéré mais non adapté/validé pour ce mot-clé; non téléchargé.
-- Service microphone : non créé.
-- Permission de fond / notification : non ajoutée.
+- Service Android `OrionWakeWordService` : squelette de cycle de vie présent; il vérifie RECORD_AUDIO, crée le canal/notification foreground, puis s'arrête immédiatement en l'absence d'adaptateur KWS validé.
+- Déclaration du service microphone et permissions foreground : présentes dans le manifeste (à confirmer par compilation et exécution).
+- Capture audio, adaptateur KWS, détection et déclenchement depuis l'interface : absents.
 - Écoute permanente : non activée.
 - Voix à la demande existante : conservée.
 
@@ -71,3 +72,8 @@ Conclusion : **candidat de recherche seulement, rejeté comme modèle de product
 Le service `OrionWakeWordService` et sa déclaration Android de type microphone sont ajoutés. Il exige que RECORD_AUDIO soit déjà accordée, démarre son cycle foreground visible, puis s'arrête immédiatement car aucun adaptateur KWS validé n'est embarqué. Il n'ouvre pas AudioRecord, ne conserve aucun audio et n'affiche pas un faux état actif.
 
 **Statut :** cycle de vie et garde-fous du service présents; moteur/adaptateur, déclenchement depuis l'interface, capture audio et détection restent non implémentés. Ne pas considérer le Wake Word comme opérationnel.
+
+
+## Rectification de statut du service — 16 décembre 2026
+
+Le service `OrionWakeWordService` est désormais présent dans le code source. Il ne réalise aucune capture et ne détecte aucun mot-clé : en l'absence d'un moteur/adaptateur acoustique validé, il se termine volontairement après son contrôle de permission et son cycle foreground. Le service est donc une infrastructure défensive, pas une fonctionnalité Wake Word utilisable.

@@ -18,7 +18,7 @@
 | VOICE-01 | Wake Word toujours absent | sherpa-onnx KWS est le moteur candidat. Un modèle français communautaire 3,3M a été repéré, mais sa fiche le décrit pour des phrases de sécurité/détresse, pas comme modèle validé pour « ORION ». | Obtenir un modèle réellement adapté ou démontrer par évaluation que le modèle accepte « ORION » avec un taux de faux réveils acceptable; vérifier licence, empreinte et compatibilité ARM64. Ensuite seulement, intégrer un service microphone opt-in, notification persistante, arrêt immédiat, limites thermiques/batterie et raccordement au flux vocal CORE. | BLOQUÉ — modèle français non approuvé; service non créé |
 | SYNC-01 | Synchronisation inter-appareils non validée en réel | Aucun second appareil ORION appairé, pair actif, endpoint HTTPS opérationnel ni ACK signé réel disponible pour test. | Appairer un second appareil via le protocole de fédération existant, configurer endpoint HTTPS, effectuer livraison puis vérifier ACK/signature/transcript. | BLOQUÉ — environnement externe requis |
 | SYNC-02 | Confiance TLS de transport limitée au trust système | Le transport utilise le socket factory SSL système; aucune configuration de confiance personnalisée ORION/client-certificate n'a été confirmée. | Décider si le trust système suffit au modèle de menace; sinon concevoir et tester une politique de confiance explicite sans désactiver la validation TLS. | À DÉCIDER / À TESTER |
-| VAULT-01 | Suppression complète de l'identité indisponible | Une primitive interne supprime désormais les deux alias Keystore exacts de signature/ECDH, mais aucun orchestrateur transactionnel n'est relié à elle. Les stores de confiance, outbox, journal et replay ont leurs propres clés/fichiers. | Ajouter un journal durable, inventaire de tous les stores, blocage fédération, politique de conservation/purge explicite, suppression AtomicFile base + backup, reprise idempotente et tests d'interruption. Ne pas exposer l'action avant ces preuves. | PARTIEL — primitive de clés intégrée; retrait effectif non disponible |
+| VAULT-01 | Suppression complète de l'identité indisponible | Une primitive interne supprime les deux alias Keystore exacts de signature/ECDH; le coordinateur et son journal durable existent. Mais aucun backend concret n'est raccordé aux magasins et aucun verrouillage global des opérations n'est prouvé. | Implémenter le verrouillage global, attendre les opérations en vol, purger les fichiers AtomicFile/base + .bak et alias de chiffrement exacts, vérifier chaque suppression et préserver les données personnelles. Tester les interruptions avant toute exposition UI. | PARTIEL — primitive + coordinateur présents; backend et verrouillage global absents |
 
 ## C. Validation et livraison
 
@@ -147,3 +147,8 @@ Le shell est un premier déblocage de structure, pas une interface métier enti�
 - **Non terminé :** aucun backend de retrait concret n'est encore connecté pour bloquer les opérations fédérées, supprimer les stores et vérifier leur absence. Le coordinateur n'est pas raccordé à l'UI.
 - **Non terminé :** aucun modèle KWS validé, aucun adaptateur audio et aucun démarrage depuis l'interface.
 - Aucun build, test ou essai micro n'a été exécuté.
+
+
+### Audit complémentaire — reprise du coordinateur
+
+Un défaut de reprise a été corrigé : une transaction marquée `INCOMPLETE` est désormais normalisée et persistée en `PREPARING` avant la nouvelle tentative. Cela évite que l'ordre ordinal de l'enum fasse sauter toutes les opérations. Le correctif est statique; aucun test d'interruption n'a été exécuté.

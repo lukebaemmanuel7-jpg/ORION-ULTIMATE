@@ -1,7 +1,7 @@
 # ADR — Procédure sûre de retrait de l'identité fédérée ORION
 
 Date : 16 décembre 2026  
-Statut : **contrat défini; primitive Keystore ciblée ajoutée; orchestrateur de suppression non implémenté**.
+Statut : **contrat et coordinateur transactionnel ajoutés; backend concret et intégration des magasins non terminés**.
 
 ## 1. Périmètre
 
@@ -83,3 +83,10 @@ Le contrat de retrait est défini et la primitive interne de suppression des deu
 Le fichier `OrionIdentityRetirementCoordinator.kt` apporte désormais le journal AtomicFile et le moteur de progression/reprise avec étapes PREPARING, FEDERATION_BLOCKED, IDLE_CONFIRMED, KEYS_REMOVED, DEVICE_ID_REMOVED, FEDERATION_STORES_REMOVED, VERIFIED et INCOMPLETE. La confirmation exacte est `RETIRER L'IDENTITÉ FÉDÉRÉE ORION`. Un journal illisible échoue fermé.
 
 **Limite importante :** le coordinateur exige encore une implémentation concrète de `OrionIdentityRetirementBackend`. Il n'est pas raccordé au service d'identité ni aux stores Android. Tant que le backend qui bloque réellement les opérations et purge/vérifie chaque store n'est pas branché, aucune suppression complète n'est disponible et l'action ne doit pas être exposée dans l'interface.
+
+
+## Correctif de reprise — 16 décembre 2026
+
+Le chemin `retire()` pouvait rencontrer un journal `INCOMPLETE` et transmettre directement cet état à `resume()`. Comme `INCOMPLETE` est déclaré après `VERIFIED` dans l'enum, les comparaisons ordinales pouvaient alors ignorer toutes les étapes et retourner un état incomplet sans retenter le backend. Le coordinateur normalise désormais `INCOMPLETE` vers `PREPARING` et persiste cette transition avant toute nouvelle opération. Une transaction déjà `VERIFIED` pour le même identifiant retourne son résultat au lieu de créer une seconde transaction de retrait.
+
+Ce correctif répare un défaut de reprise du coordinateur; il ne constitue pas une preuve de reprise réelle, car le backend concret et les tests Android restent absents.
