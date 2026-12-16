@@ -20,8 +20,8 @@ import org.json.JSONObject
 
 /**
  * Local ORION web shell served from AndroidX's HTTPS app-assets origin.
- * No JavaScript bridge is exposed: business operations remain in the single
- * native CORE until a reviewed, permissioned bridge contract exists.
+ * A narrowly allowlisted WebMessage bridge exposes only CORE status and the
+ * existing conversation pipeline; no parallel memory or arbitrary native calls exist.
  */
 class OrionWebViewActivity : Activity() {
     private var webView: WebView? = null
@@ -151,7 +151,7 @@ class OrionWebViewActivity : Activity() {
                                 errorObject(requestId, "core_unavailable")
                             } else {
                                 val items = JSONArray()
-                                services.conversationHistory.takeLast(MAX_HISTORY_ITEMS).forEach(items::put)
+                                services.conversationHistory.takeLast(MAX_HISTORY_ITEMS).forEach { item -> items.put(item) }
                                 JSONObject().put("ok", true).put("id", requestId)
                                     .put("conversationId", services.activeConversationId)
                                     .put("history", items)
