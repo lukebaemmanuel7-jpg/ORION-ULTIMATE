@@ -73,6 +73,12 @@ object OrionSettingsInterface {
         root.addView(statusCard(context, "MODÈLE GGUF NATIF",
             "La gestion et l'importation des modèles sont disponibles dans le gestionnaire GGUF natif de l'application. $modelDescription",
             OrionColors.Cyan))
+        val activeGguf = java.io.File(java.io.File(context.filesDir, "models"), "active.gguf")
+        addNavigationRow(context, root, "Gérer les modèles GGUF",
+            if (activeGguf.isFile) "Modèle actif détecté · ${activeGguf.length() / (1024L * 1024L)} Mo"
+            else "Aucun modèle actif détecté · ouvrir la bibliothèque") {
+            context.startActivity(android.content.Intent(context, com.orion.assistant.GgufModelManagerActivity::class.java))
+        }
         val termuxPaired = !services.securePrefs.getString("termux_bridge_token", null).isNullOrBlank()
         root.addView(statusCard(context, "TERMUX / QWEN",
             if (termuxPaired) "Jeton de liaison enregistré dans les préférences chiffrées. Cela ne garantit pas que le runtime soit actuellement joignable."
