@@ -34,8 +34,13 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
     private val federationGate = AndroidOrionFederationGate(context)
 
     init {
-        federationGate.requireOpen()
-        ensureDirectory()
+        // Directory creation is persistent federation state. Serialize it with
+        // retirement so a constructor that passed the gate cannot recreate the
+        // outbox directory after the retirement transaction has removed it.
+        synchronized(OrionFederationProcessLock.LOCK) {
+            federationGate.requireOpen()
+            ensureDirectory()
+        }
     }
 
     @Synchronized
