@@ -105,6 +105,11 @@ class OrionInterfacesActivity : Activity() {
                     "modules" -> Screen.MODULES
                     "profile" -> Screen.PROFILE
                     "settings", "reglages" -> Screen.SETTINGS
+                    "voice", "voix" -> {
+                        startActivity(android.content.Intent(this, com.orion.assistant.MainActivity::class.java)
+                            .putExtra("orion_open_section", "voice"))
+                        null
+                    }
                     else -> null
                 }
                 target?.let(::showScreen)
