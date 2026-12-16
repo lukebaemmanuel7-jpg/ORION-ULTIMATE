@@ -12,6 +12,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class OrionIdentityRetirementCoordinatorTest {
@@ -39,6 +40,21 @@ class OrionIdentityRetirementCoordinatorTest {
         File(journalFile.absolutePath + ".new").delete()
         listOf(gateFile, File(gateFile.absolutePath + ".bak"), File(gateFile.absolutePath + ".new"))
             .forEach { it.delete() }
+    }
+
+    @Test
+    fun directKeystoreAccessCannotBypassRetirementGate() {
+        val store = AndroidKeystoreFederationKeyStore(context)
+        val deviceId = "android-" + UUID.randomUUID().toString()
+        val identity = store.createOrLoadIdentity(deviceId, "ORION test")
+        assertTrue(AndroidOrionFederationGate(context).block())
+        assertThrows(IllegalStateException::class.java) {
+            store.sign(deviceId, "must be blocked".toByteArray())
+        }
+        assertThrows(IllegalStateException::class.java) {
+            store.loadIdentity(deviceId, identity.displayName)
+        }
+        assertTrue(store.deleteIdentityKeyMaterial(deviceId))
     }
 
     @Test
