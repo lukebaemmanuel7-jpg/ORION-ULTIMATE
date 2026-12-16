@@ -17,7 +17,7 @@ echo "[1/4] Vérification syntaxique Python"
 python -m compileall -q . || exit 20
 
 echo "[2/4] Vérification syntaxique et génération du raccourci"
-for script in install_orion_shortcut.sh install_orion_widget.sh install_orion_termux.sh run_termux_checks.sh; do
+for script in deploy_orion_runtime.sh install_orion_shortcut.sh install_orion_widget.sh install_orion_termux.sh run_termux_checks.sh bin/orion bin/orion-android-start.sh bin/orion-android-stop.sh; do
   bash -n "$script" || exit 30
 done
 TMP_HOME="$(mktemp -d)" || exit 31
@@ -51,6 +51,16 @@ if HOME="$OTHER_HOME" bash install_orion_shortcut.sh >/dev/null 2>&1; then
   exit 36
 fi
 grep -Fq "NE PAS ECRASER" "$OTHER_HOME/.shortcuts/ORION.sh" || exit 37
+
+# The Widget installer must also preserve unmanaged user shortcuts.
+mkdir -p "$OTHER_HOME/.orion/bin"
+printf '#!/bin/sh\\nexit 0\\n' > "$OTHER_HOME/.orion/bin/orion"
+chmod 700 "$OTHER_HOME/.orion/bin/orion"
+if HOME="$OTHER_HOME" bash install_orion_widget.sh >/dev/null 2>&1; then
+  echo "ERREUR: le raccourci Widget tiers a été écrasé."
+  exit 47
+fi
+grep -Fq "NE PAS ECRASER" "$OTHER_HOME/.shortcuts/ORION.sh" || exit 48
 
 LINK_HOME="$(mktemp -d)" || exit 38
 mkdir -p "$LINK_HOME/.shortcuts"
