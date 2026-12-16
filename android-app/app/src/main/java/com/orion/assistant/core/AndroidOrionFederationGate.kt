@@ -52,6 +52,15 @@ internal class AndroidOrionFederationGate(context: Context) {
         // Corrupt or interrupted state must not prevent the retirement path from
         // replacing it with a valid durable block. requireOpen() still fails closed.
         if (runCatching { isBlocked() }.getOrDefault(false)) return@synchronized true
+        val pending = File(file.baseFile.absolutePath + ".new")
+        if (entryExists(pending)) {
+            // A stale regular temporary file can be discarded before committing
+            // the durable block. Never follow or silently remove a link/special file.
+            if (!Files.isRegularFile(pending.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                return@synchronized false
+            }
+            if (!pending.delete() && entryExists(pending)) return@synchronized false
+        }
         val stream = file.startWrite()
         try {
             val output = DataOutputStream(stream)
