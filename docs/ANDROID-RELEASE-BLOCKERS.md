@@ -102,3 +102,32 @@ Le shell est un premier déblocage de structure, pas une interface métier enti�
 - L'HTML local actuel ne contient pas de script distant ni de requête réseau métier identifiée lors de l'inspection statique.
 - Ce contrôle porte sur la navigation principale; il ne remplace pas une politique CSP stricte ni un audit dynamique complet des sous-ressources.
 - **Statut : CODE INTÉGRÉ / COMPILATION ET TESTS DE SÉCURITÉ NON EXÉCUTÉS.**
+
+
+## Mise à jour — interface Web, Wake Word et retrait d'identité
+
+### Interface Web ↔ CORE natif
+
+- `eacc920` ajoute un pont AndroidX WebMessageListener limité à l'origine HTTPS locale et au frame principal.
+- `13c7af2`, `fbc1cf8`, `b1d9846`, `84a728e` et `6a2dbf6` durcissent la validation des messages, la taille des charges, les constantes et les déclarations.
+- Actions autorisées uniquement : `core.status`, `conversation.history`, `conversation.send`.
+- `9147421` connecte l'écran Messages Web au même callback `MainActivity.processMessage()` que l'interface native. Les réponses et l'historique passent par le service locator et le dépôt conversationnel chiffré existant; aucun dépôt mémoire Web n'est créé.
+- `10b0fa3` ajoute une CSP locale qui interdit les connexions réseau, objets, frames et formulaires externes. Les scripts/styles inline restent autorisés car le shell les contient encore.
+- Le pont ne donne pas accès aux clés, préférences, stockage, outils, synchronisation, commandes ou suppression d'identité.
+- **Statut : CODE INTÉGRÉ / API AndroidX conforme à la documentation / COMPILATION ET EXÉCUTION NON VÉRIFIÉES.** Le pont reste désactivé si WebMessageListener n'est pas pris en charge.
+
+### Wake Word
+
+- Décision documentée dans `docs/ANDROID-WAKE-WORD-DECISION.md`.
+- Moteur candidat retenu : sherpa-onnx KWS, local et compatible Android/ARM64; aucun modèle acoustique n'est encore approuvé.
+- Le modèle doit faire l'objet d'une vérification de licence indépendante et d'une évaluation spécifique du mot « ORION » en français.
+- Aucun service microphone permanent ni permission supplémentaire n'a été ajouté. Activation future obligatoirement explicite, notification visible, arrêt immédiat, pas d'audio transmis ou persisté.
+- **Statut : CHOIX MOTEUR DOCUMENTÉ / MODÈLE ET SERVICE NON IMPLÉMENTÉS.**
+
+### Retrait de l'identité fédérée
+
+- Contrat documenté dans `docs/ORION-IDENTITY-RETIREMENT-ADR.md`.
+- Le périmètre « identité uniquement » préserve conversations, mémoire personnelle, connaissances et tâches.
+- La procédure exige un inventaire, arrêt des nouvelles opérations fédérées, journal transactionnel reprenable, suppression vérifiée des alias Keystore et des fichiers associés, et gestion distincte des états de confiance/synchronisation.
+- La révocation distante de l'identité locale n'est pas garantie par le protocole actuel; aucune réussite distante ne doit être prétendue sans ACK signé.
+- **Statut : CONTRAT DÉFINI / API DE SUPPRESSION NON IMPLÉMENTÉE.** Aucune donnée ni clé n'a été supprimée.
