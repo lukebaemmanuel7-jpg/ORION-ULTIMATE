@@ -32,7 +32,8 @@ class OrionInterfacesActivity : Activity() {
         PROFILE("◉ PROFIL", "PROFIL"),
         SETTINGS("⚙ RÉGLAGES", "RÉGLAGES"),
         AGENTS("◇ AGENTS", "AGENTS"),
-        VAULT("▣ VAULT", "VAULT")
+        VAULT("▣ VAULT", "VAULT"),
+        SYNC("⇄ SYNC", "SYNCHRONISATION")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,6 +48,7 @@ class OrionInterfacesActivity : Activity() {
             "settings", "reglages" -> Screen.SETTINGS
             "agents" -> Screen.AGENTS
             "vault" -> Screen.VAULT
+            "sync" -> Screen.SYNC
             else -> Screen.HOME
         }
         showScreen(selectedScreen)
@@ -103,6 +105,7 @@ class OrionInterfacesActivity : Activity() {
         val target = when (destination.trim().lowercase()) {
             "agents" -> Screen.AGENTS
             "vault" -> Screen.VAULT
+            "sync" -> Screen.SYNC
             "modules" -> Screen.MODULES
             "sync", "settings", "reglages" -> Screen.SETTINGS
             "profile", "federation" -> Screen.PROFILE
@@ -150,6 +153,7 @@ class OrionInterfacesActivity : Activity() {
             Screen.SETTINGS -> OrionSettingsInterface.build(this)
             Screen.AGENTS -> OrionAgentsInterface.build(this)
             Screen.VAULT -> OrionVaultInterface.build(this)
+            Screen.SYNC -> OrionSyncInterface.build(this)
         }
 
         screenHost.removeAllViews()
