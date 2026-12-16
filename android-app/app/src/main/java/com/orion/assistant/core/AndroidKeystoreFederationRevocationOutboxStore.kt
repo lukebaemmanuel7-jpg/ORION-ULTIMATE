@@ -42,7 +42,6 @@ class AndroidKeystoreFederationRevocationOutboxStore(
         require(storageDir.isDirectory || storageDir.mkdirs())
     }
 
-    @Synchronized
     override fun loadAll(): List<OrionFederationRevocationOutboxEntry> = synchronized(OrionFederationProcessLock.LOCK) {
         federationGate.requireOpen()
         val base = file.baseFile
@@ -81,7 +80,6 @@ class AndroidKeystoreFederationRevocationOutboxStore(
         }
     }
 
-    @Synchronized
     override fun put(entry: OrionFederationRevocationOutboxEntry): Boolean =
         synchronized(OrionFederationProcessLock.LOCK) {
         federationGate.requireOpen() runCatching {
@@ -103,7 +101,6 @@ class AndroidKeystoreFederationRevocationOutboxStore(
             writeSnapshot(current.values.sortedBy { it.eventId })
         }.isSuccess }
 
-    @Synchronized
     override fun archiveAcknowledged(entry: OrionFederationRevocationOutboxEntry): Boolean =
         synchronized(OrionFederationProcessLock.LOCK) {
         federationGate.requireOpen() runCatching {
@@ -130,7 +127,6 @@ class AndroidKeystoreFederationRevocationOutboxStore(
             }
         }.isSuccess }
 
-    @Synchronized
     override fun hasArchivedAcknowledgement(entry: OrionFederationRevocationOutboxEntry): Boolean =
         synchronized(OrionFederationProcessLock.LOCK) {
         federationGate.requireOpen()
@@ -145,7 +141,6 @@ class AndroidKeystoreFederationRevocationOutboxStore(
             }.getOrDefault(false)
         }
 
-    @Synchronized
     override fun remove(eventId: String): Boolean = synchronized(OrionFederationProcessLock.LOCK) {
         federationGate.requireOpen()
         runCatching {
