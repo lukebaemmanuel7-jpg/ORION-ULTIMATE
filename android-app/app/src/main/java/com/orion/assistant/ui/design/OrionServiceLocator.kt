@@ -10,6 +10,7 @@ import com.orion.assistant.core.OrionCore
 import com.orion.assistant.core.OrionMemoryRepository
 import com.orion.assistant.core.OrionTaskManager
 import java.lang.ref.WeakReference
+import java.util.concurrent.CopyOnWriteArraySet
 
 /** Exposes the one set of services and conversation actions owned by MainActivity. */
 object OrionServiceLocator {
@@ -29,6 +30,7 @@ object OrionServiceLocator {
 
     @Volatile private var services: Services? = null
     @Volatile private var owner: WeakReference<Any>? = null
+    private val historyObservers = CopyOnWriteArraySet<(List<String>) -> Unit>()
 
     @Synchronized
     fun register(
@@ -56,10 +58,19 @@ object OrionServiceLocator {
     fun updateHistory(owner: Any, history: List<String>, conversationId: String) {
         if (this.owner?.get() !== owner) return
         val current = services ?: return
+        val snapshot = history.toList()
         services = current.copy(
-            conversationHistory = history.toList(),
+            conversationHistory = snapshot,
             activeConversationId = conversationId
         )
+        historyObservers.forEach { observer -> runCatching { observer(snapshot) } }
+    }
+
+    /** Observe history changes; the returned handle must be closed with the view lifecycle. */
+    fun observeHistory(observer: (List<String>) -> Unit): AutoCloseable {
+        historyObservers.add(observer)
+        services?.let { runCatching { observer(it.conversationHistory) } }
+        return AutoCloseable { historyObservers.remove(observer) }
     }
 
     @Synchronized
@@ -67,6 +78,7 @@ object OrionServiceLocator {
         if (this.owner?.get() === owner) {
             services = null
             this.owner = null
+            historyObservers.clear()
         }
     }
 
