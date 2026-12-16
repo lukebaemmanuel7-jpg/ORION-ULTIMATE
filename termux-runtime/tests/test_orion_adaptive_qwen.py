@@ -6,7 +6,7 @@ class Monitor:
     def __init__(self, available): self.available = available
     def snapshot(self): return SimpleNamespace(total_bytes=4 * 1024**3, available_mib=self.available)
 class State:
-    def __init__(self): self.active = None; self.stopped = []; self.fail_start = set()
+    def __init__(self): self.active = None; self.stopped = []; self.fail_start = set(); self.fail_stop = 0
 class Supervisor:
     def __init__(self, config, state): self.config=config; self.state=state; self.started=False
     def start(self):
@@ -14,6 +14,9 @@ class Supervisor:
         if self.state.active is not None: raise RuntimeError("parallel model load forbidden")
         self.state.active=self.config.name; self.started=True
     def stop(self):
+        if self.state.fail_stop:
+            self.state.fail_stop -= 1
+            raise RuntimeError("stop failed")
         if self.started: self.state.stopped.append(self.config.name); self.state.active=None; self.started=False
 class Client:
     def __init__(self,state): self.state=state
@@ -47,6 +50,13 @@ class AdaptiveQwenTests(unittest.TestCase):
     def test_primary_start_failure_falls_back(self):
         self.state.fail_start.add(self.primary.model_path)
         self.assertEqual("0.5B:hello",self.manager.generate("hello"))
+    def test_retries_failed_start_cleanup_before_fallback(self):
+        self.state.fail_start.add(self.primary.model_path)
+        self.state.fail_stop = 1
+        self.assertEqual("0.5B:hello", self.manager.generate("hello"))
+        self.assertEqual("0.5B", self.manager.status()["active_model"])
+        self.assertEqual(["0.5B"], self.state.stopped)
+
     def test_close_is_idempotent_and_stops_owned_model(self):
         self.manager.start(); self.manager.close(); self.manager.close()
         self.assertIsNone(self.state.active)
