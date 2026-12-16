@@ -119,4 +119,23 @@ class OrionApplication : Application() {
         )
     }
 
+    /**
+     * Native inference is process-scoped and may also serve WorkManager tasks.
+     * Release its model only when Android reports that the process is backgrounded
+     * or under memory pressure; NativeGgufModelGateway serializes unload with inference.
+     */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (::nativeGgufModelGateway.isInitialized &&
+            (level == TRIM_MEMORY_UI_HIDDEN || level >= TRIM_MEMORY_RUNNING_LOW)
+        ) {
+            nativeGgufModelGateway.unload()
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        if (::nativeGgufModelGateway.isInitialized) nativeGgufModelGateway.unload()
+    }
+
 }
