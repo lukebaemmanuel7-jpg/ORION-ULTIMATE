@@ -258,7 +258,11 @@ def _translation_chunks(text: str, max_chars: int) -> list[str]:
     while start < len(text):
         end = min(len(text), start + max_chars)
         if end < len(text):
-            boundary = text.rfind(" ", start + max_chars // 2, end)
+            search_start = start + max_chars // 2
+            boundary = max(
+                text.rfind(mark, search_start, end)
+                for mark in ("\\n", " ", "\\t")
+            )
             if boundary > start:
                 end = boundary + 1
         chunks.append(text[start:end])
