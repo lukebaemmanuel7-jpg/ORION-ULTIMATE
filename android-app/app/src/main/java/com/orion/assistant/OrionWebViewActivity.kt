@@ -23,7 +23,7 @@ class OrionWebViewActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         val htmlAvailable = runCatching {
-            assets.open("orion-ui.html").use { it.read() >= 0 }
+            assets.open("orion-ui.html").use { it.readBytes().isNotEmpty() }
         }.getOrDefault(false)
 
         if (!htmlAvailable) {
