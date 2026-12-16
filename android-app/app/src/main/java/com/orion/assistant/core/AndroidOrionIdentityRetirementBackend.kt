@@ -68,8 +68,12 @@ internal class AndroidOrionIdentityRetirementBackend(
             "Inventaire du stockage fédéré inaccessible."
         }
         return entries.filter {
-            it.name.startsWith(AUTHORITY_ANCHOR_FILE_PREFIX) && it.name.endsWith(".enc")
-        }
+            it.name.startsWith(AUTHORITY_ANCHOR_FILE_PREFIX) &&
+                (it.name.endsWith(".enc") || it.name.endsWith(".enc.bak") || it.name.endsWith(".enc.new"))
+        }.map { entry ->
+            val baseName = entry.name.removeSuffix(".bak").removeSuffix(".new")
+            File(noBackup, baseName)
+        }.distinctBy { it.absolutePath }
     }
 
     private fun authorityAnchorAliases(keyStore: KeyStore): List<String> {
