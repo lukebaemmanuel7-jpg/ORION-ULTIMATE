@@ -93,3 +93,12 @@ Le shell est un premier déblocage de structure, pas une interface métier enti�
 - L'accès à l'activité WebView n'était auparavant pas visible depuis la navigation utilisateur : ce blocage de découvrabilité est corrigé au niveau source.
 - Le libellé prévient explicitement que le shell Web n'est pas connecté au CORE. Aucun pont JavaScript ni accès métier supplémentaire n'a été ajouté.
 - **Statut : CODE INTÉGRÉ / COMPILATION ET PARCOURS SUR APPAREIL NON VÉRIFIÉS.**
+
+
+### Durcissement de la navigation WebView — 16 décembre 2026
+
+- `b2fabaa` interdit la navigation principale vers toute origine autre que `https://appassets.androidplatform.net`.
+- Le WebView refuse le contenu mixte HTTP/HTTPS et active Safe Browsing.
+- L'HTML local actuel ne contient pas de script distant ni de requête réseau métier identifiée lors de l'inspection statique.
+- Ce contrôle porte sur la navigation principale; il ne remplace pas une politique CSP stricte ni un audit dynamique complet des sous-ressources.
+- **Statut : CODE INTÉGRÉ / COMPILATION ET TESTS DE SÉCURITÉ NON EXÉCUTÉS.**
