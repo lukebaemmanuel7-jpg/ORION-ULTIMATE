@@ -152,6 +152,15 @@ object OrionHomeInterface {
             )
         }
         root.addView(actions)
+        root.addView(
+            OrionComponents.cardInfo(
+                context,
+                "VOIX À LA DEMANDE",
+                "Le microphone démarre uniquement après votre action explicite dans l'écran vocal. Aucun service d'écoute permanente ni Wake Word n'est actuellement activé."
+            ).apply {
+                setPadding(0, context.dp(OrionSpacing.S3), 0, 0)
+            }
+        )
 
         scroll.addView(root)
         return scroll
