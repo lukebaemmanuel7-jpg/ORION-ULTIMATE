@@ -45,3 +45,13 @@
 - Ne pas désactiver la validation TLS.
 - Ne pas fusionner PR #74, modifier `main` ou toucher PR #73 dans le cadre de ce registre.
 - Les builds/tests/Actions restent à lancer seulement après feu vert explicite.
+
+
+## Mise à jour de progression — 16 décembre 2026
+
+Commits supplémentaires sur la branche de travail :
+- `a4b70fd` : WebViewAssetLoader, désactivation de l'accès file://, aucun bridge JS.
+- `36a31b0` : dépendance AndroidX WebKit 1.12.1.
+- `6b8d300` : shell `orion-ui.html` reconstruit avec six sections navigables et messages d'intégrité explicites.
+
+Le shell est un premier déblocage de structure, pas une interface métier entièrement connectée. Les icônes PNG restent à générer/intégrer. Aucun build ni test n'a été lancé; le fonctionnement du Service Worker sur l'origine appassets reste à confirmer sur appareil.
