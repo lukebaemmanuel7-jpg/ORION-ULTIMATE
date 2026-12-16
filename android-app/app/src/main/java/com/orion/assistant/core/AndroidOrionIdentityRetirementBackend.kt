@@ -30,7 +30,9 @@ internal class AndroidOrionIdentityRetirementBackend(
     override fun removeDeviceIdAndBackup(deviceId: String): Boolean =
         identity.deleteDeviceIdForRetirement(deviceId)
 
-    override fun removeFederationStores(): Boolean = runCatching {
+    override fun removeFederationStores(): Boolean = synchronized(OrionFederationProcessLock.LOCK) {
+        runCatching {
+        require(identity.isFederationBlockedForRetirement()) { "Fédération non verrouillée." }
         deleteDedicatedDirectory(File(noBackup, SYNC_OUTBOX_DIRECTORY))
 
         val files = FEDERATION_FILES.map { File(noBackup, it) }
@@ -42,18 +44,21 @@ internal class AndroidOrionIdentityRetirementBackend(
         }
         FEDERATION_AES_ALIASES.none { keyStore.containsAlias(it) } &&
             files.all(::absentWithBackup) &&
-            !File(noBackup, SYNC_OUTBOX_DIRECTORY).exists()
-    }.getOrDefault(false)
+            !entryExists(File(noBackup, SYNC_OUTBOX_DIRECTORY))
+        }.getOrDefault(false)
+    }
 
-    override fun verifyNoFederationIdentity(deviceId: String): Boolean = runCatching {
+    override fun verifyNoFederationIdentity(deviceId: String): Boolean =
+        synchronized(OrionFederationProcessLock.LOCK) { runCatching {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         !identity.hasIdentityKeyMaterial(deviceId) &&
             identity.existingDeviceId() == null &&
             FEDERATION_FILES.all { absentWithBackup(File(noBackup, it)) } &&
-            !File(noBackup, SYNC_OUTBOX_DIRECTORY).exists() &&
+            !entryExists(File(noBackup, SYNC_OUTBOX_DIRECTORY)) &&
             FEDERATION_AES_ALIASES.none { keyStore.containsAlias(it) } &&
             identity.isFederationBlockedForRetirement()
-    }.getOrDefault(false)
+        }.getOrDefault(false)
+    }
 
     private fun deleteAtomicFiles(base: File) {
         listOf(
