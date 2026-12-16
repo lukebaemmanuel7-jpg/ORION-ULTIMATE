@@ -126,6 +126,20 @@ class AgentSwarmTests(unittest.TestCase):
             self.assertEqual(report["qa_verdict"], "PASS")
             self.assertLessEqual(len(model.calls), swarm.MAX_TOTAL_CALLS)
 
+    def test_orphaned_running_tasks_are_marked_interrupted_without_replay(self):
+        with tempfile.TemporaryDirectory() as root:
+            store = EncryptedAgentTaskStore(root, FakeCipher())
+            store.upsert({
+                "id": str(uuid.uuid4()), "status": "RUNNING",
+                "owner_pid": 2_000_000_000, "output": "",
+                "created_at": 1, "updated_at": 1,
+            })
+            swarm = OrionAgentSwarm(FakeModel(), root, FakeCipher())
+            status = swarm.status()
+            self.assertEqual(status["recovered_on_startup"], 1)
+            self.assertEqual(status["interrupted_tasks"], 1)
+            self.assertEqual(status["pending_tasks"], 0)
+
     def test_completed_tasks_are_archived_as_individual_encrypted_records(self):
         with tempfile.TemporaryDirectory() as root:
             store = EncryptedAgentTaskStore(root, FakeCipher())
