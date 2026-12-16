@@ -386,7 +386,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             dataRepo = encryptedDataRepository,
             identity = federationIdentityService,
             probe = runtimeProbe,
-            prefs = securePrefs
+            prefs = securePrefs,
+            history = history,
+            conversationId = activeConversationId,
+            sendMessage = { message -> processMessage(message) }
         )
 
         applyTheme()
@@ -1120,6 +1123,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // devient indisponible ou si l'activité est interrompue pendant le calcul.
         while (history.size > 200) history.removeAt(0)
         encryptedDataRepository.saveConversationHistory(activeConversationId, history, 200)
+        OrionServiceLocator.updateHistory(this, history, activeConversationId)
         val requestConversationId = activeConversationId
 
         // Capture uniquement les demandes explicites de mémorisation.
@@ -1255,6 +1259,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (conversationId == activeConversationId) {
             history.clear()
             history.addAll(targetHistory)
+            OrionServiceLocator.updateHistory(this, history, activeConversationId)
             addMessageView(response)
         }
         // La lecture vocale appartient à la requête qui l'a demandée.
