@@ -111,3 +111,12 @@ Les tests instrumentés couvrent maintenant les interruptions du journal de retr
 ### Audit de la façade Keystore — 16 décembre 2026
 
 Un audit a révélé qu'une utilisation directe de la classe publique `AndroidKeystoreFederationKeyStore` pouvait contourner le gate imposé par la façade de service. Les méthodes publiques qui créent, chargent, signent ou dérivent des secrets sont désormais protégées par le verrou de processus commun et vérifient le gate durable elles-mêmes. Les primitives internes de suppression/vérification restent accessibles au backend de retrait après fermeture du gate. Un test instrumenté vérifie que l'accès direct de signature et de chargement est refusé après blocage. Test non exécuté.
+
+
+## Ordre gate-first et inventaire de l'ancre — 16 décembre 2026
+
+Le coordinateur acquiert maintenant le verrou global de fédération et persiste le gate durable **avant** d'écrire le journal PREPARING/FEDERATION_BLOCKED ou d'entamer une suppression. Il réaffirme ce gate lors d'un retrait répété et avant toute reprise. Cela ferme la fenêtre où un arrêt entre l'écriture du journal et le verrouillage aurait pu laisser les opérations fédérées actives.
+
+L'ancre du manifeste d'autorités est désormais reconnue comme un magasin fédéré : ses lectures et mises à jour vérifient le gate et utilisent le verrou partagé. Le backend inventorie tous les fichiers `orion-authority-anchor-*.enc` et les alias `orion.authority-anchor.*.aes256.v1`, y compris les namespaces distincts, puis vérifie leur absence.
+
+La classe Keystore elle-même impose désormais le gate sur ses méthodes publiques de création, chargement, signature et dérivation; l'accès direct ne peut donc plus contourner la façade. Des tests instrumentés couvrent ces barrières, sans avoir été exécutés.
