@@ -13,6 +13,7 @@ data class OrionTask(
     val priority: OrionTaskPriority = OrionTaskPriority.NORMAL,
     val dueAtMillis: Long? = null,
     val reminderAtMillis: Long? = null,
+    val reminderId: Int? = null,
     val createdAtMillis: Long,
     val updatedAtMillis: Long
 ) {
@@ -22,6 +23,7 @@ data class OrionTask(
         require(description.length <= 4_000)
         require(dueAtMillis == null || dueAtMillis > 0)
         require(reminderAtMillis == null || reminderAtMillis > 0)
+        require(reminderId == null || reminderId > 0)
         require(createdAtMillis > 0 && updatedAtMillis >= createdAtMillis)
     }
 
@@ -94,7 +96,8 @@ class OrionTaskManager(
     fun updateTask(
         id: String,
         state: OrionTaskState? = null,
-        priority: OrionTaskPriority? = null
+        priority: OrionTaskPriority? = null,
+        reminderId: Int? = null
     ): OrionTaskMutationResult = synchronized(lock) {
         val current = tasks[id] ?: return@synchronized OrionTaskMutationResult(false, "Tâche introuvable.")
         if (current.state == OrionTaskState.COMPLETED || current.state == OrionTaskState.CANCELLED)
@@ -102,6 +105,7 @@ class OrionTaskManager(
         val updated = current.copy(
             state = state ?: current.state,
             priority = priority ?: current.priority,
+            reminderId = reminderId ?: current.reminderId,
             updatedAtMillis = maxOf(nowMillis(), current.createdAtMillis)
         )
         val candidate = LinkedHashMap(tasks).apply { put(id, updated) }

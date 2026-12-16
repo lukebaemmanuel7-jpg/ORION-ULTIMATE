@@ -25,6 +25,7 @@ class AndroidEncryptedOrionTaskStore(
                 priority = OrionTaskPriority.valueOf(row.getString("priority")),
                 dueAtMillis = row.takeIf { it.has("dueAt") && !it.isNull("dueAt") }?.getLong("dueAt"),
                 reminderAtMillis = row.takeIf { it.has("reminderAt") && !it.isNull("reminderAt") }?.getLong("reminderAt"),
+                reminderId = row.takeIf { it.has("reminderId") && !it.isNull("reminderId") }?.getInt("reminderId"),
                 createdAtMillis = row.getLong("createdAt"),
                 updatedAtMillis = row.getLong("updatedAt")
             )
@@ -45,6 +46,7 @@ class AndroidEncryptedOrionTaskStore(
                 .put("priority", task.priority.name)
                 .put("dueAt", task.dueAtMillis ?: JSONObject.NULL)
                 .put("reminderAt", task.reminderAtMillis ?: JSONObject.NULL)
+                .put("reminderId", task.reminderId ?: JSONObject.NULL)
                 .put("createdAt", task.createdAtMillis)
                 .put("updatedAt", task.updatedAtMillis))
         }

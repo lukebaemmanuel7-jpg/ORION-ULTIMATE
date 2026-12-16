@@ -45,6 +45,7 @@ import com.orion.assistant.core.OrionCapabilityRegistry
 import com.orion.assistant.core.OrionStatisticsEngine
 import com.orion.assistant.core.OrionStatisticsCapability
 import com.orion.assistant.core.OrionTaskManager
+import com.orion.assistant.core.OrionTask
 import com.orion.assistant.core.OrionTaskState
 import com.orion.assistant.core.OrionTaskPriority
 import com.orion.assistant.core.OrionTaskCapabilities
@@ -1678,8 +1679,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addTitle("EN RETARD — ${overdue.size}")
             overdue.take(10).forEach { task ->
                 addCard(task.title, "Échéance : ${formatTaskDate(task.dueAtMillis)}\nPriorité : ${task.priority.name}") {
-                    taskManager.completeTask(task.id)
-                    showTasks()
+                    completePersonalTask(task)
                 }
             }
         }
@@ -1755,10 +1755,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     // Reuse the existing encrypted, reboot-restored Android reminder scheduler.
                     if (reminderAt != null && reminderAt > now) {
                         val delayMinutes = ((reminderAt - now + 59_999L) / 60_000L).coerceAtLeast(1L)
-                        runCatching { OrionReminderScheduler(this).schedule("Tâche : $title", delayMinutes) }
-                            .onFailure {
-                                Toast.makeText(this, "Tâche créée, mais rappel non planifié : ${it.message}", Toast.LENGTH_LONG).show()
-                            }
+                        val reminder = runCatching {
+                            OrionReminderScheduler(this).schedule("Tâche : $title", delayMinutes)
+                        }.getOrNull()
+                        if (reminder != null) taskManager.updateTask(result.task!!.id, reminderId = reminder.id)
+                        else Toast.makeText(this, "Tâche créée, mais rappel non planifié.", Toast.LENGTH_LONG).show()
                     }
                     Toast.makeText(this, "Tâche créée", Toast.LENGTH_SHORT).show()
                     showTasks()
@@ -1767,6 +1768,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
             .show()
+    }
+
+    private fun completePersonalTask(task: OrionTask) {
+        task.reminderId?.let { reminderId ->
+            runCatching { OrionReminderScheduler(this).cancel(reminderId) }
+        }
+        taskManager.completeTask(task.id)
+        showTasks()
     }
 
     private fun formatTaskDate(millis: Long?): String {
