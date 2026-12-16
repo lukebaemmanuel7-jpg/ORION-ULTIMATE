@@ -494,6 +494,8 @@ class OrionTermuxRuntime:
 
     def run_agent_mission(self, prompt: str, team_ids=None) -> dict:
         if self.agent_swarm is None:
+            if self.agent_swarm_error:
+                raise RuntimeError("Initialisation du système multi-agents indisponible: " + self.agent_swarm_error)
             raise PermissionError("Déverrouillez le chiffrement mémoire pour activer les missions multi-agents.")
         return self.agent_swarm.run_mission(prompt, team_ids=team_ids)
 
