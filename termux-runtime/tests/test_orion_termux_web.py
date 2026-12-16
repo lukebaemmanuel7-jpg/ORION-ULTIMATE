@@ -150,6 +150,8 @@ class FakeRuntime:
         return types.SimpleNamespace(text=f"{target}: {text}", quality=types.SimpleNamespace(value="local_model_translation"), coverage=1.0, warnings=("Vérification recommandée.",))
 
     def conversation_history(self, limit=50):
+        if getattr(self, "history_unavailable", False):
+            raise OSError("history storage unavailable")
         return [{"role": "user", "text": "Bonjour", "created_at_ms": 1},
                 {"role": "assistant", "text": "Bonjour à vous.", "created_at_ms": 2}][:limit]
 
@@ -230,6 +232,14 @@ class OrionWebConsoleTests(unittest.TestCase):
         finally:
             console.stop()
             console.runtime._temp.cleanup()
+
+    def test_history_storage_failure_returns_controlled_service_error(self):
+        self.console.runtime.history_unavailable = True
+        with self.assertRaises(HTTPError) as failed:
+            self.open(self.url + "api/history?limit=10", timeout=3)
+        self.assertEqual(503, failed.exception.code)
+        payload = json.loads(failed.exception.read())
+        self.assertEqual("Historique des conversations indisponible.", payload["error"])
 
     def test_health_endpoint_requires_bridge_authentication(self):
         # /health is part of the protected runtime API, not a public liveness leak.
