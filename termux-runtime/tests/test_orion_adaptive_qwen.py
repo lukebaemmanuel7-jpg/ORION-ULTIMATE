@@ -58,6 +58,16 @@ class AdaptiveQwenTests(unittest.TestCase):
         self.assertEqual("0.5B", self.manager.status()["active_model"])
         self.assertEqual(["1.5B"], self.state.stopped)
 
+    def test_primary_inference_failure_does_not_start_fallback_until_stop_is_confirmed(self):
+        self.state.fail_generate.add("1.5B")
+        self.state.fail_stop = 1
+        with self.assertRaisesRegex(RuntimeError, "arrêt n'est pas confirmé"):
+            self.manager.generate("hello")
+        self.assertEqual("1.5B", self.state.active)
+        self.assertEqual("1.5B", self.manager.status()["active_model"])
+        self.assertIn("arrêt du moteur principal", self.manager.status()["last_error"])
+        self.assertEqual([], self.state.stopped)
+
     def test_fallback_inference_failure_stops_owned_model_and_reports_error(self):
         self.monitor.available=1000
         self.state.fail_generate.add("0.5B")
