@@ -70,6 +70,21 @@ class AgentSwarmTests(unittest.TestCase):
             reopened = EncryptedAgentTaskStore(root, cipher)
             self.assertEqual(reopened.snapshot()[0]["output"], "secret deliverable")
 
+    def test_department_outputs_are_handed_to_the_next_team(self):
+        with tempfile.TemporaryDirectory() as root:
+            model = FakeModel()
+            swarm = OrionAgentSwarm(model, root, FakeCipher())
+            report = swarm.run_mission(
+                "Améliorer l'architecture et la mémoire partagée.",
+                team_ids=["core-01", "mind-01"],
+            )
+            self.assertEqual(report["status"], "COMPLETED")
+            self.assertEqual(report["collaboration_mode"], "sequential-cross-team-handoff")
+            self.assertTrue(any(
+                "CONTRIBUTIONS PRÉCÉDENTES" in prompt and "core-01" in prompt
+                for prompt in model.calls
+            ))
+
     def test_all_nine_departments_can_complete_one_bounded_mission(self):
         with tempfile.TemporaryDirectory() as root:
             model = FakeModel()
