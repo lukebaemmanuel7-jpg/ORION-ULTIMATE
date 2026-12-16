@@ -59,7 +59,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
                     identity.signingPublicKey.contentEquals(pinned.signingPublicKey) &&
                     identity.keyAgreementPublicKey.contentEquals(pinned.keyAgreementPublicKey)
             ) { "L'identité de signature ne correspond pas aux clés Android Keystore locales." }
-            { message ->
+            val sign: (ByteArray) -> ByteArray = { message ->
                 synchronized(PROCESS_LOCK) {
                     // Serialize an already-issued signer with retirement. Once the
                     // retirement gate is committed under PROCESS_LOCK, no later
@@ -68,6 +68,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
                     keyStore.sign(identity.deviceId, message)
                 }
             }
+            sign
         }
     }
 
