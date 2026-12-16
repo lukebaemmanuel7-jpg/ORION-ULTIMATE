@@ -49,7 +49,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
             }
         }
 
-    fun signer(identity: OrionFederatedDevice): (ByteArray) -> ByteArray {
+    fun signer(identity: OrionFederatedDevice): (ByteArray) -> ByteArray = synchronized(PROCESS_LOCK) {
         federationGate.requireOpen()
         require(identity.isValid() && identity.protocolVersion == 2)
         val pinned = keyStore.loadIdentity(identity.deviceId, identity.displayName)
