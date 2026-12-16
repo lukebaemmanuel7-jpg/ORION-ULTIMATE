@@ -41,8 +41,15 @@ class OrionWakeWordService : Service() {
             stopSelf(startId)
             return
         }
+        val notification = createForegroundNotification(this)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
         // A validated engine adapter must be registered before microphone capture is enabled.
         // No adapter is shipped yet; do not open AudioRecord or leave a misleading active service.
+        stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf(startId)
     }
 

@@ -111,32 +111,33 @@ class OrionIdentityRetirementCoordinator(
         }
     }
 
-    private fun readState(): OrionIdentityRetirementState? = runCatching {
+    private fun readState(): OrionIdentityRetirementState? {
         if (!journal.baseFile.exists() && !File(journal.baseFile.path + ".bak").exists()) return null
-        DataInputStream(journal.openRead()).use { input ->
+        return DataInputStream(journal.openRead()).use { input ->
             val magic = ByteArray(MAGIC.size).also(input::readFully)
-            require(magic.contentEquals(MAGIC))
+            require(magic.contentEquals(MAGIC)) { "Journal de retrait invalide; blocage requis." }
             val tx = input.readUTF()
             val device = input.readUTF()
             val stage = OrionIdentityRetirementStage.valueOf(input.readUTF())
             val updated = input.readLong()
-            require(input.available() == 0)
+            require(input.available() == 0) { "Journal de retrait corrompu; blocage requis." }
+            require(tx.matches(Regex("[0-9a-fA-F-]{36}")))
+            require(device.matches(Regex("[A-Za-z0-9._-]{8,80}")))
             OrionIdentityRetirementState(tx, device, stage, updated)
         }
-    }.getOrNull()
+    }
 
     private fun writeState(state: OrionIdentityRetirementState) {
         val stream = journal.startWrite()
         try {
-            DataOutputStream(stream).use { output ->
-                output.write(MAGIC)
-                output.writeUTF(state.transactionId)
-                output.writeUTF(state.deviceId)
-                output.writeUTF(state.stage.name)
-                output.writeLong(state.updatedAtEpochMillis)
-                output.flush()
-                stream.fd.sync()
-            }
+            val output = DataOutputStream(stream)
+            output.write(MAGIC)
+            output.writeUTF(state.transactionId)
+            output.writeUTF(state.deviceId)
+            output.writeUTF(state.stage.name)
+            output.writeLong(state.updatedAtEpochMillis)
+            output.flush()
+            stream.fd.sync()
             journal.finishWrite(stream)
         } catch (failure: Exception) {
             journal.failWrite(stream)

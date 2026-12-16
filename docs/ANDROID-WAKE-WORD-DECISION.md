@@ -64,3 +64,10 @@ Références Android :
 La fiche publique du modèle sherpa-onnx-kws-zipformer-fr-3M-2026-08-08 le décrit comme un détecteur streaming de phrases françaises courtes orientées sécurité/détresse et déclare Apache-2.0. Cette fiche n'établit pas une validation du mot « ORION », de l'accent congolais/français, des bruits ambiants, ni de la consommation sur l'Infinix X6725.
 
 Conclusion : **candidat de recherche seulement, rejeté comme modèle de production à ce stade**. Ne pas intégrer un service microphone autour d'un modèle non validé. Il faut d'abord un corpus d'évaluation autorisé et non sensible, des tests positifs/négatifs, des mesures de faux réveils par heure, de latence, RAM, CPU, batterie et température. Aucun audio de l'utilisateur ne doit être collecté pour ce développement sans consentement explicite.
+
+
+## Squelette de service Android — 16 décembre 2026
+
+Le service `OrionWakeWordService` et sa déclaration Android de type microphone sont ajoutés. Il exige que RECORD_AUDIO soit déjà accordée, démarre son cycle foreground visible, puis s'arrête immédiatement car aucun adaptateur KWS validé n'est embarqué. Il n'ouvre pas AudioRecord, ne conserve aucun audio et n'affiche pas un faux état actif.
+
+**Statut :** cycle de vie et garde-fous du service présents; moteur/adaptateur, déclenchement depuis l'interface, capture audio et détection restent non implémentés. Ne pas considérer le Wake Word comme opérationnel.

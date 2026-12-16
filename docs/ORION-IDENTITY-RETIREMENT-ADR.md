@@ -76,3 +76,10 @@ La création d'une nouvelle identité doit être une action séparée, après re
 ## 7. Décision actuelle
 
 Le contrat de retrait est défini et la primitive interne de suppression des deux clés locales est intégrée, mais aucun écran ni orchestrateur ne l'appelle. **Aucune clé, identité, mémoire ou donnée n'a été supprimée pendant le développement.** Restent indispensables : journal durable PREPARING/INCOMPLETE/COMPLETED, blocage de la fédération, inventaire et disposition de chaque store/outbox/replay, suppression AtomicFile base + .bak, vérification finale indépendante et tests d'interruption. La révocation distante de l'identité locale reste une limite de protocole à traiter séparément.
+
+
+## Implémentation du coordinateur — 16 décembre 2026
+
+Le fichier `OrionIdentityRetirementCoordinator.kt` apporte désormais le journal AtomicFile et le moteur de progression/reprise avec étapes PREPARING, FEDERATION_BLOCKED, IDLE_CONFIRMED, KEYS_REMOVED, DEVICE_ID_REMOVED, FEDERATION_STORES_REMOVED, VERIFIED et INCOMPLETE. La confirmation exacte est `RETIRER L'IDENTITÉ FÉDÉRÉE ORION`. Un journal illisible échoue fermé.
+
+**Limite importante :** le coordinateur exige encore une implémentation concrète de `OrionIdentityRetirementBackend`. Il n'est pas raccordé au service d'identité ni aux stores Android. Tant que le backend qui bloque réellement les opérations et purge/vérifie chaque store n'est pas branché, aucune suppression complète n'est disponible et l'action ne doit pas être exposée dans l'interface.

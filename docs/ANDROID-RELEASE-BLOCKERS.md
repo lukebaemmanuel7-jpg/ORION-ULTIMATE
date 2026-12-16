@@ -138,3 +138,12 @@ Le shell est un premier déblocage de structure, pas une interface métier enti�
 - **Identité :** ajout d'une primitive interne idempotente deleteIdentityKeyMaterial(deviceId) qui cible uniquement les alias Android Keystore de signature et ECDH de cette identité et vérifie leur absence. Elle n'est appelée par aucun parcours utilisateur et ne touche pas aux données personnelles. L'orchestrateur transactionnel, le fichier AtomicFile, les stores fédérés et les tests de reprise restent à implémenter.
 - **Wake Word :** audit documentaire d'un candidat KWS français. Sa fiche le destine à des phrases de sécurité/détresse; elle ne valide pas « ORION ». Aucun modèle embarqué et aucun service microphone créé. Le service reste bloqué jusqu'à validation acoustique adaptée.
 - **Validation :** source uniquement. Aucun build, test, téléchargement de modèle, activation micro ou suppression d'identité exécuté.
+
+
+### Mise à jour d'implémentation — coordinateur de retrait et service Wake Word
+
+- Service Android `OrionWakeWordService` ajouté avec déclaration foreground de type microphone et contrôle préalable de RECORD_AUDIO. Il s'arrête sans capture tant que le modèle/adaptateur KWS validé manque.
+- Coordinateur `OrionIdentityRetirementCoordinator` ajouté : journal AtomicFile, confirmation typée, étapes persistées, reprise idempotente et échec fermé sur journal corrompu.
+- **Non terminé :** aucun backend de retrait concret n'est encore connecté pour bloquer les opérations fédérées, supprimer les stores et vérifier leur absence. Le coordinateur n'est pas raccordé à l'UI.
+- **Non terminé :** aucun modèle KWS validé, aucun adaptateur audio et aucun démarrage depuis l'interface.
+- Aucun build, test ou essai micro n'a été exécuté.
