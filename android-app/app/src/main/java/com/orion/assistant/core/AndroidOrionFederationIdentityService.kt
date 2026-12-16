@@ -505,7 +505,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
     }
 
     companion object {
-        private val PROCESS_LOCK = Any()
+        private val PROCESS_LOCK = OrionFederationProcessLock.LOCK
         private const val DEVICE_ID_FILE = "orion-federation-device-id"
         private val DEVICE_ID = Regex("[A-Za-z0-9._-]{8,80}")
     }

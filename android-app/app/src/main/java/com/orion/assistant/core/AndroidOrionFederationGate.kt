@@ -11,10 +11,13 @@ import java.nio.charset.StandardCharsets
  * Durable fail-closed switch for the local federation boundary.
  * There is intentionally no public unblock API; re-provisioning is a separate flow.
  */
+/** Shared monitor: retirement and every federation store are linearized together. */
+internal object OrionFederationProcessLock { val LOCK = Any() }
+
 internal class AndroidOrionFederationGate(context: Context) {
     private val file = AtomicFile(File(context.applicationContext.noBackupFilesDir, FILE_NAME))
 
-    fun isBlocked(): Boolean = synchronized(LOCK) {
+    fun isBlocked(): Boolean = synchronized(OrionFederationProcessLock.LOCK) {
         val base = file.baseFile
         val backup = File(base.absolutePath + ".bak")
         if (!base.exists() && !backup.exists()) return@synchronized false
@@ -38,7 +41,7 @@ internal class AndroidOrionFederationGate(context: Context) {
     }
 
     /** Durable, idempotent and deliberately irreversible from this API. */
-    fun block(): Boolean = synchronized(LOCK) {
+    fun block(): Boolean = synchronized(OrionFederationProcessLock.LOCK) {
         if (isBlocked()) return@synchronized true
         val stream = file.startWrite()
         try {
@@ -57,7 +60,6 @@ internal class AndroidOrionFederationGate(context: Context) {
     }
 
     companion object {
-        private val LOCK = Any()
         private const val FILE_NAME = "orion-federation-blocked.v1"
         private const val VERSION = 1
         private val MAGIC = "ORION-FEDERATION-GATE".toByteArray(StandardCharsets.US_ASCII)

@@ -31,13 +31,16 @@ import javax.crypto.spec.GCMParameterSpec
 class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxPayloadStore {
     private val appContext = context.applicationContext
     private val directory = File(appContext.noBackupFilesDir, DIRECTORY_NAME)
+    private val federationGate = AndroidOrionFederationGate(context)
 
     init {
+        federationGate.requireOpen()
         ensureDirectory()
     }
 
     @Synchronized
-    override fun put(payload: OrionSyncOutboxPayload): Boolean = synchronized(LOCK) {
+    override fun put(payload: OrionSyncOutboxPayload): Boolean = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         runCatching {
             val snapshot = payload.detachedCopy()
             requireValid(snapshot)
@@ -82,7 +85,8 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
     }
 
     @Synchronized
-    override fun get(entryId: String): OrionSyncOutboxPayload? = synchronized(LOCK) {
+    override fun get(entryId: String): OrionSyncOutboxPayload? = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         getLocked(entryId)?.detachedCopy()
     }
 
@@ -123,7 +127,8 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
     }
 
     @Synchronized
-    override fun remove(entryId: String): Boolean = synchronized(LOCK) {
+    override fun remove(entryId: String): Boolean = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         runCatching {
             requireValidId(entryId)
             ensureDirectory()
@@ -138,7 +143,8 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
     }
 
     @Synchronized
-    override fun listIds(): Set<String> = synchronized(LOCK) {
+    override fun listIds(): Set<String> = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         runCatching {
             ensureDirectory()
             directory.listFiles().orEmpty().mapNotNull { file ->

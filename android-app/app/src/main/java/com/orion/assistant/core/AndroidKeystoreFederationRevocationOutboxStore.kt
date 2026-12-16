@@ -35,6 +35,7 @@ class AndroidKeystoreFederationRevocationOutboxStore(
     private val storeKeyAlias = keyAlias
     private val file = AtomicFile(java.io.File(storageDir, FILE_NAME))
     private val archiveFile = AtomicFile(java.io.File(storageDir, ARCHIVE_FILE_NAME))
+    private val federationGate = AndroidOrionFederationGate(context)
 
     init {
         require(maxEntries in 1..OrionFederationRevocationOutbox.MAX_CAPACITY)
@@ -42,7 +43,8 @@ class AndroidKeystoreFederationRevocationOutboxStore(
     }
 
     @Synchronized
-    override fun loadAll(): List<OrionFederationRevocationOutboxEntry> = synchronized(LOCK) {
+    override fun loadAll(): List<OrionFederationRevocationOutboxEntry> = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         val base = file.baseFile
         val backup = java.io.File(base.absolutePath + ".bak")
         if (!base.exists() && !backup.exists()) {
@@ -81,7 +83,8 @@ class AndroidKeystoreFederationRevocationOutboxStore(
 
     @Synchronized
     override fun put(entry: OrionFederationRevocationOutboxEntry): Boolean =
-        synchronized(LOCK) { runCatching {
+        synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen() runCatching {
             require(validEntry(entry))
             val current = loadAll().associateBy { it.eventId }.toMutableMap()
             val previous = current[entry.eventId]
@@ -102,7 +105,8 @@ class AndroidKeystoreFederationRevocationOutboxStore(
 
     @Synchronized
     override fun archiveAcknowledged(entry: OrionFederationRevocationOutboxEntry): Boolean =
-        synchronized(LOCK) { runCatching {
+        synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen() runCatching {
             require(validEntry(entry) &&
                 entry.state == OrionFederationRevocationDeliveryState.ACKNOWLEDGED &&
                 entry.ackBytes != null)
@@ -128,7 +132,8 @@ class AndroidKeystoreFederationRevocationOutboxStore(
 
     @Synchronized
     override fun hasArchivedAcknowledgement(entry: OrionFederationRevocationOutboxEntry): Boolean =
-        synchronized(LOCK) {
+        synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
             runCatching {
                 if (entry.state != OrionFederationRevocationDeliveryState.ACKNOWLEDGED ||
                     entry.ackBytes == null) false
@@ -141,7 +146,8 @@ class AndroidKeystoreFederationRevocationOutboxStore(
         }
 
     @Synchronized
-    override fun remove(eventId: String): Boolean = synchronized(LOCK) {
+    override fun remove(eventId: String): Boolean = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         runCatching {
             require(EVENT_ID.matches(eventId))
             val current = loadAll().associateBy { it.eventId }.toMutableMap()

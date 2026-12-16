@@ -26,13 +26,16 @@ import javax.crypto.spec.GCMParameterSpec
  */
 class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore, OrionFederationRevocationStore {
     private val file = AtomicFile(context.applicationContext.noBackupFilesDir.resolve(FILE_NAME))
+    private val federationGate = AndroidOrionFederationGate(context)
 
-    override fun isTrusted(deviceId: String, keyId: String): Boolean = synchronized(PROCESS_LOCK) {
+    override fun isTrusted(deviceId: String, keyId: String): Boolean = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         val record = readState()[deviceId] ?: return@synchronized false
         record.device.signingKeyId == keyId && record.expiresAtEpochSeconds > nowSeconds()
     }
 
-    override fun pin(device: OrionFederatedDevice): Boolean = synchronized(PROCESS_LOCK) {
+    override fun pin(device: OrionFederatedDevice): Boolean = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         require(device.isValid()) { "Identité fédérée invalide." }
         val state = readState()
         val existing = state[device.deviceId]
@@ -63,7 +66,8 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore, Ori
 
     override fun revoke(deviceId: String, explicitlyApproved: Boolean): Boolean {
         if (explicitlyApproved != true || !DEVICE_ID.matches(deviceId)) return false
-        synchronized(PROCESS_LOCK) {
+        synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
             val state = readState()
             val existing = state[deviceId] ?: return false
             if (existing.expiresAtEpochSeconds == REVOKED_TOMBSTONE) return false
@@ -88,7 +92,8 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore, Ori
         event: OrionFederationRevocation,
         verifier: OrionSignatureVerifier,
         issuerHasRevocationAuthority: (OrionFederatedDevice) -> Boolean
-    ): OrionRevocationApplyResult = synchronized(PROCESS_LOCK) {
+    ): OrionRevocationApplyResult = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         if (!event.isStructurallyValid() || event.issuedAtEpochSeconds > nowSeconds()) {
             return@synchronized OrionRevocationApplyResult.REJECTED
         }
@@ -112,7 +117,8 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore, Ori
     /** Apply a previously authenticated federation event in the same encrypted
      * AtomicFile transaction as its permanent peer tombstone and replay marker. */
     override fun applyAtomically(event: OrionFederationRevocation): OrionRevocationApplyResult =
-        synchronized(PROCESS_LOCK) {
+        synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
             if (!event.isStructurallyValid()) return@synchronized OrionRevocationApplyResult.REJECTED
             val state = try { readState() } catch (_: Exception) {
                 return@synchronized OrionRevocationApplyResult.STORAGE_FAILURE
@@ -168,7 +174,8 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore, Ori
         if (!permissions.all { it in ALLOWED_PERMISSIONS } || !domains.all { it in ALLOWED_DOMAINS }) {
             return false
         }
-        synchronized(PROCESS_LOCK) {
+        synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
             val state = readState()
             val record = state[deviceId] ?: return false
             val now = nowSeconds()
@@ -187,7 +194,8 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore, Ori
     }
 
     fun isAuthorized(deviceId: String, keyId: String, permission: String, domain: String? = null): Boolean =
-        synchronized(PROCESS_LOCK) {
+        synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
             val record = readState()[deviceId] ?: return@synchronized false
             record.device.signingKeyId == keyId &&
                 record.expiresAtEpochSeconds > nowSeconds() &&
@@ -195,7 +203,8 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore, Ori
                 (domain == null || domain in record.allowedDomains)
         }
 
-    fun listTrustedPeers(): List<TrustedPeerRecord> = synchronized(PROCESS_LOCK) {
+    fun listTrustedPeers(): List<TrustedPeerRecord> = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         readState().values.sortedBy { it.device.deviceId }
     }
 
@@ -210,7 +219,8 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore, Ori
         permission: String,
         domain: String,
         operation: () -> T
-    ): T? = synchronized(PROCESS_LOCK) {
+    ): T? = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         if (!peer.isValid() || permission !in ALLOWED_PERMISSIONS ||
             domain !in ALLOWED_DOMAINS) return@synchronized null
         val record = runCatching { readState()[peer.deviceId] }.getOrNull()

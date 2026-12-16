@@ -23,10 +23,12 @@ import javax.crypto.spec.GCMParameterSpec
  */
 class AndroidKeystoreReplaySequenceStore(context: Context) : OrionReplaySequenceStore {
     private val file = AtomicFile(context.applicationContext.noBackupFilesDir.resolve(FILE_NAME))
+    private val federationGate = AndroidOrionFederationGate(context)
 
     override fun acceptIfFresh(sessionId: String, sequence: Long, maxFutureGap: Long): Boolean {
         if (!SESSION.matches(sessionId) || sequence < 0L || maxFutureGap !in 1L..1024L) return false
-        synchronized(PROCESS_LOCK) {
+        synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
             return try {
                 val current = readState()
                 val previous = current[sessionId]

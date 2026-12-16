@@ -33,13 +33,15 @@ class AndroidKeystoreSyncJournalStore(
 ) : OrionSyncJournalStore {
     private val appContext = context.applicationContext
     private val file = AtomicFile(java.io.File(appContext.noBackupFilesDir, FILE_NAME))
+    private val federationGate = AndroidOrionFederationGate(context)
 
     init {
         require(maxEntries in 1..OrionSyncJournal.MAX_CAPACITY)
     }
 
     @Synchronized
-    override fun loadAll(): List<OrionSyncJournalEntry> = synchronized(PROCESS_LOCK) {
+    override fun loadAll(): List<OrionSyncJournalEntry> = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         val base = file.baseFile
         val backup = java.io.File(base.absolutePath + ".bak")
         if (!base.exists() && !backup.exists()) {
@@ -66,7 +68,8 @@ class AndroidKeystoreSyncJournalStore(
     }
 
     @Synchronized
-    override fun put(entry: OrionSyncJournalEntry): Boolean = synchronized(PROCESS_LOCK) { runCatching {
+    override fun put(entry: OrionSyncJournalEntry): Boolean = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen() runCatching {
         require(validEntry(entry))
         val current = loadAll().associateBy { it.id }.toMutableMap()
         require(entry.id in current || current.size < maxEntries)
@@ -77,7 +80,8 @@ class AndroidKeystoreSyncJournalStore(
     }.isSuccess }
 
     @Synchronized
-    override fun remove(id: String): Boolean = synchronized(PROCESS_LOCK) {
+    override fun remove(id: String): Boolean = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         runCatching {
             val current = loadAll().associateBy { it.id }.toMutableMap()
             if (current.remove(id) == null) {
