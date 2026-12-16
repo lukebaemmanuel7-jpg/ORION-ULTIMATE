@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+import uuid
 from pathlib import Path
 
 from orion_agents import EncryptedAgentTaskStore, OrionAgentSwarm, ROLES, TEAMS, DIRECT_REPORTS
@@ -79,6 +80,21 @@ class AgentSwarmTests(unittest.TestCase):
             self.assertEqual(report["status"], "COMPLETED")
             self.assertEqual(report["qa_verdict"], "PASS")
             self.assertLessEqual(len(model.calls), swarm.MAX_TOTAL_CALLS)
+
+    def test_completed_tasks_are_archived_as_individual_encrypted_records(self):
+        with tempfile.TemporaryDirectory() as root:
+            store = EncryptedAgentTaskStore(root, FakeCipher())
+            for index in range(82):
+                store.upsert({
+                    "id": str(uuid.uuid4()), "status": "COMPLETED",
+                    "output": "private result " + str(index),
+                    "created_at": index, "updated_at": index,
+                })
+            self.assertEqual(len(store.snapshot()), 80)
+            self.assertEqual(store.archived_count(), 2)
+            archived = list((Path(root) / "data/security/agent-archive").glob("task-*.enc"))
+            self.assertEqual(len(archived), 2)
+            self.assertTrue(all(b"private result" not in item.read_bytes() for item in archived))
 
     def test_hierarchical_collaboration_and_independent_qa(self):
         with tempfile.TemporaryDirectory() as root:
