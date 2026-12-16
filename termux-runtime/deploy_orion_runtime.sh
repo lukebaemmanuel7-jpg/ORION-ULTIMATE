@@ -47,7 +47,7 @@ find "$STAGE" -type d -name __pycache__ -prune -exec rm -rf -- {} +
 find "$STAGE" -type f -name '*.pyc' -delete
 chmod -R u=rwX,go= "$STAGE"
 
-for required in start_orion_termux.py orion_adaptive_qwen.py orion_termux_control.py orion_bridge_auth.py orion_memory_crypto.py orion_memory.py orion_memory_service.py orion_qwen_supervisor.py orion_termux_runtime.py bin/orion bin/orion-android-start.sh bin/orion-android-stop.sh; do
+for required in start_orion_termux.py orion_adaptive_qwen.py orion_termux_control.py orion_bridge_auth.py orion_memory_crypto.py orion_memory.py orion_memory_service.py orion_qwen_supervisor.py orion_termux_runtime.py orion_agents.py install_orion_widget.sh bin/orion bin/orion-android-start.sh bin/orion-android-stop.sh; do
   if [[ ! -f "$STAGE/$required" ]]; then
     echo "Fichier runtime requis absent : $required" >&2
     exit 14
@@ -93,6 +93,12 @@ install_wrapper() {
 install_wrapper orion
 install_wrapper orion-android-start.sh
 install_wrapper orion-android-stop.sh
+
+# Install Termux:Widget shortcuts when their directory is safe. Existing unmanaged
+# shortcuts are preserved; this optional step never rolls back the runtime deployment.
+if ! bash "$RUNTIME_DEST/install_orion_widget.sh"; then
+  echo "AVERTISSEMENT : runtime déployé, mais les raccourcis Termux:Widget n'ont pas été modifiés." >&2
+fi
 
 trap - EXIT
 echo "Runtime ORION déployé : $RUNTIME_DEST"
