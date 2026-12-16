@@ -151,9 +151,7 @@ class OrionInterfacesActivity : Activity() {
                 }
                 target?.let(::showScreen)
             }
-            Screen.MESSAGES -> OrionMessagesInterface.build(this) {
-                reloadCurrentScreen()
-            }
+            Screen.MESSAGES -> OrionMessagesInterface.build(this)
             Screen.WORKBENCH -> OrionWorkbenchInterface.build(this)
             Screen.MEETING -> OrionMeetingInterface.build(this)
             Screen.MODULES -> OrionModulesInterface.build(this)
