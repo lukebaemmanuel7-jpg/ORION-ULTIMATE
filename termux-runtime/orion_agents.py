@@ -292,7 +292,9 @@ class OrionAgentSwarm:
         if not isinstance(answer, str) or not answer.strip(): raise RuntimeError("Réponse locale vide.")
         return answer.strip()[:6000]
 
-    def _tool_request(self, output):
+    def _tool_request(self, output, role):
+        if role.team_id == "qa-01":
+            return output, None
         marker = "ORION_SKILL_REQUEST_V1"
         if marker not in output:
             return output, None
@@ -343,7 +345,7 @@ class OrionAgentSwarm:
         task["status"] = "RUNNING"; self._persist(task)
         try:
             raw = self._call_agent(role, prompt)
-            output, tool_request = self._tool_request(raw)
+            output, tool_request = self._tool_request(raw, role)
             if tool_request is not None:
                 skill_id, arguments = tool_request
                 if self.skill_executor is None:
