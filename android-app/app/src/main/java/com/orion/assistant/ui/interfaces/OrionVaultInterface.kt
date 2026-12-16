@@ -84,6 +84,10 @@ object OrionVaultInterface {
         root.addView(OrionComponents.cardInfo(context, "PAIRS DE CONFIANCE",
             peers.fold({ "$it pair(s) enregistré(s)" }, { "Inventaire indisponible" })))
 
+        root.addView(OrionComponents.sectionTitle(context, "GESTION DE L'IDENTITÉ"))
+        root.addView(OrionComponents.cardInfo(context, "SUPPRESSION D'IDENTITÉ NON DISPONIBLE",
+            "Le CORE Android n'expose pas d'opération deleteIdentity(). Aucune commande de suppression n'est proposée et l'identité fédérée ne sera pas présentée comme supprimable. La révocation des pairs reste disponible séparément dans Profil."))
+
         root.addView(OrionComponents.cardInfo(context, "CONFIDENTIALITÉ",
             "Cet écran ne révèle aucune valeur secrète, n'exporte aucune clé et ne supprime aucune donnée. L'inventaire est limité aux entrées explicitement connues dans le code."))
         scroll.addView(root)
