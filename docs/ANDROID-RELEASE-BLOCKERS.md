@@ -68,3 +68,11 @@ Le shell est un premier déblocage de structure, pas une interface métier enti�
 - Le générateur n'a pas été exécuté et les PNG ne sont pas encore présents : PWA-02 reste ouvert.
 - Vérification de cohérence du shell : les fragments de raccourcis `#messages` et `#meeting` ciblent bien les sections `messages` et `meeting` présentes dans `orion-ui.html`.
 - Le Service Worker reste à valider dans le WebView réel; aucune réussite d'installation/cache hors ligne n'est revendiquée.
+
+
+### Correctif de routage Service Worker — 16 décembre 2026
+
+- `77d73ac` : ajout du routage des requêtes du Service Worker via `ServiceWorkerControllerCompat` et le même `WebViewAssetLoader` que la page principale, sous réserve de la disponibilité de `SERVICE_WORKER_BASIC_USAGE`.
+- Motif : les requêtes émises par un Service Worker ne passent pas par le `WebViewClient` de la page. Sans client dédié, les ressources locales de l'origine `appassets` risquent de ne pas être résolues pendant les fetchs du worker.
+- PWA-03 reste **CODE MODIFIÉ / RUNTIME NON VÉRIFIÉ** : l'enregistrement, l'installation, le cache et le fonctionnement hors ligne doivent encore être confirmés sur appareil Android.
+- Aucun build ni test n'a été lancé.
