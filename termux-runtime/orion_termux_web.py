@@ -236,6 +236,11 @@ class OrionWebConsole:
                         self._json(503, {"error": "Manifeste d'autorité indisponible."})
                 elif self.path == "/api/skills":
                     self._json(200, {"skills": owner.runtime.skill_catalog()})
+                elif self.path == "/api/agents":
+                    try:
+                        self._json(200, owner.runtime.status().get("agents", {}))
+                    except Exception:
+                        self._json(503, {"error": "État des agents indisponible."})
                 elif self.path == "/api/memory/health":
                     try:
                         self._json(200, owner.runtime.memory_integrity_report())
