@@ -121,17 +121,28 @@ class OrionIdentityRetirementCoordinator(
 
     private fun readState(): OrionIdentityRetirementState? {
         if (!journal.baseFile.exists() && !File(journal.baseFile.path + ".bak").exists()) return null
-        return DataInputStream(journal.openRead()).use { input ->
-            val magic = ByteArray(MAGIC.size).also(input::readFully)
-            require(magic.contentEquals(MAGIC)) { "Journal de retrait invalide; blocage requis." }
-            val tx = input.readUTF()
-            val device = input.readUTF()
-            val stage = OrionIdentityRetirementStage.valueOf(input.readUTF())
-            val updated = input.readLong()
-            require(input.available() == 0) { "Journal de retrait corrompu; blocage requis." }
-            require(tx.matches(Regex("[0-9a-fA-F-]{36}")))
-            require(device.matches(Regex("[A-Za-z0-9._-]{8,80}")))
-            OrionIdentityRetirementState(tx, device, stage, updated)
+        return try {
+            DataInputStream(journal.openRead()).use { input ->
+                val magic = ByteArray(MAGIC.size).also(input::readFully)
+                require(magic.contentEquals(MAGIC)) { "Journal de retrait invalide." }
+                val tx = input.readUTF()
+                val device = input.readUTF()
+                val stage = OrionIdentityRetirementStage.valueOf(input.readUTF())
+                val updated = input.readLong()
+                require(input.available() == 0) { "Journal de retrait corrompu." }
+                require(tx.matches(Regex("[0-9a-fA-F-]{36}"))) { "Transaction de retrait invalide." }
+                require(device.matches(Regex("[A-Za-z0-9._-]{8,80}"))) { "Identité de retrait invalide." }
+                OrionIdentityRetirementState(tx, device, stage, updated)
+            }
+        } catch (failure: Exception) {
+            // A damaged journal must never make federation appear open again.
+            // Persist the independent fail-closed gate before surfacing recovery.
+            val blocked = runCatching { backend.blockFederation() }.getOrDefault(false)
+            throw IllegalStateException(
+                if (blocked) "Journal de retrait illisible; fédération verrouillée. Reprise manuelle requise."
+                else "Journal de retrait illisible et verrouillage fédéré non confirmé. Ne pas utiliser la fédération.",
+                failure
+            )
         }
     }
 
