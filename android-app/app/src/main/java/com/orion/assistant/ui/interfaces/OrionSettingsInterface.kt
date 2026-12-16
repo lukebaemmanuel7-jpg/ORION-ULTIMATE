@@ -129,17 +129,16 @@ object OrionSettingsInterface {
         labels.addView(orionText(context, subtitle, OrionTypography.Caption, OrionColors.TextMuted).apply {
             setPadding(0, context.dp(OrionSpacing.S1), 0, 0)
         })
+        var restoringValue = false
         val toggle = Switch(context).apply {
             isChecked = initialValue
             minWidth = context.dp(OrionSpacing.TouchMin)
             setOnCheckedChangeListener { button, checked ->
-                val saved = persist(checked)
-                if (!saved) {
-                    button.setOnCheckedChangeListener(null)
+                if (!restoringValue && !persist(checked)) {
+                    // Restore the displayed state without recursively firing persistence.
+                    restoringValue = true
                     button.isChecked = !checked
-                    button.setOnCheckedChangeListener { view, value ->
-                        if (!persist(value)) view.isChecked = !value
-                    }
+                    restoringValue = false
                 }
             }
         }
