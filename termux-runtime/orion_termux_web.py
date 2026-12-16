@@ -322,7 +322,11 @@ class OrionWebConsole:
                         return self._json(400, {"error": "Limite invalide."})
                     if not 1 <= limit <= 100:
                         return self._json(400, {"error": "Limite hors bornes."})
-                    self._json(200, {"messages": owner.runtime.conversation_history(limit)})
+                    try:
+                        messages = owner.runtime.conversation_history(limit)
+                    except Exception:
+                        return self._json(503, {"error": "Historique des conversations indisponible."})
+                    self._json(200, {"messages": messages})
                 else:
                     self._json(404, {"error": "Introuvable."})
 
