@@ -55,7 +55,11 @@ internal class AndroidOrionIdentityRetirementBackend(
     }.getOrDefault(false)
 
     private fun deleteAtomicFiles(base: File) {
-        listOf(base, File(base.absolutePath + ".bak")).forEach { file ->
+        listOf(
+            base,
+            File(base.absolutePath + ".bak"),
+            File(base.absolutePath + ".new")
+        ).forEach { file ->
             if (file.exists()) {
                 require(file.isFile && !Files.isSymbolicLink(file.toPath())) {
                     "Refus de supprimer un chemin fédéré non sûr: ${file.name}"
@@ -68,7 +72,9 @@ internal class AndroidOrionIdentityRetirementBackend(
     }
 
     private fun absentWithBackup(base: File): Boolean =
-        !base.exists() && !File(base.absolutePath + ".bak").exists()
+        !base.exists() &&
+            !File(base.absolutePath + ".bak").exists() &&
+            !File(base.absolutePath + ".new").exists()
 
     private fun deleteDedicatedDirectory(directory: File) {
         if (!directory.exists()) return
