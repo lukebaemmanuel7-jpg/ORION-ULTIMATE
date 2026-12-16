@@ -49,22 +49,24 @@ class AndroidOrionFederationIdentityService(context: Context) {
             }
         }
 
-    fun signer(identity: OrionFederatedDevice): (ByteArray) -> ByteArray = synchronized(PROCESS_LOCK) {
-        federationGate.requireOpen()
-        require(identity.isValid() && identity.protocolVersion == 2)
-        val pinned = keyStore.loadIdentity(identity.deviceId, identity.displayName)
-        require(
-            identity.signingKeyId == pinned.signingKeyId &&
-                identity.signingPublicKey.contentEquals(pinned.signingPublicKey) &&
-                identity.keyAgreementPublicKey.contentEquals(pinned.keyAgreementPublicKey)
-        ) { "L'identité de signature ne correspond pas aux clés Android Keystore locales." }
-        return { message ->
-            synchronized(PROCESS_LOCK) {
-                // Serialize an already-issued signer with retirement. Once the
-                // retirement gate is committed under PROCESS_LOCK, no later
-                // signature can cross this facade boundary.
-                federationGate.requireOpen()
-                keyStore.sign(identity.deviceId, message)
+    fun signer(identity: OrionFederatedDevice): (ByteArray) -> ByteArray {
+        return synchronized(PROCESS_LOCK) {
+            federationGate.requireOpen()
+            require(identity.isValid() && identity.protocolVersion == 2)
+            val pinned = keyStore.loadIdentity(identity.deviceId, identity.displayName)
+            require(
+                identity.signingKeyId == pinned.signingKeyId &&
+                    identity.signingPublicKey.contentEquals(pinned.signingPublicKey) &&
+                    identity.keyAgreementPublicKey.contentEquals(pinned.keyAgreementPublicKey)
+            ) { "L'identité de signature ne correspond pas aux clés Android Keystore locales." }
+            { message ->
+                synchronized(PROCESS_LOCK) {
+                    // Serialize an already-issued signer with retirement. Once the
+                    // retirement gate is committed under PROCESS_LOCK, no later
+                    // signature can cross this facade boundary.
+                    federationGate.requireOpen()
+                    keyStore.sign(identity.deviceId, message)
+                }
             }
         }
     }
