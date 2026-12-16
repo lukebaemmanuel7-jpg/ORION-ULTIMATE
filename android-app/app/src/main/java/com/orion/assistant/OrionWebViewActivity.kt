@@ -9,7 +9,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.webkit.ServiceWorkerClientCompat
+import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewFeature
 
 /**
  * Local ORION web shell served from AndroidX's HTTPS app-assets origin.
@@ -34,6 +37,20 @@ class OrionWebViewActivity : Activity() {
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
+
+        // Service Worker requests do not pass through WebViewClient. Route them
+        // through the same local asset loader or offline/PWA fetches cannot resolve
+        // Android assets on the appassets HTTPS origin.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE)) {
+            ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(
+                object : ServiceWorkerClientCompat() {
+                    override fun shouldInterceptRequest(
+                        request: WebResourceRequest
+                    ): WebResourceResponse? =
+                        assetLoader.shouldInterceptRequest(request.url)
+                }
+            )
+        }
 
         webView = WebView(this).apply {
             setBackgroundColor(android.graphics.Color.rgb(5, 5, 5))
