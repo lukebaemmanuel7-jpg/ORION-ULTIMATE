@@ -17,6 +17,7 @@ import java.time.Instant
  */
 class AndroidOrionFederationIdentityService(context: Context) {
     private val appContext = context.applicationContext
+    private val federationGate = AndroidOrionFederationGate(appContext)
     private val deviceIdFile = AtomicFile(File(appContext.noBackupFilesDir, DEVICE_ID_FILE))
     private val keyStore = AndroidKeystoreFederationKeyStore(appContext)
     private val peerTrustStore = AndroidKeystorePeerTrustStore(appContext)
@@ -32,6 +33,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
 
     fun loadOrCreateIdentity(displayName: String): OrionFederatedDevice =
         synchronized(PROCESS_LOCK) {
+            federationGate.requireOpen()
             // Check platform support before writing even the non-secret device ID.
             // Otherwise Android 8–11 would retain an ID without usable key material,
             // and later starts would misclassify that partial state as an existing identity.
@@ -48,6 +50,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
         }
 
     fun signer(identity: OrionFederatedDevice): (ByteArray) -> ByteArray {
+        federationGate.requireOpen()
         require(identity.isValid() && identity.protocolVersion == 2)
         val pinned = keyStore.loadIdentity(identity.deviceId, identity.displayName)
         require(
@@ -55,7 +58,10 @@ class AndroidOrionFederationIdentityService(context: Context) {
                 identity.signingPublicKey.contentEquals(pinned.signingPublicKey) &&
                 identity.keyAgreementPublicKey.contentEquals(pinned.keyAgreementPublicKey)
         ) { "L'identité de signature ne correspond pas aux clés Android Keystore locales." }
-        return { message -> keyStore.sign(identity.deviceId, message) }
+        return { message ->
+            federationGate.requireOpen()
+            keyStore.sign(identity.deviceId, message)
+        }
     }
 
     fun signatureVerifier(): OrionSignatureVerifier = keyStore.signatureVerifier()
@@ -141,6 +147,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
         explicitlyApproved: Boolean,
         issuedAtEpochSeconds: Long = Instant.now().epochSecond
     ): ByteArray {
+        federationGate.requireOpen()
         require(explicitlyApproved) { "Une approbation explicite est requise pour révoquer un pair." }
         require(targetDeviceId.matches(Regex("[A-Za-z0-9._-]{8,80}")))
         require(targetSigningKeyId.matches(Regex("[a-f0-9]{64}")))
@@ -187,6 +194,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
         explicitlyApproved: Boolean,
         nowEpochSeconds: Long = Instant.now().epochSecond
     ): OrionFederationRevocationOutboxResult {
+        federationGate.requireOpen()
         val local = existingIdentity()
             ?: return OrionFederationRevocationOutboxResult.INVALID
         val event = runCatching { OrionFederationRevocationJsonCodec.decode(rawEvent) }
@@ -217,6 +225,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
     fun federationRevocationDeliveryCoordinator(
         transport: OrionFederationRevocationTransport
     ): OrionFederationRevocationDeliveryCoordinator {
+        federationGate.requireOpen()
         val local = existingIdentity()
             ?: throw IllegalStateException("Identité fédérée locale absente.")
         return OrionFederationRevocationDeliveryCoordinator(
@@ -237,14 +246,17 @@ class AndroidOrionFederationIdentityService(context: Context) {
         invitation: OrionPairingInvitation,
         challenge: OrionPairingChallenge,
         explicitlyApproved: Boolean
-    ): OrionPairingResult = OrionPairingProtocol.verify(
+    ): OrionPairingResult {
+        federationGate.requireOpen()
+        return OrionPairingProtocol.verify(
         invitation = invitation,
         challenge = challenge,
         now = Instant.now(),
         verifier = signatureVerifier(),
         trustStore = peerTrustStore,
         explicitApproval = explicitlyApproved
-    )
+        )
+    }
 
     fun grantPeerSyncAccess(
         deviceId: String,
@@ -253,10 +265,13 @@ class AndroidOrionFederationIdentityService(context: Context) {
         allowedDomains: Set<String>,
         explicitlyApproved: Boolean,
         authorizationTtlSeconds: Long = 90L * 24L * 60L * 60L
-    ): Boolean = peerTrustStore.grantSyncAccess(
+    ): Boolean {
+        federationGate.requireOpen()
+        return peerTrustStore.grantSyncAccess(
         deviceId, signingKeyId, permissions, allowedDomains, explicitlyApproved,
         authorizationTtlSeconds
-    )
+        )
+    }
 
     /**
      * Execute one bounded transport operation while holding the trust-registry
@@ -267,7 +282,10 @@ class AndroidOrionFederationIdentityService(context: Context) {
         permission: String,
         domain: String,
         operation: () -> T
-    ): T? = peerTrustStore.withAuthorizedPeer(peerIdentity, permission, domain, operation)
+    ): T? {
+        federationGate.requireOpen()
+        return peerTrustStore.withAuthorizedPeer(peerIdentity, permission, domain, operation)
+    }
 
     /** Re-checks the pinned key material and scoped consent immediately before a sync operation. */
     fun isPeerAuthorizedForSync(
@@ -305,6 +323,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
         recipientDeviceId: String,
         keyVersion: Int
     ): ByteArray {
+        federationGate.requireOpen()
         require(localIdentity.isValid() && peerIdentity.isValid())
         require(localIdentity.deviceId != peerIdentity.deviceId)
         val localPinnedIdentity = keyStore.loadIdentity(
