@@ -96,6 +96,22 @@ class OrionInterfacesActivity : Activity() {
         setContentView(root)
     }
 
+    /** Internal navigation entry point for settings and module sub-pages. */
+    fun navigateTo(destination: String) {
+        val target = when (destination.trim().lowercase()) {
+            "agents" -> Screen.AGENTS
+            "vault", "modules" -> Screen.MODULES
+            "sync", "settings", "reglages" -> Screen.SETTINGS
+            "profile", "federation" -> Screen.PROFILE
+            "messages" -> Screen.MESSAGES
+            "workbench", "atelier" -> Screen.WORKBENCH
+            "meeting", "reunion" -> Screen.MEETING
+            "home", "accueil" -> Screen.HOME
+            else -> null
+        }
+        target?.let(::showScreen)
+    }
+
     /** Rebuilds the currently selected interface from the latest CORE-backed state. */
     fun reloadCurrentScreen() {
         if (!::screenHost.isInitialized || isFinishing) return
