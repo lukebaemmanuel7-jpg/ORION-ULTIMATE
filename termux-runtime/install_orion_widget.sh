@@ -12,6 +12,15 @@ for path in "$SHORTCUTS" "$TASKS"; do
   fi
   mkdir -p "$path"; chmod 700 "$path"
 done
+# Preflight every target before replacing any managed shortcut.
+for target in "$SHORTCUTS/ORION.sh" "$TASKS/ORION-status.sh" "$TASKS/ORION-stop.sh"; do
+  if [[ -L "$target" || ( -e "$target" && ! -f "$target" ) ]]; then
+    echo "Cible de raccourci non sûre : $target" >&2; exit 4
+  fi
+  if [[ -f "$target" ]] && ! grep -Fq "ORION-WIDGET-MANAGED v1" "$target"; then
+    echo "Raccourci existant non géré par ORION; conservation : $target" >&2; exit 5
+  fi
+done
 write_managed() {
   local target="$1" body="$2" marker="$3"
   if [[ -L "$target" || ( -e "$target" && ! -f "$target" ) ]]; then
