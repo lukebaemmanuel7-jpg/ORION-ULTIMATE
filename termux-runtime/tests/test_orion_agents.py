@@ -113,6 +113,12 @@ class AgentSwarmTests(unittest.TestCase):
             self.assertEqual(calls, [("model.status", {})])
             self.assertTrue(any("Qwen local disponible." in prompt for prompt in model.calls))
 
+    def test_explicit_empty_team_selection_is_rejected(self):
+        with tempfile.TemporaryDirectory() as root:
+            swarm = OrionAgentSwarm(FakeModel(), root, FakeCipher())
+            with self.assertRaisesRegex(ValueError, "Sélection d'équipes invalide"):
+                swarm.run_mission("Auditer le CORE ORION.", team_ids=[])
+
     def test_department_outputs_are_handed_to_the_next_team(self):
         with tempfile.TemporaryDirectory() as root:
             model = FakeModel()
