@@ -18,8 +18,8 @@ import java.util.Base64
  */
 class TermuxRuntimeCoordinator(
     context: Context,
-    private val bridgeUrl: String = "http://127.0.0.1:8002/api/status",
-    private val modelUrl: String = "http://127.0.0.1:8080/v1/models",
+    private val bridgeUrl: String = DEFAULT_BRIDGE_URL,
+    private val modelUrl: String = DEFAULT_MODEL_URL,
     private val startupScript: String =
         "/data/data/com.termux/files/home/.orion/bin/orion-android-start.sh",
     private val shutdownScript: String =
@@ -43,6 +43,8 @@ class TermuxRuntimeCoordinator(
     }
 
     companion object {
+        internal const val DEFAULT_BRIDGE_URL = "http://127.0.0.1:8002/api/status"
+        internal const val DEFAULT_MODEL_URL = "http://127.0.0.1:8080/v1/models"
         private const val MAX_AUTHORITY_BUNDLE_BYTES = 144 * 1024
         private const val MAX_AUTHORITY_ROOT_BYTES = 16 * 1024
         private const val MAX_AUTHORITY_MANIFEST_BYTES = 80 * 1024
