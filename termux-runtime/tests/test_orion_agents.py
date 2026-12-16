@@ -77,6 +77,14 @@ class AgentSwarmTests(unittest.TestCase):
         self.assertEqual(["mind-01"], OrionAgentSwarm._select_teams("Améliorer la mémoire et le contexte."))
         self.assertEqual(["sentinel-01"], OrionAgentSwarm._select_teams("Renforcer la sécurité et les autorisations."))
 
+    def test_status_reports_one_shared_model_for_all_role_prompts(self):
+        with tempfile.TemporaryDirectory() as root:
+            swarm = OrionAgentSwarm(FakeModel(), root, FakeCipher())
+            status = swarm.status()
+            self.assertEqual(1, status["model_bindings"])
+            self.assertEqual(60, status["role_prompts"])
+            self.assertEqual("shared-local-qwen", status["model_provider"])
+
     def test_store_fails_closed_without_unlocked_encryption(self):
         with tempfile.TemporaryDirectory() as root:
             with self.assertRaises(RuntimeError):
