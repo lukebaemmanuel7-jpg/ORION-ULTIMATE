@@ -22,12 +22,17 @@ import com.orion.assistant.ui.design.OrionTypography
 import com.orion.assistant.ui.design.dp
 import com.orion.assistant.ui.design.orionText
 import java.util.UUID
+import java.util.concurrent.Executors
 
 /**
  * Think Tank — submits bounded department missions to the existing encrypted
  * CORE queue. It does not fabricate agent dialogue or claim synchronous consensus.
  */
 object OrionMeetingInterface {
+    private val missionExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "orion-think-tank-submit").apply { isDaemon = true }
+    }
+
     fun build(context: Context): View {
         val scroll = ScrollView(context).apply {
             setBackgroundColor(OrionColors.Void)
@@ -55,6 +60,21 @@ object OrionMeetingInterface {
             return scroll
         }
 
+        val providerBindings = runCatching { app.agentRuntime.providerRegistry.bindings() }.getOrDefault(emptyList())
+        val executableAgentIds = providerBindings.map { it.agentId }.toSet()
+        root.addView(OrionComponents.sectionTitle(context, "FOURNISSEURS D'AGENTS"))
+        root.addView(OrionComponents.cardInfo(
+            context,
+            "${providerBindings.size} AGENT(S) AVEC FOURNISSEUR",
+            if (providerBindings.isEmpty()) {
+                "Aucun fournisseur n'est enregistré. Les missions ne pourront pas être exécutées."
+            } else {
+                providerBindings.sortedBy { it.agentId }.joinToString("\\n") {
+                    "• ${it.agentId} — ${it.providerId} / ${it.modelId}"
+                }
+            }
+        ))
+
         root.addView(OrionComponents.sectionTitle(context, "DÉPARTEMENTS CONSULTÉS"))
         val selectableTeams = OrionAgentOrganization.teams().filterNot { it.independent }
         val selectors = linkedMapOf<String, CheckBox>()
@@ -64,7 +84,9 @@ object OrionMeetingInterface {
                 text = "${team.displayName}\n${lead?.responsibility.orEmpty()}"
                 setTextColor(OrionColors.TextDim)
                 textSize = 13f
-                isChecked = team.id in setOf("core-01", "mind-01", "nexus-01", "android-01")
+                isChecked = team.id in setOf("core-01", "mind-01", "nexus-01", "android-01") &&
+                    team.departmentLeadId in executableAgentIds
+                isEnabled = team.departmentLeadId in executableAgentIds
                 buttonTintList = android.content.res.ColorStateList.valueOf(OrionColors.Accent)
                 setPadding(context.dp(OrionSpacing.S2), context.dp(OrionSpacing.S1),
                     context.dp(OrionSpacing.S2), context.dp(OrionSpacing.S1))
@@ -108,21 +130,37 @@ object OrionMeetingInterface {
                     else -> {
                         val title = prompt.lineSequence().firstOrNull().orEmpty().take(120)
                             .ifBlank { "Consultation Think Tank" }
-                        val queued = selected.count { teamId ->
-                            runCatching {
-                                app.agentRuntime.orchestrator.submitMission(
-                                    id = UUID.randomUUID().toString(),
-                                    teamId = teamId,
-                                    title = title,
-                                    objective = prompt
-                                )
-                            }.getOrDefault(false)
+                        val eligible = selected.filter { teamId ->
+                            OrionAgentOrganization.team(teamId)?.departmentLeadId in executableAgentIds
                         }
-                        if (queued > 0) {
-                            runCatching { OrionAgentWorkScheduler.schedule(context) }
-                            feedback.text = "$queued mission(s) ajoutée(s) à la file chiffrée du CORE. L'exécution est asynchrone ; consultez les résultats dans les missions."
-                        } else {
-                            feedback.text = "Aucune mission n'a été ajoutée. Vérifiez le runtime et le journal des tâches."
+                        if (eligible.isEmpty()) {
+                            feedback.text = "Aucun des départements sélectionnés ne possède de fournisseur enregistré."
+                            return@setOnClickListener
+                        }
+                        submit.isEnabled = false
+                        feedback.text = "Enregistrement des missions dans la file chiffrée…"
+                        missionExecutor.execute {
+                            val queued = eligible.count { teamId ->
+                                runCatching {
+                                    app.agentRuntime.orchestrator.submitMission(
+                                        id = UUID.randomUUID().toString(),
+                                        teamId = teamId,
+                                        title = title,
+                                        objective = prompt
+                                    )
+                                }.getOrDefault(false)
+                            }
+                            if (queued > 0) {
+                                runCatching { OrionAgentWorkScheduler.schedule(context.applicationContext) }
+                            }
+                            feedback.post {
+                                submit.isEnabled = true
+                                feedback.text = if (queued > 0) {
+                                    "$queued/${eligible.size} mission(s) enregistrée(s) dans la file chiffrée du CORE. Exécution asynchrone ; rouvrez le Think Tank pour actualiser les états."
+                                } else {
+                                    "Aucune mission n'a été ajoutée. Vérifiez le runtime et le journal des tâches."
+                                }
+                            }
                         }
                     }
                 }
