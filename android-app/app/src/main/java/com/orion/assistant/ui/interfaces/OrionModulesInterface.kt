@@ -110,6 +110,26 @@ object OrionModulesInterface {
                 "Protection : dépôt applicatif chiffré existant. Les clés ne sont ni affichées ni exportées ici."
         ))
 
+        val knownVaultSettings = listOf(
+            "personal_memory_enabled" to "Mémoire personnelle",
+            "termux_bridge_token" to "Jeton de liaison Termux",
+            "orion_sync_endpoint" to "Endpoint de synchronisation"
+        )
+        knownVaultSettings.forEach { (key, label) ->
+            val value = runCatching { services.securePrefs.getString(key, null) }.getOrNull()
+            val shown = when {
+                value == null -> "Non défini"
+                key == "termux_bridge_token" -> "Présent · valeur masquée"
+                key == "personal_memory_enabled" -> if (value == "@orion:boolean:true") "Activée" else "Désactivée"
+                else -> value
+            }
+            root.addView(OrionComponents.cardInfo(context, label, shown))
+        }
+        root.addView(OrionComponents.cardInfo(
+            context, "INVENTAIRE LIMITÉ",
+            "Seules les préférences connues explicitement dans le code sont présentées. Le magasin chiffré ne fournit pas d'API d'énumération des clés ; aucune clé inconnue n'est devinée."
+        ))
+
         root.addView(OrionComponents.sectionTitle(context, "AGENTS SPÉCIALISÉS"))
         root.addView(agentCatalogueCard(context))
 
