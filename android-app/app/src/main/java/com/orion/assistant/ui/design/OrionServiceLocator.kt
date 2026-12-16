@@ -4,20 +4,14 @@ import com.orion.assistant.AndroidEncryptedOrionDataRepository
 import com.orion.assistant.AndroidEncryptedOrionMemoryRepository
 import com.orion.assistant.AndroidEncryptedOrionPreferences
 import com.orion.assistant.AndroidOrionRuntimeProbe
+import com.orion.assistant.core.AndroidOrionFederationIdentityService
 import com.orion.assistant.core.OrionCapabilityRegistry
 import com.orion.assistant.core.OrionCore
 import com.orion.assistant.core.OrionMemoryRepository
 import com.orion.assistant.core.OrionTaskManager
-import com.orion.assistant.core.AndroidOrionFederationIdentityService
 import java.lang.ref.WeakReference
 
-/**
- * Exposes the single set of services already owned by MainActivity.
- * This locator never constructs services or creates a second CORE.
- *
- * Registration is tied to the owning Activity and cleared on destruction so
- * the static locator cannot retain an obsolete Activity through CORE callbacks.
- */
+/** Exposes the one set of services and conversation actions owned by MainActivity. */
 object OrionServiceLocator {
     data class Services internal constructor(
         val core: OrionCore,
@@ -27,14 +21,14 @@ object OrionServiceLocator {
         val dataRepository: AndroidEncryptedOrionDataRepository,
         val identityService: AndroidOrionFederationIdentityService,
         val runtimeProbe: AndroidOrionRuntimeProbe,
-        val securePrefs: AndroidEncryptedOrionPreferences
+        val securePrefs: AndroidEncryptedOrionPreferences,
+        val conversationHistory: List<String>,
+        val activeConversationId: String,
+        val sendMessage: (String) -> Unit
     )
 
-    @Volatile
-    private var services: Services? = null
-
-    @Volatile
-    private var owner: WeakReference<Any>? = null
+    @Volatile private var services: Services? = null
+    @Volatile private var owner: WeakReference<Any>? = null
 
     @Synchronized
     fun register(
@@ -46,22 +40,28 @@ object OrionServiceLocator {
         dataRepo: AndroidEncryptedOrionDataRepository,
         identity: AndroidOrionFederationIdentityService,
         probe: AndroidOrionRuntimeProbe,
-        prefs: AndroidEncryptedOrionPreferences
+        prefs: AndroidEncryptedOrionPreferences,
+        history: List<String>,
+        conversationId: String,
+        sendMessage: (String) -> Unit
     ) {
-        this.services = Services(
-            core = core,
-            capabilityRegistry = registry,
-            taskManager = taskManager,
-            memoryRepository = memoryRepo,
-            dataRepository = dataRepo,
-            identityService = identity,
-            runtimeProbe = probe,
-            securePrefs = prefs
+        services = Services(
+            core, registry, taskManager, memoryRepo, dataRepo, identity, probe, prefs,
+            history.toList(), conversationId, sendMessage
         )
         this.owner = WeakReference(owner)
     }
 
-    /** Clears only the registration belonging to the Activity being destroyed. */
+    @Synchronized
+    fun updateHistory(owner: Any, history: List<String>, conversationId: String) {
+        if (this.owner?.get() !== owner) return
+        val current = services ?: return
+        services = current.copy(
+            conversationHistory = history.toList(),
+            activeConversationId = conversationId
+        )
+    }
+
     @Synchronized
     fun clear(owner: Any) {
         if (this.owner?.get() === owner) {
@@ -71,7 +71,5 @@ object OrionServiceLocator {
     }
 
     fun snapshot(): Services? = services
-
-    val isReady: Boolean
-        get() = services != null
+    val isReady: Boolean get() = services != null
 }
