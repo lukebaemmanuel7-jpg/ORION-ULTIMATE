@@ -39,16 +39,25 @@ object OrionModulesInterface {
             return scroll
         }
 
-        val capabilities = runCatching { services.capabilityRegistry.available() }
-            .getOrDefault(emptyList())
+        val capabilitiesResult = runCatching { services.capabilityRegistry.available() }
+        val capabilities = capabilitiesResult.getOrNull().orEmpty()
         root.addView(OrionComponents.sectionTitle(context, "CAPACITÉS ENREGISTRÉES"))
         root.addView(OrionComponents.cardInfo(
             context,
-            "${capabilities.size} CAPACITÉ(S) DANS LE REGISTRE CORE",
-            "La liste provient du registre central. Un enregistrement ne garantit pas à lui seul que les autorisations sont accordées ou que chaque exécution réussira."
+            if (capabilitiesResult.isSuccess) "${capabilities.size} CAPACITÉ(S) DANS LE REGISTRE CORE" else "REGISTRE INDISPONIBLE",
+            if (capabilitiesResult.isSuccess) {
+                "La liste provient du registre central. Un enregistrement ne garantit pas à lui seul que les autorisations sont accordées ou que chaque exécution réussira."
+            } else {
+                "La lecture du registre a échoué. L'état des capacités ne peut pas être confirmé."
+            }
         ))
 
-        if (capabilities.isEmpty()) {
+        if (capabilitiesResult.isFailure) {
+            root.addView(OrionComponents.cardInfo(
+                context, "ÉTAT NON VÉRIFIÉ",
+                "ORION ne peut pas déterminer quelles capacités sont enregistrées."
+            ))
+        } else if (capabilities.isEmpty()) {
             root.addView(OrionComponents.cardInfo(
                 context, "AUCUNE CAPACITÉ ENREGISTRÉE",
                 "Le registre ne retourne actuellement aucune capacité disponible."
@@ -75,8 +84,8 @@ object OrionModulesInterface {
         root.addView(OrionComponents.sectionTitle(context, "SERVICES ORION"))
         root.addView(serviceCard(
             context, "TÂCHES PERSONNELLES",
-            "Gestionnaire de tâches du CORE accessible.",
-            services.taskManager != null
+            "Gestionnaire de tâches fourni par les services CORE.",
+            true
         ))
         val identityExists = runCatching {
             services.identityService.existingIdentity() != null
