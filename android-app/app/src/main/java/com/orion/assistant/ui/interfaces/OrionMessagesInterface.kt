@@ -50,45 +50,32 @@ object OrionMessagesInterface {
         }
 
         val services = OrionServiceLocator.snapshot()
-        val history = services?.conversationHistory.orEmpty()
-        if (history.isEmpty()) {
-            list.addView(
-                buildMessage(
-                    context,
-                    isUser = false,
-                    text = if (services == null) {
-                        "Les services ORION ne sont pas disponibles pour le moment."
-                    } else {
-                        "Aucune conversation dans cette session. Envoyez un message pour commencer."
-                    },
-                    speaker = if (services == null) "ÉTAT DU SERVICE" else "ORION"
-                )
-            )
-        } else {
-            history.takeLast(100).forEach { raw ->
-                val separator = raw.indexOf(':')
-                if (separator > 0) {
-                    val speaker = raw.substring(0, separator).trim()
-                    val body = raw.substring(separator + 1).trim()
-                    val isUser = speaker.equals("MOI", ignoreCase = true) ||
-                        speaker.equals("USER", ignoreCase = true)
-                    if (body.isNotEmpty()) {
-                        list.addView(
-                            buildMessage(
+        renderHistory(context, list, services?.conversationHistory.orEmpty(), services != null)
+        scroll.addView(list)
+
+        var historySubscription: AutoCloseable? = null
+        root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) {
+                if (historySubscription == null) {
+                    historySubscription = OrionServiceLocator.observeHistory { updated ->
+                        view.post {
+                            renderHistory(
                                 context,
-                                isUser = isUser,
-                                text = body,
-                                speaker = if (isUser) null else speaker.ifBlank { "ORION" }
+                                list,
+                                updated,
+                                OrionServiceLocator.snapshot() != null
                             )
-                        )
+                            scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+                        }
                     }
-                } else if (raw.isNotBlank()) {
-                    list.addView(buildMessage(context, false, raw, "ORION"))
                 }
             }
-        }
 
-        scroll.addView(list)
+            override fun onViewDetachedFromWindow(view: View) {
+                historySubscription?.close()
+                historySubscription = null
+            }
+        })
         root.addView(scroll)
 
         root.addView(
@@ -108,6 +95,52 @@ object OrionMessagesInterface {
             }
         )
         return root
+    }
+
+    private fun renderHistory(
+        context: Context,
+        list: LinearLayout,
+        history: List<String>,
+        servicesAvailable: Boolean
+    ) {
+        list.removeAllViews()
+        if (history.isEmpty()) {
+            list.addView(
+                buildMessage(
+                    context,
+                    isUser = false,
+                    text = if (servicesAvailable) {
+                        "Aucune conversation dans cette session. Envoyez un message pour commencer."
+                    } else {
+                        "Les services ORION ne sont pas disponibles pour le moment."
+                    },
+                    speaker = if (servicesAvailable) "ORION" else "ÉTAT DU SERVICE"
+                )
+            )
+            return
+        }
+
+        history.takeLast(100).forEach { raw ->
+            val separator = raw.indexOf(':')
+            if (separator > 0) {
+                val speaker = raw.substring(0, separator).trim()
+                val body = raw.substring(separator + 1).trim()
+                val isUser = speaker.equals("MOI", ignoreCase = true) ||
+                    speaker.equals("USER", ignoreCase = true)
+                if (body.isNotEmpty()) {
+                    list.addView(
+                        buildMessage(
+                            context,
+                            isUser = isUser,
+                            text = body,
+                            speaker = if (isUser) null else speaker.ifBlank { "ORION" }
+                        )
+                    )
+                }
+            } else if (raw.isNotBlank()) {
+                list.addView(buildMessage(context, false, raw, "ORION"))
+            }
+        }
     }
 
     private fun buildMessage(
