@@ -83,7 +83,6 @@ object OrionProfileInterface {
         val messagesCount = services.conversationHistory.size
         val knowledgeCount = runCatching { services.dataRepository.listKnowledge(limit = 5000).size }
             .getOrNull()
-        val memoryCount = runCatching { services.memoryRepository.snapshot().size }.getOrNull()
         val runtime = runCatching { services.runtimeProbe.snapshot() }.getOrNull()
         val activePeerCount = runCatching {
             services.identityService.peerTrustStore().listTrustedPeers().count {
@@ -113,7 +112,7 @@ object OrionProfileInterface {
         root.addView(row2)
         val row3 = orionRow(context).apply { setPadding(0, context.dp(OrionSpacing.S3), 0, 0) }
         row3.addView(
-            OrionComponents.statCard(context, memoryCount?.toString() ?: "—", "Faits mémoire"),
+            OrionComponents.statCard(context, "Connectée", "Mémoire CORE"),
             LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = context.dp(OrionSpacing.S3) }
         )
         row3.addView(
