@@ -431,6 +431,31 @@ class AndroidOrionFederationIdentityService(context: Context) {
     internal fun isFederationBlockedForRetirement(): Boolean =
         runCatching { federationGate.isBlocked() }.getOrDefault(false)
 
+    /** Retirement-only barrier for facade operations serialized by PROCESS_LOCK. */
+    internal fun awaitFederationIdleForRetirement(): Boolean = synchronized(PROCESS_LOCK) {
+        runCatching { federationGate.isBlocked() }.getOrDefault(false)
+    }
+
+    /** Delete the device ID and AtomicFile backup only after federation is durably blocked. */
+    internal fun deleteDeviceIdForRetirement(expectedDeviceId: String): Boolean =
+        synchronized(PROCESS_LOCK) {
+            require(DEVICE_ID.matches(expectedDeviceId))
+            if (!federationGate.isBlocked()) return@synchronized false
+            val current = runCatching { existingDeviceId() }.getOrNull()
+            if (current != null && current != expectedDeviceId) return@synchronized false
+            runCatching {
+                deviceIdFile.delete()
+                !hasExistingIdentityFile()
+            }.getOrDefault(false)
+        }
+
+    /** Supported entry point; destructive work still requires the exact confirmation phrase. */
+    fun identityRetirementCoordinator(): OrionIdentityRetirementCoordinator =
+        OrionIdentityRetirementCoordinator(
+            appContext,
+            AndroidOrionIdentityRetirementBackend(appContext, this)
+        )
+
     /** Returns the provisioned local device ID without creating or rotating identity material. */
     fun existingDeviceId(): String? = synchronized(PROCESS_LOCK) {
         if (!hasExistingIdentityFile()) return@synchronized null
