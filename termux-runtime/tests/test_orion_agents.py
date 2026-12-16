@@ -53,6 +53,17 @@ class AgentSwarmTests(unittest.TestCase):
             reopened = EncryptedAgentTaskStore(root, cipher)
             self.assertEqual(reopened.snapshot()[0]["output"], "secret deliverable")
 
+    def test_all_nine_departments_can_complete_one_bounded_mission(self):
+        with tempfile.TemporaryDirectory() as root:
+            model = FakeModel()
+            swarm = OrionAgentSwarm(model, root, FakeCipher())
+            team_ids = [team.id for team in TEAMS if team.id != "qa-01"]
+            report = swarm.run_mission("Auditer et améliorer le CORE ORION.", team_ids=team_ids)
+            self.assertEqual(len(report["teams"]), 9)
+            self.assertEqual(report["status"], "COMPLETED")
+            self.assertEqual(report["qa_verdict"], "PASS")
+            self.assertLessEqual(len(model.calls), swarm.MAX_TOTAL_CALLS)
+
     def test_hierarchical_collaboration_and_independent_qa(self):
         with tempfile.TemporaryDirectory() as root:
             model = FakeModel()
