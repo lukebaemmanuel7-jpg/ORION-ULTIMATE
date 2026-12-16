@@ -1,7 +1,6 @@
 package com.orion.assistant.ui.interfaces
 
 import android.content.Context
-import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -69,7 +68,7 @@ object OrionMeetingInterface {
             if (providerBindings.isEmpty()) {
                 "Aucun fournisseur n'est enregistré. Les missions ne pourront pas être exécutées."
             } else {
-                providerBindings.sortedBy { it.agentId }.joinToString("\\n") {
+                providerBindings.sortedBy { it.agentId }.joinToString("\n") {
                     "• ${it.agentId} — ${it.providerId} / ${it.modelId}"
                 }
             }
