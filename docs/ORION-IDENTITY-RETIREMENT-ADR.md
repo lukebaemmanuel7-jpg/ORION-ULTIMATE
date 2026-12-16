@@ -82,7 +82,7 @@ Le contrat, la primitive de suppression des clés, le coordinateur et le backend
 
 Le fichier `OrionIdentityRetirementCoordinator.kt` apporte désormais le journal AtomicFile et le moteur de progression/reprise avec étapes PREPARING, FEDERATION_BLOCKED, IDLE_CONFIRMED, KEYS_REMOVED, DEVICE_ID_REMOVED, FEDERATION_STORES_REMOVED, VERIFIED et INCOMPLETE. La confirmation exacte est `RETIRER L'IDENTITÉ FÉDÉRÉE ORION`. Un journal illisible échoue fermé.
 
-**Limite importante :** le coordinateur exige encore une implémentation concrète de `OrionIdentityRetirementBackend`. Il n'est pas raccordé au service d'identité ni aux stores Android. Tant que le backend qui bloque réellement les opérations et purge/vérifie chaque store n'est pas branché, aucune suppression complète n'est disponible et l'action ne doit pas être exposée dans l'interface.
+**Limite importante :** le backend concret `AndroidOrionIdentityRetirementBackend` est maintenant raccordé au service d'identité et aux stores Android via `identityRetirementCoordinator()`. L'interface utilisateur de retrait n'est pas encore exposée. La procédure ne doit pas être déclenchée automatiquement ni sans confirmation exacte. La compilation et les tests instrumentés restent à effectuer avant toute utilisation réelle.
 
 
 ## Correctif de reprise — 16 décembre 2026
@@ -106,3 +106,8 @@ Le backend concret est maintenant raccordé à `AndroidOrionFederationIdentitySe
 Les chemins de fichiers sont vérifiés sans suivre les liens symboliques. Les écritures AtomicFile interrompues `.new` et sauvegardes `.bak` sont prises en compte pour le journal, le gate et l'identifiant appareil. La suppression de l'identifiant traite explicitement les trois variantes de fichier.
 
 Les tests instrumentés couvrent maintenant les interruptions du journal de retrait, du gate et du fichier d'identité. Ils restent **non exécutés**. Aucun retrait réel n'a été lancé. La compilation, la reprise sur processus interrompu, la purge effective du Keystore et la préservation des données personnelles restent à prouver sur environnement Android. La révocation des copies distantes exige toujours un ACK signé distinct.
+
+
+### Audit de la façade Keystore — 16 décembre 2026
+
+Un audit a révélé qu'une utilisation directe de la classe publique `AndroidKeystoreFederationKeyStore` pouvait contourner le gate imposé par la façade de service. Les méthodes publiques qui créent, chargent, signent ou dérivent des secrets sont désormais protégées par le verrou de processus commun et vérifient le gate durable elles-mêmes. Les primitives internes de suppression/vérification restent accessibles au backend de retrait après fermeture du gate. Un test instrumenté vérifie que l'accès direct de signature et de chargement est refusé après blocage. Test non exécuté.
