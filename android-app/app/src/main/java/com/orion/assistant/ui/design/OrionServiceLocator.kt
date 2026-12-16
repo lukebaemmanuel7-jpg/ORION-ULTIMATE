@@ -25,7 +25,8 @@ object OrionServiceLocator {
         val securePrefs: AndroidEncryptedOrionPreferences,
         val conversationHistory: List<String>,
         val activeConversationId: String,
-        val sendMessage: (String) -> Unit
+        val sendMessage: (String) -> Unit,
+        val triggerSyncForPeer: (String, String, (Boolean) -> Unit) -> Unit
     )
 
     @Volatile private var services: Services? = null
@@ -45,11 +46,12 @@ object OrionServiceLocator {
         prefs: AndroidEncryptedOrionPreferences,
         history: List<String>,
         conversationId: String,
-        sendMessage: (String) -> Unit
+        sendMessage: (String) -> Unit,
+        triggerSyncForPeer: (String, String, (Boolean) -> Unit) -> Unit
     ) {
         services = Services(
             core, registry, taskManager, memoryRepo, dataRepo, identity, probe, prefs,
-            history.toList(), conversationId, sendMessage
+            history.toList(), conversationId, sendMessage, triggerSyncForPeer
         )
         this.owner = WeakReference(owner)
     }
