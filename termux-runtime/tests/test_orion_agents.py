@@ -72,6 +72,10 @@ class AgentSwarmTests(unittest.TestCase):
         for parent, children in expected_reports.items():
             self.assertEqual({role.id for role in DIRECT_REPORTS[parent]}, children)
 
+    def test_french_mission_keywords_select_relevant_teams(self):
+        self.assertEqual(["mind-01"], OrionAgentSwarm._select_teams("Améliorer la mémoire et le contexte."))
+        self.assertEqual(["sentinel-01"], OrionAgentSwarm._select_teams("Renforcer la sécurité et les autorisations."))
+
     def test_store_fails_closed_without_unlocked_encryption(self):
         with tempfile.TemporaryDirectory() as root:
             with self.assertRaises(RuntimeError):
