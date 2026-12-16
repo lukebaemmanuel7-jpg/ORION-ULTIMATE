@@ -1,0 +1,119 @@
+package com.orion.assistant.ui.interfaces
+
+import android.content.Context
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import com.orion.assistant.core.OrionAgentPersonaCatalog
+import com.orion.assistant.ui.design.OrionColors
+import com.orion.assistant.ui.design.OrionComponents
+import com.orion.assistant.ui.design.OrionServiceLocator
+import com.orion.assistant.ui.design.OrionSpacing
+import com.orion.assistant.ui.design.dp
+import com.orion.assistant.ui.design.orionText
+import com.orion.assistant.ui.design.OrionTypography
+
+/** Modules screen backed by the single CORE registry; personas remain descriptive metadata. */
+object OrionModulesInterface {
+    fun build(context: Context): View {
+        val scroll = ScrollView(context).apply {
+            setBackgroundColor(OrionColors.Void)
+            isFillViewport = true
+        }
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(context.dp(OrionSpacing.S5), context.dp(OrionSpacing.S4),
+                context.dp(OrionSpacing.S5), context.dp(OrionSpacing.S6))
+        }
+        root.addView(orionText(context, "MODULES", OrionTypography.H1, OrionColors.Text))
+
+        val services = OrionServiceLocator.snapshot()
+        if (services == null) {
+            root.addView(OrionComponents.sectionTitle(context, "ÉTAT DU CORE"))
+            root.addView(OrionComponents.cardInfo(
+                context, "CORE INDISPONIBLE",
+                "Le registre central des capacités n'est pas accessible. Aucun module n'est déclaré opérationnel."
+            ))
+            root.addView(agentCatalogueCard(context))
+            scroll.addView(root)
+            return scroll
+        }
+
+        val capabilities = runCatching { services.capabilityRegistry.available() }
+            .getOrDefault(emptyList())
+        root.addView(OrionComponents.sectionTitle(context, "CAPACITÉS ENREGISTRÉES"))
+        root.addView(OrionComponents.cardInfo(
+            context,
+            "${capabilities.size} CAPACITÉ(S) DANS LE REGISTRE CORE",
+            "La liste provient du registre central. Un enregistrement ne garantit pas à lui seul que les autorisations sont accordées ou que chaque exécution réussira."
+        ))
+
+        if (capabilities.isEmpty()) {
+            root.addView(OrionComponents.cardInfo(
+                context, "AUCUNE CAPACITÉ ENREGISTRÉE",
+                "Le registre ne retourne actuellement aucune capacité disponible."
+            ))
+        } else {
+            capabilities.sortedBy { it.title.lowercase() }.forEach { capability ->
+                val permissions = capability.requiredPermissions
+                    .map { it.name }.sorted()
+                    .ifEmpty { listOf("AUCUNE PERMISSION SPÉCIALE DÉCLARÉE") }
+                    .joinToString(" · ")
+                val risk = if (capability.destructive) {
+                    "ACTION SENSIBLE · confirmation ponctuelle requise"
+                } else {
+                    "Action non déclarée destructive"
+                }
+                root.addView(OrionComponents.cardInfo(
+                    context,
+                    capability.title,
+                    "ID : ${capability.id}\nAutorisations : $permissions\n$risk"
+                ))
+            }
+        }
+
+        root.addView(OrionComponents.sectionTitle(context, "SERVICES ORION"))
+        root.addView(serviceCard(
+            context, "TÂCHES PERSONNELLES",
+            "Gestionnaire de tâches du CORE accessible.",
+            services.taskManager != null
+        ))
+        val identityExists = runCatching {
+            services.identityService.existingIdentity() != null
+        }.getOrDefault(false)
+        root.addView(serviceCard(
+            context, "IDENTITÉ FÉDÉRÉE",
+            if (identityExists) "Identité locale existante détectée." else "Aucune identité fédérée locale détectée.",
+            identityExists
+        ))
+
+        root.addView(OrionComponents.sectionTitle(context, "AGENTS SPÉCIALISÉS"))
+        root.addView(agentCatalogueCard(context))
+
+        scroll.addView(root)
+        return scroll
+    }
+
+    private fun agentCatalogueCard(context: Context): View {
+        val personas = OrionAgentPersonaCatalog.all()
+        return OrionComponents.cardInfo(
+            context,
+            "CATALOGUE : ${personas.size} PROFILS D'AGENTS",
+            personas.joinToString("\n") { persona ->
+                val label = if (persona.isMaster) "ORCHESTRATION CENTRALE" else persona.domain
+                "• ${persona.displayName} — $label"
+            } + "\n\nCes profils décrivent les rôles et responsabilités. Le statut des fournisseurs exécutables n'est pas exposé par le ServiceLocator : aucun nombre d'agents actifs n'est annoncé."
+        )
+    }
+
+    private fun serviceCard(
+        context: Context,
+        title: String,
+        description: String,
+        available: Boolean
+    ): View = OrionComponents.cardInfo(
+        context,
+        "${if (available) "●" else "○"} $title",
+        "${if (available) "Service présent" else "État non disponible"} · $description"
+    )
+}
