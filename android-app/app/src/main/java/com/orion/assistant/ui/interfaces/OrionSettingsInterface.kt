@@ -105,6 +105,12 @@ object OrionSettingsInterface {
         root.addView(statusCard(context, "HISTORIQUE CHIFFRÉ",
             "L'historique conversationnel est conservé par le dépôt local chiffré. La présente interface ne modifie ni ne désactive ce stockage.",
             OrionColors.Success))
+        val memoryStats = OrionStatsProvider.snapshot()
+        root.addView(statusCard(context, "STATISTIQUES MÉMOIRE",
+            "Souvenirs structurés : ${OrionStatsProvider.format(memoryStats.memoryCount)} · " +
+                "connaissances : ${OrionStatsProvider.format(memoryStats.knowledgeCount)} · " +
+                "conversations : ${OrionStatsProvider.format(memoryStats.conversationCount)}",
+            OrionColors.Cyan))
         root.addView(statusCard(context, "SAUVEGARDE CHIFFRÉE",
             "L'exportation et l'importation des sauvegardes restent accessibles depuis les commandes de sauvegarde de l'application principale.",
             OrionColors.Muted))
@@ -171,6 +177,11 @@ object OrionSettingsInterface {
             if (identity == null) OrionColors.Muted else OrionColors.Success))
         root.addView(statusCard(context, "PAIRS & CONFIANCE",
             "La gestion de l'appairage, des pairs et de la révocation est disponible dans l'espace Fédération de l'application principale.",
+            OrionColors.Cyan))
+
+        val peerStats = OrionStatsProvider.snapshot()
+        root.addView(statusCard(context, "PAIRS ENREGISTRÉS",
+            "Pairs de confiance : ${OrionStatsProvider.format(peerStats.trustedPeers)} · actifs : ${OrionStatsProvider.format(peerStats.activePeers)}",
             OrionColors.Cyan))
 
         scroll.addView(root)
