@@ -164,6 +164,7 @@ class OrionTermuxRuntime:
         self.voice = voice or TermuxVoiceAdapter()
         self.memory_cipher = memory_cipher
         self.agent_swarm = None
+        self.agent_swarm_error = None
         self.memory = OrionMemoryService(
             self.data_root,
             personal_memory_enabled=personal_memory_enabled,
@@ -201,14 +202,17 @@ class OrionTermuxRuntime:
             permission_check=permission_check or (lambda capability: default_skill_permission(self, capability)),
         )
         if memory_cipher is not None and getattr(memory_cipher, "unlocked", False):
-            from orion_agents import OrionAgentSwarm
-            self.agent_swarm = OrionAgentSwarm(
-                self.model, self.data_root, memory_cipher,
-                memory_context=lambda query: self.memory.search_context(
-                    query, limit=3, allowed_domains=("KNOWLEDGE", "DOCUMENT", "TASK")
-                ),
-                skill_executor=self._execute_agent_skill,
-            )
+            try:
+                from orion_agents import OrionAgentSwarm
+                self.agent_swarm = OrionAgentSwarm(
+                    self.model, self.data_root, memory_cipher,
+                    memory_context=lambda query: self.memory.search_context(
+                        query, limit=3, allowed_domains=("KNOWLEDGE", "DOCUMENT", "TASK")
+                    ),
+                    skill_executor=self._execute_agent_skill,
+                )
+            except Exception as exc:
+                self.agent_swarm_error = type(exc).__name__
         self._last_document = None
         self._imported_documents = OrderedDict()
         self._last_document_token = None
@@ -442,7 +446,7 @@ class OrionTermuxRuntime:
         try:
             agent_status = self.agent_swarm.status() if self.agent_swarm is not None else {
                 "teams": 10, "declared_agents": 60, "model_bindings": 0,
-                "execution": "disabled", "reason": "Chiffrement mémoire non déverrouillé",
+                "execution": "disabled", "reason": self.agent_swarm_error or "Chiffrement mémoire non déverrouillé",
             }
         except Exception:
             agent_status = {
