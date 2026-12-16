@@ -161,3 +161,13 @@ Un défaut de reprise a été corrigé : une transaction marquée `INCOMPLETE` e
 - Le backend concret ne révoque pas les copies distantes; un ACK signé reste nécessaire pour prouver une révocation distante.
 - Wake Word : toujours volontairement non opérationnel. Le modèle français examiné n'est pas validé pour ORION; aucun micro n'est ouvert.
 - Validation : source uniquement. Aucun build, test, APK ou test sur téléphone n'a été lancé, conformément à la consigne. La compilation et les tests sur l'Infinix restent à faire avant usage réel.
+
+
+### Durcissement source final — 16 décembre 2026
+
+- **Retrait d'identité :** le lecteur du journal transactionnel verrouille désormais la fédération si le journal est présent mais illisible/corrompu, avant de signaler l'erreur. Le verrou durable peut remplacer un état interrompu/corrompu par un enregistrement de blocage valide.
+- **AtomicFile :** le verrou fédéré traite un fichier temporaire `.new` comme un état incertain et refuse l'accès. La procédure de retrait supprime et vérifie désormais les fichiers fédérés de base, `.bak` et `.new`, en plus des payloads du répertoire d'outbox.
+- **Concurrence :** les opérations restantes qui accèdent directement aux clés d'identité (signature de révocation, dérivation de clé, vérification du stockage matériel et chargement d'identité) sont sérialisées avec le même verrou de processus que le retrait.
+- **Tests ajoutés, non exécutés :** `OrionIdentityRetirementCoordinatorTest` couvre la confirmation exacte, l'idempotence, la reprise après échec, le journal corrompu et un fichier temporaire de verrou interrompu. Ces tests attendent l'exécution Android instrumentée.
+- **Limites fonctionnelles assumées :** le Wake Word demeure désactivé/non implémenté (aucun modèle acoustique ORION validé); la synchronisation multi-appareils et l'ACK distant restent à valider avec un second appareil et un endpoint réel. Ces deux fonctions ne doivent pas être présentées comme opérationnelles ni empêcher l'usage local de la conversation CORE si les tests de base réussissent.
+- **État de livraison inchangé :** aucun Gradle build, test JVM/instrumenté, APK, installation ou test Infinix n'a été lancé. PR #74 reste en brouillon et non fusionnée; `main` reste intact.
