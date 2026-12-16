@@ -3923,6 +3923,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             showReminders()
         }
 
+        addTitle("DESIGN SYSTEM")
+
+        addCard(
+            "🎨 INTERFACES DESIGN SYSTEM",
+            "Aperçu des 7 interfaces natives ORION (Accueil, Messages, Workbench, Réunion, Modules, Profil, Réglages)."
+        ) {
+            startActivity(Intent(this, com.orion.assistant.ui.interfaces.OrionInterfacesActivity::class.java))
+        }
+
         addTitle("SYSTÈME")
 
         addCard(
