@@ -42,6 +42,13 @@ import com.orion.assistant.core.OrionModelGatewayRouter
 import com.orion.assistant.core.OrionModelCandidate
 import com.orion.assistant.core.OrionModelRequirements
 import com.orion.assistant.core.OrionCapabilityRegistry
+import com.orion.assistant.core.OrionStatisticsEngine
+import com.orion.assistant.core.OrionStatisticsCapability
+import com.orion.assistant.core.OrionTaskManager
+import com.orion.assistant.core.OrionTask
+import com.orion.assistant.core.OrionTaskState
+import com.orion.assistant.core.OrionTaskPriority
+import com.orion.assistant.core.OrionTaskCapabilities
 import com.orion.assistant.core.OrionCapabilityPermission
 import com.orion.assistant.core.OrionRuntimeProfileCapability
 import com.orion.assistant.core.OrionModelRouterDiagnosticsCapability
@@ -64,6 +71,7 @@ import com.orion.assistant.core.OrionUrgentKnowledgeRequestRouter
 import com.orion.assistant.core.AndroidKeystoreAuthorityManifestAnchor
 import com.orion.assistant.core.AndroidOrionFederationIdentityService
 import java.util.concurrent.Executors
+import com.orion.assistant.ui.design.OrionServiceLocator
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
@@ -80,6 +88,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var learningStore: AndroidEncryptedOrionLearningStore
     private lateinit var knowledgeGapStore: AndroidEncryptedOrionKnowledgeGapStore
     private lateinit var capabilityRegistryForSkills: OrionCapabilityRegistry
+    private val statisticsEngine = OrionStatisticsEngine()
+    private lateinit var taskManager: OrionTaskManager
     private lateinit var actionConfirmationAuthority: OrionActionConfirmationAuthority
     private lateinit var capabilityAuditSink: AndroidEncryptedOrionCapabilityAuditSink
 
@@ -115,6 +125,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var documentOcr: AndroidDocumentOcr
     private val responseExecutor = Executors.newSingleThreadExecutor()
     private val runtimeExecutor = Executors.newSingleThreadExecutor()
+    private val syncExecutor = Executors.newSingleThreadExecutor()
     private var termuxRuntimeStatus = "Vérification en cours…"
     private var runtimeStartAttemptedThisSession = false
 
@@ -131,6 +142,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
         securePrefs = AndroidEncryptedOrionPreferences(java.io.File(filesDir, "data/preferences/settings.enc"))
+        taskManager = OrionTaskManager(AndroidEncryptedOrionTaskStore(securePrefs))
         watchStore = AndroidEncryptedOrionWatchStore(securePrefs)
         watchtowerEngine = OrionWatchtowerEngine(watchStore)
         skillFactory = OrionSkillFactory(AndroidEncryptedOrionSkillStore(securePrefs))
@@ -212,6 +224,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             auditSink = capabilityAuditSink
         )
         capabilityRegistryForSkills = capabilityRegistry
+        OrionStatisticsCapability.register(capabilityRegistry, statisticsEngine)
+        OrionTaskCapabilities.register(capabilityRegistry, taskManager)
         // Expose measured Android resources through the CORE permission/capability gate.
         OrionRuntimeProfileCapability.register(capabilityRegistry) { runtimeProbe.snapshot() }
         OrionModelRouterDiagnosticsCapability.register(capabilityRegistry) { modelRouter.healthSnapshot() }
@@ -363,14 +377,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             prefs.edit().remove("history").remove("history_ordered").apply()
         }
 
+        // Publie les instances déjà construites : aucune seconde instance ni mémoire parallèle.
+        OrionServiceLocator.register(
+            owner = this,
+            core = orionCore,
+            registry = capabilityRegistry,
+            taskManager = taskManager,
+            memoryRepo = structuredMemoryRepository,
+            dataRepo = encryptedDataRepository,
+            identity = federationIdentityService,
+            probe = runtimeProbe,
+            prefs = securePrefs,
+            history = history,
+            conversationId = activeConversationId,
+            sendMessage = { message -> processMessage(message) },
+            triggerSyncForPeer = { peerDeviceId, endpoint, onResult ->
+                syncExecutor.execute {
+                    val delivered = triggerSyncForPeer(peerDeviceId, endpoint)
+                    runOnUiThread { onResult(delivered) }
+                }
+            }
+        )
+
         applyTheme()
 
         tts = TextToSpeech(this, this)
 
-        if (intent.getStringExtra("orion_open_section") == "watchtower") {
-            showWatchtower()
-        } else {
-            showHome()
+        when (intent.getStringExtra("orion_open_section")) {
+            "watchtower" -> showWatchtower()
+            "voice" -> showVoice()
+            else -> showHome()
         }
         if (
             securePrefs.getBoolean("watchtower_auto_enabled", false) &&
@@ -385,9 +421,56 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getStringExtra("orion_open_section") == "watchtower") {
-            showWatchtower()
+        when (intent.getStringExtra("orion_open_section")) {
+            "watchtower" -> showWatchtower()
+            "voice" -> showVoice()
+            "statistics" -> showStatistics()
+            "tasks" -> showTasks()
+            "federation" -> showFederation()
         }
+    }
+
+    /**
+     * Public CORE-owned entry point for one peer's durable sync outbox.
+     * Call from a background executor: HTTPS exchange is blocking.
+     */
+    fun triggerSyncForPeer(peerDeviceId: String, endpoint: String): Boolean {
+        val identityService = federationIdentityService
+        val now = System.currentTimeMillis() / 1000L
+        val peer = runCatching {
+            identityService.peerTrustStore().listTrustedPeers()
+                .singleOrNull {
+                    it.device.deviceId == peerDeviceId &&
+                        it.expiresAtEpochSeconds > now &&
+                        it.device.isValid()
+                }?.device
+        }.getOrNull() ?: return false
+
+        val sslFactory = runCatching {
+            javax.net.ssl.SSLContext.getDefault().socketFactory
+        }.getOrNull() ?: return false
+        val transport = AndroidOrionSyncHttpsTransport(sslFactory)
+        val coordinator = AndroidOrionSyncDeliveryCoordinator(identityService, transport)
+
+        val pending = runCatching {
+            identityService.syncOutbox().snapshot().filter {
+                it.peerDeviceId == peerDeviceId &&
+                    (it.state == com.orion.assistant.core.OrionSyncJournalState.PENDING ||
+                     it.state == com.orion.assistant.core.OrionSyncJournalState.IN_FLIGHT)
+            }
+        }.getOrNull() ?: return false
+
+        if (pending.isEmpty()) return true
+        var allAcknowledged = true
+        pending.forEach { entry ->
+            val result = runCatching {
+                coordinator.deliver(entry.id, peer, endpoint)
+            }.getOrNull()
+            if (result != AndroidOrionSyncDeliveryCoordinator.Result.ACKNOWLEDGED) {
+                allAcknowledged = false
+            }
+        }
+        return allAcknowledged
     }
 
     // ------------------------------------------------
@@ -1091,6 +1174,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // devient indisponible ou si l'activité est interrompue pendant le calcul.
         while (history.size > 200) history.removeAt(0)
         encryptedDataRepository.saveConversationHistory(activeConversationId, history, 200)
+        OrionServiceLocator.updateHistory(this, history, activeConversationId)
         val requestConversationId = activeConversationId
 
         // Capture uniquement les demandes explicites de mémorisation.
@@ -1154,6 +1238,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             showMemory()
             return
         }
+        if (trimmed.contains("tâche", true) || trimmed.contains("taches", true)) {
+            finishAssistantTurn("Ouverture de vos tâches.", conversationId = requestConversationId, speakResponse = speakResponse)
+            showTasks()
+            return
+        }
+        if (trimmed.contains("statistique", true) || trimmed.contains("analyse quantitative", true)) {
+            finishAssistantTurn(
+                "Ouverture de l'analyse statistique locale.",
+                conversationId = requestConversationId,
+                speakResponse = speakResponse
+            )
+            showStatistics()
+            return
+        }
+        if (trimmed.contains("fédération", true) || trimmed.contains("appareils de confiance", true)) {
+            finishAssistantTurn(
+                "Ouverture de la fédération ORION.",
+                conversationId = requestConversationId,
+                speakResponse = speakResponse
+            )
+            showFederation()
+            return
+        }
 
         val pendingView = addMessageView("ORION: Je consulte mes connaissances et prépare une réponse.")
         val knownSpeakerNames = OrionAgentPersonaCatalog.all().mapTo(mutableSetOf()) {
@@ -1203,6 +1310,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (conversationId == activeConversationId) {
             history.clear()
             history.addAll(targetHistory)
+            OrionServiceLocator.updateHistory(this, history, activeConversationId)
             addMessageView(response)
         }
         // La lecture vocale appartient à la requête qui l'a demandée.
@@ -1560,6 +1668,222 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // MODULES
     // ------------------------------------------------
 
+
+    // ------------------------------------------------
+    // STATISTIQUES
+    // ------------------------------------------------
+
+    private fun showStatistics() {
+        page = "STATISTIQUES"
+        createBase("STATISTIQUES")
+        addTitle("ANALYSE QUANTITATIVE LOCALE")
+        addCard(
+            "STATISTIQUES DESCRIPTIVES",
+            "Entrez des nombres séparés par des virgules, des points-virgules ou des espaces. Les calculs restent locaux."
+        ) {}
+
+        val input = EditText(this).apply {
+            hint = "Ex. : 1, 2, 3, 4, 5, 10, 42"
+            setSingleLine(true)
+            setTextColor(textColor())
+            setHintTextColor(Color.LTGRAY)
+            setPadding(dp(12f), dp(12f), dp(12f), dp(12f))
+        }
+        content.addView(input)
+
+        val resultView = TextView(this).apply {
+            text = "Les résultats apparaîtront ici."
+            textSize = 14f
+            setTextColor(textColor())
+            setPadding(dp(12f), dp(16f), dp(12f), dp(16f))
+        }
+        content.addView(resultView)
+
+        content.addView(makeButton("CALCULER").apply {
+            setOnClickListener {
+                val values = statisticsEngine.parseValues(input.text.toString())
+                if (values == null) {
+                    resultView.text = "Format invalide. Vérifiez les nombres et les séparateurs."
+                    return@setOnClickListener
+                }
+                val stats = statisticsEngine.compute(values)
+                if (stats == null) {
+                    resultView.text = "Aucune donnée exploitable."
+                    return@setOnClickListener
+                }
+                resultView.text = buildString {
+                    append("N = ").append(stats.count).append("\n\n")
+                    append("Somme : ").append(stats.sum.toPlainString()).append("\n")
+                    append("Moyenne : ").append(stats.mean.toPlainString()).append("\n")
+                    append("Médiane : ").append(stats.median.toPlainString()).append("\n")
+                    append("Minimum : ").append(stats.min.toPlainString()).append("\n")
+                    append("Maximum : ").append(stats.max.toPlainString()).append("\n")
+                    append("Étendue : ").append(stats.range.toPlainString()).append("\n")
+                    append("Variance (population) : ").append(stats.variance.toPlainString()).append("\n")
+                    append("Écart-type : ").append(stats.standardDeviation.toPlainString()).append("\n")
+                    append("Q1 : ").append(stats.q1.toPlainString()).append("\n")
+                    append("Q3 : ").append(stats.q3.toPlainString())
+                }
+            }
+        })
+    }
+
+ 
+    // ------------------------------------------------
+    // TÂCHES PERSONNELLES
+    // ------------------------------------------------
+
+    private fun showTasks() {
+        page = "TÂCHES"
+        createBase("TÂCHES")
+        addTitle("TABLEAU DE BORD")
+        val stats = taskManager.stats()
+        addCard(
+            "STATISTIQUES",
+            "Total : ${stats.total}\nEn attente : ${stats.pending}\nEn cours : ${stats.inProgress}\n" +
+                "Terminées : ${stats.completed}\nEn retard : ${stats.overdue}"
+        ) {}
+
+        val suggested = taskManager.suggestNext()
+        if (suggested != null) {
+            addCard(
+                "SUGGÉRÉE MAINTENANT",
+                "${suggested.title}\nPriorité : ${suggested.priority.name}"
+            ) {
+                taskManager.updateTask(suggested.id, state = OrionTaskState.IN_PROGRESS)
+                showTasks()
+            }
+        }
+
+        val overdue = taskManager.overdueTasks()
+        if (overdue.isNotEmpty()) {
+            addTitle("EN RETARD — ${overdue.size}")
+            overdue.take(10).forEach { task ->
+                addCard(task.title, "Échéance : ${formatTaskDate(task.dueAtMillis)}\nPriorité : ${task.priority.name}") {
+                    completePersonalTask(task)
+                }
+            }
+        }
+
+        val pending = taskManager.listTasks(state = OrionTaskState.PENDING, limit = 30)
+        if (pending.isNotEmpty()) {
+            addTitle("EN ATTENTE — ${pending.size}")
+            pending.forEach { task ->
+                addCard(
+                    task.title,
+                    task.description.take(120) +
+                        (task.dueAtMillis?.let { "\nÉchéance : ${formatTaskDate(it)}" } ?: "")
+                ) {
+                    completePersonalTask(task)
+                }
+            }
+        }
+
+        val active = taskManager.listTasks(state = OrionTaskState.IN_PROGRESS, limit = 20)
+        if (active.isNotEmpty()) {
+            addTitle("EN COURS — ${active.size}")
+            active.forEach { task ->
+                addCard(task.title, task.description.take(120)) {
+                    completePersonalTask(task)
+                }
+            }
+        }
+        content.addView(makeButton("＋ NOUVELLE TÂCHE").apply {
+            setOnClickListener { showCreateTaskDialog() }
+        })
+    }
+
+    private fun showCreateTaskDialog() {
+        val titleInput = EditText(this).apply { hint = "Titre de la tâche"; setSingleLine(true) }
+        val descInput = EditText(this).apply { hint = "Description (optionnelle)"; minLines = 2; maxLines = 4 }
+        val priorityInput = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                OrionTaskPriority.values().map { it.name }
+            )
+            setSelection(OrionTaskPriority.values().indexOf(OrionTaskPriority.NORMAL))
+        }
+        val hoursInput = EditText(this).apply {
+            hint = "Échéance dans X heures (optionnel)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setSingleLine(true)
+        }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20f), dp(8f), dp(20f), 0)
+            addView(titleInput); addView(descInput); addView(priorityInput); addView(hoursInput)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Nouvelle tâche")
+            .setView(form)
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Créer") { _, _ ->
+                val title = titleInput.text.toString().trim()
+                if (title.isEmpty()) {
+                    Toast.makeText(this, "Titre requis", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val hours = hoursInput.text.toString().toLongOrNull()
+                if (hours != null && hours !in 1L..8760L) {
+                    Toast.makeText(this, "L'échéance doit être comprise entre 1 heure et un an.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                val now = System.currentTimeMillis()
+                val dueAt = hours?.let { now + it * 3_600_000L }
+                val reminderAt = dueAt?.minus(600_000L)
+                val result = taskManager.createTask(
+                    title = title,
+                    description = descInput.text.toString().trim(),
+                    dueAtMillis = dueAt,
+                    reminderAtMillis = reminderAt,
+                    priority = runCatching { OrionTaskPriority.valueOf(priorityInput.selectedItem.toString()) }
+                        .getOrDefault(OrionTaskPriority.NORMAL)
+                )
+                if (result.success) {
+                    // Reuse the existing encrypted, reboot-restored Android reminder scheduler.
+                    if (reminderAt != null && reminderAt > now) {
+                        val delayMinutes = ((reminderAt - now + 59_999L) / 60_000L).coerceAtLeast(1L)
+                        val reminder = runCatching {
+                            OrionReminderScheduler(this).schedule("Tâche : $title", delayMinutes)
+                        }.getOrNull()
+                        if (reminder != null) {
+                            val linked = taskManager.updateTask(result.task!!.id, reminderId = reminder.id).success
+                            if (!linked) {
+                                OrionReminderScheduler(this).cancel(reminder.id)
+                                Toast.makeText(this, "Tâche créée, mais l'association du rappel a échoué.", Toast.LENGTH_LONG).show()
+                            }
+                        } else {
+                            Toast.makeText(this, "Tâche créée, mais rappel non planifié.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    Toast.makeText(this, "Tâche créée", Toast.LENGTH_SHORT).show()
+                    showTasks()
+                } else {
+                    Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
+                }
+            }
+            .show()
+    }
+
+    private fun completePersonalTask(task: OrionTask) {
+        val completed = taskManager.completeTask(task.id)
+        if (completed.success) {
+            task.reminderId?.let { reminderId ->
+                runCatching { OrionReminderScheduler(this).cancel(reminderId) }
+            }
+        } else {
+            Toast.makeText(this, completed.message, Toast.LENGTH_LONG).show()
+        }
+        showTasks()
+    }
+
+    private fun formatTaskDate(millis: Long?): String {
+        if (millis == null) return "—"
+        return java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.FRANCE)
+            .format(java.util.Date(millis))
+    }
+
     private fun showModules() {
 
         page = "MODULES"
@@ -1594,6 +1918,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ) {
             showLearning()
         }
+        addCard(
+            "📊 STATISTIQUES",
+            "Analyse quantitative locale : moyenne, médiane, dispersion et quartiles.",
+        ) {
+            showStatistics()
+        }
+
+        addCard(
+            "☰ TÂCHES ET PROJETS",
+            "Gérer les tâches personnelles, leurs priorités, échéances et états.",
+        ) {
+            showTasks()
+        }
+
+        addCard(
+            "🔗 FÉDÉRATION ET APPARIEMENT",
+            "Identité locale, appareils de confiance, révocation et liaison sécurisée du runtime Termux.",
+        ) {
+            showFederation()
+        }
+
 
         addCard(
             "🌐 RECHERCHE",
@@ -3629,6 +3974,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             showReminders()
         }
 
+        addTitle("DESIGN SYSTEM")
+
+        addCard(
+            "🎨 INTERFACES DESIGN SYSTEM",
+            "Aperçu des 7 interfaces natives ORION (Accueil, Messages, Workbench, Réunion, Modules, Profil, Réglages)."
+        ) {
+            startActivity(Intent(this, com.orion.assistant.ui.interfaces.OrionInterfacesActivity::class.java))
+        }
+
         addTitle("SYSTÈME")
 
         addCard(
@@ -3728,6 +4082,45 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+
+    // ------------------------------------------------
+    // FÉDÉRATION
+    // ------------------------------------------------
+
+    private fun showFederation() {
+        page = "FÉDÉRATION"
+        createBase("FÉDÉRATION")
+        addTitle("ÉCOSYSTÈME MULTI-APPAREILS")
+        val identity = runCatching { federationIdentityService.existingIdentity() }.getOrNull()
+        addCard(
+            "IDENTITÉ LOCALE",
+            if (identity == null) {
+                "Aucune identité fédérée Android n'est provisionnée. Elle ne sera créée qu'au lancement explicite d'un flux d'appairage pris en charge."
+            } else {
+                "Appareil : ${identity.deviceId}\nProtocole : v${identity.protocolVersion}\n" +
+                    "Clé de signature protégée matériellement : ${federationIdentityService.signingKeyHardwareBacked(identity)}"
+            }
+        ) {}
+
+        addCard(
+            "PAIRS DE CONFIANCE",
+            "Consulter les appareils épinglés, leurs permissions, leurs domaines et leur état de révocation."
+        ) { showFederationPeers() }
+
+        content.addView(makeButton("OUVRIR LES PAIRS DE CONFIANCE").apply {
+            setOnClickListener { showFederationPeers() }
+        })
+        content.addView(makeButton("APPAIRER LE RUNTIME TERMUX").apply {
+            setOnClickListener { showTermuxBridgePairing() }
+        })
+        content.addView(makeButton("VÉRIFIER LA RACINE D'AUTORITÉ").apply {
+            setOnClickListener { showFederationAuthorityConsent() }
+        })
+        addCard(
+            "GARDE-FOUS",
+            "La liaison Android–Termux utilise un challenge authentifié. La fédération multi-appareils exige une invitation vérifiée, une preuve bilatérale et une approbation explicite ; aucune confiance automatique n'est créée."
+        ) {}
+    }
 
     private fun showFederationPeers() {
         val peers = runCatching { federationIdentityService.peerTrustStore().listTrustedPeers() }
@@ -3937,12 +4330,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
 
+        OrionServiceLocator.clear(this)
+
         // Stop UI polling and both background queues with the Activity lifecycle.
         homeStatsHandler.removeCallbacks(homeStatsUpdater)
         responseExecutor.shutdownNow()
         runtimeExecutor.shutdownNow()
+        syncExecutor.shutdownNow()
         if (::orionSearchEngine.isInitialized) orionSearchEngine.close()
-        if (::nativeGgufModelGateway.isInitialized) nativeGgufModelGateway.unload()
+        // The native gateway is owned by OrionApplication and is shared with WorkManager.
+        // Activity teardown (including rotation) must not unload a process-scoped model.
         speechRecognizer?.destroy()
         speechRecognizer = null
 

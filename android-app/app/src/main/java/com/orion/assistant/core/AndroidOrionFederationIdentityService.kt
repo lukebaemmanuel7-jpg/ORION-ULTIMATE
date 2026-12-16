@@ -17,6 +17,7 @@ import java.time.Instant
  */
 class AndroidOrionFederationIdentityService(context: Context) {
     private val appContext = context.applicationContext
+    private val federationGate = AndroidOrionFederationGate(appContext)
     private val deviceIdFile = AtomicFile(File(appContext.noBackupFilesDir, DEVICE_ID_FILE))
     private val keyStore = AndroidKeystoreFederationKeyStore(appContext)
     private val peerTrustStore = AndroidKeystorePeerTrustStore(appContext)
@@ -32,6 +33,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
 
     fun loadOrCreateIdentity(displayName: String): OrionFederatedDevice =
         synchronized(PROCESS_LOCK) {
+            federationGate.requireOpen()
             // Check platform support before writing even the non-secret device ID.
             // Otherwise Android 8–11 would retain an ID without usable key material,
             // and later starts would misclassify that partial state as an existing identity.
@@ -48,19 +50,54 @@ class AndroidOrionFederationIdentityService(context: Context) {
         }
 
     fun signer(identity: OrionFederatedDevice): (ByteArray) -> ByteArray {
-        require(identity.isValid() && identity.protocolVersion == 2)
-        val pinned = keyStore.loadIdentity(identity.deviceId, identity.displayName)
-        require(
-            identity.signingKeyId == pinned.signingKeyId &&
-                identity.signingPublicKey.contentEquals(pinned.signingPublicKey) &&
-                identity.keyAgreementPublicKey.contentEquals(pinned.keyAgreementPublicKey)
-        ) { "L'identité de signature ne correspond pas aux clés Android Keystore locales." }
-        return { message -> keyStore.sign(identity.deviceId, message) }
+        return synchronized(PROCESS_LOCK) {
+            federationGate.requireOpen()
+            require(identity.isValid() && identity.protocolVersion == 2)
+            val pinned = keyStore.loadIdentity(identity.deviceId, identity.displayName)
+            require(
+                identity.signingKeyId == pinned.signingKeyId &&
+                    identity.signingPublicKey.contentEquals(pinned.signingPublicKey) &&
+                    identity.keyAgreementPublicKey.contentEquals(pinned.keyAgreementPublicKey)
+            ) { "L'identité de signature ne correspond pas aux clés Android Keystore locales." }
+            val sign: (ByteArray) -> ByteArray = { message ->
+                synchronized(PROCESS_LOCK) {
+                    // Serialize an already-issued signer with retirement. Once the
+                    // retirement gate is committed under PROCESS_LOCK, no later
+                    // signature can cross this facade boundary.
+                    federationGate.requireOpen()
+                    keyStore.sign(identity.deviceId, message)
+                }
+            }
+            sign
+        }
     }
 
-    fun signatureVerifier(): OrionSignatureVerifier = keyStore.signatureVerifier()
+    fun signatureVerifier(): OrionSignatureVerifier {
+        federationGate.requireOpen()
+        val delegate = keyStore.signatureVerifier()
+        return OrionSignatureVerifier { device, message, signature ->
+            synchronized(PROCESS_LOCK) {
+                runCatching {
+                    federationGate.requireOpen()
+                    delegate.verify(device, message, signature)
+                }.getOrDefault(false)
+            }
+        }
+    }
 
-    fun peerTrustStore(): AndroidKeystorePeerTrustStore = peerTrustStore
+    fun peerTrustStore(): AndroidKeystorePeerTrustStore {
+        federationGate.requireOpen()
+        return peerTrustStore
+    }
+
+    /** Internal retirement hook: persists the local fail-closed federation gate. */
+    internal fun blockFederationForRetirement(): Boolean = synchronized(PROCESS_LOCK) {
+        // The same process lock guards facade operations and previously-issued
+        // signer/verifier closures. Persisting the gate while holding it gives
+        // retirement a linearization point: operations already inside finish
+        // first; operations arriving afterwards observe the durable block.
+        federationGate.block()
+    }
 
     /** Android-owned monotonic manifest anchor; root pinning still requires explicit approval. */
     fun authorityManifestAnchor(): AndroidKeystoreAuthorityManifestAnchor =
@@ -73,6 +110,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
         event: OrionFederationRevocation,
         issuerHasRevocationAuthority: (OrionFederatedDevice) -> Boolean
     ): OrionRevocationApplyResult {
+        if (runCatching { federationGate.requireOpen() }.isFailure) return OrionRevocationApplyResult.REJECTED
         val applied = peerTrustStore.verifyAndApplyFederationRevocation(
             event, signatureVerifier(), issuerHasRevocationAuthority
         )
@@ -95,6 +133,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
         deviceId: String,
         explicitlyApproved: Boolean
     ): OrionRevocationApplyResult {
+        if (runCatching { federationGate.requireOpen() }.isFailure) return OrionRevocationApplyResult.REJECTED
         if (!explicitlyApproved) return OrionRevocationApplyResult.REJECTED
         val wasAlreadyRevoked = runCatching {
             peerTrustStore.listTrustedPeers().singleOrNull {
@@ -115,6 +154,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
 
     /** Retry disk cleanup only when a permanent trust tombstone already exists. */
     fun retryRevokedPeerCleanup(deviceId: String): Boolean {
+        if (runCatching { federationGate.requireOpen() }.isFailure) return false
         val tombstoned = runCatching {
             peerTrustStore.listTrustedPeers().singleOrNull {
                 it.device.deviceId == deviceId
@@ -140,7 +180,8 @@ class AndroidOrionFederationIdentityService(context: Context) {
         nextRegistryVersion: Long,
         explicitlyApproved: Boolean,
         issuedAtEpochSeconds: Long = Instant.now().epochSecond
-    ): ByteArray {
+    ): ByteArray = synchronized(PROCESS_LOCK) {
+        federationGate.requireOpen()
         require(explicitlyApproved) { "Une approbation explicite est requise pour révoquer un pair." }
         require(targetDeviceId.matches(Regex("[A-Za-z0-9._-]{8,80}")))
         require(targetSigningKeyId.matches(Regex("[a-f0-9]{64}")))
@@ -162,23 +203,32 @@ class AndroidOrionFederationIdentityService(context: Context) {
             signature = ByteArray(64)
         )
         val signature = keyStore.sign(local.deviceId, unsigned.signingPayload())
-        return OrionFederationRevocationJsonCodec.encode(unsigned.copy(signature = signature))
+        OrionFederationRevocationJsonCodec.encode(unsigned.copy(signature = signature))
     }
 
     /** Application-scoped durable outbox backed by an encrypted Android Keystore store. */
-    fun syncJournal(): OrionSyncJournal = durableSyncJournal
+    fun syncJournal(): OrionSyncJournal {
+        federationGate.requireOpen()
+        return durableSyncJournal
+    }
 
     /** Application-scoped ACK verifier with pinned identity, scoped consent and durable replay checks. */
-    fun syncAckVerifier(): OrionSyncAckVerifier =
-        AndroidOrionSyncAckVerifier(appContext, this)
+    fun syncAckVerifier(): OrionSyncAckVerifier {
+        federationGate.requireOpen()
+        return AndroidOrionSyncAckVerifier(appContext, this)
+    }
 
     /** Verifies signed Termux revocation ACKs against pinned peer identity and durable replay state. */
-    fun federationRevocationAckVerifier(): AndroidOrionFederationRevocationAckVerifier =
-        AndroidOrionFederationRevocationAckVerifier(appContext, this)
+    fun federationRevocationAckVerifier(): AndroidOrionFederationRevocationAckVerifier {
+        federationGate.requireOpen()
+        return AndroidOrionFederationRevocationAckVerifier(appContext, this)
+    }
 
     /** Dedicated encrypted outbox for explicitly approved signed peer-revocation events. */
-    fun federationRevocationOutbox(): OrionFederationRevocationOutbox =
-        durableFederationRevocationOutbox
+    fun federationRevocationOutbox(): OrionFederationRevocationOutbox {
+        federationGate.requireOpen()
+        return durableFederationRevocationOutbox
+    }
 
     /** Persist an approved event without sending it or creating any new identity material. */
     fun enqueueFederationRevocation(
@@ -187,6 +237,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
         explicitlyApproved: Boolean,
         nowEpochSeconds: Long = Instant.now().epochSecond
     ): OrionFederationRevocationOutboxResult {
+        federationGate.requireOpen()
         val local = existingIdentity()
             ?: return OrionFederationRevocationOutboxResult.INVALID
         val event = runCatching { OrionFederationRevocationJsonCodec.decode(rawEvent) }
@@ -217,6 +268,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
     fun federationRevocationDeliveryCoordinator(
         transport: OrionFederationRevocationTransport
     ): OrionFederationRevocationDeliveryCoordinator {
+        federationGate.requireOpen()
         val local = existingIdentity()
             ?: throw IllegalStateException("Identité fédérée locale absente.")
         return OrionFederationRevocationDeliveryCoordinator(
@@ -228,7 +280,10 @@ class AndroidOrionFederationIdentityService(context: Context) {
     }
 
     /** Construct the durable payload/journal coordinator for the Android sync worker. */
-    fun syncOutbox(): OrionSyncOutbox = durableSyncOutbox
+    fun syncOutbox(): OrionSyncOutbox {
+        federationGate.requireOpen()
+        return durableSyncOutbox
+    }
 
     fun createPairingInvitation(displayName: String): OrionPairingInvitation =
         OrionPairingInvitation.create(loadOrCreateIdentity(displayName), Instant.now())
@@ -237,14 +292,17 @@ class AndroidOrionFederationIdentityService(context: Context) {
         invitation: OrionPairingInvitation,
         challenge: OrionPairingChallenge,
         explicitlyApproved: Boolean
-    ): OrionPairingResult = OrionPairingProtocol.verify(
+    ): OrionPairingResult {
+        federationGate.requireOpen()
+        return OrionPairingProtocol.verify(
         invitation = invitation,
         challenge = challenge,
         now = Instant.now(),
         verifier = signatureVerifier(),
         trustStore = peerTrustStore,
         explicitApproval = explicitlyApproved
-    )
+        )
+    }
 
     fun grantPeerSyncAccess(
         deviceId: String,
@@ -253,10 +311,13 @@ class AndroidOrionFederationIdentityService(context: Context) {
         allowedDomains: Set<String>,
         explicitlyApproved: Boolean,
         authorizationTtlSeconds: Long = 90L * 24L * 60L * 60L
-    ): Boolean = peerTrustStore.grantSyncAccess(
+    ): Boolean {
+        federationGate.requireOpen()
+        return peerTrustStore.grantSyncAccess(
         deviceId, signingKeyId, permissions, allowedDomains, explicitlyApproved,
         authorizationTtlSeconds
-    )
+        )
+    }
 
     /**
      * Execute one bounded transport operation while holding the trust-registry
@@ -267,7 +328,10 @@ class AndroidOrionFederationIdentityService(context: Context) {
         permission: String,
         domain: String,
         operation: () -> T
-    ): T? = peerTrustStore.withAuthorizedPeer(peerIdentity, permission, domain, operation)
+    ): T? {
+        federationGate.requireOpen()
+        return peerTrustStore.withAuthorizedPeer(peerIdentity, permission, domain, operation)
+    }
 
     /** Re-checks the pinned key material and scoped consent immediately before a sync operation. */
     fun isPeerAuthorizedForSync(
@@ -275,6 +339,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
         permission: String,
         domain: String
     ): Boolean {
+        if (runCatching { federationGate.requireOpen() }.isFailure) return false
         if (!peerIdentity.isValid() ||
             permission !in setOf("sync:read", "sync:write") ||
             domain !in setOf("KNOWLEDGE", "DOCUMENT", "TASK")) return false
@@ -304,7 +369,8 @@ class AndroidOrionFederationIdentityService(context: Context) {
         senderDeviceId: String,
         recipientDeviceId: String,
         keyVersion: Int
-    ): ByteArray {
+    ): ByteArray = synchronized(PROCESS_LOCK) {
+        federationGate.requireOpen()
         require(localIdentity.isValid() && peerIdentity.isValid())
         require(localIdentity.deviceId != peerIdentity.deviceId)
         val localPinnedIdentity = keyStore.loadIdentity(
@@ -333,22 +399,81 @@ class AndroidOrionFederationIdentityService(context: Context) {
         ) {
             "L'identité cryptographique du pair diffère de celle qui a été approuvée."
         }
-        return keyStore.deriveSyncKey(
+        keyStore.deriveSyncKey(
             localIdentity, trustedIdentity, senderDeviceId, recipientDeviceId, keyVersion
         )
     }
 
     fun signingKeyHardwareBacked(identity: OrionFederatedDevice): Boolean =
-        keyStore.signingKeyHardwareBacked(identity.deviceId)
+        synchronized(PROCESS_LOCK) {
+            federationGate.requireOpen()
+            keyStore.signingKeyHardwareBacked(identity.deviceId)
+        }
 
     fun agreementKeyHardwareBacked(identity: OrionFederatedDevice): Boolean =
-        keyStore.agreementKeyHardwareBacked(identity.deviceId)
+        synchronized(PROCESS_LOCK) {
+            federationGate.requireOpen()
+            keyStore.agreementKeyHardwareBacked(identity.deviceId)
+        }
 
     /** Loads existing local identity keys without creating or rotating any identity material. */
-    fun existingIdentity(): OrionFederatedDevice? = runCatching {
-        val deviceId = existingDeviceId() ?: return@runCatching null
-        keyStore.loadIdentity(deviceId, "ORION")
-    }.getOrNull()
+    fun existingIdentity(): OrionFederatedDevice? = synchronized(PROCESS_LOCK) {
+        runCatching {
+            federationGate.requireOpen()
+            val deviceId = existingDeviceId() ?: return@runCatching null
+            keyStore.loadIdentity(deviceId, "ORION")
+        }.getOrNull()
+    }
+
+    /** Keystore-only primitive; caller must journal and block federation before use. */
+    internal fun deleteIdentityKeyMaterial(deviceId: String): Boolean =
+        synchronized(PROCESS_LOCK) {
+            require(DEVICE_ID.matches(deviceId))
+            keyStore.deleteIdentityKeyMaterial(deviceId)
+        }
+
+    internal fun hasIdentityKeyMaterial(deviceId: String): Boolean =
+        synchronized(PROCESS_LOCK) { keyStore.hasIdentityKeyMaterial(deviceId) }
+
+    internal fun isFederationBlockedForRetirement(): Boolean =
+        runCatching { federationGate.isBlocked() }.getOrDefault(false)
+
+    /** Retirement-only barrier for facade operations serialized by PROCESS_LOCK. */
+    internal fun awaitFederationIdleForRetirement(): Boolean = synchronized(PROCESS_LOCK) {
+        runCatching { federationGate.isBlocked() }.getOrDefault(false)
+    }
+
+    /** Delete the device ID and AtomicFile backup only after federation is durably blocked. */
+    internal fun deleteDeviceIdForRetirement(expectedDeviceId: String): Boolean =
+        synchronized(PROCESS_LOCK) {
+            require(DEVICE_ID.matches(expectedDeviceId))
+            if (!federationGate.isBlocked()) return@synchronized false
+            val current = runCatching { existingDeviceId() }.getOrNull()
+            if (current != null && current != expectedDeviceId) return@synchronized false
+            runCatching {
+                val base = deviceIdFile.baseFile
+                listOf(base, File(base.absolutePath + ".bak"), File(base.absolutePath + ".new"))
+                    .forEach { file ->
+                        if (Files.exists(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                            require(Files.isRegularFile(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                                "Chemin d'identité fédérée non sûr pendant le retrait."
+                            }
+                            require(file.delete() ||
+                                !Files.exists(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                                "Suppression du fichier d'identité fédérée impossible."
+                            }
+                        }
+                    }
+                !hasExistingIdentityFile()
+            }.getOrDefault(false)
+        }
+
+    /** Supported entry point; destructive work still requires the exact confirmation phrase. */
+    fun identityRetirementCoordinator(): OrionIdentityRetirementCoordinator =
+        OrionIdentityRetirementCoordinator(
+            appContext,
+            AndroidOrionIdentityRetirementBackend(appContext, this)
+        )
 
     /** Returns the provisioned local device ID without creating or rotating identity material. */
     fun existingDeviceId(): String? = synchronized(PROCESS_LOCK) {
@@ -366,7 +491,21 @@ class AndroidOrionFederationIdentityService(context: Context) {
 
     private fun hasExistingIdentityFile(): Boolean {
         val base = deviceIdFile.baseFile
-        return base.exists() || File(base.absolutePath + ".bak").exists()
+        val backup = File(base.absolutePath + ".bak")
+        val pending = File(base.absolutePath + ".new")
+        // An interrupted AtomicFile write is not equivalent to an absent identity.
+        // Treat it as existing so reads fail closed and identity creation cannot
+        // silently mint a second device ID over recoverable state.
+        if (Files.exists(pending.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            throw IllegalStateException("Écriture de l'identité fédérée interrompue; récupération requise.")
+        }
+        val baseExists = Files.exists(base.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        val backupExists = Files.exists(backup.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        require((!baseExists || Files.isRegularFile(base.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) &&
+            (!backupExists || Files.isRegularFile(backup.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))) {
+            "Fichier d'identité ORION non sûr."
+        }
+        return baseExists || backupExists
     }
 
     private fun loadOrCreateDeviceId(): String {
@@ -399,7 +538,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
     }
 
     companion object {
-        private val PROCESS_LOCK = Any()
+        private val PROCESS_LOCK = OrionFederationProcessLock.LOCK
         private const val DEVICE_ID_FILE = "orion-federation-device-id"
         private val DEVICE_ID = Regex("[A-Za-z0-9._-]{8,80}")
     }

@@ -26,12 +26,14 @@ import javax.crypto.spec.GCMParameterSpec
  */
 class AndroidKeystoreAuthenticatedReplayStore(context: Context) : OrionAuthenticatedReplayStore {
     private val file = AtomicFile(context.applicationContext.noBackupFilesDir.resolve(FILE_NAME))
+    private val federationGate = AndroidOrionFederationGate(context)
 
     override fun acceptAuthenticated(
         sessionId: String,
         sequence: Long,
         fingerprintSha256: String
-    ): Boolean = synchronized(LOCK) {
+    ): Boolean = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         if (!SESSION.matches(sessionId) || sequence < 0L ||
             !HASH.matches(fingerprintSha256)) return@synchronized false
         runCatching {
@@ -63,7 +65,8 @@ class AndroidKeystoreAuthenticatedReplayStore(context: Context) : OrionAuthentic
      * durable outbox. This is storage hygiene; authorization is enforced by the
      * trust registry before every transfer and ACK acceptance.
      */
-    fun invalidateSessions(sessionIds: Set<String>): Boolean = synchronized(LOCK) {
+    fun invalidateSessions(sessionIds: Set<String>): Boolean = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         if (sessionIds.isEmpty()) return@synchronized true
         if (sessionIds.any { !SESSION.matches(it) }) return@synchronized false
         runCatching {
@@ -198,7 +201,6 @@ class AndroidKeystoreAuthenticatedReplayStore(context: Context) : OrionAuthentic
     }
 
     companion object {
-        private val LOCK = Any()
         private val random = SecureRandom()
         private val MAGIC = "ORION-ACK-REPLAY-V1".toByteArray(StandardCharsets.US_ASCII)
         private const val FILE_NAME = "orion-sync-ack-replay.enc"

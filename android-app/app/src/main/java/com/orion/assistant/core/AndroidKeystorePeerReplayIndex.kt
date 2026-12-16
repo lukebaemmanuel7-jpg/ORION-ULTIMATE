@@ -26,8 +26,10 @@ import javax.crypto.spec.GCMParameterSpec
  */
 internal class AndroidKeystorePeerReplayIndex(context: Context) {
     private val file = AtomicFile(context.applicationContext.noBackupFilesDir.resolve(FILE_NAME))
+    private val federationGate = AndroidOrionFederationGate(context)
 
-    fun record(peerId: String, sessionId: String): Boolean = synchronized(LOCK) {
+    fun record(peerId: String, sessionId: String): Boolean = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         if (!DEVICE_ID.matches(peerId) || !SESSION.matches(sessionId)) return@synchronized false
         runCatching {
             val state = read()
@@ -41,13 +43,15 @@ internal class AndroidKeystorePeerReplayIndex(context: Context) {
         }.getOrDefault(false)
     }
 
-    fun sessionsFor(peerId: String): Set<String>? = synchronized(LOCK) {
+    fun sessionsFor(peerId: String): Set<String>? = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         if (!DEVICE_ID.matches(peerId)) return@synchronized null
         runCatching { read()[peerId]?.toSet() ?: emptySet() }.getOrNull()
     }
 
     /** Remove ownership only after the corresponding replay windows were purged. */
-    fun forget(peerId: String): Boolean = synchronized(LOCK) {
+    fun forget(peerId: String): Boolean = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         if (!DEVICE_ID.matches(peerId)) return@synchronized false
         runCatching {
             val state = read()
@@ -157,7 +161,6 @@ internal class AndroidKeystorePeerReplayIndex(context: Context) {
     }.generateKey()
 
     companion object {
-        private val LOCK = Any()
         private val random = SecureRandom()
         private val MAGIC = "ORION-PEER-REPLAY-V1".toByteArray(StandardCharsets.US_ASCII)
         private const val FILE_NAME = "orion-sync-peer-replay-index.enc"

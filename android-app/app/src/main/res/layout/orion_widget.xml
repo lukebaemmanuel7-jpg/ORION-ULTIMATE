@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="12dp"
+    android:background="@drawable/orion_widget_bg"
+    android:gravity="center">
+
+    <ImageView
+        android:id="@+id/widget_orb"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
+        android:src="@drawable/orion_orb"
+        android:contentDescription="@string/orion_widget_accessibility" />
+
+    <TextView
+        android:id="@+id/widget_title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="@string/orion_widget_title"
+        android:textColor="#7ee0f1"
+        android:textSize="12sp"
+        android:letterSpacing="0.15"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/widget_time"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:text="--:--"
+        android:textColor="#00beff"
+        android:textSize="22sp"
+        android:fontFamily="sans-serif-light" />
+
+    <TextView
+        android:id="@+id/widget_status"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="@string/orion_widget_status_unknown"
+        android:textColor="#ffd166"
+        android:textSize="10sp" />
+
+</LinearLayout>

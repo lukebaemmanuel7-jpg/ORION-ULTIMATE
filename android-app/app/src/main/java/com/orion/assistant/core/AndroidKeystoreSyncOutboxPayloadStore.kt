@@ -31,13 +31,20 @@ import javax.crypto.spec.GCMParameterSpec
 class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxPayloadStore {
     private val appContext = context.applicationContext
     private val directory = File(appContext.noBackupFilesDir, DIRECTORY_NAME)
+    private val federationGate = AndroidOrionFederationGate(context)
 
     init {
-        ensureDirectory()
+        // Directory creation is persistent federation state. Serialize it with
+        // retirement so a constructor that passed the gate cannot recreate the
+        // outbox directory after the retirement transaction has removed it.
+        synchronized(OrionFederationProcessLock.LOCK) {
+            federationGate.requireOpen()
+            ensureDirectory()
+        }
     }
 
-    @Synchronized
-    override fun put(payload: OrionSyncOutboxPayload): Boolean = synchronized(LOCK) {
+    override fun put(payload: OrionSyncOutboxPayload): Boolean = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         runCatching {
             val snapshot = payload.detachedCopy()
             requireValid(snapshot)
@@ -81,8 +88,8 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
         }.getOrDefault(false)
     }
 
-    @Synchronized
-    override fun get(entryId: String): OrionSyncOutboxPayload? = synchronized(LOCK) {
+    override fun get(entryId: String): OrionSyncOutboxPayload? = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         getLocked(entryId)?.detachedCopy()
     }
 
@@ -122,8 +129,8 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
         }
     }
 
-    @Synchronized
-    override fun remove(entryId: String): Boolean = synchronized(LOCK) {
+    override fun remove(entryId: String): Boolean = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         runCatching {
             requireValidId(entryId)
             ensureDirectory()
@@ -137,8 +144,8 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
         }.getOrDefault(false)
     }
 
-    @Synchronized
-    override fun listIds(): Set<String> = synchronized(LOCK) {
+    override fun listIds(): Set<String> = synchronized(OrionFederationProcessLock.LOCK) {
+        federationGate.requireOpen()
         runCatching {
             ensureDirectory()
             directory.listFiles().orEmpty().mapNotNull { file ->
@@ -242,7 +249,6 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
     }
 
     companion object {
-        private val LOCK = Any()
         private val random = SecureRandom()
         private val MAGIC = "ORION-SYNC-OUTBOX-AEAD-V1".toByteArray(StandardCharsets.US_ASCII)
         private const val DIRECTORY_NAME = "orion-sync-outbox"

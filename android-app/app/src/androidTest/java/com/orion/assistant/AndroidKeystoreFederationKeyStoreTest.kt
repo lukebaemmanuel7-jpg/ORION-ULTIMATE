@@ -15,6 +15,7 @@ import java.util.UUID
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,6 +48,21 @@ class AndroidKeystoreFederationKeyStoreTest {
         val signer = first.signer(identityA)
         val message = "stable ORION identity".toByteArray()
         assertTrue(second.signatureVerifier().verify(identityA, message, signer(message)))
+    }
+
+    @Test
+    fun interruptedDeviceIdAtomicWriteFailsClosedInsteadOfMintingNewIdentity() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val base = java.io.File(context.noBackupFilesDir, "orion-federation-device-id")
+        val pending = java.io.File(base.absolutePath + ".new")
+        try {
+            pending.writeBytes(byteArrayOf(0x01, 0x02))
+            val service = AndroidOrionFederationIdentityService(context)
+            assertThrows(IllegalStateException::class.java) { service.existingDeviceId() }
+            assertThrows(IllegalStateException::class.java) { service.loadOrCreateIdentity("ORION Android") }
+        } finally {
+            pending.delete()
+        }
     }
 
     @Test

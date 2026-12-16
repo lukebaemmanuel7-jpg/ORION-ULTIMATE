@@ -1,0 +1,21 @@
+{
+  "name": "ORION — Majordome Numérique",
+  "short_name": "ORION",
+  "description": "Omniscient Responsive Information & Operations Network",
+  "start_url": "./orion-ui.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#050505",
+  "theme_color": "#00beff",
+  "lang": "fr",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Messages", "short_name": "Chat", "url": "./orion-ui.html#messages", "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Think Tank", "short_name": "Réunion", "url": "./orion-ui.html#meeting", "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }] }
+  ]
+}
