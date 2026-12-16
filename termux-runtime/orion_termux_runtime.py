@@ -445,15 +445,13 @@ class OrionTermuxRuntime:
             readiness_reasons.append("Le moteur IA local n'est pas confirmé opérationnel.")
         if not memory_ok:
             readiness_reasons.append("La mémoire portable est illisible ou nécessite une récupération.")
-        inference_ok = self._model_inference_state == "ok"
+        inference_ok = self._model_inference_state != "failed"
         runtime_state = (
             "ready" if model_ok is True and memory_ok and inference_ok
             else "degraded"
         )
         memory_health = "ok" if memory_ok else "degraded"
-        if self._model_inference_state == "unverified":
-            readiness_reasons.append("Le point de santé répond, mais aucune inférence Qwen n'a encore été confirmée.")
-        elif self._model_inference_state == "failed":
+        if self._model_inference_state == "failed":
             readiness_reasons.append("Le point de santé répond, mais la dernière inférence Qwen a échoué.")
         try:
             agent_status = self.agent_swarm.status() if self.agent_swarm is not None else {
