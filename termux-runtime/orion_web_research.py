@@ -288,6 +288,19 @@ def should_fallback_to_web(analysis, local_answer: str) -> bool:
     )
     if any(marker in query for marker in research_markers):
         return True
+    # Knowledge questions across academic and technical domains are online-first.
+    # The deterministic calculator is dispatched by CORE before this router.
+    if intent in {"explanation", "reasoning", "comparison"}:
+        return True
+    factual_question_markers = (
+        "qui a", "qui est", "qu est ce que", "que signifie", "quelle est",
+        "quel est", "quels sont", "quelles sont", "pourquoi", "comment fonctionne",
+        "comment marche", "quand a", "ou se trouve", "combien de", "definis",
+        "define", "who is", "who invented", "what is", "why does", "how does",
+        "when did", "where is",
+    )
+    if intent in {"general", "follow_up"} and any(marker in query for marker in factual_question_markers):
+        return True
     answer = normalized(local_answer)
     missing = (
         "je ne sais pas", "je n ai pas trouve", "aucune information fiable",
