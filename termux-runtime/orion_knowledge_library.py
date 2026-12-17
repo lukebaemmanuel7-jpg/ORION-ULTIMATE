@@ -1,0 +1,242 @@
+"""Portable local knowledge library and isolated private vault for ORION.
+
+Knowledge files are stored as ordinary files with provenance manifests so they
+can be exported independently of Qwen. Private documents are accepted only
+through an injected authenticated-encryption adapter; plaintext is never
+written by this module.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import stat
+import tempfile
+import zipfile
+from pathlib import Path
+from typing import Callable
+
+MAX_KNOWLEDGE_FILE_BYTES = 128 * 1024 * 1024
+ALLOWED_KNOWLEDGE_SUFFIXES = {
+    ".pdf", ".txt", ".md", ".markdown", ".docx", ".odt", ".csv", ".xlsx",
+    ".xls", ".json", ".html", ".htm", ".epub", ".rtf",
+}
+CATEGORIES = {
+    "books": "KNOWLEDGE/Books",
+    "dictionaries": "KNOWLEDGE/Dictionaries",
+    "research": "KNOWLEDGE/Research",
+    "calculations": "KNOWLEDGE/Calculations",
+    "documents": "KNOWLEDGE/Documents",
+    "french": "KNOWLEDGE/Languages/French",
+    "science": "KNOWLEDGE/Science",
+    "electronics": "KNOWLEDGE/Electronics",
+    "telecommunications": "KNOWLEDGE/Telecommunications",
+    "computer_science": "KNOWLEDGE/Computer_Science",
+}
+PRIVATE_DIRS = (
+    "PRIVATE/Profile", "PRIVATE/Preferences", "PRIVATE/Schedule",
+    "PRIVATE/Goals", "PRIVATE/Projects", "PRIVATE/Documents",
+    "PRIVATE/Secrets", "PRIVATE/Communication_Profile",
+)
+EXPORT_DIRS = ("EXPORTS/Knowledge", "EXPORTS/Private")
+
+
+def _safe_component(value: str) -> str:
+    clean = re.sub(r"[^\w .()-]", "_", str(value), flags=re.UNICODE).strip(" .")
+    clean = re.sub(r"\s+", " ", clean)[:120]
+    if not clean or clean in {".", ".."}:
+        raise ValueError("Nom de fichier invalide.")
+    return clean
+
+
+class OrionKnowledgeLibrary:
+    """Creates a portable, bounded library under <data_root>/data/library."""
+
+    def __init__(self, data_root: str | os.PathLike[str]):
+        self.data_root = Path(data_root).expanduser()
+        if self.data_root.exists() and self.data_root.is_symlink():
+            raise ValueError("La racine ORION ne peut pas être un lien symbolique.")
+        self.data_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(self.data_root, 0o700)
+        self.root = self.data_root / "data" / "library"
+        self._ensure_dir(self.root)
+        self.knowledge = self.root / "KNOWLEDGE"
+        self.private = self.root / "PRIVATE"
+        self.metadata = self.knowledge / "Metadata"
+        self._ensure_dir(self.knowledge)
+        self._ensure_dir(self.private)
+        self._ensure_dir(self.metadata)
+        for relative in CATEGORIES.values():
+            self._ensure_dir(self.root / relative)
+        for relative in PRIVATE_DIRS + EXPORT_DIRS:
+            self._ensure_dir(self.root / relative)
+
+    @staticmethod
+    def _ensure_dir(path: Path) -> None:
+        if path.exists():
+            if path.is_symlink() or not path.is_dir():
+                raise ValueError("Répertoire ORION non sûr.")
+        else:
+            path.mkdir(parents=True, mode=0o700)
+        os.chmod(path, 0o700)
+
+    def _category_dir(self, category: str) -> Path:
+        key = str(category).strip().casefold()
+        if key not in CATEGORIES:
+            raise ValueError("Catégorie de bibliothèque inconnue.")
+        target = self.root / CATEGORIES[key]
+        self._ensure_dir(target)
+        if not target.resolve().is_relative_to(self.knowledge.resolve()):
+            raise ValueError("La catégorie sort de la bibliothèque KNOWLEDGE.")
+        return target
+
+    @staticmethod
+    def _read_regular_file(source: Path, limit: int) -> bytes:
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+        fd = os.open(source, flags)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
+                raise ValueError("Fichier non régulier ou taille dépassée.")
+            chunks, total = [], 0
+            while True:
+                part = os.read(fd, min(1024 * 1024, limit + 1 - total))
+                if not part:
+                    break
+                chunks.append(part)
+                total += len(part)
+                if total > limit:
+                    raise ValueError("Fichier trop volumineux.")
+            if total != info.st_size:
+                raise ValueError("Le fichier a changé pendant sa lecture.")
+            return b"".join(chunks)
+        finally:
+            os.close(fd)
+
+    @staticmethod
+    def _atomic_write(destination: Path, payload: bytes, mode: int = 0o600) -> None:
+        if destination.exists() and (destination.is_symlink() or not destination.is_file()):
+            raise ValueError("Destination de bibliothèque non sûre.")
+        fd, temporary = tempfile.mkstemp(prefix=".orion-library-", dir=destination.parent)
+        try:
+            os.fchmod(fd, mode)
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(payload)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, destination)
+            os.chmod(destination, mode)
+            directory_fd = os.open(destination.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+
+    def import_knowledge_file(self, source: str | os.PathLike[str], *,
+                              category: str = "documents",
+                              display_name: str | None = None,
+                              provenance: str = "user_import") -> dict:
+        path = Path(source).expanduser()
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("Le document source doit être un fichier régulier.")
+        original_name = _safe_component(display_name or path.name)
+        suffix = Path(original_name).suffix.casefold()
+        if suffix not in ALLOWED_KNOWLEDGE_SUFFIXES:
+            raise ValueError("Format documentaire non pris en charge par la bibliothèque.")
+        raw = self._read_regular_file(path, MAX_KNOWLEDGE_FILE_BYTES)
+        digest = hashlib.sha256(raw).hexdigest()
+        directory = self._category_dir(category)
+        stored_name = f"{digest[:16]}-{original_name}"
+        destination = directory / stored_name
+        duplicate = destination.exists()
+        if not duplicate:
+            self._atomic_write(destination, raw)
+        metadata = {
+            "schema": "ORION-KNOWLEDGE-FILE-V1",
+            "sha256": digest,
+            "size_bytes": len(raw),
+            "file_name": stored_name,
+            "display_name": original_name,
+            "category": category,
+            "provenance": str(provenance)[:240],
+            "format": suffix.lstrip("."),
+        }
+        sidecar = self.metadata / f"{digest}.json"
+        encoded = (json.dumps(metadata, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
+        if not sidecar.exists():
+            self._atomic_write(sidecar, encoded)
+        return {**metadata, "path": str(destination), "duplicate": duplicate}
+
+    def store_private_encrypted_blob(self, name: str, plaintext: bytes, *,
+                                     encryptor: Callable[[bytes], bytes],
+                                     category: str = "Documents") -> dict:
+        """Store private material only after authenticated encryption by CORE."""
+        if not callable(encryptor) or not isinstance(plaintext, bytes) or not plaintext:
+            raise ValueError("Chiffrement et contenu privé valides obligatoires.")
+        if len(plaintext) > MAX_KNOWLEDGE_FILE_BYTES:
+            raise ValueError("Document privé trop volumineux.")
+        encrypted = encryptor(plaintext)
+        if not isinstance(encrypted, bytes) or not encrypted or len(encrypted) > MAX_KNOWLEDGE_FILE_BYTES + 4096:
+            raise ValueError("L'adaptateur de chiffrement n'a pas produit un blob valide.")
+        safe_name = _safe_component(name)
+        target_dir = self.private / category
+        self._ensure_dir(target_dir)
+        if not target_dir.resolve().is_relative_to(self.private.resolve()):
+            raise ValueError("Destination privée invalide.")
+        digest = hashlib.sha256(encrypted).hexdigest()
+        destination = target_dir / f"{digest[:16]}-{safe_name}.orionenc"
+        if not destination.exists():
+            self._atomic_write(destination, encrypted)
+        return {"stored": True, "encrypted": True, "sha256": digest,
+                "size_bytes": len(encrypted), "path": str(destination)}
+
+    def export_knowledge(self, destination: str | os.PathLike[str]) -> dict:
+        """Export KNOWLEDGE only; PRIVATE is structurally excluded."""
+        target = Path(destination).expanduser()
+        if target.exists() and (target.is_symlink() or not target.is_file()):
+            raise ValueError("Destination d'export non sûre.")
+        target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        files = []
+        manifest = {"schema": "ORION-KNOWLEDGE-EXPORT-V1", "files": files}
+        temporary = target.with_name(target.name + ".tmp")
+        if temporary.exists():
+            temporary.unlink()
+        try:
+            with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                for path in sorted(self.knowledge.rglob("*")):
+                    if path.is_symlink():
+                        raise ValueError("Lien symbolique interdit dans l'export.")
+                    if not path.is_file():
+                        continue
+                    resolved = path.resolve(strict=True)
+                    if not resolved.is_relative_to(self.knowledge.resolve()):
+                        raise ValueError("Fichier hors de KNOWLEDGE.")
+                    relative = path.relative_to(self.knowledge).as_posix()
+                    raw = self._read_regular_file(path, MAX_KNOWLEDGE_FILE_BYTES)
+                    digest = hashlib.sha256(raw).hexdigest()
+                    archive.writestr("KNOWLEDGE/" + relative, raw)
+                    files.append({"path": relative, "sha256": digest, "size_bytes": len(raw)})
+                archive.writestr(
+                    "MANIFEST.json",
+                    json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2),
+                )
+            os.chmod(temporary, 0o600)
+            os.replace(temporary, target)
+        finally:
+            if temporary.exists():
+                temporary.unlink()
+        return {"path": str(target), "file_count": len(files),
+                "includes_private": False, "manifest": manifest}
+
+    def status(self) -> dict:
+        count = sum(1 for path in self.knowledge.rglob("*") if path.is_file() and not path.is_symlink())
+        return {
+            "available": True, "root": str(self.root), "knowledge_files": count,
+            "knowledge_categories": sorted(CATEGORIES),
+            "private_separated": self.private.is_dir(),
+            "private_plaintext_import": False, "export_format": "zip+manifest",
+        }
