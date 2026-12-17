@@ -672,6 +672,8 @@ class RuntimeIntegrationTests(unittest.TestCase):
             # runtime memory until the user explicitly selects it.
             self.assertEqual(0, runtime.memory.count("DOCUMENT"))
             self.assertEqual(0, runtime.save_document_chunks(["unknown-chunk-id"]))
+            self.assertEqual(0, runtime.save_document_chunks(None))
+            self.assertEqual(0, runtime.save_document_chunks(result.chunks[0].id))
             self.assertEqual(1, runtime.save_document_chunks([result.chunks[0].id]))
             self.assertEqual(1, runtime.memory.count("DOCUMENT"))
             # Re-saving the same fragment is idempotent and never duplicates it.
