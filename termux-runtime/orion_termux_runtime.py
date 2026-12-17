@@ -1053,7 +1053,14 @@ class OrionTermuxRuntime:
         )
         answer_text = (str(answer).strip()[:6_000] or "La vérification finale n'a produit aucune réponse.") + citations
         candidates = []
-        for item in selected:
+        risk_level = getattr(getattr(offline_analysis, "risk", None), "value", "none")
+        query_tokens = set(re.findall(r"[a-z0-9]+", response.query.casefold()))
+        personal_markers = {
+            "moi", "mon", "ma", "mes", "adresse", "secret", "compte",
+            "identifiant", "telephone", "numero", "passe", "horaire", "emploi",
+        }
+        safe_to_propose = risk_level not in {"sensitive", "external_side_effect", "destructive"} and not (query_tokens & personal_markers)
+        for item in selected if safe_to_propose else ():
             if getattr(item, "relevance", 0.0) < 0.45:
                 continue
             fingerprint = getattr(item, "fingerprint", "")
