@@ -153,7 +153,7 @@ def analyze(text: str, previous_user_text: str | None = None, previous_assistant
         intent = Intent.STATUS
     elif is_follow_up:
         intent = Intent.FOLLOW_UP
-    elif has("raisonne", "raisonnement", "preuve", "demontrer", "etape par etape", "reason step by step", "why"):
+    elif has("raisonne", "raisonnement", "preuve", "demontrer", "etape par etape", "reason step by step", "why", "pourquoi"):
         intent = Intent.REASONING
     elif has("explique", "definition", "qu est ce que", "que sais tu de", "quelle info possedes tu", "quelles informations possedes tu", "quelle information possedes tu", "quelle information as tu sur", "what information do you have about", "comment fonctionne", "how does", "explain", "what is"):
         intent = Intent.EXPLANATION
@@ -296,6 +296,27 @@ class ConversationSession:
             raise ValueError("Invalid context bound.")
         lines = [("Utilisateur" if role == "user" else "ORION") + ": " + text for role, text in self.turns[-8:]]
         return "\n".join(lines)[-max_chars:]
+
+
+def reasoning_budget(analysis) -> dict:
+    """Budget compact calculé depuis l'analyse conversationnelle existante."""
+    structured = ("architecture", "capacites", "fonctionnement", "composants", "role", "comment es tu construit")
+    careful = {Intent.REASONING, Intent.CODING, Intent.PLANNING, Intent.COMPARISON, Intent.SUMMARIZATION}
+    if any(marker in analysis.normalized for marker in structured):
+        values = (4800, 500, 500, 2, 192)
+    elif analysis.intent in careful or len(analysis.resolved_text) > 700:
+        values = (4200, 450, 400, 2, 160)
+    else:
+        values = (3000, 300, 250, 1, 128)
+    prompt, history, memory, items, output = values
+    return {"prompt_chars": prompt, "conversation_chars": history,
+            "memory_chars": memory, "memory_items": items,
+            "response_tokens": output,
+            "system_instruction": (
+                "Réponds à la demande sans digression. Reste bref si elle est simple; "
+                "approfondis si elle l'exige. N'invente rien. Distingue les faits "
+                "des suppositions et indique clairement tes limites."
+            )}
 
 
 def build_prompt(
