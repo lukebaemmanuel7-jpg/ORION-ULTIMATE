@@ -97,7 +97,10 @@ class WebResearchTests(unittest.TestCase):
                 return Response()
 
         opener = Opener()
-        provider = GoogleCustomSearchProvider("test-key", "test-cx", opener=opener)
+        now = [10.0]
+        provider = GoogleCustomSearchProvider(
+            "test-key", "test-cx", opener=opener, clock=lambda: now[0]
+        )
         hits = provider.search("5G networks", 3)
         self.assertEqual(1, len(hits))
         self.assertEqual("google-custom-search", hits[0].provider_id)
@@ -107,6 +110,10 @@ class WebResearchTests(unittest.TestCase):
         self.assertEqual(6.0, opener.timeout)
         with self.assertRaises(ValueError):
             provider.search("5G", 6)
+        with self.assertRaises(RuntimeError):
+            provider.search("5G networks", 3)
+        now[0] += 1.5
+        self.assertEqual(1, len(provider.search("5G networks", 3)))
 
     def test_institutional_sources_rank_above_general_results(self):
         self.assertEqual("institutional", source_tier("https://www.itu.int/5g"))
