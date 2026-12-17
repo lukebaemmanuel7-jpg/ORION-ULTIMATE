@@ -10,9 +10,10 @@ Ces capacités appartiennent au CORE et restent indépendantes de Qwen.
 2. Calcul simple, déterministe et vérifiable : calcul local.
 3. Question de connaissance, scientifique, technique ou spécialisée : Internet prioritaire.
 4. Internet indisponible : consulter KNOWLEDGE avant de solliciter Qwen comme moteur de formulation.
-5. Qwen hors service : utiliser uniquement une méthode déterministe ou une réponse documentaire directement étayée; sinon annoncer la limite.
-6. Sources contradictoires : comparer affirmations, dates, contexte, méthodes et provenance; exposer le désaccord sans fabriquer de consensus.
-7. Recherche bornée : un fournisseur, cinq résultats maximum, trois extraits maximum pour la synthèse, délais bornés et arrêt sans boucle de recherche.
+5. Sans référence locale, Qwen n'est autorisé en secours que pour une explication élémentaire, courte et stable; la réponse est explicitement marquée comme non vérifiée. Les raisonnements avancés et sujets incertains ne sont pas forcés dans le petit modèle.
+6. Qwen hors service : utiliser uniquement une méthode déterministe ou une réponse documentaire directement étayée; sinon annoncer la limite.
+7. Sources contradictoires : comparer affirmations, dates, contexte, méthodes et provenance; exposer le désaccord sans fabriquer de consensus.
+8. Recherche bornée : un fournisseur, cinq résultats maximum, trois extraits maximum pour la synthèse, délais bornés et arrêt sans boucle de recherche.
 
 Qwen aide à comprendre et formuler les éléments récupérés; il n'est pas l'autorité qui certifie la vérité.
 
