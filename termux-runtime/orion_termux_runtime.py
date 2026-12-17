@@ -639,6 +639,18 @@ class OrionTermuxRuntime:
             self._save_turns(text, response, save_conversation)
             return response
 
+        # Explicit research/freshness requests go online first; do not spend a
+        # local Qwen turn before invoking the bounded search pipeline.
+        if should_fallback_to_web(analysis, ""):
+            try:
+                response = self.answer_web_research(request)
+            except Exception as exc:
+                _log_runtime_exception(exc)
+                response = "La recherche Web n'a pas pu être menée à bien. Aucune réponse non vérifiée ne sera présentée."
+            self.dialogue.complete(response)
+            self._save_turns(text, response, save_conversation)
+            return response
+
         memory_warning = ""
         try:
             memories = self.memory.search_context(
