@@ -41,11 +41,17 @@ ajoutés depuis des sources légalement réutilisables ou des fichiers fournis p
 L'import explicite d'un document archive l'original et indexe les passages extraits lorsque
 l'adaptateur le permet. Les fichiers de plus de 12 Mio peuvent être archivés intégralement, mais
 l'indexation Termux reste limitée à 12 Mio par import dans cette première intégration. Les calculs
-arithmétiques simples sont évalués localement et archivés. Les extraits des trois meilleurs résultats
-Web sont conservés comme candidats avec leur provenance; jusqu'à cinq résultats pertinents peuvent
-être ajoutés à la mémoire de connaissances. Les connaissances tirées d'une conversation ne sont
-enregistrées que si l'utilisateur les approuve explicitement; les conversations brutes ne sont pas
-aspirées.
+arithmétiques simples sont évalués localement et archivés.
+
+Les résultats Web ne sont jamais enregistrés automatiquement par défaut. Après une recherche, le
+CORE compare les empreintes des résultats à KNOWLEDGE et à la mémoire documentaire. Si des extraits
+nouveaux et suffisamment pertinents sont détectés, ORION demande l'autorisation avant d'archiver les
+sources et un dossier de recherche comprenant la synthèse, les extraits, les URL, les fournisseurs,
+les dates disponibles et les empreintes. Un refus ne crée aucun enregistrement. Les propositions
+liées à des requêtes personnelles ou sensibles sont écartées. Les dossiers signalent explicitement
+qu'ils contiennent des extraits et non les pages Web complètes. Les connaissances tirées d'une
+conversation ne sont enregistrées que si l'utilisateur les approuve explicitement; les conversations
+brutes ne sont pas aspirées.
 
 La bibliothèque est indépendante de Qwen, du code et des versions d'ORION.
 Son export ZIP comprend un manifeste et exclut toujours PRIVATE. Un import de cet export
