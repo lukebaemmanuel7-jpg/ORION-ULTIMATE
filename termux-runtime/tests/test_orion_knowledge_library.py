@@ -45,6 +45,38 @@ class KnowledgeLibraryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 library.import_knowledge_file(link)
 
+    def test_knowledge_export_can_be_imported_and_verified_on_another_orion(self):
+        with tempfile.TemporaryDirectory() as root:
+            source_library = OrionKnowledgeLibrary(Path(root) / "source")
+            source = Path(root) / "calculus.txt"
+            source.write_text("Une dérivée mesure un taux de variation.", encoding="utf-8")
+            source_library.import_knowledge_file(source, category="books")
+            bundle = Path(root) / "knowledge.zip"
+            source_library.export_knowledge(bundle)
+            destination_library = OrionKnowledgeLibrary(Path(root) / "destination")
+            result = destination_library.import_knowledge_export(bundle)
+            self.assertEqual(2, result["imported"])
+            restored = list((destination_library.knowledge / "Books").glob("*.txt"))
+            self.assertEqual(1, len(restored))
+            self.assertIn("taux de variation", restored[0].read_text(encoding="utf-8"))
+
+    def test_knowledge_import_rejects_path_traversal(self):
+        with tempfile.TemporaryDirectory() as root:
+            bundle = Path(root) / "malicious.zip"
+            payload = b"outside"
+            manifest = {
+                "schema": "ORION-KNOWLEDGE-EXPORT-V1",
+                "files": [{"path": "../escape.txt", "sha256": hashlib.sha256(payload).hexdigest(),
+                           "size_bytes": len(payload)}],
+            }
+            with zipfile.ZipFile(bundle, "w") as archive:
+                archive.writestr("MANIFEST.json", json.dumps(manifest))
+                archive.writestr("KNOWLEDGE/../escape.txt", payload)
+            library = OrionKnowledgeLibrary(Path(root) / "destination")
+            with self.assertRaises(ValueError):
+                library.import_knowledge_export(bundle)
+            self.assertFalse((Path(root) / "escape.txt").exists())
+
     def test_private_import_requires_encryptor_and_stores_ciphertext_only(self):
         with tempfile.TemporaryDirectory() as root:
             library = OrionKnowledgeLibrary(root)
