@@ -996,6 +996,35 @@ class OrionTermuxRuntime:
     def save_research_result(self, result) -> bool:
         return self.memory.remember_web_research(result, explicitly_selected=True)
 
+    def archive_private_document(self, file_path: str | os.PathLike[str], *,
+                                category: str = "Documents") -> dict:
+        """Encrypt a user-selected private file with the unlocked ORION AES-GCM keyring."""
+        if self.memory_cipher is None or not getattr(self.memory_cipher, "unlocked", False):
+            raise PermissionError("Déverrouillez le chiffrement privé ORION avant l'import.")
+        path = Path(file_path).expanduser()
+        raw = self.knowledge_library._read_regular_file(path, 32 * 1024 * 1024)
+        return self.knowledge_library.store_private_encrypted_blob(
+            path.name, raw, encryptor=self.memory_cipher.encrypt_archive_blob,
+            category=category,
+        )
+
+    def read_private_document(self, encrypted_path: str | os.PathLike[str]) -> bytes:
+        """Decrypt only an explicitly selected encrypted file inside PRIVATE."""
+        if self.memory_cipher is None or not getattr(self.memory_cipher, "unlocked", False):
+            raise PermissionError("Déverrouillez le chiffrement privé ORION avant la lecture.")
+        path = Path(encrypted_path).expanduser()
+        if path.is_symlink() or path.suffix != ".orionenc":
+            raise ValueError("Document privé chiffré invalide.")
+        if not path.resolve(strict=True).is_relative_to(self.knowledge_library.private.resolve()):
+            raise PermissionError("Le document sélectionné n'appartient pas au coffre PRIVATE.")
+        envelope = self.knowledge_library._read_regular_file(path, 32 * 1024 * 1024 + 4096)
+        return self.memory_cipher.decrypt_archive_blob(envelope)
+
+    def export_private_encrypted(self, destination: str | os.PathLike[str]) -> dict:
+        if self.memory_cipher is None or not getattr(self.memory_cipher, "unlocked", False):
+            raise PermissionError("Déverrouillez le chiffrement privé ORION avant l'export.")
+        return self.knowledge_library.export_private_encrypted(destination)
+
     def archive_knowledge_file(self, file_path: str | os.PathLike[str], *,
                               category: str = "books", allow_ocr: bool = False) -> dict:
         """Archive a complete selected book/document; index text when within parser bounds."""
