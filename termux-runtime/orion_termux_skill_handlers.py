@@ -42,15 +42,7 @@ def build_default_skill_handlers(runtime) -> dict:
         )[:1_100]
 
     def web_search(args):
-        execution = runtime.search_web(args["query"])
-        response = getattr(execution, "response", None)
-        results = getattr(response, "results", ())
-        if not results:
-            return "Aucun résultat Web exploitable. Aucune donnée n'a été enregistrée."
-        return "\n".join(
-            f"{item.title}: {item.snippet[:180]} ({item.canonical_url})"
-            for item in results[:4]
-        )[:1_100]
+        return runtime.answer_web_research(args["query"])
 
     def read_selected_document(_args):
         document = runtime._last_document
