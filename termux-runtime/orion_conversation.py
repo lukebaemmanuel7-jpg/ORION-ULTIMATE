@@ -132,7 +132,10 @@ def analyze(text: str, previous_user_text: str | None = None, previous_assistant
     elif has("que sais tu de moi", "qu est ce que tu sais de moi", "what do you know about me",
               "que te rappelles tu de moi", "qu est ce que tu te rappelles de moi",
               "retrouve dans ma memoire", "montre mes souvenirs", "what do you remember about me",
-              "show my memories"):
+              "show my memories", "quelle est ma preference", "quelles sont mes preferences",
+              "quel est mon choix habituel", "quelle est ma facon preferee",
+              "ma preference de reponse", "mes preferences de reponse",
+              "what is my preference", "what are my preferences"):
         intent = Intent.MEMORY_RECALL
     elif value.startswith(("cherche sur internet", "recherche sur internet", "cherche sur le web", "recherche sur le web", "search the web", "look up online")):
         intent = Intent.WEB_RESEARCH
