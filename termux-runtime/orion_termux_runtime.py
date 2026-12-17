@@ -6,6 +6,7 @@ background daemon, scan user storage, execute shell commands, or enable a mic.
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import re
 import secrets
@@ -623,7 +624,7 @@ class OrionTermuxRuntime:
                     "Statut : calcul déterministe local et vérifiable."
                 )
                 self.knowledge_library.import_knowledge_bytes(
-                    "calcul-" + secrets.token_hex(6) + ".txt",
+                    "calcul-" + hashlib.sha256(calculation_text.encode("utf-8")).hexdigest()[:16] + ".txt",
                     calculation_text.encode("utf-8"),
                     category="calculations",
                     provenance="orion_local_deterministic_calculator",
@@ -929,6 +930,26 @@ class OrionTermuxRuntime:
                 )
 
         selected = response.results[:3]
+        # Preserve bounded search evidence locally with explicit candidate provenance.
+        for item in selected:
+            if getattr(item, "relevance", 0.0) < 0.25:
+                continue
+            research_note = (
+                "STATUT : extrait de recherche candidat, non équivalent à une page complète ni à une vérité certifiée.\\n"
+                f"Titre : {item.title}\\nExtrait : {item.snippet}\\n"
+                f"URL : {item.canonical_url}\\nFournisseur : {item.provider_id}\\n"
+                f"Date de publication : {item.published_at or 'non indiquée'}\\n"
+                f"Collecté : {item.collected_at}\\nPertinence : {item.relevance}\\n"
+                f"Provenance : {item.source_tier}\\nEmpreinte : {item.fingerprint}"
+            )
+            try:
+                self.knowledge_library.import_knowledge_bytes(
+                    "research-" + item.fingerprint[:16] + ".md",
+                    research_note.encode("utf-8"), category="research",
+                    provenance="bounded_web_search_candidate",
+                )
+            except Exception:
+                pass
         evidence_lines = []
         for index, item in enumerate(selected, start=1):
             evidence_lines.append(
@@ -974,6 +995,29 @@ class OrionTermuxRuntime:
 
     def save_research_result(self, result) -> bool:
         return self.memory.remember_web_research(result, explicitly_selected=True)
+
+    def archive_knowledge_file(self, file_path: str | os.PathLike[str], *,
+                              category: str = "books", allow_ocr: bool = False) -> dict:
+        """Archive a complete selected book/document; index text when within parser bounds."""
+        path = Path(file_path).expanduser()
+        archived = self.knowledge_library.import_knowledge_file(
+            path, category=category, provenance="explicit_user_library_import"
+        )
+        if path.stat().st_size > 12 * 1024 * 1024:
+            return {**archived, "indexed": False,
+                    "index_warning": "Document archivé intégralement; extraction locale limitée à 12 Mio."}
+        raw = self.knowledge_library._read_regular_file(path, 12 * 1024 * 1024)
+        extracted = self.documents.process(path.name, raw, allow_ocr=allow_ocr)
+        indexed = 0
+        if getattr(extracted.status, "value", extracted.status) == "extracted":
+            for chunk in extracted.chunks:
+                indexed += int(self.memory.remember_document_chunk(
+                    extracted.file_name, extracted.language.value, chunk,
+                    explicitly_selected=True,
+                ))
+        return {**archived, "indexed": bool(indexed), "indexed_chunks": indexed,
+                "extraction_status": getattr(extracted.status, "value", extracted.status),
+                "warnings": list(extracted.warnings)}
 
     def import_document(self, file_path: str | os.PathLike[str], *, allow_ocr: bool = False):
         """Read only the explicitly selected regular file, without following a final symlink."""
