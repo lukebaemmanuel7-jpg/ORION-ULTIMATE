@@ -279,6 +279,15 @@ def should_fallback_to_web(analysis, local_answer: str) -> bool:
                  "current", "latest", "news", "price", "weather"}
     if set(query.split()) & freshness:
         return True
+    research_markers = (
+        "recherche", "recherches", "research", "sources fiables", "sources officielles",
+        "documentation officielle", "etude", "etudes", "statistiques", "references",
+        "trouve des informations", "cherche des informations", "selon les sources",
+        "official sources", "official documentation", "studies", "statistics",
+        "references", "find information",
+    )
+    if any(marker in query for marker in research_markers):
+        return True
     answer = normalized(local_answer)
     missing = (
         "je ne sais pas", "je n ai pas trouve", "aucune information fiable",
