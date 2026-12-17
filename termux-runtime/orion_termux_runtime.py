@@ -23,6 +23,7 @@ from orion_documents import DocumentProcessor, TranslationService, LocalModelTra
 from orion_memory_service import OrionMemoryService
 from orion_knowledge_library import OrionKnowledgeLibrary
 from orion_language_profile import FrenchCommunicationProfile
+from orion_calculator import calculate_simple
 from orion_skills import SkillCapability, builtin_skills
 from orion_skills_runtime import OrionTermuxSkillsRuntime
 from orion_voice_adapter import TermuxVoiceAdapter
@@ -200,7 +201,7 @@ class OrionTermuxRuntime:
         permission_check: Callable[[SkillCapability], bool] | None = None,
         skill_handlers: Mapping[SkillCapability, Callable[[Mapping[str, str]], str]] | None = None,
         personal_memory_enabled: bool = False,
-        knowledge_auto_save_enabled: bool = False,
+        knowledge_auto_save_enabled: bool = True,
         conversation_history_enabled: bool = False,
         pdf_extractor: Callable | None = None,
         ocr_extractor: Callable | None = None,
@@ -516,6 +517,7 @@ class OrionTermuxRuntime:
                 "max_results": self.research.service.max_results,
                 "qwen_final_review": True,
                 "arbitrary_pages_fetched": False,
+                "auto_save_relevant_results": self.memory.knowledge_auto_save_enabled,
             },
             "knowledge_library": self.knowledge_library.status(),
             "language": {"primary": "fr", "communication_profile": "enabled"},
@@ -601,6 +603,36 @@ class OrionTermuxRuntime:
         request = prepared.resolved_request or text
         analysis = prepared.analysis
         budget = reasoning_budget(analysis)
+
+        # Simple arithmetic is deterministic and local; do not spend network or Qwen.
+        calculation = calculate_simple(request)
+        if calculation is not None:
+            response = f"{calculation['expression']} = {calculation['result']}."
+            try:
+                self.memory.remember_calculation(
+                    calculation["expression"], calculation["result"],
+                    method=calculation["method"],
+                )
+            except Exception:
+                pass
+            try:
+                calculation_text = (
+                    f"Expression : {calculation['expression']}\n"
+                    f"Résultat : {calculation['result']}\n"
+                    f"Méthode : {calculation['method']}\n"
+                    "Statut : calcul déterministe local et vérifiable."
+                )
+                self.knowledge_library.import_knowledge_bytes(
+                    "calcul-" + secrets.token_hex(6) + ".txt",
+                    calculation_text.encode("utf-8"),
+                    category="calculations",
+                    provenance="orion_local_deterministic_calculator",
+                )
+            except Exception:
+                pass
+            self.dialogue.complete(response)
+            self._save_turns(text, response, save_conversation)
+            return response
 
         # Natural-language routing through the existing CORE and skill gate.
         natural_skill_routes = {
