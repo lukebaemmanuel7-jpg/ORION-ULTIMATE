@@ -5,8 +5,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from orion_conversation import analyze
 from orion_web_research import (
-    DuckDuckGoHtmlProvider, SearchHit, WebResearchService, _DuckDuckGoResultParser,
-    canonicalize_url, may_save_knowledge, plan_query, should_fallback_to_web,
+    DuckDuckGoHtmlProvider, GoogleCustomSearchProvider, SearchHit, WebResearchService, _DuckDuckGoResultParser,
+    canonicalize_url, may_save_knowledge, plan_query, should_fallback_to_web, source_tier,
 )
 
 
@@ -78,6 +78,54 @@ class WebResearchTests(unittest.TestCase):
         self.assertEqual("https://html.duckduckgo.com/html/", provider.ENDPOINT)
         with self.assertRaises(ValueError):
             DuckDuckGoHtmlProvider(timeout_seconds=99)
+
+    def test_google_provider_uses_safe_bounded_json_search(self):
+        from urllib.parse import urlsplit, parse_qs
+
+        class Response:
+            status = 200
+            headers = {"Content-Type": "application/json; charset=utf-8"}
+            def __enter__(self): return self
+            def __exit__(self, *_args): pass
+            def read(self, size):
+                return b'{"items":[{"title":"5G","link":"https://itu.int/5g","snippet":"ITU 5G report"}]}'
+
+        class Opener:
+            def __init__(self): self.request = None; self.timeout = None
+            def open(self, request, timeout):
+                self.request, self.timeout = request, timeout
+                return Response()
+
+        opener = Opener()
+        provider = GoogleCustomSearchProvider("test-key", "test-cx", opener=opener)
+        hits = provider.search("5G networks", 3)
+        self.assertEqual(1, len(hits))
+        self.assertEqual("google-custom-search", hits[0].provider_id)
+        params = parse_qs(urlsplit(opener.request.full_url).query)
+        self.assertEqual(["3"], params["num"])
+        self.assertEqual(["active"], params["safe"])
+        self.assertEqual(6.0, opener.timeout)
+        with self.assertRaises(ValueError):
+            provider.search("5G", 6)
+
+    def test_institutional_sources_rank_above_general_results(self):
+        self.assertEqual("institutional", source_tier("https://www.itu.int/5g"))
+        self.assertEqual("institutional", source_tier("https://example.gov/report"))
+        self.assertEqual("reference", source_tier("https://fr.wikipedia.org/wiki/5G"))
+        self.assertEqual("general", source_tier("https://example.com/5g"))
+
+    def test_service_caps_provider_results_to_five(self):
+        class Provider:
+            provider_id = "test"
+            def __init__(self): self.requested = None
+            def search(self, query, limit):
+                self.requested = limit
+                return [SearchHit(f"https://example{i}.com/topic", f"Topic {i}",
+                                  f"Topic information {i}", "test") for i in range(1, 10)]
+        provider = Provider()
+        response = WebResearchService(provider).search("Topic information")
+        self.assertEqual(5, provider.requested)
+        self.assertLessEqual(len(response.results), 5)
 
     def test_fallback_is_selective_and_protects_personal_or_action_intents(self):
         self.assertTrue(should_fallback_to_web(analyze("Explique la 5G"), "Je ne sais pas."))
