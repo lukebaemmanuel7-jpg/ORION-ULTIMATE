@@ -34,6 +34,13 @@ SHA-256, sa taille, sa provenance et ses métadonnées. Les réponses générée
 ne deviennent pas automatiquement des connaissances fiables : elles doivent
 être qualifiées comme vérifiées, calculées, hypothétiques ou à confirmer.
 
+La bibliothèque est initialisée par le runtime Termux sous data/library. L'import explicite d'un
+document archive l'original et indexe les passages extraits lorsque l'adaptateur le permet. Les
+fichiers de plus de 12 Mio peuvent être archivés intégralement, mais l'indexation Termux reste limitée
+à 12 Mio par import dans cette première intégration. Les calculs arithmétiques simples sont évalués
+localement et archivés. Les connaissances tirées d'une conversation ne sont enregistrées que si
+l'utilisateur les approuve explicitement; les conversations brutes ne sont pas aspirées.
+
 La bibliothèque est indépendante de Qwen, du code et des versions d'ORION.
 Son export ZIP comprend un manifeste et exclut toujours PRIVATE.
 
@@ -46,8 +53,10 @@ documents personnels et informations confidentielles.
 Toute donnée personnelle persistante doit passer par le chiffrement authentifié
 déjà fourni par le service mémoire/keystore. Le nouveau gestionnaire refuse
 d'écrire un document privé en clair : il exige un adaptateur de chiffrement.
-L'export privé doit être distinct, chiffré, autorisé et jamais inclus dans
-l'export KNOWLEDGE.
+L'export privé est distinct, contient uniquement les blobs chiffrés et n'est jamais inclus dans
+l'export KNOWLEDGE. Le runtime Termux utilise l'enveloppe AES-256-GCM du trousseau mémoire pour
+les documents privés, avec une limite actuelle de 32 Mio par document. La lecture et l'export privé
+exigent que le trousseau soit déverrouillé.
 
 Les conversations brutes ne sont pas aspirées automatiquement dans le profil
 de communication. Seules des préférences abstraites et autorisées peuvent être
@@ -65,8 +74,10 @@ reformulation inutile. Il adapte longueur, ton et profondeur, sans caricaturer
 le langage de l'utilisateur ni reproduire volontairement ses fautes.
 
 La connaissance générale du français réside dans KNOWLEDGE/Languages/French.
-Les préférences personnelles de communication résident dans PRIVATE/
-Communication_Profile.
+Les préférences personnelles de communication résident dans PRIVATE/Communication_Profile.
+La première intégration active les consignes françaises dans le prompt et exploite le contexte de
+session pour adapter la conversation. La persistance d'un profil linguistique personnel n'est pas
+encore activée : le statut l'indique explicitement.
 
 ## Portabilité
 Les données et les index sont conservés hors du dépôt Git. KNOWLEDGE peut être
