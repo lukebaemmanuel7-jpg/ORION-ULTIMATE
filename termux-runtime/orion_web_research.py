@@ -404,6 +404,67 @@ class _NoRedirect(HTTPRedirectHandler):
         return None
 
 
+class GoogleCustomSearchProvider:
+    """Google Programmable Search JSON adapter; requires explicit API credentials."""
+    provider_id = "google-custom-search"
+    ENDPOINT = "https://www.googleapis.com/customsearch/v1"
+    MAX_RESPONSE_BYTES = 262_144
+
+    def __init__(self, api_key: str, search_engine_id: str, timeout_seconds: float = 6.0, opener=None):
+        key, engine = str(api_key).strip(), str(search_engine_id).strip()
+        if (not key or len(key) > 256 or not engine or len(engine) > 256
+                or any(ord(ch) < 32 for ch in key + engine)):
+            raise ValueError("Configuration Google Search invalide.")
+        if not 2 <= timeout_seconds <= 15:
+            raise ValueError("Délai Google Search invalide.")
+        self._api_key = key
+        self._search_engine_id = engine
+        self.timeout_seconds = timeout_seconds
+        self.opener = opener or urllib.request.build_opener(_NoRedirect())
+
+    @classmethod
+    def from_environment(cls):
+        key = os.environ.get("ORION_GOOGLE_CSE_API_KEY", "").strip()
+        engine = os.environ.get("ORION_GOOGLE_CSE_ID", "").strip()
+        if not key or not engine:
+            return None
+        return cls(key, engine)
+
+    def search(self, query: str, limit: int) -> list[SearchHit]:
+        if not 1 <= limit <= 5:
+            raise ValueError("La recherche Google est limitée à cinq résultats.")
+        from urllib.parse import urlencode
+        params = urlencode({
+            "key": self._api_key, "cx": self._search_engine_id,
+            "q": str(query)[:240], "num": limit, "safe": "active",
+            "fields": "items(title,link,snippet)",
+        })
+        request = urllib.request.Request(
+            self.ENDPOINT + "?" + params,
+            headers={"Accept": "application/json", "User-Agent": "ORION-Research/1.0"},
+            method="GET",
+        )
+        with self.opener.open(request, timeout=self.timeout_seconds) as response:
+            if getattr(response, "status", 200) != 200:
+                raise RuntimeError("Google Search a retourné un statut inattendu.")
+            content_type = response.headers.get("Content-Type", "")
+            if "application/json" not in content_type.lower():
+                raise RuntimeError("Réponse Google Search non JSON.")
+            payload = response.read(self.MAX_RESPONSE_BYTES + 1)
+        if len(payload) > self.MAX_RESPONSE_BYTES:
+            raise RuntimeError("Réponse Google Search trop volumineuse.")
+        data = json.loads(payload.decode("utf-8"))
+        items = data.get("items", []) if isinstance(data, dict) else []
+        hits = []
+        for item in items[:limit] if isinstance(items, list) else []:
+            if not isinstance(item, dict):
+                continue
+            link, title, snippet = item.get("link"), item.get("title"), item.get("snippet")
+            if isinstance(link, str) and isinstance(title, str) and isinstance(snippet, str):
+                hits.append(SearchHit(link, title, snippet, self.provider_id))
+        return hits
+
+
 class DuckDuckGoHtmlProvider:
     """Optional keyless Termux search adapter; fixed HTTPS origin, bounded and rate-limited."""
     provider_id = "duckduckgo-html"
