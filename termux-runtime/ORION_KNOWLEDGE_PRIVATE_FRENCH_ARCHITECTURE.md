@@ -57,12 +57,12 @@ Contenu possible : profil, préférences, emploi du temps, objectifs, projets,
 documents personnels et informations confidentielles.
 
 Toute donnée personnelle persistante doit passer par le chiffrement authentifié
-déjà fourni par le service mémoire/keystore. Le nouveau gestionnaire refuse
-d'écrire un document privé en clair : il exige un adaptateur de chiffrement.
+déjà fourni par le service mémoire/keystore. L'écriture de faits personnels exige l'activation
+explicite de PRIVATE et une approbation par enregistrement; elle reste désactivée par défaut.
+Les documents privés sont stockés en blobs AES-256-GCM, avec une limite actuelle de 32 Mio par
+document. La lecture et l'export privé exigent que le trousseau soit déverrouillé.
 L'export privé est distinct, contient uniquement les blobs chiffrés et n'est jamais inclus dans
-l'export KNOWLEDGE. Le runtime Termux utilise l'enveloppe AES-256-GCM du trousseau mémoire pour
-les documents privés, avec une limite actuelle de 32 Mio par document. La lecture et l'export privé
-exigent que le trousseau soit déverrouillé.
+l'export KNOWLEDGE.
 
 Les conversations brutes ne sont pas aspirées automatiquement dans le profil
 de communication. Seules des préférences abstraites et autorisées peuvent être
