@@ -521,7 +521,16 @@ class OrionTermuxRuntime:
                 "auto_save_relevant_results": self.memory.knowledge_auto_save_enabled,
             },
             "knowledge_library": self.knowledge_library.status(),
-            "language": {"primary": "fr", "communication_profile": "enabled"},
+            "language": {
+                "primary": "fr", "communication_profile": "runtime-guidance",
+                "session_context_adaptation": True, "persistent_profile": False,
+            },
+            "private_vault": {
+                "available": True,
+                "unlocked": bool(self.memory_cipher is not None and getattr(self.memory_cipher, "unlocked", False)),
+                "plaintext_document_import": False,
+                "authenticated_encryption": "AES-256-GCM via memory keyring" if self.memory_cipher is not None else "not configured",
+            },
             "memory": {
                 "available": memory_ok, "health": memory_health,
                 "encrypted": bool(memory_encryption["fully_encrypted"]),
@@ -995,6 +1004,28 @@ class OrionTermuxRuntime:
 
     def save_research_result(self, result) -> bool:
         return self.memory.remember_web_research(result, explicitly_selected=True)
+
+    def save_knowledge_note(self, title: str, content: str, *,
+                            source: str = "orion://user-approved-conversation",
+                            category: str = "documents",
+                            explicitly_approved: bool = False) -> bool:
+        """Save a concise knowledge item only after explicit user approval."""
+        if not explicitly_approved:
+            return False
+        saved = self.memory.remember_knowledge_note(
+            title, content, source=source, category="conversation_knowledge",
+            explicitly_approved=True,
+        )
+        note = (
+            "STATUT : connaissance explicitement approuvée par l'utilisateur.\\n"
+            f"Titre : {str(title)[:300]}\\nSource : {str(source)[:1000]}\\n\\n"
+            + str(content)[:10_000]
+        )
+        self.knowledge_library.import_knowledge_bytes(
+            "note-" + hashlib.sha256(note.encode("utf-8")).hexdigest()[:16] + ".md",
+            note.encode("utf-8"), category=category, provenance=source,
+        )
+        return bool(saved)
 
     def archive_private_document(self, file_path: str | os.PathLike[str], *,
                                 category: str = "Documents") -> dict:
