@@ -1070,7 +1070,7 @@ class OrionTermuxRuntime:
             if not already_in_library and not already_in_memory:
                 candidates.append(item)
         if candidates:
-            self._pending_research_proposal = (response.query, candidates[:3])
+            self._pending_research_proposal = (response.query, candidates[:3], answer_text)
             answer_text += (
                 "\n\nJ'ai trouvé de nouvelles informations qui pourraient être utiles plus tard. "
                 "Souhaites-tu que je les ajoute à ma bibliothèque KNOWLEDGE avec leurs sources ? "
@@ -1104,6 +1104,39 @@ class OrionTermuxRuntime:
         remembered = self.memory.remember_web_research(result, explicitly_selected=True)
         return bool(remembered or not archived.get("duplicate", False))
 
+    def _archive_research_dossier(self, query: str, synthesis: str, results) -> bool:
+        safe_query = str(query).strip()[:240]
+        if not safe_query or not results:
+            return False
+        source_sections = []
+        for index, item in enumerate(results, start=1):
+            source_sections.append(
+                f"## Source {index} — {str(getattr(item, 'title', ''))[:240]}\n"
+                f"- URL : {str(getattr(item, 'canonical_url', ''))[:1000]}\n"
+                f"- Fournisseur : {str(getattr(item, 'provider_id', ''))[:80]}\n"
+                f"- Date de publication : {getattr(item, 'published_at', None) or 'non indiquée'}\n"
+                f"- Pertinence estimée : {getattr(item, 'relevance', 0)}\n\n"
+                f"Extrait : {str(getattr(item, 'snippet', ''))[:1200]}"
+            )
+        dossier = (
+            "# Dossier de recherche ORION\n\n"
+            "STATUT : synthèse produite à partir d'extraits Web explicitement approuvés. "
+            "Ce dossier ne contient pas les pages complètes et ne constitue pas une certification indépendante.\n\n"
+            f"## Sujet\n{safe_query}\n\n"
+            f"## Synthèse ORION\n{str(synthesis).strip()[:6000]}\n\n"
+            "## Sources et éléments conservés\n" + "\n\n".join(source_sections)
+        )
+        digest = hashlib.sha256(
+            (safe_query.casefold() + "\n" + "\n".join(
+                str(getattr(item, "fingerprint", "")) for item in results
+            )).encode("utf-8")
+        ).hexdigest()
+        archived = self.knowledge_library.import_knowledge_bytes(
+            "dossier-" + digest[:16] + ".md", dossier.encode("utf-8"),
+            category="research", provenance="user_approved_web_research_dossier",
+        )
+        return not archived.get("duplicate", False)
+
     def save_research_result(self, result) -> bool:
         return self._archive_research_result(result)
 
@@ -1112,13 +1145,15 @@ class OrionTermuxRuntime:
         self._pending_research_proposal = None
         if pending is None:
             return "Aucune proposition d'enregistrement n'est en attente."
-        query, results = pending
+        query, results, synthesis = pending
         if not approved:
             return "D'accord. Je n'enregistre pas cette recherche dans KNOWLEDGE."
         saved = sum(int(self._archive_research_result(item)) for item in results)
-        if saved:
-            return (f"{saved} ressource(s) enregistrée(s) dans KNOWLEDGE avec leurs références. "
-                    "Il s'agit des extraits et métadonnées disponibles, pas des pages complètes.")
+        dossier_saved = self._archive_research_dossier(query, synthesis, results)
+        if saved or dossier_saved:
+            return (f"{saved} source(s) et {'un dossier' if dossier_saved else 'aucun nouveau dossier'} "
+                    "enregistrés dans KNOWLEDGE avec leurs références. "
+                    "Il s'agit des extraits et de la synthèse disponibles, pas des pages complètes.")
         return "Aucune nouvelle ressource n'a été ajoutée; elles étaient déjà présentes ou n'ont pas pu être archivées."
 
     def _communication_profile_path(self) -> Path:
