@@ -802,5 +802,55 @@ class RuntimeIntegrationTests(unittest.TestCase):
             finally:
                 runtime.close()
 
+    def test_web_research_is_filtered_before_qwen_final_review(self):
+        from orion_web_research import SearchHit
+
+        class Provider:
+            provider_id = "test"
+            def search(self, query, limit):
+                return [
+                    SearchHit(f"https://www.itu.int/topic{i}", f"Telecom source {i}",
+                              f"Relevant telecom evidence item {i}.", "test")
+                    for i in range(1, 6)
+                ]
+
+        with tempfile.TemporaryDirectory() as root:
+            model = FakeModel()
+            runtime = OrionTermuxRuntime(root, model=model, search_provider=Provider())
+            try:
+                answer = runtime.answer_web_research("telecom evidence")
+                self.assertIn("[SOURCE 1]", model.last_prompt)
+                self.assertIn("https://www.itu.int/topic3", model.last_prompt)
+                self.assertNotIn("https://www.itu.int/topic4", model.last_prompt)
+                self.assertNotIn("https://www.itu.int/topic5", model.last_prompt)
+                self.assertIn("DONNÉES NON FIABLES", model.last_prompt)
+                self.assertIn("Sources examinées", answer)
+                self.assertIn("https://www.itu.int/topic3", answer)
+            finally:
+                runtime.close()
+
+    def test_web_research_does_not_claim_verified_answer_when_qwen_fails(self):
+        from orion_web_research import SearchHit
+
+        class Provider:
+            provider_id = "test"
+            def search(self, query, limit):
+                return [SearchHit("https://www.itu.int/topic", "Telecom source",
+                                  "Relevant telecom evidence.", "test")]
+
+        class BrokenModel:
+            def health(self): return False
+            def generate(self, _prompt): raise RuntimeError("model unavailable")
+
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(root, model=BrokenModel(), search_provider=Provider())
+            try:
+                answer = runtime.answer_web_research("telecom evidence")
+                self.assertIn("vérification finale", answer)
+                self.assertIn("https://www.itu.int/topic", answer)
+            finally:
+                runtime.close()
+
+
 if __name__ == "__main__":
     unittest.main()
