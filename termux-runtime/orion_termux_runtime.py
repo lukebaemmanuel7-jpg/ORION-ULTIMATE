@@ -224,7 +224,7 @@ class OrionTermuxRuntime:
             memory_cipher=memory_cipher,
         )
         self.knowledge_library = OrionKnowledgeLibrary(self.data_root)
-        self.language_profile = FrenchCommunicationProfile()
+        self.language_profile = self._load_communication_profile()
         self.conversation_history_enabled = bool(conversation_history_enabled)
         self.dialogue = OfflineConversationOrchestrator()
         if self.conversation_history_enabled:
@@ -526,7 +526,12 @@ class OrionTermuxRuntime:
             "knowledge_library": self.knowledge_library.status(),
             "language": {
                 "primary": "fr", "communication_profile": "runtime-guidance",
-                "session_context_adaptation": True, "persistent_profile": False,
+                "session_context_adaptation": True,
+                "persistent_profile": bool(
+                    self.memory_cipher is not None
+                    and getattr(self.memory_cipher, "unlocked", False)
+                    and self._communication_profile_path().is_file()
+                ),
             },
             "knowledge_index": {
                 "available": True,
@@ -1046,6 +1051,59 @@ class OrionTermuxRuntime:
 
     def save_research_result(self, result) -> bool:
         return self.memory.remember_web_research(result, explicitly_selected=True)
+
+    def _communication_profile_path(self) -> Path:
+        return self.knowledge_library.private / "Communication_Profile" / "profile.orionenc"
+
+    def _load_communication_profile(self) -> FrenchCommunicationProfile:
+        profile = FrenchCommunicationProfile()
+        if self.memory_cipher is None or not getattr(self.memory_cipher, "unlocked", False):
+            return profile
+        path = self._communication_profile_path()
+        if not path.is_file() or path.is_symlink():
+            return profile
+        try:
+            envelope = self.knowledge_library._read_regular_file(path, 32 * 1024 * 1024 + 4096)
+            payload = json.loads(self.memory_cipher.decrypt_archive_blob(envelope).decode("utf-8"))
+            if payload.get("schema") != "ORION-FRENCH-PROFILE-V1":
+                return profile
+            preferences = payload.get("preferences", [])
+            if not isinstance(preferences, list) or len(preferences) > 12:
+                return profile
+            clean = tuple(
+                item.strip()[:160] for item in preferences
+                if isinstance(item, str) and item.strip() and len(item) <= 160
+                and not any(ord(char) < 32 for char in item)
+            )
+            if len(clean) != len(preferences):
+                return profile
+            return FrenchCommunicationProfile(user_preferences=clean)
+        except Exception:
+            return profile
+
+    def save_communication_preferences(self, preferences, *, explicitly_approved: bool) -> bool:
+        """Persist only abstract communication preferences, encrypted and explicitly approved."""
+        if not explicitly_approved:
+            return False
+        if self.memory_cipher is None or not getattr(self.memory_cipher, "unlocked", False):
+            raise PermissionError("Déverrouillez le coffre PRIVATE avant d'enregistrer le profil linguistique.")
+        if not isinstance(preferences, (list, tuple)) or len(preferences) > 12:
+            raise ValueError("Fournissez au maximum douze préférences de communication.")
+        clean = []
+        for item in preferences:
+            if (not isinstance(item, str) or not item.strip() or len(item) > 160
+                    or any(ord(char) < 32 for char in item)):
+                raise ValueError("Préférence de communication invalide.")
+            clean.append(item.strip())
+        payload = json.dumps({
+            "schema": "ORION-FRENCH-PROFILE-V1",
+            "language": "fr",
+            "preferences": clean,
+        }, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        encrypted = self.memory_cipher.encrypt_archive_blob(payload)
+        self.knowledge_library._atomic_write(self._communication_profile_path(), encrypted)
+        self.language_profile = FrenchCommunicationProfile(user_preferences=tuple(clean))
+        return True
 
     def save_knowledge_note(self, title: str, content: str, *,
                             source: str = "orion://user-approved-conversation",
