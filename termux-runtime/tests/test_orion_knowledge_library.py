@@ -76,7 +76,7 @@ class KnowledgeLibraryTests(unittest.TestCase):
                 self.assertTrue(any(name.startswith("KNOWLEDGE/Books/") for name in names))
                 self.assertFalse(any("PRIVATE" in name for name in names))
                 manifest = json.loads(archive.read("MANIFEST.json"))
-                self.assertEqual(1, len(manifest["files"]))
+                self.assertGreaterEqual(len(manifest["files"]), 2)  # document plus provenance metadata
 
 
 if __name__ == "__main__":
