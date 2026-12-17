@@ -19,6 +19,7 @@ from typing import Callable, Mapping
 from orion_conversation import (
     Decision, OfflineConversationOrchestrator, build_prompt,
 )
+from orion_reasoning_budget import ReasoningBudget
 from orion_documents import DocumentProcessor, TranslationService, LocalModelTranslationProvider, detect_language, DocumentLanguage
 from orion_memory_service import OrionMemoryService
 from orion_skills import SkillCapability, builtin_skills
@@ -114,6 +115,10 @@ class LocalQwenClient:
 
     def generate(self, prompt: str) -> str:
         clean = str(prompt).strip()
+        budget_match = re.search(r"\bORION_MAX_RESPONSE_TOKENS=(\d{1,3})\b", clean)
+        response_tokens = max(64, min(int(budget_match.group(1)), 256)) if budget_match else 160
+        if budget_match:
+            clean = clean[:budget_match.start()].rstrip()
         if not clean or len(clean) > self.max_prompt_chars:
             raise ValueError("Prompt vide ou trop volumineux.")
         payload = json.dumps({
@@ -135,7 +140,7 @@ class LocalQwenClient:
                 {"role": "user", "content": clean},
             ],
             "temperature": 0.35,
-            "max_tokens": 700,
+            "max_tokens": response_tokens,
             "stream": False,
         }).encode("utf-8")
         request = urllib.request.Request(
@@ -564,6 +569,7 @@ class OrionTermuxRuntime:
             return response
         request = prepared.resolved_request or text
         analysis = prepared.analysis
+        budget = ReasoningBudget.for_analysis(analysis)
 
         # Natural-language routing through the existing CORE and skill gate.
         natural_skill_routes = {
@@ -612,12 +618,12 @@ class OrionTermuxRuntime:
         try:
             memories = self.memory.search_context(
                 request,
-                limit=4,
+                limit=budget.memory_items,
                 include_personal=self.memory.personal_memory_enabled,
             )
             memory_text = "\n".join(
                 f"- {item.subject}: {item.content[:700]}" for item in memories
-            )[:2_500]
+            )[:budget.memory_chars]
         except Exception:
             memory_text = ""
             memory_warning = " La mémoire locale est momentanément illisible; aucun souvenir n'a été injecté dans cette réponse."
@@ -696,14 +702,15 @@ class OrionTermuxRuntime:
             "Réponds en français avec calme, précision et transparence. "
             "Distingue chaque capacité intégrée au runtime, chaque capacité activée et disponible, et chaque action réellement exécutée. Ne nie pas l'existence des modules ou adaptateurs simplement parce qu'ils ne sont pas utilisés. "
             "Respecte les permissions et les confirmations. "
-            "N'invente aucune capacité, aucun fait ni aucune action.",
+            "N'invente aucune capacité, aucun fait ni aucune action. "
+            + budget.system_instruction,
             analysis,
             context=self.dialogue.context(
-                2_000,
+                budget.conversation_chars,
                 exclude_current_user=True,
             ),
             memory=memory_text,
-            max_chars=10_000,
+            max_chars=budget.prompt_chars,
             architecture=(
                 architecture_context
                 if (
@@ -719,6 +726,7 @@ class OrionTermuxRuntime:
                 else ""
             ),
         )
+        prompt += f"\nORION_MAX_RESPONSE_TOKENS={budget.response_tokens}"
         try:
             local_answer = self.model.generate(prompt)
         except Exception as exc:
