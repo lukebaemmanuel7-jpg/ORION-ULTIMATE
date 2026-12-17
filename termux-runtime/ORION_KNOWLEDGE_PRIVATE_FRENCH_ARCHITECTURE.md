@@ -48,7 +48,10 @@ enregistrées que si l'utilisateur les approuve explicitement; les conversations
 aspirées.
 
 La bibliothèque est indépendante de Qwen, du code et des versions d'ORION.
-Son export ZIP comprend un manifeste et exclut toujours PRIVATE.
+Son export ZIP comprend un manifeste et exclut toujours PRIVATE. Un import de cet export
+vérifie le manifeste, les empreintes SHA-256, les chemins et les limites avant de reconstruire
+l'index local des documents extractibles. Les formats non extractibles restent archivés et sont
+signalés comme non indexés.
 
 ## PRIVATE
 Emplacement : data/library/PRIVATE/ et domaine mémoire PERSONAL existant.
