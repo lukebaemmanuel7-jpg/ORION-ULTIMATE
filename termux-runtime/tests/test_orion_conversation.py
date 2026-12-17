@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from orion_conversation import (
-    ConversationSession, Decision, Intent, Risk, OfflineConversationOrchestrator, analyze, build_prompt, decision, normalize
+    ConversationSession, Decision, Intent, Risk, OfflineConversationOrchestrator, analyze, build_prompt, decision, normalize, reasoning_budget
 )
 
 
@@ -182,6 +182,19 @@ class PromptIntegrityTests(unittest.TestCase):
         self.assertLessEqual(len(prompt), 1000)
         self.assertIn(architecture, prompt)
         self.assertIn(analysis.resolved_text, prompt)
+
+    def test_why_question_is_classified_as_reasoning(self):
+        self.assertEqual(Intent.REASONING, analyze("Pourquoi le ciel paraît bleu ?").intent)
+
+    def test_simple_request_uses_compact_budget(self):
+        budget = reasoning_budget(analyze("Bonjour"))
+        self.assertEqual(3000, budget["prompt_chars"])
+        self.assertEqual(128, budget["response_tokens"])
+
+    def test_complex_request_uses_bounded_budget(self):
+        budget = reasoning_budget(analyze("Démontre cette propriété étape par étape."))
+        self.assertEqual(4200, budget["prompt_chars"])
+        self.assertEqual(160, budget["response_tokens"])
 
 if __name__ == "__main__":
     unittest.main()
