@@ -19,7 +19,6 @@ from typing import Callable, Mapping
 from orion_conversation import (
     Decision, OfflineConversationOrchestrator, build_prompt,
 )
-from orion_reasoning_budget import ReasoningBudget
 from orion_documents import DocumentProcessor, TranslationService, LocalModelTranslationProvider, detect_language, DocumentLanguage
 from orion_memory_service import OrionMemoryService
 from orion_skills import SkillCapability, builtin_skills
@@ -569,7 +568,7 @@ class OrionTermuxRuntime:
             return response
         request = prepared.resolved_request or text
         analysis = prepared.analysis
-        budget = ReasoningBudget.for_analysis(analysis)
+        budget = reasoning_budget(analysis)
 
         # Natural-language routing through the existing CORE and skill gate.
         natural_skill_routes = {
@@ -618,12 +617,12 @@ class OrionTermuxRuntime:
         try:
             memories = self.memory.search_context(
                 request,
-                limit=budget.memory_items,
+                limit=budget["memory_items"],
                 include_personal=self.memory.personal_memory_enabled,
             )
             memory_text = "\n".join(
                 f"- {item.subject}: {item.content[:700]}" for item in memories
-            )[:budget.memory_chars]
+            )[:budget["memory_chars"]]
         except Exception:
             memory_text = ""
             memory_warning = " La mémoire locale est momentanément illisible; aucun souvenir n'a été injecté dans cette réponse."
@@ -703,14 +702,14 @@ class OrionTermuxRuntime:
             "Distingue chaque capacité intégrée au runtime, chaque capacité activée et disponible, et chaque action réellement exécutée. Ne nie pas l'existence des modules ou adaptateurs simplement parce qu'ils ne sont pas utilisés. "
             "Respecte les permissions et les confirmations. "
             "N'invente aucune capacité, aucun fait ni aucune action. "
-            + budget.system_instruction,
+            + budget["system_instruction"],
             analysis,
             context=self.dialogue.context(
-                budget.conversation_chars,
+                budget["conversation_chars"],
                 exclude_current_user=True,
             ),
             memory=memory_text,
-            max_chars=budget.prompt_chars,
+            max_chars=budget["prompt_chars"],
             architecture=(
                 architecture_context
                 if (
@@ -726,7 +725,7 @@ class OrionTermuxRuntime:
                 else ""
             ),
         )
-        prompt += f"\nORION_MAX_RESPONSE_TOKENS={budget.response_tokens}"
+        prompt += f"\nORION_MAX_RESPONSE_TOKENS={budget["response_tokens"]}"
         try:
             local_answer = self.model.generate(prompt)
         except Exception as exc:
