@@ -422,17 +422,23 @@ class GoogleCustomSearchProvider:
     ENDPOINT = "https://www.googleapis.com/customsearch/v1"
     MAX_RESPONSE_BYTES = 262_144
 
-    def __init__(self, api_key: str, search_engine_id: str, timeout_seconds: float = 6.0, opener=None):
+    def __init__(self, api_key: str, search_engine_id: str, timeout_seconds: float = 6.0,
+                 min_interval_seconds: float = 1.5, opener=None,
+                 clock: Callable[[], float] = time.monotonic):
         key, engine = str(api_key).strip(), str(search_engine_id).strip()
         if (not key or len(key) > 256 or not engine or len(engine) > 256
                 or any(ord(ch) < 32 for ch in key + engine)):
             raise ValueError("Configuration Google Search invalide.")
-        if not 2 <= timeout_seconds <= 15:
+        if not 2 <= timeout_seconds <= 15 or not 1 <= min_interval_seconds <= 30:
             raise ValueError("Délai Google Search invalide.")
         self._api_key = key
         self._search_engine_id = engine
         self.timeout_seconds = timeout_seconds
+        self.min_interval_seconds = min_interval_seconds
         self.opener = opener or urllib.request.build_opener(_NoRedirect())
+        self.clock = clock
+        self._last_request = float("-inf")
+        self._lock = Lock()
 
     @classmethod
     def from_environment(cls):
@@ -445,6 +451,14 @@ class GoogleCustomSearchProvider:
     def search(self, query: str, limit: int) -> list[SearchHit]:
         if not 1 <= limit <= 5:
             raise ValueError("La recherche Google est limitée à cinq résultats.")
+        with self._lock:
+            now = self.clock()
+            if now - self._last_request < self.min_interval_seconds:
+                raise RuntimeError("Limite de fréquence Google Search atteinte.")
+            self._last_request = now
+            return self._search_locked(query, limit)
+
+    def _search_locked(self, query: str, limit: int) -> list[SearchHit]:
         from urllib.parse import urlencode
         params = urlencode({
             "key": self._api_key, "cx": self._search_engine_id,
