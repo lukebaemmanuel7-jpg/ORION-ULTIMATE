@@ -293,7 +293,7 @@ class OrionKnowledgeLibrary:
                 digest = item.get("sha256")
                 size = item.get("size_bytes")
                 if (not isinstance(relative_text, str) or not relative_text or len(relative_text) > 512
-                        or "\\\\" in relative_text or "\\x00" in relative_text
+                        or "\\" in relative_text or "\x00" in relative_text
                         or not re.fullmatch(r"[a-f0-9]{64}", str(digest))
                         or type(size) is not int or not 0 <= size <= MAX_KNOWLEDGE_FILE_BYTES):
                     raise ValueError("Métadonnées de fichier KNOWLEDGE invalides.")
