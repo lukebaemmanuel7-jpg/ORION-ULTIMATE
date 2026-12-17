@@ -935,16 +935,16 @@ class OrionTermuxRuntime:
                         "fait partie de connaissances stables et courantes. N'invente aucune source, "
                         "ne prétends pas avoir vérifié et indique clairement toute incertitude. "
                         "Si le sujet dépasse tes capacités, dis que tu ne peux pas répondre de façon fiable. "
-                        "Réponds en français naturel et brièvement.\\n\\n"
-                        f"QUESTION : {response.query[:300]}\\n"
-                        "STATUT : connaissance interne Qwen, non vérifiée par Internet.\\n"
+                        "Réponds en français naturel et brièvement.\n\n"
+                        f"QUESTION : {response.query[:300]}\n"
+                        "STATUT : connaissance interne Qwen, non vérifiée par Internet.\n"
                         "ORION_MAX_RESPONSE_TOKENS=128"
                     )
                     try:
                         fallback_answer = self.model.generate(fallback_prompt).strip()[:4000]
                         if fallback_answer:
                             return fallback_answer + (
-                                "\\n\\nStatut : réponse de secours issue des connaissances internes de Qwen; "
+                                "\n\nStatut : réponse de secours issue des connaissances internes de Qwen; "
                                 "aucune source Internet ni référence locale n'a pu la vérifier."
                             )
                     except Exception:
