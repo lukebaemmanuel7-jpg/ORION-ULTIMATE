@@ -58,7 +58,7 @@ class KnowledgeRoutingTests(unittest.TestCase):
                 answer = runtime.respond("Explique la télécommunication.")
                 self.assertIn("Réponse appuyée", answer)
                 self.assertIn("non vérifiée", answer)
-                self.assertIn("connaissances internes", model.last_prompt.casefold())
+                self.assertIn("connaissance interne qwen", model.last_prompt.casefold())
             finally:
                 runtime.close()
 
