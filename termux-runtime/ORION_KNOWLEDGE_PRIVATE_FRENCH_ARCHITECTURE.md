@@ -1,0 +1,84 @@
+# ORION — KNOWLEDGE, PRIVATE et maîtrise du français
+
+## Objectif
+Cette architecture donne à ORION une bibliothèque documentaire locale et portable,
+un espace personnel strictement séparé et une maîtrise prioritaire du français.
+Ces capacités appartiennent au CORE et restent indépendantes de Qwen.
+
+## Routage des demandes
+1. Conversation ordinaire : Qwen local.
+2. Calcul simple, déterministe et vérifiable : calcul local.
+3. Question de connaissance, scientifique, technique ou spécialisée : Internet prioritaire.
+4. Internet indisponible : consulter KNOWLEDGE avant de solliciter Qwen comme moteur de formulation.
+5. Qwen hors service : utiliser uniquement une méthode déterministe ou une réponse documentaire directement étayée; sinon annoncer la limite.
+6. Sources contradictoires : comparer affirmations, dates, contexte, méthodes et provenance; exposer le désaccord sans fabriquer de consensus.
+7. Recherche bornée : un fournisseur, cinq résultats maximum, trois extraits maximum pour la synthèse, délais bornés et arrêt sans boucle de recherche.
+
+Qwen aide à comprendre et formuler les éléments récupérés; il n'est pas l'autorité qui certifie la vérité.
+
+## KNOWLEDGE
+Emplacement : data/library/KNOWLEDGE/
+
+Contenu : livres, dictionnaires, encyclopédies, PDF, documents, cours,
+références scientifiques, normes, formules, démonstrations, calculs validés,
+résultats de recherche avec provenance et ressources de français.
+
+Formats d'archives : PDF, TXT, Markdown, DOCX, ODT, CSV, XLS/XLSX, JSON,
+HTML, EPUB et RTF. L'archivage d'un fichier n'implique pas que son texte soit
+déjà extrait ou indexé. L'extraction PDF/OCR et l'indexation restent assurées
+par les adaptateurs documentaires et doivent être signalées comme disponibles
+ou non.
+
+Chaque ressource conserve son nom, son format, sa catégorie, son empreinte
+SHA-256, sa taille, sa provenance et ses métadonnées. Les réponses générées
+ne deviennent pas automatiquement des connaissances fiables : elles doivent
+être qualifiées comme vérifiées, calculées, hypothétiques ou à confirmer.
+
+La bibliothèque est indépendante de Qwen, du code et des versions d'ORION.
+Son export ZIP comprend un manifeste et exclut toujours PRIVATE.
+
+## PRIVATE
+Emplacement : data/library/PRIVATE/ et domaine mémoire PERSONAL existant.
+
+Contenu possible : profil, préférences, emploi du temps, objectifs, projets,
+documents personnels et informations confidentielles.
+
+Toute donnée personnelle persistante doit passer par le chiffrement authentifié
+déjà fourni par le service mémoire/keystore. Le nouveau gestionnaire refuse
+d'écrire un document privé en clair : il exige un adaptateur de chiffrement.
+L'export privé doit être distinct, chiffré, autorisé et jamais inclus dans
+l'export KNOWLEDGE.
+
+Les conversations brutes ne sont pas aspirées automatiquement dans le profil
+de communication. Seules des préférences abstraites et autorisées peuvent être
+conservées dans PRIVATE.
+
+## Français et adaptation conversationnelle
+Le français est la langue de communication prioritaire. ORION doit maîtriser
+orthographe, grammaire, conjugaison, syntaxe, vocabulaire, nuances, expressions
+familières et formulations indirectes. Il doit produire un français fluide,
+correct et naturel.
+
+Il doit aussi apprendre à interpréter le vocabulaire, les abréviations et les
+habitudes de formulation de l'utilisateur grâce au contexte, sans exiger une
+reformulation inutile. Il adapte longueur, ton et profondeur, sans caricaturer
+le langage de l'utilisateur ni reproduire volontairement ses fautes.
+
+La connaissance générale du français réside dans KNOWLEDGE/Languages/French.
+Les préférences personnelles de communication résident dans PRIVATE/
+Communication_Profile.
+
+## Portabilité
+Les données et les index sont conservés hors du dépôt Git. KNOWLEDGE peut être
+exporté avec ses fichiers et manifestes, puis réindexé sur un autre ORION.
+PRIVATE est exporté séparément, chiffré et après autorisation explicite.
+
+## Validation et statut honnête
+La présence d'un dossier ne prouve pas l'indexation. L'archivage ne prouve pas
+l'extraction. L'extraction ne prouve pas la fiabilité du contenu. La disponibilité
+du code ne prouve pas que la fonction est activée sur le téléphone.
+
+Les tests unitaires couvrent l'intégrité, les limites, les liens symboliques,
+l'export, l'exclusion de PRIVATE et l'obligation de chiffrement. La validation
+finale nécessite une exécution sur Termux/Infinix, puis un test hors ligne et
+un export/import sur ordinateur.
