@@ -32,6 +32,37 @@ class RuntimeKnowledgeIntegrationTests(unittest.TestCase):
             finally:
                 runtime.close()
 
+    def test_knowledge_export_import_rebuilds_offline_document_index(self):
+        with tempfile.TemporaryDirectory() as root:
+            source_root = Path(root) / "source"
+            target_root = Path(root) / "target"
+            source_root.mkdir()
+            target_root.mkdir()
+            source = Path(root) / "cours.txt"
+            source.write_text(
+                "Les télécommunications transmettent des informations à distance par des signaux.",
+                encoding="utf-8",
+            )
+            source_runtime = OrionTermuxRuntime(
+                source_root, model=FakeModel(), search_provider=NoNetworkProvider()
+            )
+            try:
+                imported = source_runtime.archive_knowledge_file(source, category="books")
+                self.assertTrue(imported["indexed"])
+                bundle = Path(root) / "knowledge-export.zip"
+                source_runtime.knowledge_library.export_knowledge(bundle)
+            finally:
+                source_runtime.close()
+            target_runtime = OrionTermuxRuntime(
+                target_root, model=FakeModel(), search_provider=NoNetworkProvider()
+            )
+            try:
+                result = target_runtime.import_knowledge_export(bundle)
+                self.assertGreaterEqual(result["imported"], 2)
+                self.assertGreater(target_runtime.memory.count("DOCUMENT"), 0)
+            finally:
+                target_runtime.close()
+
     def test_explicit_conversation_knowledge_note_is_saved_to_library(self):
         with tempfile.TemporaryDirectory() as root:
             runtime = OrionTermuxRuntime(root, model=FakeModel(), search_provider=NoNetworkProvider())
