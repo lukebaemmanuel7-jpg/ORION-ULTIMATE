@@ -484,14 +484,18 @@ class OrionTermuxRuntime:
             "active_key_version": None,
         }
         knowledge_index_records = None
+        personal_memory_records = None
         try:
             memory_records = self.memory.count()
             knowledge_index_records = self.memory.count("KNOWLEDGE") + self.memory.count("DOCUMENT")
+            if self.memory.personal_memory_enabled:
+                personal_memory_records = self.memory.count("PERSONAL")
             if self.memory.memory_cipher is not None:
                 memory_encryption = self.memory.memory_cipher.encryption_report(self.memory.repository)
         except Exception:
             memory_records = None
             knowledge_index_records = None
+            personal_memory_records = None
             memory_ok = False
         readiness_reasons = []
         if model_ok is not True:
@@ -545,7 +549,7 @@ class OrionTermuxRuntime:
                 "private_document_import": bool(self.memory_cipher is not None and getattr(self.memory_cipher, "unlocked", False)),
                 "plaintext_document_import": False,
                 "personal_memory_enabled": bool(self.memory.personal_memory_enabled),
-                "personal_memory_records": self.memory.count("PERSONAL") if self.memory.personal_memory_enabled else 0,
+                "personal_memory_records": personal_memory_records,
                 "authenticated_encryption": "AES-256-GCM via memory keyring" if self.memory_cipher is not None else "not configured",
             },
             "memory": {
