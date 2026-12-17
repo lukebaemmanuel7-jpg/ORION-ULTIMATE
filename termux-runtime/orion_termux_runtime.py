@@ -11,6 +11,7 @@ import os
 import re
 import secrets
 from collections import OrderedDict
+from datetime import datetime, timezone
 from pathlib import Path
 import urllib.error
 import urllib.request
@@ -35,9 +36,27 @@ from orion_web_research import (
 )
 
 
-def _log_runtime_exception(exc):
-    """Write a private, minimal diagnostic without recording conversation data."""
+def _log_runtime_exception(exc, *, phase="runtime"):
+    """Write private diagnostics without recording prompts, responses or secrets."""
     try:
+        cause_types = []
+        cause = exc.__cause__ or exc.__context__
+        seen = set()
+        while cause is not None and id(cause) not in seen and len(cause_types) < 5:
+            seen.add(id(cause))
+            cause_types.append(type(cause).__name__)
+            cause = cause.__cause__ or cause.__context__
+
+        record = {
+            "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "phase": str(phase)[:48],
+            "error_type": type(exc).__name__,
+            "cause_types": cause_types,
+        }
+        payload = (
+            json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n"
+        ).encode("utf-8")
+
         log_dir = Path.home() / ".orion" / "logs"
         log_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(log_dir, 0o700)
@@ -47,14 +66,9 @@ def _log_runtime_exception(exc):
         fd = os.open(log_path, flags, 0o600)
         try:
             os.fchmod(fd, 0o600)
-            with os.fdopen(fd, "a", encoding="utf-8") as stream:
-                stream.write(f"{type(exc).__name__}\\n")
-        except BaseException:
-            try:
-                os.close(fd)
-            except OSError:
-                pass
-            raise
+            os.write(fd, payload)
+        finally:
+            os.close(fd)
     except Exception:
         pass
 
@@ -735,7 +749,7 @@ class OrionTermuxRuntime:
             try:
                 response = self.answer_web_research(request, offline_analysis=analysis)
             except Exception as exc:
-                _log_runtime_exception(exc)
+                _log_runtime_exception(exc, phase="web_research")
                 response = "La recherche Web n'a pas pu être menée à bien. Aucune réponse non vérifiée ne sera présentée."
             self.dialogue.complete(response)
             self._save_turns(text, response, save_conversation)
@@ -859,7 +873,7 @@ class OrionTermuxRuntime:
         try:
             local_answer = self.model.generate(prompt)
         except Exception as exc:
-            _log_runtime_exception(exc)
+            _log_runtime_exception(exc, phase="local_generation")
             local_answer = (
                 "Mon moteur IA local est momentanément indisponible. "
                 "Je peux encore effectuer une recherche Web explicite si elle est demandée."
@@ -1047,7 +1061,7 @@ class OrionTermuxRuntime:
         try:
             answer = self.model.generate(prompt)
         except Exception as exc:
-            _log_runtime_exception(exc)
+            _log_runtime_exception(exc, phase="web_final_verification")
             answer = (
                 "Les résultats ont été trouvés et filtrés, mais Qwen n'a pas pu effectuer "
                 "la vérification finale. Je préfère ne pas présenter ces éléments comme une réponse vérifiée."

@@ -1,11 +1,17 @@
 import json
+import os
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from orion_termux_runtime import OrionTermuxRuntime, LocalQwenClient
+from orion_termux_runtime import (
+    OrionTermuxRuntime,
+    LocalQwenClient,
+    _log_runtime_exception,
+)
 
 
 class FakeModel:
@@ -17,6 +23,49 @@ class FakeModel:
 
 
 class RuntimeIntegrationTests(unittest.TestCase):
+
+    def test_runtime_exception_log_is_private_structured_and_redacted(self):
+        with tempfile.TemporaryDirectory() as root:
+            root_path = Path(root)
+
+            try:
+                try:
+                    raise TimeoutError("SENSITIVE_CAUSE")
+                except TimeoutError as cause:
+                    raise RuntimeError("SENSITIVE_EXCEPTION_MESSAGE") from cause
+            except RuntimeError as exc:
+                with patch(
+                    "orion_termux_runtime.Path.home",
+                    return_value=root_path,
+                ):
+                    _log_runtime_exception(
+                        exc,
+                        phase="local_generation",
+                    )
+
+            log_dir = root_path / ".orion" / "logs"
+            log_file = log_dir / "orion-runtime.log"
+
+            self.assertTrue(log_file.is_file())
+            raw = log_file.read_text(encoding="utf-8")
+            self.assertTrue(raw.endswith("\n"))
+
+            record = json.loads(raw)
+            self.assertEqual(record["phase"], "local_generation")
+            self.assertEqual(record["error_type"], "RuntimeError")
+            self.assertIn("TimeoutError", record["cause_types"])
+            self.assertIn("timestamp", record)
+            self.assertNotIn("SENSITIVE", raw)
+
+            self.assertEqual(
+                os.stat(log_dir).st_mode & 0o777,
+                0o700,
+            )
+            self.assertEqual(
+                os.stat(log_file).st_mode & 0o777,
+                0o600,
+            )
+
     def test_federation_revocation_handler_requires_explicit_trust_and_signing_adapters(self):
         with tempfile.TemporaryDirectory() as root:
             runtime = OrionTermuxRuntime(root, model=FakeModel(),
