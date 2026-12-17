@@ -9,8 +9,19 @@ from orion_termux_runtime import OrionTermuxRuntime
 class FakeCipher:
     unlocked = True
 
+    def encrypt_record(self, plaintext):
+        return b"AEAD-RECORD:" + plaintext[::-1]
+
+    def decrypt_record(self, envelope):
+        prefix = b"AEAD-RECORD:"
+        if not envelope.startswith(prefix):
+            raise ValueError("invalid record envelope")
+        return envelope[len(prefix):][::-1]
+
     def repository(self, root):
-        return PortableMemoryRepository(root)
+        return PortableMemoryRepository(
+            root, encrypt_record=self.encrypt_record, decrypt_record=self.decrypt_record
+        )
 
     def encrypt_archive_blob(self, plaintext):
         return b"AEAD-TEST:" + plaintext[::-1]
@@ -61,6 +72,27 @@ class PrivateVaultIntegrationTests(unittest.TestCase):
                 self.assertIn("Réponses directes", restored.language_profile.system_guidance())
             finally:
                 restored.close()
+
+    def test_personal_facts_require_opt_in_and_are_encrypted_at_rest(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(), search_provider=EmptyProvider(), memory_cipher=FakeCipher()
+            )
+            try:
+                with self.assertRaises(PermissionError):
+                    runtime.save_private_fact("Emploi du temps privé", explicitly_approved=True)
+                self.assertTrue(runtime.enable_private_memory(explicitly_requested=True))
+                self.assertTrue(runtime.save_private_fact(
+                    "Mon emploi du temps est personnel.", explicitly_approved=True
+                ))
+                self.assertEqual(1, runtime.memory.count("PERSONAL"))
+                personal_dir = Path(root) / "data" / "memory" / "personal"
+                stored = next(personal_dir.glob("*.ormem")).read_bytes()
+                self.assertNotIn(b"emploi du temps", stored.lower())
+                found = runtime.search_private_memory("emploi du temps")
+                self.assertEqual(1, len(found))
+            finally:
+                runtime.close()
 
     def test_private_file_is_encrypted_and_requires_unlocked_keyring(self):
         with tempfile.TemporaryDirectory() as root:
