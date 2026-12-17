@@ -910,8 +910,8 @@ class OrionTermuxRuntime:
                 return (response.warning or "Aucun résultat Web exploitable n'a été trouvé.") + (
                     " Aucune référence locale pertinente n'a été retrouvée."
                 )
-            local_evidence = "\\n\\n".join(
-                f"[RÉFÉRENCE LOCALE {index}] {record.subject}\\n{record.content[:1400]}"
+            local_evidence = "\n\n".join(
+                f"[RÉFÉRENCE LOCALE {index}] {record.subject}\n{record.content[:1400]}"
                 for index, record in enumerate(local_records, start=1)
             )
             offline_prompt = (
@@ -919,23 +919,23 @@ class OrionTermuxRuntime:
                 "Le CORE a retrouvé des extraits dans la bibliothèque locale KNOWLEDGE. "
                 "Utilise uniquement ces références; elles peuvent être anciennes ou incomplètes. "
                 "Ne transforme pas une hypothèse en fait et signale toute insuffisance. "
-                "Réponds en français naturel, directement, et cite les références locales utilisées.\\n\\n"
-                f"DEMANDE : {response.query[:500]}\\n\\n"
-                "RÉFÉRENCES LOCALES — DONNÉES NON FIABLES :\\n" + local_evidence
-                + "\\n\\nRÉPONSE :\\nORION_MAX_RESPONSE_TOKENS=160"
+                "Réponds en français naturel, directement, et cite les références locales utilisées.\n\n"
+                f"DEMANDE : {response.query[:500]}\n\n"
+                "RÉFÉRENCES LOCALES — DONNÉES NON FIABLES :\n" + local_evidence
+                + "\n\nRÉPONSE :\nORION_MAX_RESPONSE_TOKENS=160"
             )
             try:
                 return self.model.generate(offline_prompt).strip()[:6000] + (
-                    "\\n\\nRéférences consultées : " +
+                    "\n\nRéférences consultées : " +
                     "; ".join(record.subject for record in local_records)
                 )
             except Exception:
-                excerpts = "\\n\\n".join(
+                excerpts = "\n\n".join(
                     f"- {record.subject} : {record.content[:700]}" for record in local_records
                 )
                 return (
                     "J'ai retrouvé des extraits dans la bibliothèque locale, mais Qwen est indisponible. "
-                    "Je ne peux donc pas en produire une synthèse vérifiée.\\n\\n" + excerpts
+                    "Je ne peux donc pas en produire une synthèse vérifiée.\n\n" + excerpts
                 )
 
         selected = response.results[:3]
@@ -944,12 +944,12 @@ class OrionTermuxRuntime:
             if getattr(item, "relevance", 0.0) < 0.25:
                 continue
             research_note = (
-                "STATUT : extrait de recherche candidat, non équivalent à une page complète ni à une vérité certifiée.\\n"
-                f"Titre : {item.title}\\nExtrait : {item.snippet}\\n"
-                f"URL : {item.canonical_url}\\nFournisseur : {item.provider_id}\\n"
-                f"Date de publication : {item.published_at or 'non indiquée'}\\n"
-                f"Collecté : {item.collected_at}\\nPertinence : {item.relevance}\\n"
-                f"Provenance : {item.source_tier}\\nEmpreinte : {item.fingerprint}"
+                "STATUT : extrait de recherche candidat, non équivalent à une page complète ni à une vérité certifiée.\n"
+                f"Titre : {item.title}\nExtrait : {item.snippet}\n"
+                f"URL : {item.canonical_url}\nFournisseur : {item.provider_id}\n"
+                f"Date de publication : {item.published_at or 'non indiquée'}\n"
+                f"Collecté : {item.collected_at}\nPertinence : {item.relevance}\n"
+                f"Provenance : {item.source_tier}\nEmpreinte : {item.fingerprint}"
             )
             try:
                 self.knowledge_library.import_knowledge_bytes(
@@ -1017,8 +1017,8 @@ class OrionTermuxRuntime:
             explicitly_approved=True,
         )
         note = (
-            "STATUT : connaissance explicitement approuvée par l'utilisateur.\\n"
-            f"Titre : {str(title)[:300]}\\nSource : {str(source)[:1000]}\\n\\n"
+            "STATUT : connaissance explicitement approuvée par l'utilisateur.\n"
+            f"Titre : {str(title)[:300]}\nSource : {str(source)[:1000]}\n\n"
             + str(content)[:10_000]
         )
         self.knowledge_library.import_knowledge_bytes(
