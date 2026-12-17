@@ -296,8 +296,11 @@ def should_fallback_to_web(analysis, local_answer: str) -> bool:
         "qui a", "qui est", "qu est ce que", "que signifie", "quelle est",
         "quel est", "quels sont", "quelles sont", "pourquoi", "comment fonctionne",
         "comment marche", "quand a", "ou se trouve", "combien de", "definis",
-        "define", "who is", "who invented", "what is", "why does", "how does",
-        "when did", "where is",
+        "formule", "formula", "equation", "equation de", "theoreme", "theorem",
+        "principe", "principle", "loi de", "definition", "property", "propriete",
+        "define", "who is", "who invented", "who discovered", "what is", "what are",
+        "what does", "what causes", "why is", "why does", "how does", "how are",
+        "how can", "how to", "when did", "where is", "where did",
     )
     if intent in {"general", "follow_up"} and any(marker in query for marker in factual_question_markers):
         return True
