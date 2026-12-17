@@ -944,8 +944,8 @@ class OrionTermuxRuntime:
                         fallback_answer = self.model.generate(fallback_prompt).strip()[:4000]
                         if fallback_answer:
                             return fallback_answer + (
-                                "\n\nStatut : réponse de secours issue des connaissances internes de Qwen; "
-                                "aucune source Internet ni référence locale n'a pu la vérifier."
+                                "\n\nStatut : réponse de secours issue des connaissances internes de Qwen, "
+                                "non vérifiée par Internet ni par une référence locale."
                             )
                     except Exception:
                         pass
