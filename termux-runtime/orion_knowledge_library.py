@@ -227,6 +227,26 @@ class OrionKnowledgeLibrary:
         return {"stored": True, "encrypted": True, "sha256": digest,
                 "size_bytes": len(encrypted), "path": str(destination)}
 
+    def has_research_fingerprint(self, fingerprint: str) -> bool:
+        """Bounded duplicate check for previously archived research candidates."""
+        if not re.fullmatch(r"[a-f0-9]{64}", str(fingerprint)):
+            return False
+        directory = self._category_dir("research")
+        inspected = 0
+        for path in directory.rglob("*.md"):
+            if inspected >= 2_000:
+                break
+            inspected += 1
+            if path.is_symlink() or not path.is_file() or path.stat().st_size > 64 * 1024:
+                continue
+            try:
+                raw = self._read_regular_file(path, 64 * 1024)
+                if fingerprint.encode("ascii") in raw:
+                    return True
+            except (OSError, ValueError):
+                continue
+        return False
+
     def export_knowledge(self, destination: str | os.PathLike[str]) -> dict:
         """Export KNOWLEDGE only; PRIVATE is structurally excluded."""
         target = Path(destination).expanduser()
