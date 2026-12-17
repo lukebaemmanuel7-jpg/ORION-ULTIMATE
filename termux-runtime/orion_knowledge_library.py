@@ -40,6 +40,10 @@ PRIVATE_DIRS = (
     "PRIVATE/Secrets", "PRIVATE/Communication_Profile",
 )
 EXPORT_DIRS = ("EXPORTS/Knowledge", "EXPORTS/Private")
+PRIVATE_CATEGORY_DIRS = {
+    "Profile", "Preferences", "Schedule", "Goals", "Projects",
+    "Documents", "Secrets", "Communication_Profile",
+}
 
 
 def _safe_component(value: str) -> str:
@@ -209,6 +213,8 @@ class OrionKnowledgeLibrary:
         encrypted = encryptor(plaintext)
         if not isinstance(encrypted, bytes) or not encrypted or len(encrypted) > MAX_KNOWLEDGE_FILE_BYTES + 4096:
             raise ValueError("L'adaptateur de chiffrement n'a pas produit un blob valide.")
+        if category not in PRIVATE_CATEGORY_DIRS:
+            raise ValueError("Catégorie privée inconnue.")
         safe_name = _safe_component(name)
         target_dir = self.private / category
         self._ensure_dir(target_dir)
