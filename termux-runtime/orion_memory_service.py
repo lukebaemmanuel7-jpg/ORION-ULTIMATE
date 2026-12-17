@@ -117,6 +117,26 @@ class OrionMemoryService:
         )
         return self.repository.upsert(record)
 
+    def remember_calculation(self, expression: str, result: str, *, method: str = "local_deterministic") -> bool:
+        """Persist a deterministic calculation with its method and provenance."""
+        clean_expression = str(expression).strip()[:300]
+        clean_result = str(result).strip()[:300]
+        clean_method = re.sub(r"[^a-z0-9_.-]", "_", str(method).casefold())[:48]
+        if not clean_expression or not clean_result or not clean_method:
+            return False
+        content = (
+            "Expression : " + clean_expression + "\\nRésultat : " + clean_result
+            + "\\nMéthode : " + clean_method
+            + "\\nStatut : calcul déterministe local"
+        )
+        record = make_record(
+            "KNOWLEDGE", "calculation", clean_expression, content,
+            source="orion://calculator/" + clean_method,
+            tags=("calculation", "deterministic", "local"), importance=75,
+            now_epoch_ms=max(0, int(time.time() * 1000)),
+        )
+        return self.repository.upsert(record)
+
     def save_conversation_turn(self, role: str, content: str, *, now_epoch_ms: int | None = None) -> bool:
         if role not in {"user", "assistant"}:
             return False
