@@ -1,0 +1,121 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from orion_termux_runtime import OrionTermuxRuntime
+from orion_web_research import SearchHit
+
+
+class RelevantProvider:
+    provider_id = "test-provider"
+
+    def search(self, query, limit):
+        return [SearchHit(
+            "https://www.itu.int/telecommunications/mobile-antennas",
+            "Télécommunications antennes réseaux mobiles",
+            "Les antennes assurent la transmission des signaux dans les réseaux mobiles et les télécommunications.",
+            self.provider_id,
+        )]
+
+
+class IrrelevantProvider:
+    provider_id = "test-provider"
+
+    def search(self, query, limit):
+        return [SearchHit(
+            "https://example.org/unrelated",
+            "Histoire de la peinture",
+            "Présentation de courants artistiques et de peintres européens.",
+            self.provider_id,
+        )]
+
+
+class FakeModel:
+    def health(self):
+        return True
+
+    def generate(self, prompt):
+        self.last_prompt = prompt
+        return "Les éléments consultés expliquent le rôle des antennes dans les réseaux mobiles."
+
+
+class ResearchConsentTests(unittest.TestCase):
+    def test_new_relevant_research_is_proposed_but_not_saved_before_consent(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(root, model=FakeModel(), search_provider=RelevantProvider())
+            try:
+                answer = runtime.answer_web_research("télécommunications antennes réseaux mobiles")
+                self.assertIn("Souhaites-tu", answer)
+                self.assertIn("Sources examinées", answer)
+                research_dir = runtime.knowledge_library.knowledge / "Research"
+                self.assertEqual([], list(research_dir.glob("*.md")))
+                self.assertEqual(0, runtime.memory.count("KNOWLEDGE"))
+            finally:
+                runtime.close()
+
+    def test_explicit_yes_saves_research_to_library_and_memory(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(root, model=FakeModel(), search_provider=RelevantProvider())
+            try:
+                runtime.answer_web_research("télécommunications antennes réseaux mobiles")
+                confirmation = runtime.respond("oui")
+                self.assertIn("1 ressource", confirmation)
+                research_dir = runtime.knowledge_library.knowledge / "Research"
+                files = list(research_dir.glob("*.md"))
+                self.assertEqual(1, len(files))
+                saved = files[0].read_text(encoding="utf-8")
+                self.assertIn("https://www.itu.int/telecommunications/mobile-antennas", saved)
+                self.assertIn("Empreinte :", saved)
+                self.assertEqual(1, runtime.memory.count("KNOWLEDGE"))
+            finally:
+                runtime.close()
+
+    def test_explicit_no_discards_proposal_without_saving(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(root, model=FakeModel(), search_provider=RelevantProvider())
+            try:
+                runtime.answer_web_research("télécommunications antennes réseaux mobiles")
+                confirmation = runtime.respond("non merci")
+                self.assertIn("n'enregistre pas", confirmation)
+                self.assertEqual(0, runtime.memory.count("KNOWLEDGE"))
+                research_dir = runtime.knowledge_library.knowledge / "Research"
+                self.assertEqual([], list(research_dir.glob("*.md")))
+            finally:
+                runtime.close()
+
+    def test_already_archived_research_is_not_proposed_again(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(root, model=FakeModel(), search_provider=RelevantProvider())
+            try:
+                first = runtime.answer_web_research("télécommunications antennes réseaux mobiles")
+                self.assertIn("Souhaites-tu", first)
+                runtime.respond("oui")
+                second = runtime.answer_web_research("télécommunications antennes réseaux mobiles")
+                self.assertNotIn("Souhaites-tu", second)
+                self.assertIsNone(runtime._pending_research_proposal)
+            finally:
+                runtime.close()
+
+    def test_irrelevant_search_does_not_trigger_a_save_prompt(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(root, model=FakeModel(), search_provider=IrrelevantProvider())
+            try:
+                answer = runtime.answer_web_research("télécommunications antennes réseaux mobiles")
+                self.assertNotIn("Souhaites-tu", answer)
+                self.assertIsNone(runtime._pending_research_proposal)
+            finally:
+                runtime.close()
+
+    def test_auto_save_is_disabled_by_default(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(root, model=FakeModel(), search_provider=RelevantProvider())
+            try:
+                self.assertFalse(runtime.memory.knowledge_auto_save_enabled)
+                self.assertTrue(runtime.status()["web_research"]["ask_before_saving_new_research"])
+                self.assertFalse(runtime.status()["web_research"]["auto_save_relevant_results"])
+            finally:
+                runtime.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
