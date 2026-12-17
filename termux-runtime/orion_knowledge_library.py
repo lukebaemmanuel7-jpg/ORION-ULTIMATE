@@ -265,6 +265,38 @@ class OrionKnowledgeLibrary:
         return {"path": str(target), "file_count": len(files),
                 "includes_private": False, "manifest": manifest}
 
+    def export_private_encrypted(self, destination: str | os.PathLike[str]) -> dict:
+        """Export ciphertext blobs only; no plaintext private content is ever packaged."""
+        target = Path(destination).expanduser()
+        if target.exists() and (target.is_symlink() or not target.is_file()):
+            raise ValueError("Destination d'export privé non sûre.")
+        target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        files = []
+        manifest = {"schema": "ORION-PRIVATE-ENCRYPTED-EXPORT-V1", "encrypted_only": True, "files": files}
+        temporary = target.with_name(target.name + ".tmp")
+        if temporary.exists():
+            temporary.unlink()
+        try:
+            with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_STORED) as archive:
+                for path in sorted(self.private.rglob("*.orionenc")):
+                    if path.is_symlink() or not path.is_file():
+                        raise ValueError("Fichier privé non régulier refusé.")
+                    if not path.resolve(strict=True).is_relative_to(self.private.resolve()):
+                        raise ValueError("Fichier privé hors de son coffre.")
+                    relative = path.relative_to(self.private).as_posix()
+                    raw = self._read_regular_file(path, MAX_KNOWLEDGE_FILE_BYTES + 4096)
+                    digest = hashlib.sha256(raw).hexdigest()
+                    archive.writestr("PRIVATE_ENCRYPTED/" + relative, raw)
+                    files.append({"path": relative, "sha256": digest, "size_bytes": len(raw)})
+                archive.writestr("MANIFEST.json", json.dumps(manifest, sort_keys=True, indent=2))
+            os.chmod(temporary, 0o600)
+            os.replace(temporary, target)
+        finally:
+            if temporary.exists():
+                temporary.unlink()
+        return {"path": str(target), "file_count": len(files),
+                "encrypted_only": True, "manifest": manifest}
+
     def status(self) -> dict:
         count = sum(1 for path in self.knowledge.rglob("*") if path.is_file() and not path.is_symlink())
         return {
