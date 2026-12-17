@@ -20,6 +20,7 @@ class FrenchCommunicationProfile:
         "la longueur et le niveau d'explication aux préférences explicitement établies "
         "et aux signaux conversationnels pertinents."
     )
+    user_preferences: tuple[str, ...] = ()
 
     def system_guidance(self) -> str:
         return (
@@ -41,7 +42,9 @@ class FrenchCommunicationProfile:
             "APPRENTISSAGE : une correction explicite de l'utilisateur peut améliorer ses "
             "préférences de communication. Ne conserve pas de conversation brute ni de détail "
             "personnel dans ce profil. Toute persistance du profil doit passer par PRIVATE, "
-            "avec chiffrement et autorisation."
+            "avec chiffrement et autorisation. "
+            + ("PRÉFÉRENCES PERSONNELLES CONFIRMÉES : " + "; ".join(self.user_preferences) + ". "
+               if self.user_preferences else "")
         )
 
     def for_request(self, request: str) -> str:
