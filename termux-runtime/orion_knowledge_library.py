@@ -198,7 +198,7 @@ class OrionKnowledgeLibrary:
         }
         sidecar = self.metadata / f"{digest}.json"
         if not sidecar.exists():
-            encoded = (json.dumps(metadata, ensure_ascii=False, sort_keys=True, indent=2) + "\\n").encode("utf-8")
+            encoded = (json.dumps(metadata, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
             self._atomic_write(sidecar, encoded)
         return {**metadata, "path": str(destination), "duplicate": duplicate}
 
