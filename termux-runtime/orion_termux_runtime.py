@@ -507,6 +507,12 @@ class OrionTermuxRuntime:
             "runtime_state": runtime_state,
             "ready": runtime_state == "ready",
             "model_status": {"available": model_ok is True, "provider": "local-qwen"},
+            "web_research": {
+                "provider": getattr(self.research.service.provider, "provider_id", "unknown"),
+                "max_results": self.research.service.max_results,
+                "qwen_final_review": True,
+                "arbitrary_pages_fetched": False,
+            },
             "memory": {
                 "available": memory_ok, "health": memory_health,
                 "encrypted": bool(memory_encryption["fully_encrypted"]),
