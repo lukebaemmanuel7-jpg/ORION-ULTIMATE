@@ -165,11 +165,28 @@ def _score(query: str, title: str, snippet: str) -> float:
                0.3 * len(terms & title_terms) / len(terms))
 
 
+def source_tier(url: str) -> str:
+    """Coarse provenance ranking; a signal, never a guarantee of truth."""
+    host = (urlsplit(url).hostname or "").lower().rstrip(".")
+    if (host.endswith((".gov", ".gov.uk", ".gc.ca", ".gouv.fr", ".edu", ".edu.au", ".int"))
+            or host in {
+                "who.int", "www.who.int", "un.org", "www.un.org", "itu.int",
+                "www.itu.int", "nist.gov", "www.nist.gov", "nasa.gov",
+                "www.nasa.gov", "ietf.org", "www.ietf.org", "w3.org",
+                "www.w3.org", "developer.android.com", "support.google.com",
+                "docs.python.org", "developer.mozilla.org", "learn.microsoft.com",
+            }):
+        return "institutional"
+    if host == "wikipedia.org" or host.endswith(".wikipedia.org") or host in {"britannica.com", "www.britannica.com"}:
+        return "reference"
+    return "general"
+
+
 class WebResearchService:
-    def __init__(self, provider: SearchProvider, max_results: int = 8,
+    def __init__(self, provider: SearchProvider, max_results: int = 5,
                  cache_ttl_seconds: int = 300, clock: Callable[[], float] = time.monotonic,
                  wall_clock: Callable[[], float] = time.time):
-        if not 1 <= max_results <= 20 or not 10 <= cache_ttl_seconds <= 86400:
+        if not 1 <= max_results <= 5 or not 10 <= cache_ttl_seconds <= 86400:
             raise ValueError("Invalid research service bounds.")
         self.provider = provider
         self.max_results = max_results
@@ -194,7 +211,7 @@ class WebResearchService:
             return ResearchResponse(response.query, response.results, True, response.warning, response.evidence)
         self._cache.pop(key, None)
         try:
-            hits = self.provider.search(query, self.max_results)[:self.max_results * 3]
+            hits = self.provider.search(query, self.max_results)[:self.max_results]
         except Exception:
             return ResearchResponse(query, (), warning="Le fournisseur de recherche est indisponible.")
         seen_urls: set[str] = set()
@@ -217,9 +234,11 @@ class WebResearchService:
                 canonical_url=canonical, original_url=str(hit.url)[:2000],
                 title=title, snippet=snippet, provider_id=provider_id,
                 relevance=_score(query, title, snippet), fingerprint=fingerprint,
-                collected_at=self.wall_clock(), published_at=hit.published_at
+                collected_at=self.wall_clock(), published_at=hit.published_at,
+                source_tier=source_tier(canonical),
             ))
-        results.sort(key=lambda item: item.relevance, reverse=True)
+        tier_rank = {"institutional": 2, "reference": 1, "general": 0}
+        results.sort(key=lambda item: (tier_rank.get(item.source_tier, 0), item.relevance), reverse=True)
         from orion_web_evidence import assess_evidence
         bounded_results = tuple(results[:self.max_results])
         evidence = assess_evidence(query, bounded_results, self.wall_clock())
