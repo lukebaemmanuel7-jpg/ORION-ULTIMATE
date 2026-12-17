@@ -237,8 +237,11 @@ class WebResearchService:
                 collected_at=self.wall_clock(), published_at=hit.published_at,
                 source_tier=source_tier(canonical),
             ))
-        tier_rank = {"institutional": 2, "reference": 1, "general": 0}
-        results.sort(key=lambda item: (tier_rank.get(item.source_tier, 0), item.relevance), reverse=True)
+        trust_bonus = {"institutional": 0.12, "reference": 0.06, "general": 0.0}
+        results.sort(
+            key=lambda item: item.relevance + trust_bonus.get(item.source_tier, 0.0),
+            reverse=True,
+        )
         from orion_web_evidence import assess_evidence
         bounded_results = tuple(results[:self.max_results])
         evidence = assess_evidence(query, bounded_results, self.wall_clock())
