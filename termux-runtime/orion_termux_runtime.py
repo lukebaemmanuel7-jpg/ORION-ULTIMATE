@@ -1407,16 +1407,13 @@ class OrionTermuxRuntime:
         if "/" in name or chr(92) in name:
             raise ValueError("Un nom de fichier simple est requis, sans chemin.")
         result = self.documents.process(name, data, allow_ocr=allow_ocr)
-        # Importing a selected document is an explicit request to archive it.
-        # Preserve the original file and index extracted text chunks for offline retrieval.
+        # Importing a document archives the original file, but does not grant
+        # consent to persist every extracted fragment in personal/runtime memory.
+        # Extracted chunks remain available in this bounded session result; only
+        # save_document_chunks() may persist fragments explicitly selected by the user.
         self.knowledge_library.import_knowledge_bytes(
             name, data, category="documents", provenance="explicit_document_import"
         )
-        if getattr(result, "status", None) is not None and getattr(result.status, "value", result.status) == "extracted":
-            for chunk in result.chunks:
-                self.memory.remember_document_chunk(
-                    result.file_name, result.language.value, chunk, explicitly_selected=True
-                )
         self._last_document = result
         token = secrets.token_urlsafe(18)
         self._last_document_token = token
@@ -1430,13 +1427,22 @@ class OrionTermuxRuntime:
         return self._last_document_token
 
     def save_document_chunks(self, selected_chunk_ids, *, document_token: str | None = None) -> int:
+        """Persist only valid chunk IDs explicitly selected by the user."""
         document = self._imported_documents.get(document_token) if document_token else self._last_document
-        if document is None:
+        if document is None or isinstance(selected_chunk_ids, (str, bytes, bytearray)):
+            return 0
+        try:
+            selected = {
+                item for item in selected_chunk_ids
+                if isinstance(item, str) and item
+            }
+        except TypeError:
+            return 0
+        if not selected:
             return 0
         saved = 0
-        selected = set(selected_chunk_ids)
-        for chunk in document.chunks:
-            if chunk.id in selected:
+        for chunk in getattr(document, "chunks", ()):
+            if getattr(chunk, "id", None) in selected:
                 saved += int(self.memory.remember_document_chunk(
                     document.file_name,
                     document.language.value,
