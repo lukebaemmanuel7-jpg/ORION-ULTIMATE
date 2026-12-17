@@ -1056,7 +1056,7 @@ class OrionTermuxRuntime:
         answer_text = (str(answer).strip()[:6_000] or "La vérification finale n'a produit aucune réponse.") + citations
         candidates = []
         risk_level = getattr(getattr(offline_analysis, "risk", None), "value", "none")
-        query_tokens = set(re.findall(r"[^\\W_]+", response.query.casefold(), flags=re.UNICODE))
+        query_tokens = set(re.findall(r"[^\W_]+", response.query.casefold(), flags=re.UNICODE))
         personal_markers = {
             "moi", "mon", "ma", "mes", "adresse", "secret", "compte",
             "identifiant", "telephone", "téléphone", "numero", "numéro", "passe", "horaire", "emploi",
