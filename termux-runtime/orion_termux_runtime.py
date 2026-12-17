@@ -525,9 +525,16 @@ class OrionTermuxRuntime:
                 "primary": "fr", "communication_profile": "runtime-guidance",
                 "session_context_adaptation": True, "persistent_profile": False,
             },
-            "private_vault": {
+            "knowledge_index": {
                 "available": True,
+                "records": self.memory.count("KNOWLEDGE") + self.memory.count("DOCUMENT"),
+                "retrieval": "bounded_local_token_search",
+            },
+            "private_vault": {
+                "directory_ready": True,
+                "encryption_configured": self.memory_cipher is not None,
                 "unlocked": bool(self.memory_cipher is not None and getattr(self.memory_cipher, "unlocked", False)),
+                "private_document_import": bool(self.memory_cipher is not None and getattr(self.memory_cipher, "unlocked", False)),
                 "plaintext_document_import": False,
                 "authenticated_encryption": "AES-256-GCM via memory keyring" if self.memory_cipher is not None else "not configured",
             },
