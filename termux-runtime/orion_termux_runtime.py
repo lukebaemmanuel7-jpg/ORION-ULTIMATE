@@ -1191,6 +1191,43 @@ class OrionTermuxRuntime:
             raise PermissionError("Déverrouillez le chiffrement privé ORION avant l'export.")
         return self.knowledge_library.export_private_encrypted(destination)
 
+    def reindex_knowledge_library(self) -> dict:
+        """Rebuild the local retrieval index from bounded, supported library documents."""
+        indexed = 0
+        processed = 0
+        skipped = 0
+        for path in sorted(self.knowledge_library.knowledge.rglob("*")):
+            if path.is_symlink() or not path.is_file() or path.parent == self.knowledge_library.metadata:
+                continue
+            if path.suffix.casefold() not in {".pdf", ".txt", ".md", ".markdown", ".docx", ".odt", ".csv", ".json", ".html", ".htm"}:
+                skipped += 1
+                continue
+            if path.stat().st_size > 12 * 1024 * 1024:
+                skipped += 1
+                continue
+            try:
+                raw = self.knowledge_library._read_regular_file(path, 12 * 1024 * 1024)
+                document = self.documents.process(path.name, raw)
+                processed += 1
+                if getattr(document.status, "value", document.status) != "extracted":
+                    skipped += 1
+                    continue
+                for chunk in document.chunks:
+                    indexed += int(self.memory.remember_document_chunk(
+                        document.file_name, document.language.value, chunk,
+                        explicitly_selected=True,
+                    ))
+            except Exception:
+                skipped += 1
+        return {"processed_files": processed, "indexed_chunks": indexed,
+                "skipped_files": skipped, "index_records": self.memory.count("DOCUMENT")}
+
+    def import_knowledge_export(self, bundle_path: str | os.PathLike[str]) -> dict:
+        """Import a verified portable library and rebuild its searchable text index."""
+        imported = self.knowledge_library.import_knowledge_export(bundle_path)
+        reindex = self.reindex_knowledge_library()
+        return {**imported, "reindex": reindex}
+
     def archive_knowledge_file(self, file_path: str | os.PathLike[str], *,
                               category: str = "books", allow_ocr: bool = False) -> dict:
         """Archive a complete selected book/document; index text when within parser bounds."""
