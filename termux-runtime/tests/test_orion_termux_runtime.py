@@ -330,8 +330,17 @@ class RuntimeIntegrationTests(unittest.TestCase):
                     "préférence de réponse: réponses concises",
                     explicitly_requested=True,
                 ))
-                runtime.respond("Quelle est ma préférence de réponse ?")
-                self.assertIn("réponses concises", model.last_prompt)
+                # The CORE routes this intent through memory.search directly;
+                # Qwen is intentionally not invoked for a deterministic memory lookup.
+                records = runtime.memory.search_context(
+                    "préférence de réponse",
+                    limit=5,
+                    allowed_domains=("KNOWLEDGE", "DOCUMENT", "TASK"),
+                    include_personal=True,
+                )
+                self.assertTrue(any("réponses concises" in item.content for item in records))
+                response = runtime.respond("Quelle est ma préférence de réponse ?")
+                self.assertIn("réponses concises", response)
             finally:
                 runtime.close()
 
@@ -348,8 +357,15 @@ class RuntimeIntegrationTests(unittest.TestCase):
                     "préférence de réponse: réponses concises",
                     explicitly_requested=True,
                 ))
-                runtime.respond("Quelle est ma préférence de réponse ?")
-                self.assertNotIn("réponses concises", model.last_prompt)
+                records = runtime.memory.search_context(
+                    "préférence de réponse",
+                    limit=5,
+                    allowed_domains=("KNOWLEDGE", "DOCUMENT", "TASK"),
+                    include_personal=True,
+                )
+                self.assertFalse(any("réponses concises" in item.content for item in records))
+                response = runtime.respond("Quelle est ma préférence de réponse ?")
+                self.assertNotIn("réponses concises", response)
             finally:
                 runtime.close()
 
@@ -443,7 +459,8 @@ class RuntimeIntegrationTests(unittest.TestCase):
             )
             try:
                 answer = first.respond("Explique la télécommunication.")
-                self.assertEqual("Réponse locale de test.", answer)
+                self.assertTrue(answer.startswith("Réponse locale de test."))
+                self.assertIn("non vérifiée par Internet", answer)
                 self.assertEqual(2, first.memory.count("CONVERSATION"))
             finally:
                 first.close()
@@ -455,7 +472,7 @@ class RuntimeIntegrationTests(unittest.TestCase):
             try:
                 self.assertEqual(2, reopened.memory.count("CONVERSATION"))
                 self.assertEqual("Explique la télécommunication.", reopened.dialogue.session.previous_user_text())
-                self.assertEqual("Réponse locale de test.", reopened.dialogue.session.previous_assistant_text())
+                self.assertEqual(answer, reopened.dialogue.session.previous_assistant_text())
                 self.assertIn("Utilisateur: Explique la télécommunication.", reopened.dialogue.context())
                 records = reopened.memory.repository.search(domains={"CONVERSATION"}, limit=10)
                 self.assertEqual({"user", "assistant"}, {role for item in records for role in item.tags if role in ("user", "assistant")})
@@ -651,7 +668,14 @@ class RuntimeIntegrationTests(unittest.TestCase):
             result = runtime.import_document(document_path)
             self.assertEqual("extracted", result.status.value)
             self.assertGreater(len(result.chunks), 0)
+            # Importing archives the source, but no extracted fragment enters
+            # runtime memory until the user explicitly selects it.
+            self.assertEqual(0, runtime.memory.count("DOCUMENT"))
+            self.assertEqual(0, runtime.save_document_chunks(["unknown-chunk-id"]))
             self.assertEqual(1, runtime.save_document_chunks([result.chunks[0].id]))
+            self.assertEqual(1, runtime.memory.count("DOCUMENT"))
+            # Re-saving the same fragment is idempotent and never duplicates it.
+            self.assertEqual(0, runtime.save_document_chunks([result.chunks[0].id]))
             self.assertEqual(1, runtime.memory.count("DOCUMENT"))
             runtime.close()
 
