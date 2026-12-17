@@ -105,6 +105,9 @@ class ConversationUnderstandingTests(unittest.TestCase):
     def test_memory_words_do_not_overclassify_ordinary_language(self):
         self.assertEqual(Intent.GENERAL, analyze("Comment organiser ma mémoire de travail ?").intent)
         self.assertEqual(Intent.MEMORY_RECALL, analyze("Montre mes souvenirs").intent)
+        self.assertEqual(Intent.MEMORY_RECALL, analyze("Quelle est ma préférence de réponse ?").intent)
+        self.assertEqual(Intent.MEMORY_RECALL, analyze("Quelles sont mes préférences ?").intent)
+        self.assertEqual(Intent.MEMORY_RECALL, analyze("What is my preference?").intent)
         self.assertEqual(Intent.MEMORY_DELETE, analyze("Oublie mon ancienne préférence").intent)
         self.assertEqual(Intent.GENERAL, analyze("Oublie de me prévenir demain").intent)
 
