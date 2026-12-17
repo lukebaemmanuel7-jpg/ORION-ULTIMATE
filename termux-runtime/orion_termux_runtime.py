@@ -483,12 +483,15 @@ class OrionTermuxRuntime:
             "invalid_records": 0, "fully_encrypted": False,
             "active_key_version": None,
         }
+        knowledge_index_records = None
         try:
             memory_records = self.memory.count()
+            knowledge_index_records = self.memory.count("KNOWLEDGE") + self.memory.count("DOCUMENT")
             if self.memory.memory_cipher is not None:
                 memory_encryption = self.memory.memory_cipher.encryption_report(self.memory.repository)
         except Exception:
             memory_records = None
+            knowledge_index_records = None
             memory_ok = False
         readiness_reasons = []
         if model_ok is not True:
@@ -527,7 +530,7 @@ class OrionTermuxRuntime:
             },
             "knowledge_index": {
                 "available": True,
-                "records": self.memory.count("KNOWLEDGE") + self.memory.count("DOCUMENT"),
+                "records": knowledge_index_records,
                 "retrieval": "bounded_local_token_search",
             },
             "private_vault": {
