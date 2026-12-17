@@ -6,6 +6,9 @@ from __future__ import annotations
 
 import hashlib
 import html
+import json
+import os
+import urllib.request
 import ipaddress
 import math
 import re
@@ -43,6 +46,7 @@ class ResearchResult:
     fingerprint: str
     collected_at: float
     published_at: str | None = None
+    source_tier: str = "general"
 
 
 @dataclass(frozen=True)
