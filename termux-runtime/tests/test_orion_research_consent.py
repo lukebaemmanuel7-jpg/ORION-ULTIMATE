@@ -122,6 +122,17 @@ class ResearchConsentTests(unittest.TestCase):
                     knowledge_auto_save_enabled=True,
                 )
 
+    def test_personal_search_is_not_offered_for_public_knowledge_archive(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(root, model=FakeModel(), search_provider=RelevantProvider())
+            try:
+                answer = runtime.answer_web_research("cherche des informations sur mon adresse personnelle")
+                self.assertNotIn("Souhaites-tu", answer)
+                self.assertIsNone(runtime._pending_research_proposal)
+                self.assertEqual(0, runtime.memory.count("KNOWLEDGE"))
+            finally:
+                runtime.close()
+
     def test_auto_save_is_disabled_by_default(self):
         with tempfile.TemporaryDirectory() as root:
             runtime = OrionTermuxRuntime(root, model=FakeModel(), search_provider=RelevantProvider())
