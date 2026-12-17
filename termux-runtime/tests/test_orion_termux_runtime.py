@@ -208,7 +208,8 @@ class RuntimeIntegrationTests(unittest.TestCase):
             model = FakeModel()
             runtime = OrionTermuxRuntime(root, model=model, search_provider=type("P", (), {"search": lambda *_: []})())
             answer = runtime.respond("Explique la télécommunication.")
-            self.assertEqual("Réponse locale de test.", answer)
+            self.assertIn("Réponse locale de test.", answer)
+            self.assertIn("connaissances internes", answer)
             self.assertIn("télécommunication", model.last_prompt.lower())
             runtime.close()
 
