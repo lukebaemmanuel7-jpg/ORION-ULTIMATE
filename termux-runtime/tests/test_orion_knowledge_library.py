@@ -60,6 +60,21 @@ class KnowledgeLibraryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 library.store_private_encrypted_blob("bad", plaintext, encryptor=None)
 
+    def test_private_export_contains_only_encrypted_blobs(self):
+        with tempfile.TemporaryDirectory() as root:
+            library = OrionKnowledgeLibrary(root)
+            plaintext = b"private secret"
+            library.store_private_encrypted_blob(
+                "secret", plaintext, encryptor=lambda value: b"AEAD:" + value[::-1]
+            )
+            target = Path(root) / "exports" / "private.zip"
+            result = library.export_private_encrypted(target)
+            self.assertTrue(result["encrypted_only"])
+            with zipfile.ZipFile(target) as archive:
+                self.assertTrue(all("PRIVATE_ENCRYPTED/" in name or name == "MANIFEST.json"
+                                    for name in archive.namelist()))
+                self.assertNotIn(plaintext, archive.read(archive.namelist()[0]))
+
     def test_knowledge_export_excludes_private_directory(self):
         with tempfile.TemporaryDirectory() as root:
             library = OrionKnowledgeLibrary(root)
