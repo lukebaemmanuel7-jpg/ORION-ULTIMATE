@@ -932,6 +932,8 @@ class OrionTermuxRuntime:
 
     def answer_web_research(self, query: str, *, offline_analysis=None) -> str:
         """CORE filters a small evidence set before Qwen performs the final review."""
+        # A new search supersedes any unanswered save proposal from the previous one.
+        self._pending_research_proposal = None
         execution = self.search_web(query)
         response = execution.response
         if not response.results:
