@@ -605,6 +605,19 @@ class OrionTermuxRuntime:
         return {"status": result.status, "message": result.message}
 
     def respond(self, text: str, *, save_conversation: bool | None = None) -> str:
+        # Continue an explicitly started skill dialogue before general intent analysis.
+        if self.skills.arguments.has_pending:
+            result = self.skills.continue_arguments(text)
+            response = str(result.message or result.status)
+            self.dialogue.complete(response)
+            self._save_turns(text, response, save_conversation)
+            return response
+        if self.skills.gate.has_pending_confirmation:
+            result = self.skills.confirm(text)
+            response = str(result.message or result.status)
+            self.dialogue.complete(response)
+            self._save_turns(text, response, save_conversation)
+            return response
         if self._pending_research_proposal is not None:
             consent = str(text).strip().casefold().strip(" .!?;,:")
             if consent in {"oui", "oui enregistre", "enregistre", "enregistre-les", "vas-y", "d'accord", "yes"}:
@@ -619,19 +632,6 @@ class OrionTermuxRuntime:
                 return response
             # A different request cancels the old proposal; consent is never inferred.
             self._pending_research_proposal = None
-        # Continue an explicitly started skill dialogue before general intent analysis.
-        if self.skills.arguments.has_pending:
-            result = self.skills.continue_arguments(text)
-            response = str(result.message or result.status)
-            self.dialogue.complete(response)
-            self._save_turns(text, response, save_conversation)
-            return response
-        if self.skills.gate.has_pending_confirmation:
-            result = self.skills.confirm(text)
-            response = str(result.message or result.status)
-            self.dialogue.complete(response)
-            self._save_turns(text, response, save_conversation)
-            return response
         # Dispatch only exact registered triggers; all other language remains chat.
         matches = self.skills.registry.match(text)
         if len(matches) == 1:
