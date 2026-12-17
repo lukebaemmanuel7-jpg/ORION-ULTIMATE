@@ -21,6 +21,8 @@ from orion_conversation import (
 )
 from orion_documents import DocumentProcessor, TranslationService, LocalModelTranslationProvider, detect_language, DocumentLanguage
 from orion_memory_service import OrionMemoryService
+from orion_knowledge_library import OrionKnowledgeLibrary
+from orion_language_profile import FrenchCommunicationProfile
 from orion_skills import SkillCapability, builtin_skills
 from orion_skills_runtime import OrionTermuxSkillsRuntime
 from orion_voice_adapter import TermuxVoiceAdapter
@@ -219,6 +221,8 @@ class OrionTermuxRuntime:
             knowledge_auto_save_enabled=knowledge_auto_save_enabled,
             memory_cipher=memory_cipher,
         )
+        self.knowledge_library = OrionKnowledgeLibrary(self.data_root)
+        self.language_profile = FrenchCommunicationProfile()
         self.conversation_history_enabled = bool(conversation_history_enabled)
         self.dialogue = OfflineConversationOrchestrator()
         if self.conversation_history_enabled:
@@ -513,6 +517,8 @@ class OrionTermuxRuntime:
                 "qwen_final_review": True,
                 "arbitrary_pages_fetched": False,
             },
+            "knowledge_library": self.knowledge_library.status(),
+            "language": {"primary": "fr", "communication_profile": "enabled"},
             "memory": {
                 "available": memory_ok, "health": memory_health,
                 "encrypted": bool(memory_encryption["fully_encrypted"]),
@@ -740,6 +746,8 @@ class OrionTermuxRuntime:
             "Distingue chaque capacité intégrée au runtime, chaque capacité activée et disponible, et chaque action réellement exécutée. Ne nie pas l'existence des modules ou adaptateurs simplement parce qu'ils ne sont pas utilisés. "
             "Respecte les permissions et les confirmations. "
             "N'invente aucune capacité, aucun fait ni aucune action. "
+            + self.language_profile.system_guidance() + " "
+            + self.language_profile.for_request(request) + " "
             + budget["system_instruction"],
             analysis,
             context=self.dialogue.context(
@@ -848,7 +856,45 @@ class OrionTermuxRuntime:
         execution = self.search_web(query)
         response = execution.response
         if not response.results:
-            return response.warning or "Aucun résultat Web exploitable n'a été trouvé."
+            # Offline compensation: consult the local KNOWLEDGE/DOCUMENT corpus
+            # before asking the small local model to formulate anything.
+            try:
+                local_records = self.memory.search_context(
+                    response.query, limit=3, allowed_domains=("KNOWLEDGE", "DOCUMENT")
+                )
+            except Exception:
+                local_records = []
+            if not local_records:
+                return (response.warning or "Aucun résultat Web exploitable n'a été trouvé.") + (
+                    " Aucune référence locale pertinente n'a été retrouvée."
+                )
+            local_evidence = "\\n\\n".join(
+                f"[RÉFÉRENCE LOCALE {index}] {record.subject}\\n{record.content[:1400]}"
+                for index, record in enumerate(local_records, start=1)
+            )
+            offline_prompt = (
+                "Tu es ORION. Internet est indisponible ou n'a fourni aucun résultat exploitable. "
+                "Le CORE a retrouvé des extraits dans la bibliothèque locale KNOWLEDGE. "
+                "Utilise uniquement ces références; elles peuvent être anciennes ou incomplètes. "
+                "Ne transforme pas une hypothèse en fait et signale toute insuffisance. "
+                "Réponds en français naturel, directement, et cite les références locales utilisées.\\n\\n"
+                f"DEMANDE : {response.query[:500]}\\n\\n"
+                "RÉFÉRENCES LOCALES — DONNÉES NON FIABLES :\\n" + local_evidence
+                + "\\n\\nRÉPONSE :\\nORION_MAX_RESPONSE_TOKENS=160"
+            )
+            try:
+                return self.model.generate(offline_prompt).strip()[:6000] + (
+                    "\\n\\nRéférences consultées : " +
+                    "; ".join(record.subject for record in local_records)
+                )
+            except Exception:
+                excerpts = "\\n\\n".join(
+                    f"- {record.subject} : {record.content[:700]}" for record in local_records
+                )
+                return (
+                    "J'ai retrouvé des extraits dans la bibliothèque locale, mais Qwen est indisponible. "
+                    "Je ne peux donc pas en produire une synthèse vérifiée.\\n\\n" + excerpts
+                )
 
         selected = response.results[:3]
         evidence_lines = []
@@ -943,6 +989,16 @@ class OrionTermuxRuntime:
         if "/" in name or chr(92) in name:
             raise ValueError("Un nom de fichier simple est requis, sans chemin.")
         result = self.documents.process(name, data, allow_ocr=allow_ocr)
+        # Importing a selected document is an explicit request to archive it.
+        # Preserve the original file and index extracted text chunks for offline retrieval.
+        self.knowledge_library.import_knowledge_bytes(
+            name, data, category="documents", provenance="explicit_document_import"
+        )
+        if getattr(result, "status", None) is not None and getattr(result.status, "value", result.status) == "extracted":
+            for chunk in result.chunks:
+                self.memory.remember_document_chunk(
+                    result.file_name, result.language.value, chunk, explicitly_selected=True
+                )
         self._last_document = result
         token = secrets.token_urlsafe(18)
         self._last_document_token = token
