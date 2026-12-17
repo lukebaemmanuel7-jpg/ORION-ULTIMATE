@@ -36,6 +36,32 @@ class EmptyProvider:
 
 
 class PrivateVaultIntegrationTests(unittest.TestCase):
+    def test_communication_preferences_persist_only_as_encrypted_private_profile(self):
+        with tempfile.TemporaryDirectory() as root:
+            cipher = FakeCipher()
+            runtime = OrionTermuxRuntime(root, model=FakeModel(), search_provider=EmptyProvider())
+            try:
+                runtime.memory_cipher = cipher
+                self.assertFalse(runtime.save_communication_preferences(
+                    ["Tutoiement", "Réponses directes"], explicitly_approved=False
+                ))
+                self.assertTrue(runtime.save_communication_preferences(
+                    ["Tutoiement", "Réponses directes"], explicitly_approved=True
+                ))
+                profile_path = runtime._communication_profile_path()
+                self.assertTrue(profile_path.is_file())
+                self.assertNotIn(b"Réponses directes", profile_path.read_bytes())
+            finally:
+                runtime.close()
+            restored = OrionTermuxRuntime(
+                root, model=FakeModel(), search_provider=EmptyProvider(), memory_cipher=cipher
+            )
+            try:
+                self.assertEqual(("Tutoiement", "Réponses directes"), restored.language_profile.user_preferences)
+                self.assertIn("Réponses directes", restored.language_profile.system_guidance())
+            finally:
+                restored.close()
+
     def test_private_file_is_encrypted_and_requires_unlocked_keyring(self):
         with tempfile.TemporaryDirectory() as root:
             runtime = OrionTermuxRuntime(root, model=FakeModel(), search_provider=EmptyProvider())
