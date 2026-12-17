@@ -117,6 +117,25 @@ class OrionMemoryService:
         )
         return self.repository.upsert(record)
 
+    def remember_knowledge_note(self, title: str, content: str, *, source: str,
+                                category: str = "conversation_knowledge",
+                                explicitly_approved: bool = False) -> bool:
+        """Save a selected knowledge item, never an unreviewed raw conversation."""
+        if not explicitly_approved:
+            return False
+        clean_title = str(title).strip()[:300]
+        clean_content = str(content).strip()[:10_000]
+        clean_source = str(source).strip()[:1_000]
+        clean_category = re.sub(r"[^a-z0-9_.-]", "_", str(category).casefold())[:50]
+        if not clean_title or not clean_content or not clean_source or not clean_category:
+            return False
+        record = make_record(
+            "KNOWLEDGE", clean_category, clean_title, clean_content,
+            source=clean_source, tags=("knowledge", "approved", "conversation"),
+            importance=70, now_epoch_ms=max(0, int(time.time() * 1000)),
+        )
+        return self.repository.upsert(record)
+
     def remember_calculation(self, expression: str, result: str, *, method: str = "local_deterministic") -> bool:
         """Persist a deterministic calculation with its method and provenance."""
         clean_expression = str(expression).strip()[:300]
