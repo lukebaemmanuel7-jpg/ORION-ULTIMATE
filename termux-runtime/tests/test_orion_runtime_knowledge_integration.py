@@ -32,6 +32,24 @@ class RuntimeKnowledgeIntegrationTests(unittest.TestCase):
             finally:
                 runtime.close()
 
+    def test_explicit_conversation_knowledge_note_is_saved_to_library(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(root, model=FakeModel(), search_provider=NoNetworkProvider())
+            try:
+                self.assertFalse(runtime.save_knowledge_note(
+                    "Définition", "Une définition précise.", explicitly_approved=False
+                ))
+                self.assertTrue(runtime.save_knowledge_note(
+                    "Définition", "Une définition précise.", explicitly_approved=True
+                ))
+                self.assertGreater(runtime.memory.count("KNOWLEDGE"), 0)
+                self.assertTrue(any(
+                    path.name.startswith("note-")
+                    for path in (runtime.knowledge_library.knowledge / "Documents").iterdir()
+                ))
+            finally:
+                runtime.close()
+
     def test_explicit_document_import_archives_original_and_indexes_chunks(self):
         with tempfile.TemporaryDirectory() as root:
             runtime = OrionTermuxRuntime(root, model=FakeModel(), search_provider=NoNetworkProvider())
