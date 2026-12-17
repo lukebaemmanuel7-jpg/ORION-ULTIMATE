@@ -622,22 +622,8 @@ def main() -> int:
                 continue
             if line.startswith("/search "):
                 try:
-                    execution = runtime.search_web(line[8:])
-                    result = execution.response
-                    if result.results:
-                        # The cached result set is reviewed by Qwen; only the top three
-                        # filtered sources are shown and offered for explicit memory saving.
-                        print(runtime.answer_web_research(line[8:]))
-                        selected_results = result.results[:3]
-                        selection = input("Numéros des sources à enregistrer en mémoire (1-3; vide = aucun) > ").strip()
-                        chosen = {int(value.strip()) for value in selection.split(",")
-                                  if value.strip().isdigit() and 1 <= int(value.strip()) <= len(selected_results)}
-                        saved = sum(int(runtime.save_research_result(item))
-                                     for index, item in enumerate(selected_results, start=1)
-                                     if index in chosen)
-                        print(f"{saved} résultat(s) enregistré(s) après sélection explicite.")
-                    else:
-                        print(result.warning or "Aucun résultat Web exploitable.")
+                    print(runtime.answer_web_research(line[8:]))
+                    print("Tu peux répondre oui ou non à la proposition d'enregistrement.")
                 except Exception as exc:
                     print("Recherche indisponible :", type(exc).__name__)
                 continue
