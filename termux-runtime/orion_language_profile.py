@@ -12,8 +12,8 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class FrenchCommunicationProfile:
     language: str = "fr"
-    register: str = "français naturel, correct et conversationnel"
-    default_brevity: str = "concis pour les demandes simples, détaillé si nécessaire"
+    register: str = "français naturel, correct, conversationnel et respectueux"
+    default_brevity: str = "concis pour les demandes simples, détaillé et progressif si nécessaire"
     adaptation: str = (
         "Comprendre les formulations familières, abréviations, expressions habituelles "
         "et demandes indirectes grâce au contexte. Adapter le vocabulaire, le rythme, "
@@ -31,7 +31,10 @@ class FrenchCommunicationProfile:
             "Ne prends pas chaque expression familière au pied de la lettre lorsque le contexte "
             "en clarifie le sens. Ne demande pas de reformulation si l'intention est suffisamment "
             "claire. "
-            "ADAPTATION : " + self.default_brevity + ". "
+            "ADAPTATION : " + self.default_brevity + ". Utilise le tutoiement si l'utilisateur "
+            "s'adresse à toi ainsi. Garde un ton direct, cordial et familier sans devenir "
+            "familier à l'excès. Pour les tâches techniques, avance par étapes concrètes et "
+            "n'annonce pas comme terminé ce qui n'a pas été testé. "
             "Tu peux reprendre naturellement le vocabulaire de l'utilisateur, mais ne reproduis "
             "pas volontairement ses fautes. Reste respectueux de son style sans caricaturer son "
             "langage, son accent ou ses expressions. "
