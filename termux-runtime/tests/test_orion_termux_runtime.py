@@ -326,20 +326,26 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 personal_memory_enabled=True,
             )
             try:
+                runtime.skills.grant_skill("memory.search")
+
                 self.assertTrue(runtime.memory.remember_explicit_personal(
                     "préférence de réponse: réponses concises",
                     explicitly_requested=True,
                 ))
-                # The CORE routes this intent through memory.search directly;
-                # Qwen is intentionally not invoked for a deterministic memory lookup.
+
                 records = runtime.memory.search_context(
                     "préférence de réponse",
                     limit=5,
                     allowed_domains=("KNOWLEDGE", "DOCUMENT", "TASK"),
                     include_personal=True,
                 )
-                self.assertTrue(any("réponses concises" in item.content for item in records))
-                response = runtime.respond("Quelle est ma préférence de réponse ?")
+                self.assertTrue(
+                    any("réponses concises" in item.content for item in records)
+                )
+
+                response = runtime.respond(
+                    "Quelle est ma préférence de réponse ?"
+                )
                 self.assertIn("réponses concises", response)
             finally:
                 runtime.close()
@@ -357,14 +363,20 @@ class RuntimeIntegrationTests(unittest.TestCase):
                     "préférence de réponse: réponses concises",
                     explicitly_requested=True,
                 ))
+
                 records = runtime.memory.search_context(
                     "préférence de réponse",
                     limit=5,
                     allowed_domains=("KNOWLEDGE", "DOCUMENT", "TASK"),
                     include_personal=True,
                 )
-                self.assertFalse(any("réponses concises" in item.content for item in records))
-                response = runtime.respond("Quelle est ma préférence de réponse ?")
+                self.assertFalse(
+                    any("réponses concises" in item.content for item in records)
+                )
+
+                response = runtime.respond(
+                    "Quelle est ma préférence de réponse ?"
+                )
                 self.assertNotIn("réponses concises", response)
             finally:
                 runtime.close()
