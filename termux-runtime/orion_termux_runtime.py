@@ -544,6 +544,8 @@ class OrionTermuxRuntime:
                 "unlocked": bool(self.memory_cipher is not None and getattr(self.memory_cipher, "unlocked", False)),
                 "private_document_import": bool(self.memory_cipher is not None and getattr(self.memory_cipher, "unlocked", False)),
                 "plaintext_document_import": False,
+                "personal_memory_enabled": bool(self.memory.personal_memory_enabled),
+                "personal_memory_records": self.memory.count("PERSONAL") if self.memory.personal_memory_enabled else 0,
                 "authenticated_encryption": "AES-256-GCM via memory keyring" if self.memory_cipher is not None else "not configured",
             },
             "memory": {
@@ -1080,6 +1082,35 @@ class OrionTermuxRuntime:
             return FrenchCommunicationProfile(user_preferences=clean)
         except Exception:
             return profile
+
+    def enable_private_memory(self, explicitly_requested: bool) -> bool:
+        """Enable personal-memory writes only after explicit request and keyring unlock."""
+        if not explicitly_requested:
+            return False
+        if self.memory_cipher is None or not getattr(self.memory_cipher, "unlocked", False):
+            raise PermissionError("Déverrouillez le chiffrement AES-256-GCM avant d'activer PRIVATE.")
+        self.memory.personal_memory_enabled = True
+        return True
+
+    def save_private_fact(self, fact: str, *, explicitly_approved: bool) -> bool:
+        if not explicitly_approved:
+            return False
+        if not self.memory.personal_memory_enabled:
+            raise PermissionError("Activez d'abord la mémoire personnelle PRIVATE.")
+        if self.memory_cipher is None or not getattr(self.memory_cipher, "unlocked", False):
+            raise PermissionError("Déverrouillez le chiffrement PRIVATE avant l'enregistrement.")
+        return self.memory.remember_explicit_personal(
+            fact, explicitly_requested=True
+        )
+
+    def search_private_memory(self, query: str, *, limit: int = 5):
+        if not self.memory.personal_memory_enabled:
+            raise PermissionError("La mémoire personnelle PRIVATE n'est pas activée.")
+        if self.memory_cipher is None or not getattr(self.memory_cipher, "unlocked", False):
+            raise PermissionError("Déverrouillez le chiffrement PRIVATE avant la consultation.")
+        return self.memory.search_context(
+            query, limit=limit, allowed_domains=("PERSONAL",), include_personal=True
+        )
 
     def save_communication_preferences(self, preferences, *, explicitly_approved: bool) -> bool:
         """Persist only abstract communication preferences, encrypted and explicitly approved."""
