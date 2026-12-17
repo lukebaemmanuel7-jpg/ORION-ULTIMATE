@@ -59,11 +59,18 @@ class ResearchConsentTests(unittest.TestCase):
             try:
                 runtime.answer_web_research("télécommunications antennes réseaux mobiles")
                 confirmation = runtime.respond("oui")
-                self.assertIn("1 ressource", confirmation)
+                self.assertIn("1 source(s)", confirmation)
                 research_dir = runtime.knowledge_library.knowledge / "Research"
                 files = list(research_dir.glob("*.md"))
-                self.assertEqual(1, len(files))
-                saved = files[0].read_text(encoding="utf-8")
+                self.assertEqual(2, len(files))
+                dossier_files = [path for path in files if path.name.startswith("dossier-")]
+                source_files = [path for path in files if path.name.startswith("research-")]
+                self.assertEqual(1, len(dossier_files))
+                self.assertEqual(1, len(source_files))
+                saved = source_files[0].read_text(encoding="utf-8")
+                dossier = dossier_files[0].read_text(encoding="utf-8")
+                self.assertIn("Dossier de recherche ORION", dossier)
+                self.assertIn("Synthèse ORION", dossier)
                 self.assertIn("https://www.itu.int/telecommunications/mobile-antennas", saved)
                 self.assertIn("Empreinte :", saved)
                 self.assertEqual(1, runtime.memory.count("KNOWLEDGE"))
