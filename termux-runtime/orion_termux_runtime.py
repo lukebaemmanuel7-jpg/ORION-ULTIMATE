@@ -701,7 +701,7 @@ class OrionTermuxRuntime:
         # local Qwen turn before invoking the bounded search pipeline.
         if should_fallback_to_web(analysis, ""):
             try:
-                response = self.answer_web_research(request)
+                response = self.answer_web_research(request, offline_analysis=analysis)
             except Exception as exc:
                 _log_runtime_exception(exc)
                 response = "La recherche Web n'a pas pu être menée à bien. Aucune réponse non vérifiée ne sera présentée."
@@ -903,7 +903,7 @@ class OrionTermuxRuntime:
     def search_web(self, query: str, *, selected_fingerprints=()):
         return self.research.search(query, selected_fingerprints=selected_fingerprints)
 
-    def answer_web_research(self, query: str) -> str:
+    def answer_web_research(self, query: str, *, offline_analysis=None) -> str:
         """CORE filters a small evidence set before Qwen performs the final review."""
         execution = self.search_web(query)
         response = execution.response
@@ -917,8 +917,40 @@ class OrionTermuxRuntime:
             except Exception:
                 local_records = []
             if not local_records:
+                # Qwen is an offline fallback only for short, basic explanations.
+                # This is explicitly labelled as internal, unverified model knowledge.
+                intent = getattr(getattr(offline_analysis, "intent", None), "value", "")
+                normalized_query = str(getattr(offline_analysis, "normalized", response.query)).casefold()
+                advanced_markers = (
+                    "derive", "demonstration", "preuve", "theoreme", "equation",
+                    "quantique", "differential", "norme", "standard", "complexe",
+                    "actuel", "aujourd", "recent", "latest", "current", "today",
+                )
+                if (intent == "explanation" and len(response.query) <= 180
+                        and len(normalized_query.split()) <= 18
+                        and not any(marker in normalized_query for marker in advanced_markers)):
+                    fallback_prompt = (
+                        "Tu es ORION, sans accès Internet et sans référence locale pertinente. "
+                        "Tu peux donner une explication générale très élémentaire uniquement si elle "
+                        "fait partie de connaissances stables et courantes. N'invente aucune source, "
+                        "ne prétends pas avoir vérifié et indique clairement toute incertitude. "
+                        "Si le sujet dépasse tes capacités, dis que tu ne peux pas répondre de façon fiable. "
+                        "Réponds en français naturel et brièvement.\\n\\n"
+                        f"QUESTION : {response.query[:300]}\\n"
+                        "STATUT : connaissance interne Qwen, non vérifiée par Internet.\\n"
+                        "ORION_MAX_RESPONSE_TOKENS=128"
+                    )
+                    try:
+                        fallback_answer = self.model.generate(fallback_prompt).strip()[:4000]
+                        if fallback_answer:
+                            return fallback_answer + (
+                                "\\n\\nStatut : réponse de secours issue des connaissances internes de Qwen; "
+                                "aucune source Internet ni référence locale n'a pu la vérifier."
+                            )
+                    except Exception:
+                        pass
                 return (response.warning or "Aucun résultat Web exploitable n'a été trouvé.") + (
-                    " Aucune référence locale pertinente n'a été retrouvée."
+                    " Aucune référence locale pertinente n'a été retrouvée; je préfère ne pas inventer."
                 )
             local_evidence = "\n\n".join(
                 f"[RÉFÉRENCE LOCALE {index}] {record.subject}\n{record.content[:1400]}"
