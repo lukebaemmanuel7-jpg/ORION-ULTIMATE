@@ -144,9 +144,9 @@ class OrionMemoryService:
         if not clean_expression or not clean_result or not clean_method:
             return False
         content = (
-            "Expression : " + clean_expression + "\\nRésultat : " + clean_result
-            + "\\nMéthode : " + clean_method
-            + "\\nStatut : calcul déterministe local"
+            "Expression : " + clean_expression + "\nRésultat : " + clean_result
+            + "\nMéthode : " + clean_method
+            + "\nStatut : calcul déterministe local"
         )
         record = make_record(
             "KNOWLEDGE", "calculation", clean_expression, content,
