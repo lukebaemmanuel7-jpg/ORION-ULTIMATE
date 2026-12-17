@@ -50,6 +50,29 @@ class KnowledgeRoutingTests(unittest.TestCase):
             self.analysis("explanation", "mot de passe de mon compte", "sensitive"), ""
         ))
 
+    def test_offline_basic_explanation_may_use_qwen_with_uncertainty_label(self):
+        with tempfile.TemporaryDirectory() as root:
+            model = FakeModel()
+            runtime = OrionTermuxRuntime(root, model=model, search_provider=EmptyProvider())
+            try:
+                answer = runtime.respond("Explique la télécommunication.")
+                self.assertIn("Réponse appuyée", answer)
+                self.assertIn("non vérifiée", answer)
+                self.assertIn("connaissances internes", model.last_prompt.casefold())
+            finally:
+                runtime.close()
+
+    def test_offline_advanced_reasoning_is_not_forced_through_qwen(self):
+        with tempfile.TemporaryDirectory() as root:
+            model = FakeModel()
+            runtime = OrionTermuxRuntime(root, model=model, search_provider=EmptyProvider())
+            try:
+                answer = runtime.respond("Démontre rigoureusement cette équation différentielle.")
+                self.assertIn("Aucune référence locale", answer)
+                self.assertFalse(hasattr(model, "last_prompt"))
+            finally:
+                runtime.close()
+
     def test_offline_research_uses_local_knowledge_before_qwen(self):
         with tempfile.TemporaryDirectory() as root:
             model = FakeModel()
