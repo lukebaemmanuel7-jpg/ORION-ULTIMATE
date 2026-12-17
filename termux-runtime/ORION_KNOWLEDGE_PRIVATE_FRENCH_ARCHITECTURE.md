@@ -38,6 +38,28 @@ ne deviennent pas automatiquement des connaissances fiables : elles doivent
 La bibliothèque est initialisée par le runtime Termux sous data/library; ses dossiers sont créés,
 mais aucun livre tiers n'est préinstallé dans cette première intégration. Les ouvrages doivent être
 ajoutés depuis des sources légalement réutilisables ou des fichiers fournis par l'utilisateur.
+
+### Bibliothèque de livres hors ligne — couverture minimale
+
+Le CORE initialise également un registre de couverture documentaire pour 30 disciplines :
+mathématiques, physique, chimie, biologie, anatomie-physiologie, écologie, astronomie,
+géologie, météorologie-climatologie, géographie, histoire, philosophie, sociologie,
+psychologie, économie, droit-éducation civique, informatique, algorithmique-programmation,
+intelligence artificielle, électronique, télécommunications, génie électrique, génie
+mécanique, génie civil, français, anglais, littérature, linguistique, arts-musique et
+éducation physique. La cible est d'au moins un véritable livre complet par discipline.
+
+Le gestionnaire accepte les livres PDF et EPUB, vérifie leur signature de format et leur
+empreinte SHA-256, enregistre titre, auteur, discipline, source, licence, taille et chemin
+local, puis expose les lacunes de couverture dans /status. L'acquisition réseau exige une
+approbation explicite, une URL HTTPS dont le domaine figure dans la liste approuvée, une
+empreinte SHA-256 attendue et une taille plafonnée. Les redirections sont refusées.
+
+Important : le registre et le mécanisme d'import/téléchargement sont intégrés, mais aucun
+livre n'est préinstallé par cette modification. La couverture reste donc incomplète jusqu'à
+l'acquisition, au contrôle et à l'indexation effective d'un ouvrage pour chaque discipline.
+Un fichier archivé n'est déclaré consultable par recherche locale que lorsque l'adaptateur
+d'extraction/indexation correspondant a effectivement traité son contenu.
 L'import explicite d'un document archive l'original et indexe les passages extraits lorsque
 l'adaptateur le permet. Les fichiers de plus de 12 Mio peuvent être archivés intégralement, mais
 l'indexation Termux reste limitée à 12 Mio par import dans cette première intégration. Les calculs
