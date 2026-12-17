@@ -208,6 +208,8 @@ class OrionTermuxRuntime:
         ocr_extractor: Callable | None = None,
         memory_cipher=None,
     ):
+        if knowledge_auto_save_enabled:
+            raise ValueError("L'enregistrement Web automatique est désactivé : ORION doit demander l'accord avant chaque nouvel archivage.")
         self.data_root = Path(data_root).expanduser()
         self.data_root.mkdir(parents=True, exist_ok=True, mode=0o700)
         if self.data_root.is_symlink() or not self.data_root.is_dir():
@@ -1054,13 +1056,13 @@ class OrionTermuxRuntime:
         answer_text = (str(answer).strip()[:6_000] or "La vérification finale n'a produit aucune réponse.") + citations
         candidates = []
         risk_level = getattr(getattr(offline_analysis, "risk", None), "value", "none")
-        query_tokens = set(re.findall(r"[a-z0-9]+", response.query.casefold()))
+        query_tokens = set(re.findall(r"[^\\W_]+", response.query.casefold(), flags=re.UNICODE))
         personal_markers = {
             "moi", "mon", "ma", "mes", "adresse", "secret", "compte",
-            "identifiant", "telephone", "numero", "passe", "horaire", "emploi",
+            "identifiant", "telephone", "téléphone", "numero", "numéro", "passe", "horaire", "emploi",
         }
         safe_to_propose = risk_level not in {"sensitive", "external_side_effect", "destructive"} and not (query_tokens & personal_markers)
-        for item in selected if safe_to_propose else ():
+        for item in (selected if safe_to_propose else ()):
             if getattr(item, "relevance", 0.0) < 0.45:
                 continue
             fingerprint = getattr(item, "fingerprint", "")
