@@ -852,5 +852,30 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 runtime.close()
 
 
+    def test_explicit_research_routes_online_before_ordinary_qwen_chat(self):
+        from orion_web_research import SearchHit
+
+        class Provider:
+            provider_id = "test"
+            def __init__(self): self.calls = 0
+            def search(self, query, limit):
+                self.calls += 1
+                return [SearchHit("https://www.itu.int/telecom", "Telecommunication standards",
+                                  "Relevant telecom standards and network information.", "test")]
+
+        with tempfile.TemporaryDirectory() as root:
+            model = FakeModel()
+            provider = Provider()
+            runtime = OrionTermuxRuntime(root, model=model, search_provider=provider)
+            try:
+                answer = runtime.respond("Fais une recherche avec des sources fiables sur la télécommunication.")
+                self.assertEqual(1, provider.calls)
+                self.assertIn("ÉLÉMENTS PRÉFILTRÉS", model.last_prompt)
+                self.assertIn("VÉRIFICATION ET RÉPONSE FINALE", model.last_prompt)
+                self.assertIn("Sources examinées", answer)
+            finally:
+                runtime.close()
+
+
 if __name__ == "__main__":
     unittest.main()
