@@ -63,12 +63,13 @@ class ResearchConsentTests(unittest.TestCase):
                 research_dir = runtime.knowledge_library.knowledge / "Research"
                 files = list(research_dir.glob("*.md"))
                 self.assertEqual(2, len(files))
-                dossier_files = [path for path in files if path.name.startswith("dossier-")]
-                source_files = [path for path in files if path.name.startswith("research-")]
+                contents = {path: path.read_text(encoding="utf-8") for path in files}
+                dossier_files = [path for path, value in contents.items() if "Dossier de recherche ORION" in value]
+                source_files = [path for path, value in contents.items() if "Empreinte :" in value]
                 self.assertEqual(1, len(dossier_files))
                 self.assertEqual(1, len(source_files))
-                saved = source_files[0].read_text(encoding="utf-8")
-                dossier = dossier_files[0].read_text(encoding="utf-8")
+                saved = contents[source_files[0]]
+                dossier = contents[dossier_files[0]]
                 self.assertIn("Dossier de recherche ORION", dossier)
                 self.assertIn("Synthèse ORION", dossier)
                 self.assertIn("https://www.itu.int/telecommunications/mobile-antennas", saved)
@@ -112,6 +113,14 @@ class ResearchConsentTests(unittest.TestCase):
                 self.assertIsNone(runtime._pending_research_proposal)
             finally:
                 runtime.close()
+
+    def test_runtime_rejects_automatic_web_save_configuration(self):
+        with tempfile.TemporaryDirectory() as root:
+            with self.assertRaisesRegex(ValueError, "demander l'accord"):
+                OrionTermuxRuntime(
+                    root, model=FakeModel(), search_provider=RelevantProvider(),
+                    knowledge_auto_save_enabled=True,
+                )
 
     def test_auto_save_is_disabled_by_default(self):
         with tempfile.TemporaryDirectory() as root:
