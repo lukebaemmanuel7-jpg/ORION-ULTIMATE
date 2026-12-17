@@ -135,5 +135,53 @@ class ConversationUnderstandingTests(unittest.TestCase):
         self.assertTrue(result.requires_clarification)
         self.assertEqual("Quel texte souhaites-tu traduire ?", result.clarification_question)
 
+
+class PromptIntegrityTests(unittest.TestCase):
+    def test_architecture_survives_long_persona(self):
+        analysis = analyze("Présente ton architecture et explique le CORE.")
+        architecture = (
+            "ORION est le système. Qwen est son moteur linguistique local. "
+            "Le CORE orchestre la mémoire et les compétences."
+        )
+        prompt = build_prompt(
+            "Consigne répétée. " * 300,
+            analysis,
+            architecture=architecture,
+            max_chars=8000,
+        )
+        self.assertIn("ARCHITECTURE VÉRIFIÉE", prompt)
+        self.assertIn("Qwen est son moteur linguistique local", prompt)
+        self.assertIn("Le CORE orchestre", prompt)
+
+    def test_complete_request_survives_large_context(self):
+        request = "Explique précisément le rôle du CORE dans ORION."
+        analysis = analyze(request)
+        prompt = build_prompt(
+            "Tu es ORION.",
+            analysis,
+            context="conversation ancienne " * 500,
+            memory="souvenir ancien " * 500,
+            documents="document ancien " * 500,
+            architecture="Architecture ORION vérifiée.",
+            max_chars=3000,
+        )
+        self.assertIn(request, prompt)
+        self.assertIn("<<<END_USER_REQUEST>>>", prompt)
+        self.assertLessEqual(len(prompt), 3000)
+
+    def test_architecture_and_request_survive_minimum_budget(self):
+        analysis = analyze("Quel est le rôle de Qwen ?")
+        architecture = "Qwen est le moteur local d'ORION."
+        prompt = build_prompt(
+            "Tu es ORION.",
+            analysis,
+            architecture=architecture,
+            context="historique " * 1000,
+            max_chars=1000,
+        )
+        self.assertLessEqual(len(prompt), 1000)
+        self.assertIn(architecture, prompt)
+        self.assertIn(analysis.resolved_text, prompt)
+
 if __name__ == "__main__":
     unittest.main()

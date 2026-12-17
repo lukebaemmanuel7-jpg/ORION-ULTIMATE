@@ -30,6 +30,29 @@ from orion_web_research import (
 )
 
 
+def _log_runtime_exception(exc):
+    """Write a private, minimal diagnostic without recording conversation data."""
+    try:
+        log_dir = Path.home() / ".orion" / "logs"
+        log_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(log_dir, 0o700)
+        log_path = log_dir / "orion-runtime.log"
+        flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
+        flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+        fd = os.open(log_path, flags, 0o600)
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "a", encoding="utf-8") as stream:
+                stream.write(f"{type(exc).__name__}\\n")
+        except BaseException:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+            raise
+    except Exception:
+        pass
+
 class _RejectRedirects(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -99,13 +122,14 @@ class LocalQwenClient:
                 {
                     "role": "system",
                     "content": (
-                        "Tu es O.R.I.O.N. (Omniscient Responsive Information & Operations Network), "
-                        "un assistant IA indépendant conçu pour ce projet. Tu n\u2019es pas ChatGPT, "
-                        "Claude ni un produit d\u2019Anthropic ou d\u2019une autre entreprise. "
-                        "Réponds en français sauf demande contraire. Réponds directement à la demande, "
-                        "sans la recopier. Si on te demande qui t\u2019a créé, explique que tu es "
-                        "l’assistant ORION développé dans le cadre du projet ORION; le modèle Qwen "
-                        "est uniquement ton moteur linguistique local. N\u2019invente pas de faits."
+                        "Tu es ORION, le majordome numérique personnel de l'utilisateur. "
+                        "ORION est ton identité permanente. "
+                        "Tu n'es ni l'utilisateur, ni Termux, ni Android, ni Qwen. "
+                        "Qwen est uniquement ton moteur de langage local. "
+                        "Le CORE d'ORION orchestre les composants, la mémoire et les compétences. "
+                        "Présente-toi toujours comme ORION lorsque l'utilisateur demande ton identité. "
+                        "Décris uniquement l'architecture et les capacités confirmées par le CORE. "
+                        "Respecte les instructions du CORE et n'invente aucun fait, aucune capacité ni aucune action."
                     ),
                 },
                 {"role": "user", "content": clean},
@@ -541,27 +565,164 @@ class OrionTermuxRuntime:
         request = prepared.resolved_request or text
         analysis = prepared.analysis
 
+        # Natural-language routing through the existing CORE and skill gate.
+        natural_skill_routes = {
+            "memory_recall": "memory.search",
+            "web_research": "web.search",
+            "document_query": "document.read_selected",
+            "status": "device.status",
+            "memory_write": "memory.save_explicit",
+        }
+
+        skill_id = natural_skill_routes.get(analysis.intent.value)
+        if skill_id and self.skills.registry.get(skill_id) is not None:
+            skill_arguments = (
+                {"query": request}
+                if skill_id in {"memory.search", "web.search"}
+                else None
+            )
+            result = self.skills.request(skill_id, skill_arguments)
+            response = str(result.message or result.status)
+            self.dialogue.complete(response)
+            self._save_turns(text, response, save_conversation)
+            return response
+
+        # CORE-owned identity: simple identity questions do not depend on Qwen.
+        identity_details = (
+            "architecture", "capacites", "explique", "role",
+            "fonctionnement", "composants",
+        )
+        if (
+            analysis.intent.value == "identity"
+            and not any(marker in analysis.normalized for marker in identity_details)
+        ):
+            response = (
+                "Je suis ORION, le majordome numérique personnel de l'utilisateur. "
+                "Mon identité est distincte de mon moteur de langage : "
+                "Qwen est le moteur local qui m'aide à comprendre et formuler "
+                "les réponses. Mon CORE orchestre les composants disponibles, "
+                "applique les contrôles et coordonne les services, notamment "
+                "la mémoire et les compétences."
+            )
+            self.dialogue.complete(response)
+            self._save_turns(text, response, save_conversation)
+            return response
+
         memory_warning = ""
         try:
-            memories = self.memory.search_context(request, limit=4)
+            memories = self.memory.search_context(
+                request,
+                limit=4,
+                include_personal=self.memory.personal_memory_enabled,
+            )
             memory_text = "\n".join(
                 f"- {item.subject}: {item.content[:700]}" for item in memories
             )[:2_500]
         except Exception:
             memory_text = ""
             memory_warning = " La mémoire locale est momentanément illisible; aucun souvenir n'a été injecté dans cette réponse."
+        architecture_facts = [
+            "Architecture vérifiée de cette distribution Termux :",
+            "- ORION est l'identité du système et le majordome numérique personnel.",
+            "- Le runtime Termux est le point d'orchestration vérifié des composants.",
+            "- Qwen est le moteur de langage local utilisé par ORION, pas son identité.",
+            "- La mémoire est un service distinct de conservation et de recherche.",
+            "- Les compétences sont enregistrées dans un catalogue et exécutées "
+            "par des handlers typés.",
+            "- Le SkillExecutionGate contrôle les permissions, les risques, "
+            "les confirmations et les doublons avant exécution.",
+            "- Le runtime comprend également des composants de conversation, "
+            "rappels, documents, traduction et recherche Web.",
+            "Cette cartographie décrit les composants vérifiés du runtime Termux, "
+            "pas nécessairement toute l'architecture globale d'ORION.",
+        ]
+
+        try:
+            status_method = getattr(self.model, "status", None)
+            if callable(status_method):
+                model_state = status_method()
+                if isinstance(model_state, dict):
+                    active = model_state.get("active_model")
+                    architecture_facts.append(
+                        f"Modèle local actif : {active if active else 'non confirmé'}."
+                    )
+                    architecture_facts.append(
+                        "Santé du moteur : "
+                        + ("opérationnel" if model_state.get("healthy") is True
+                           else "non confirmée")
+                        + "."
+                    )
+                    if "managed_by_this_process" in model_state:
+                        architecture_facts.append(
+                            "Gestionnaire local : "
+                            + ("actif" if model_state["managed_by_this_process"] is True
+                               else "non confirmé")
+                            + "."
+                        )
+            else:
+                health_method = getattr(self.model, "health", None)
+                healthy = health_method() if callable(health_method) else None
+                architecture_facts.append(
+                    "Santé du moteur : "
+                    + ("opérationnel" if healthy is True else "non confirmée")
+                    + "."
+                )
+        except Exception:
+            architecture_facts.append("État dynamique du moteur : non confirmé.")
+
+        try:
+            for skill in self.skill_catalog():
+                flags = (
+                    f"activée={skill['enabled']}, "
+                    f"enregistrée={skill['registered']}, "
+                    f"autorisation={skill['granted']}, "
+                    f"handler={skill['adapter_available']}, "
+                    f"plateforme={skill['platform_available']}"
+                )
+                architecture_facts.append(
+                    f"Compétence {skill['name']} ({skill['id']}) : {flags}."
+                )
+        except Exception:
+            architecture_facts.append(
+                "État individuel des compétences : non confirmé."
+            )
+
+        architecture_context = "\n".join(architecture_facts)
+
         prompt = build_prompt(
-            "Tu es O.R.I.O.N., assistant français calme, précis et transparent. "
-            "Distingue les faits des hypothèses. N'affirme jamais avoir exécuté "
-            "une action que les adaptateurs n'ont pas confirmée.",
+            "Tu es O.R.I.O.N., le majordome numérique personnel. "
+            "Qwen est ton moteur de langage local, pas ton identité. "
+            "Le CORE orchestre les composants disponibles. "
+            "Réponds en français avec calme, précision et transparence. "
+            "Distingue chaque capacité intégrée au runtime, chaque capacité activée et disponible, et chaque action réellement exécutée. Ne nie pas l'existence des modules ou adaptateurs simplement parce qu'ils ne sont pas utilisés. "
+            "Respecte les permissions et les confirmations. "
+            "N'invente aucune capacité, aucun fait ni aucune action.",
             analysis,
-            context=self.dialogue.context(2_000, exclude_current_user=True),
+            context=self.dialogue.context(
+                2_000,
+                exclude_current_user=True,
+            ),
             memory=memory_text,
             max_chars=10_000,
+            architecture=(
+                architecture_context
+                if (
+                    analysis.intent.value in {"identity", "help"}
+                    or any(
+                        marker in analysis.normalized
+                        for marker in (
+                            "architecture", "capacites", "fonctionnement",
+                            "composants", "role", "comment es tu construit",
+                        )
+                    )
+                )
+                else ""
+            ),
         )
         try:
             local_answer = self.model.generate(prompt)
-        except Exception:
+        except Exception as exc:
+            _log_runtime_exception(exc)
             local_answer = (
                 "Mon moteur IA local est momentanément indisponible. "
                 "Je peux encore effectuer une recherche Web explicite si elle est demandée."
@@ -600,16 +761,25 @@ class OrionTermuxRuntime:
                 platform_available = False
             enabled = configured.get(skill.skill_id, {}).get("enabled", True) and skill.enabled
             adapter_available = skill.capability in self.skills.handlers
+            registered = enabled and self.skills.registry.get(skill.skill_id) is not None
+            granted = self.skills.configuration.is_granted(skill.skill_id)
+            available = (
+                enabled
+                and registered
+                and granted
+                and adapter_available
+                and platform_available
+            )
             output.append({
                 "id": skill.skill_id,
                 "name": skill.name,
                 "risk": skill.risk.value,
                 "enabled": enabled,
-                "registered": enabled and self.skills.registry.get(skill.skill_id) is not None,
-                "granted": self.skills.configuration.is_granted(skill.skill_id),
+                "registered": registered,
+                "granted": granted,
                 "adapter_available": adapter_available,
                 "platform_available": platform_available,
-                "available": adapter_available and platform_available,
+                "available": available,
             })
         return output
 

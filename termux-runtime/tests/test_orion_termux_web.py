@@ -201,6 +201,7 @@ class OrionWebConsoleTests(unittest.TestCase):
         # /health is part of the protected runtime API, not a public liveness leak.
         with self.assertRaises(HTTPError) as denied:
             _urlopen(self.url + "health", timeout=3)
+        self.addCleanup(denied.exception.close)
         self.assertEqual(401, denied.exception.code)
         with self.open(self.url + "health", timeout=3) as response:
             payload = json.loads(response.read())
@@ -336,6 +337,7 @@ class OrionWebConsoleTests(unittest.TestCase):
     def test_authority_manifest_bundle_requires_bridge_authentication(self):
         with self.assertRaises(HTTPError) as denied:
             _urlopen(self.url + "api/federation/authority-manifest", timeout=3)
+        self.addCleanup(denied.exception.close)
         self.assertEqual(401, denied.exception.code)
         with self.open(self.url + "api/federation/authority-manifest", timeout=3) as response:
             payload = json.loads(response.read())
@@ -346,6 +348,7 @@ class OrionWebConsoleTests(unittest.TestCase):
         self.console.runtime.authority_bundle_missing = True
         with self.assertRaises(HTTPError) as caught:
             self.open(self.url + "api/federation/authority-manifest", timeout=3)
+        self.addCleanup(caught.exception.close)
         self.assertEqual(404, caught.exception.code)
 
     def test_history_endpoint_returns_bounded_messages(self):
@@ -357,6 +360,7 @@ class OrionWebConsoleTests(unittest.TestCase):
     def test_history_endpoint_rejects_invalid_limit(self):
         with self.assertRaises(HTTPError) as caught:
             urlopen(self.url + "api/history?limit=1000", timeout=3)
+        self.addCleanup(caught.exception.close)
         self.assertEqual(400, caught.exception.code)
     def test_skill_catalog_and_explicit_grant_revoke(self):
         with urlopen(self.url + "api/skills", timeout=3) as response:
@@ -368,6 +372,7 @@ class OrionWebConsoleTests(unittest.TestCase):
                          headers={"Content-Type": "application/json"}, method="POST")
         with self.assertRaises(HTTPError) as caught:
             urlopen(denied, timeout=3)
+        self.addCleanup(caught.exception.close)
         self.assertEqual(400, caught.exception.code)
 
         grant = Request(self.url + "api/skills/grant",
@@ -394,6 +399,7 @@ class OrionWebConsoleTests(unittest.TestCase):
                           headers={"Content-Type": "application/json"}, method="POST")
         with self.assertRaises(HTTPError) as caught:
             urlopen(request, timeout=3)
+        self.addCleanup(caught.exception.close)
         self.assertEqual(409, caught.exception.code)
 
     def test_browser_document_import_rejects_path_names(self):
@@ -402,6 +408,7 @@ class OrionWebConsoleTests(unittest.TestCase):
                                    "X-ORION-File-Name": "../private.txt"}, method="POST")
         with self.assertRaises(HTTPError) as caught:
             urlopen(request, timeout=3)
+        self.addCleanup(caught.exception.close)
         self.assertEqual(400, caught.exception.code)
 
     def test_import_accepts_all_supported_browser_document_mime_types(self):
@@ -428,6 +435,7 @@ class OrionWebConsoleTests(unittest.TestCase):
                                    "X-ORION-File-Name": "payload.bin"}, method="POST")
         with self.assertRaises(HTTPError) as caught:
             urlopen(request, timeout=3)
+        self.addCleanup(caught.exception.close)
         self.assertEqual(415, caught.exception.code)
     def test_document_excerpt_save_requires_explicit_confirmation(self):
         request = Request(self.url + "api/document/save",
@@ -435,6 +443,7 @@ class OrionWebConsoleTests(unittest.TestCase):
                           headers={"Content-Type": "application/json"}, method="POST")
         with self.assertRaises(HTTPError) as caught:
             urlopen(request, timeout=3)
+        self.addCleanup(caught.exception.close)
         self.assertEqual(400, caught.exception.code)
         self.console.runtime.import_document_bytes("notes.txt", b"notes", allow_ocr=False)
         confirmed = Request(self.url + "api/document/save",
@@ -458,6 +467,7 @@ class OrionWebConsoleTests(unittest.TestCase):
                           headers={"Content-Type": "text/plain"}, method="POST")
         with self.assertRaises(HTTPError) as caught:
             urlopen(request, timeout=3)
+        self.addCleanup(caught.exception.close)
         self.assertEqual(415, caught.exception.code)
 
     def test_document_import_and_explicit_save_are_bound_to_import_token(self):
@@ -479,6 +489,7 @@ class OrionWebConsoleTests(unittest.TestCase):
                           headers={"Content-Type": "application/json"}, method="POST")
         with self.assertRaises(HTTPError) as caught:
             urlopen(request, timeout=3)
+        self.addCleanup(caught.exception.close)
         self.assertEqual(409, caught.exception.code)
 
     def test_translation_endpoint_returns_quality_and_warnings(self):
@@ -498,12 +509,14 @@ class OrionWebConsoleTests(unittest.TestCase):
                           headers={"Content-Type": "application/json"}, method="POST")
         with self.assertRaises(HTTPError) as caught:
             urlopen(request, timeout=3)
+        self.addCleanup(caught.exception.close)
         self.assertEqual(400, caught.exception.code)
     def test_voice_listening_requires_explicit_enablement(self):
         request = Request(self.url + "api/voice/listen", data=b"{}",
                           headers={"Content-Type": "application/json"}, method="POST")
         with self.assertRaises(HTTPError) as caught:
             urlopen(request, timeout=3)
+        self.addCleanup(caught.exception.close)
         self.assertEqual(403, caught.exception.code)
         enable = Request(self.url + "api/voice/enable", data=json.dumps({"enabled": True}).encode(),
                          headers={"Content-Type": "application/json"}, method="POST")
@@ -576,6 +589,7 @@ class OrionWebConsoleTests(unittest.TestCase):
                 request = Request(self.url + "health", headers=headers)
                 with self.assertRaises(HTTPError) as caught:
                     urlopen(request, timeout=3)
+                self.addCleanup(caught.exception.close)
                 self.assertEqual(403, caught.exception.code)
 
     def test_non_loopback_bind_rejected(self):
@@ -592,6 +606,7 @@ class OrionWebConsoleTests(unittest.TestCase):
                          headers={"Content-Type": "application/json"}, method="POST")
         with self.assertRaises(HTTPError) as caught:
             urlopen(denied, timeout=3)
+        self.addCleanup(caught.exception.close)
         self.assertEqual(400, caught.exception.code)
         approved = Request(self.url + "api/memory/recover",
             data=json.dumps({"confirm": True}).encode(),
@@ -609,6 +624,7 @@ class OrionWebConsoleTests(unittest.TestCase):
             headers={"Content-Type": "application/json"}, method="POST")
         with self.assertRaises(HTTPError) as caught:
             urlopen(denied, timeout=3)
+        self.addCleanup(caught.exception.close)
         self.assertEqual(400, caught.exception.code)
         create = Request(self.url + "api/automations/create",
             data=json.dumps({"skill_id": "device.status", "interval_minutes": 60, "confirm": True}).encode(),
@@ -779,10 +795,12 @@ class OrionWebConsoleTests(unittest.TestCase):
     def test_api_rejects_missing_or_invalid_bearer_token(self):
         with self.assertRaises(HTTPError) as missing:
             _urlopen(self.url + "api/status", timeout=3)
+        self.addCleanup(missing.exception.close)
         self.assertEqual(401, missing.exception.code)
         request = Request(self.url + "api/status", headers={"Authorization": "Bearer invalid"})
         with self.assertRaises(HTTPError) as invalid:
             _urlopen(request, timeout=3)
+        self.addCleanup(invalid.exception.close)
         self.assertEqual(401, invalid.exception.code)
 
     def test_federation_revocation_route_is_mounted_only_when_adapter_is_injected(self):
@@ -795,6 +813,7 @@ class OrionWebConsoleTests(unittest.TestCase):
             }, method="POST")
             with self.assertRaises(HTTPError) as unavailable:
                 urlopen(request, timeout=3)
+            self.addCleanup(unavailable.exception.close)
             self.assertEqual(503, unavailable.exception.code)
         finally:
             console.stop()

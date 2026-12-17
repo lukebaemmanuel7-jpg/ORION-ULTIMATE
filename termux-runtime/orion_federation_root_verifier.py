@@ -180,10 +180,15 @@ def persist_root_key_once(data_root: str | os.PathLike[str], pem: bytes, fingerp
         raise ValueError("Clé racine PEM absente ou trop volumineuse.")
     if not isinstance(fingerprint, str) or re.fullmatch(r"[0-9a-f]{64}", fingerprint) is None:
         raise ValueError("Empreinte racine invalide.")
+
     root = Path(data_root).expanduser()
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
-    directories = (root, root / "data", root / "data" / "security",
-                   root / "data" / "security" / "federation")
+    directories = (
+        root,
+        root / "data",
+        root / "data" / "security",
+        root / "data" / "security" / "federation",
+    )
     for directory in directories:
         directory.mkdir(exist_ok=True, mode=0o700)
         if directory.is_symlink() or not directory.is_dir():
@@ -193,34 +198,56 @@ def persist_root_key_once(data_root: str | os.PathLike[str], pem: bytes, fingerp
             raise PermissionError("Répertoire de confiance appartenant à un autre utilisateur.")
         if info.st_mode & 0o077:
             raise PermissionError("Répertoire de confiance non privé.")
+
     security = directories[-1]
     target = security / "authority-root-public.pem"
-    if target.exists() or target.is_symlink():
-        existing = _read_private_file(target)
-        if existing != pem:
-            raise PermissionError("Une racine existe déjà; utiliser une procédure de rotation distincte.")
-        return target
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    flags |= getattr(os, "O_NOFOLLOW", 0)
+    flags |= getattr(os, "O_CLOEXEC", 0)
+
     try:
         fd = os.open(str(target), flags, 0o600)
     except FileExistsError:
-        if _read_private_file(target) != pem:
-            raise PermissionError("Une autre racine a été provisionnée simultanément.")
-    else:
+        existing = _read_private_file(target)
+        if existing != pem:
+            raise PermissionError(
+                "Une racine existe déjà; utiliser une procédure de rotation distincte."
+            )
+        return target
+
+    created_info = os.fstat(fd)
+    try:
+        view = memoryview(pem)
+        while view:
+            written = os.write(fd, view)
+            if written <= 0:
+                raise OSError("Écriture incomplète de la clé racine.")
+            view = view[written:]
+        os.fsync(fd)
+    except BaseException:
+        os.close(fd)
         try:
-            with os.fdopen(fd, "wb") as stream:
-                stream.write(pem)
-                stream.flush()
-                os.fsync(stream.fileno())
-        except BaseException:
-            try:
-                target.unlink()
-            except OSError:
-                pass
-            raise
-    directory_fd = os.open(str(security), os.O_RDONLY)
+            current = os.stat(target, follow_symlinks=False)
+            if (current.st_dev, current.st_ino) == (
+                created_info.st_dev, created_info.st_ino
+            ):
+                os.unlink(target)
+        except OSError:
+            pass
+        raise
+    else:
+        os.close(fd)
+
+    if _read_private_file(target) != pem:
+        raise IOError("Vérification de la clé racine après écriture échouée.")
+
+    directory_fd = os.open(
+        str(security),
+        os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0),
+    )
     try:
         os.fsync(directory_fd)
     finally:
         os.close(directory_fd)
+
     return target

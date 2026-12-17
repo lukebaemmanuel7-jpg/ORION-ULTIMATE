@@ -2,6 +2,8 @@ import os
 import sqlite3
 import tempfile
 import unittest
+import json
+from unittest.mock import patch
 from pathlib import Path
 
 from orion_memory import PortableMemoryRepository, make_record
@@ -71,6 +73,60 @@ class OrionMemoryEncryptionTests(unittest.TestCase):
         resumed = self.crypto.migrate_plaintext_records(plain)
         self.assertEqual(0, resumed["migrated"])
         self.assertEqual(1, resumed["already_encrypted"])
+
+    def test_migration_recovers_after_interruption(self):
+        plain = PortableMemoryRepository(self.root)
+
+        records = [
+            make_record(
+                "PERSONAL", "preference", f"Item {i}", f"secret {i}",
+                now_epoch_ms=101 + i
+            )
+            for i in range(2)
+        ]
+
+        for record in records:
+            plain.upsert(record)
+
+        original_write = OrionMemoryEncryption._atomic_private_write
+        encrypted_targets = []
+
+        def fail_after_first_encryption(path, payload):
+            original_write(path, payload)
+            if path.name.endswith(".ormem") and not path.name.endswith(".backup.enc"):
+                if path.parent.name == "personal":
+                    encrypted_targets.append(path)
+                    if len(encrypted_targets) == 1:
+                        raise RuntimeError("Interruption simulée")
+
+        with patch.object(
+            OrionMemoryEncryption,
+            "_atomic_private_write",
+            new=staticmethod(fail_after_first_encryption),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "Interruption simulée"):
+                self.crypto.migrate_plaintext_records(plain)
+
+        directory = self.root / "data/memory/personal"
+        states = {
+            path: path.read_bytes().startswith(MAGIC)
+            for path in directory.glob("*.ormem")
+        }
+        self.assertEqual(1, sum(states.values()))
+        self.assertEqual(1, len(states) - sum(states.values()))
+
+        report = self.crypto.migrate_plaintext_records(plain)
+
+        self.assertEqual(1, report["migrated"])
+        self.assertEqual(1, report["already_encrypted"])
+
+        encrypted_repository = self.crypto.repository(self.root)
+        for record in records:
+            self.assertEqual(record, encrypted_repository.get(record.id))
+
+        self.assertTrue(
+            self.crypto.encryption_report(encrypted_repository)["fully_encrypted"]
+        )
 
     def test_encrypted_repository_writes_ciphertext_only(self):
         repository = self.crypto.repository(self.root)

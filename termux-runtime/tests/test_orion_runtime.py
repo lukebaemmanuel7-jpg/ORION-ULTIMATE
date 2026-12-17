@@ -1,7 +1,19 @@
 import os, sqlite3, tempfile, unittest
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 import orion_runtime as runtime
+
+@contextmanager
+def managed_test_connection(path):
+    db = sqlite3.connect(path)
+    try:
+        with db:
+            yield db
+    finally:
+        db.close()
+
+
 
 class RuntimeTests(unittest.TestCase):
     def test_environment_overrides_dotenv(self):
@@ -20,9 +32,9 @@ class RuntimeTests(unittest.TestCase):
             data=Path(root)/"data"; dbfile=data/"runtime.sqlite3"
             with patch.object(runtime,"DATA",data),patch.object(runtime,"DB_FILE",dbfile):
                 runtime.init_db()
-                with sqlite3.connect(dbfile) as db: db.execute("INSERT INTO memory(content,created_at) VALUES(?,?)",("kept",1.0))
+                with managed_test_connection(dbfile) as db: db.execute("INSERT INTO memory(content,created_at) VALUES(?,?)",("kept",1.0))
                 runtime.init_db()
-                with sqlite3.connect(dbfile) as db: self.assertEqual(db.execute("SELECT content FROM memory").fetchone()[0],"kept")
+                with managed_test_connection(dbfile) as db: self.assertEqual(db.execute("SELECT content FROM memory").fetchone()[0],"kept")
     def test_memory_api_storage_is_deduplicated_and_readable(self):
         with tempfile.TemporaryDirectory() as root:
             data=Path(root)/"data"; dbfile=data/"runtime.sqlite3"

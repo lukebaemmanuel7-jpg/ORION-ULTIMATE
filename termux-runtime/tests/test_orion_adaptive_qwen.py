@@ -6,7 +6,11 @@ class Monitor:
     def __init__(self, available): self.available = available
     def snapshot(self): return SimpleNamespace(total_bytes=4 * 1024**3, available_mib=self.available)
 class State:
-    def __init__(self): self.active = None; self.stopped = []; self.fail_start = set()
+    def __init__(self):
+        self.active = None
+        self.stopped = []
+        self.fail_start = set()
+        self.fail_generate = {}
 class Supervisor:
     def __init__(self, config, state): self.config=config; self.state=state; self.started=False
     def start(self):
@@ -18,7 +22,13 @@ class Supervisor:
 class Client:
     def __init__(self,state): self.state=state
     def health(self): return self.state.active is not None
-    def generate(self,prompt): return f"{self.state.active}:{prompt}"
+    def generate(self, prompt):
+        name = self.state.active
+        remaining = self.state.fail_generate.get(name, 0)
+        if remaining:
+            self.state.fail_generate[name] = remaining - 1
+            raise RuntimeError("generation failed")
+        return f"{name}:{prompt}"
 
 class AdaptiveQwenTests(unittest.TestCase):
     def setUp(self):
@@ -47,6 +57,27 @@ class AdaptiveQwenTests(unittest.TestCase):
     def test_primary_start_failure_falls_back(self):
         self.state.fail_start.add(self.primary.model_path)
         self.assertEqual("0.5B:hello",self.manager.generate("hello"))
+    def test_primary_generation_failure_falls_back(self):
+        self.state.fail_generate["1.5B"] = 1
+        self.assertEqual("0.5B:hello", self.manager.generate("hello"))
+        self.assertEqual("0.5B", self.manager.status()["active_model"])
+        self.assertEqual(["1.5B"], self.state.stopped)
+
+    def test_fallback_transient_generation_failure_restarts_once(self):
+        self.monitor.available = 1000
+        self.state.fail_generate["0.5B"] = 1
+        self.assertEqual("0.5B:hello", self.manager.generate("hello"))
+        self.assertEqual(["0.5B"], self.state.stopped)
+        self.assertEqual("0.5B", self.manager.status()["active_model"])
+
+    def test_fallback_persistent_generation_failure_stops_cleanly(self):
+        self.monitor.available = 1000
+        self.state.fail_generate["0.5B"] = 2
+        with self.assertRaisesRegex(RuntimeError, "récupération"):
+            self.manager.generate("hello")
+        self.assertIsNone(self.state.active)
+        self.assertIsNone(self.manager.status()["active_model"])
+
     def test_close_is_idempotent_and_stops_owned_model(self):
         self.manager.start(); self.manager.close(); self.manager.close()
         self.assertIsNone(self.state.active)

@@ -6,6 +6,7 @@ import argparse
 import getpass
 import os
 import signal
+import select
 from pathlib import Path
 import sys
 from urllib.parse import urlsplit
@@ -13,6 +14,19 @@ from urllib.parse import urlsplit
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from orion_termux_runtime import OrionTermuxRuntime
+
+
+
+def read_interruptible(prompt: str) -> str:
+    """Read terminal input while remaining responsive to process signals."""
+    print(prompt, end="", flush=True)
+    while True:
+        readable, _, _ = select.select([sys.stdin], [], [], 0.5)
+        if readable:
+            line = sys.stdin.readline()
+            if line == "":
+                raise EOFError
+            return line.strip()
 
 
 def main() -> int:
@@ -401,7 +415,7 @@ def main() -> int:
 
         while True:
             try:
-                line = input("\nVous > ").strip()
+                line = read_interruptible("\nVous > ")
             except (EOFError, KeyboardInterrupt):
                 print("\nORION : session terminée.")
                 break

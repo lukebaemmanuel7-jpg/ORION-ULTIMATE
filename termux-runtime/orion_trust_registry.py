@@ -112,48 +112,55 @@ class OrionAuthenticatedTrustRegistry:
         _key(self._key_provider)
         self._lock = threading.RLock()
         self._challenges: dict[str, EnrollmentChallenge] = {}
-        self._db = sqlite3.connect(str(self.path), check_same_thread=False,
-                                   isolation_level=None)
-        self._db.execute("PRAGMA journal_mode=WAL")
-        self._db.execute("PRAGMA synchronous=FULL")
-        self._db.execute("PRAGMA foreign_keys=ON")
-        self._db.execute("""CREATE TABLE IF NOT EXISTS registry_meta (
-            id INTEGER PRIMARY KEY CHECK(id=1),
-            schema_version INTEGER NOT NULL,
-            registry_version INTEGER NOT NULL,
-            last_event_hash TEXT NOT NULL,
-            mac TEXT NOT NULL
-        )""")
-        self._db.execute("""CREATE TABLE IF NOT EXISTS trusted_devices (
-            device_id TEXT NOT NULL,
-            key_id TEXT NOT NULL,
-            name TEXT NOT NULL,
-            public_key BLOB NOT NULL,
-            protocol_version INTEGER NOT NULL DEFAULT 1,
-            key_agreement_public_key BLOB NOT NULL DEFAULT X'',
-            state TEXT NOT NULL,
-            permissions_json TEXT NOT NULL,
-            allowed_domains_json TEXT NOT NULL DEFAULT '[]',
-            created_at INTEGER NOT NULL,
-            expires_at INTEGER NOT NULL,
-            record_version INTEGER NOT NULL,
-            mac TEXT NOT NULL,
-            PRIMARY KEY(device_id, key_id)
-        )""")
-        self._db.execute("""CREATE TABLE IF NOT EXISTS trust_events (
-            event_version INTEGER PRIMARY KEY,
-            event_type TEXT NOT NULL,
-            device_id TEXT NOT NULL,
-            key_id TEXT NOT NULL,
-            occurred_at INTEGER NOT NULL,
-            details_json TEXT NOT NULL,
-            previous_hash TEXT NOT NULL,
-            event_hash TEXT NOT NULL,
-            mac TEXT NOT NULL
-        )""")
-        self._migrate_device_key_columns()
-        self._db.execute("CREATE INDEX IF NOT EXISTS trust_state_idx ON trusted_devices(state, expires_at)")
-        self._initialize_meta()
+        self._db = sqlite3.connect(
+            str(self.path),
+            check_same_thread=False,
+            isolation_level=None,
+        )
+        try:
+            self._db.execute("PRAGMA journal_mode=WAL")
+            self._db.execute("PRAGMA synchronous=FULL")
+            self._db.execute("PRAGMA foreign_keys=ON")
+            self._db.execute("""CREATE TABLE IF NOT EXISTS registry_meta (
+                id INTEGER PRIMARY KEY CHECK(id=1),
+                schema_version INTEGER NOT NULL,
+                registry_version INTEGER NOT NULL,
+                last_event_hash TEXT NOT NULL,
+                mac TEXT NOT NULL
+            )""")
+            self._db.execute("""CREATE TABLE IF NOT EXISTS trusted_devices (
+                device_id TEXT NOT NULL,
+                key_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                public_key BLOB NOT NULL,
+                protocol_version INTEGER NOT NULL DEFAULT 1,
+                key_agreement_public_key BLOB NOT NULL DEFAULT X'',
+                state TEXT NOT NULL,
+                permissions_json TEXT NOT NULL,
+                allowed_domains_json TEXT NOT NULL DEFAULT '[]',
+                created_at INTEGER NOT NULL,
+                expires_at INTEGER NOT NULL,
+                record_version INTEGER NOT NULL,
+                mac TEXT NOT NULL,
+                PRIMARY KEY(device_id, key_id)
+            )""")
+            self._db.execute("""CREATE TABLE IF NOT EXISTS trust_events (
+                event_version INTEGER PRIMARY KEY,
+                event_type TEXT NOT NULL,
+                device_id TEXT NOT NULL,
+                key_id TEXT NOT NULL,
+                occurred_at INTEGER NOT NULL,
+                details_json TEXT NOT NULL,
+                previous_hash TEXT NOT NULL,
+                event_hash TEXT NOT NULL,
+                mac TEXT NOT NULL
+            )""")
+            self._migrate_device_key_columns()
+            self._db.execute("CREATE INDEX IF NOT EXISTS trust_state_idx ON trusted_devices(state, expires_at)")
+            self._initialize_meta()
+        except BaseException:
+            self._db.close()
+            raise
 
     def _migrate_device_key_columns(self) -> None:
         self._db.execute("BEGIN IMMEDIATE")

@@ -156,6 +156,32 @@ class AdaptiveQwenManager:
             self._ensure_active()
             return self.status()
 
+    def _generate_with_fallback(self, prompt: str, initial_error: Exception) -> str:
+        """Recover through the fallback, allowing at most one restart."""
+        fallback_was_active = self._active_name == self.fallback.name
+        self._stop_active()
+        attempts = 1 if fallback_was_active else 2
+        last_error = initial_error
+
+        for _attempt in range(attempts):
+            try:
+                # _activate() also starts the managed supervisor when configured.
+                self._activate(self.fallback)
+                answer = self._client.generate(prompt)
+                self._last_error = None
+                return answer
+            except Exception as exc:
+                last_error = exc
+                self._last_error = (
+                    f"Erreur initiale: {type(initial_error).__name__}; "
+                    f"secours: {type(exc).__name__}"
+                )
+                self._stop_active()
+
+        raise RuntimeError(
+            "Génération impossible après une tentative de récupération du modèle de secours."
+        ) from last_error
+
     def generate(self, prompt: str) -> str:
         with self._lock:
             if self._closed:
@@ -164,19 +190,7 @@ class AdaptiveQwenManager:
             try:
                 return self._client.generate(prompt)
             except Exception as generation_error:
-                if self._active_name != self.primary.name:
-                    self._last_error = f"{type(generation_error).__name__}: {generation_error}"
-                    raise
-                self._stop_active()
-                try:
-                    self._activate(self.fallback)
-                    return self._client.generate(prompt)
-                except Exception as fallback_error:
-                    self._last_error = (
-                        f"Principal: {type(generation_error).__name__}; secours: {type(fallback_error).__name__}"
-                    )
-                    self._stop_active()
-                    raise RuntimeError("Génération impossible avec les deux modèles.") from fallback_error
+                return self._generate_with_fallback(prompt, generation_error)
 
     def health(self) -> bool:
         with self._lock:

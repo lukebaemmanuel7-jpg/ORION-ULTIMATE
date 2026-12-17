@@ -90,7 +90,11 @@ class OrionSyncHttpsClient:
                     raise RuntimeError("Le pair ORION a retourné un statut inattendu.")
                 body = response.read(MAX_RESPONSE_BYTES + 1)
         except HTTPError as exc:
-            raise RuntimeError(f"Échec HTTP du pair ORION : {exc.code}.") from exc
+            status_code = exc.code
+            exc.close()
+            raise RuntimeError(
+                f"Échec HTTP du pair ORION : {status_code}."
+            ) from exc
         except (URLError, TimeoutError, OSError) as exc:
             raise RuntimeError("Connexion HTTPS ORION impossible.") from exc
         if len(body) > MAX_RESPONSE_BYTES:

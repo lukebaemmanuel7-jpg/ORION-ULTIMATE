@@ -1,5 +1,8 @@
+import json
 import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from orion_termux_runtime import OrionTermuxRuntime, LocalQwenClient
@@ -310,6 +313,43 @@ class RuntimeIntegrationTests(unittest.TestCase):
             finally:
                 enabled.close()
 
+    def test_personal_memory_is_injected_only_when_enabled(self):
+        with tempfile.TemporaryDirectory() as root:
+            model = FakeModel()
+            runtime = OrionTermuxRuntime(
+                root,
+                model=model,
+                search_provider=type("P", (), {"search": lambda *_: []})(),
+                personal_memory_enabled=True,
+            )
+            try:
+                self.assertTrue(runtime.memory.remember_explicit_personal(
+                    "préférence de réponse: réponses concises",
+                    explicitly_requested=True,
+                ))
+                runtime.respond("Quelle est ma préférence de réponse ?")
+                self.assertIn("réponses concises", model.last_prompt)
+            finally:
+                runtime.close()
+
+        with tempfile.TemporaryDirectory() as root:
+            model = FakeModel()
+            runtime = OrionTermuxRuntime(
+                root,
+                model=model,
+                search_provider=type("P", (), {"search": lambda *_: []})(),
+                personal_memory_enabled=False,
+            )
+            try:
+                self.assertFalse(runtime.memory.remember_explicit_personal(
+                    "préférence de réponse: réponses concises",
+                    explicitly_requested=True,
+                ))
+                runtime.respond("Quelle est ma préférence de réponse ?")
+                self.assertNotIn("réponses concises", model.last_prompt)
+            finally:
+                runtime.close()
+
     def test_reminder_skill_requires_grant_and_confirmation(self):
         with tempfile.TemporaryDirectory() as root:
             runtime = OrionTermuxRuntime(
@@ -341,6 +381,41 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 result = runtime.respond("liste mes rappels")
                 self.assertIn("Réviser les cours", result)
                 self.assertIn("Programmé", result)
+            finally:
+                runtime.close()
+
+    def test_simple_identity_request_is_answered_by_core_without_qwen(self):
+        with tempfile.TemporaryDirectory() as root:
+            model = FakeModel()
+            runtime = OrionTermuxRuntime(
+                root,
+                model=model,
+                search_provider=type("P", (), {"search": lambda *_: []})(),
+            )
+            try:
+                answer = runtime.respond("Qui es-tu ?")
+                self.assertIn("Je suis ORION", answer)
+                self.assertIn("Qwen est le moteur local", answer)
+                self.assertFalse(hasattr(model, 'last_prompt'))
+            finally:
+                runtime.close()
+
+    def test_core_prompt_describes_identity_capabilities_and_action_limits(self):
+        with tempfile.TemporaryDirectory() as root:
+            model = FakeModel()
+            runtime = OrionTermuxRuntime(
+                root,
+                model=model,
+                search_provider=type("P", (), {"search": lambda *_: []})(),
+            )
+            try:
+                runtime.respond("Présente-toi et explique tes capacités.")
+                prompt = model.last_prompt
+                self.assertIn("majordome numérique personnel", prompt.lower())
+                self.assertIn("capacité intégrée", prompt.lower())
+                self.assertIn("activée", prompt.lower())
+                self.assertIn("action réellement exécutée", prompt.lower())
+                self.assertIn("Ne nie pas l'existence", prompt)
             finally:
                 runtime.close()
 
@@ -494,6 +569,48 @@ class RuntimeIntegrationTests(unittest.TestCase):
             finally:
                 runtime.close()
 
+    def test_local_qwen_http_contract_and_response_validation(self):
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0"))
+                self.server.last_payload = json.loads(self.rfile.read(length))
+                body = json.dumps(self.server.response_payload).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        server.response_payload = {
+            "choices": [{"message": {"content": "Réponse locale validée."}}]
+        }
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            client = LocalQwenClient(f"http://127.0.0.1:{server.server_port}")
+            result = client.generate("Contexte transmis par le CORE.")
+            self.assertEqual(result, "Réponse locale validée.")
+            payload = server.last_payload
+            self.assertEqual(payload["messages"][0]["role"], "system")
+            self.assertIn("moteur de langage local", payload["messages"][0]["content"])
+            self.assertEqual(payload["messages"][1], {
+                "role": "user",
+                "content": "Contexte transmis par le CORE.",
+            })
+            self.assertFalse(payload["stream"])
+
+            server.response_payload = {"choices": []}
+            with self.assertRaises(RuntimeError):
+                client.generate("Deuxième requête de validation.")
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
     def test_local_model_rejects_remote_host(self):
         with self.assertRaises(ValueError):
             LocalQwenClient("http://example.com:8080")
@@ -581,22 +698,38 @@ class RuntimeIntegrationTests(unittest.TestCase):
 
     def test_skill_catalog_keeps_disabled_skills_visible_for_reenable(self):
         with tempfile.TemporaryDirectory() as root:
-            runtime = OrionTermuxRuntime(root, model=FakeModel(),
-                search_provider=type("P", (), {"search": lambda *_: []})())
+            runtime = OrionTermuxRuntime(
+                root,
+                model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})(),
+            )
             try:
+                runtime.skills.grant_skill("memory.search")
+                catalog = {item["id"]: item for item in runtime.skill_catalog()}
+                self.assertTrue(catalog["memory.search"]["granted"])
+                self.assertTrue(catalog["memory.search"]["registered"])
+                self.assertTrue(catalog["memory.search"]["available"])
+
                 runtime.skills.set_skill_enabled("memory.search", False)
                 catalog = {item["id"]: item for item in runtime.skill_catalog()}
                 self.assertIn("memory.search", catalog)
                 self.assertFalse(catalog["memory.search"]["enabled"])
                 self.assertFalse(catalog["memory.search"]["registered"])
+                self.assertFalse(catalog["memory.search"]["available"])
                 self.assertIn("adapter_available", catalog["memory.search"])
+
                 runtime.skills.set_skill_enabled("memory.search", True)
                 catalog = {item["id"]: item for item in runtime.skill_catalog()}
                 self.assertTrue(catalog["memory.search"]["enabled"])
                 self.assertTrue(catalog["memory.search"]["registered"])
+                self.assertTrue(catalog["memory.search"]["available"])
+
+                runtime.skills.revoke_skill("memory.search")
+                catalog = {item["id"]: item for item in runtime.skill_catalog()}
+                self.assertFalse(catalog["memory.search"]["granted"])
+                self.assertFalse(catalog["memory.search"]["available"])
             finally:
                 runtime.close()
-
 
     def test_memory_corruption_degrades_readiness_and_can_be_recovered_safely(self):
         from orion_memory import make_record

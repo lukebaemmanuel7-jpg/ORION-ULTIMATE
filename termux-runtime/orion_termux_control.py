@@ -89,7 +89,7 @@ def status(data_root: str | os.PathLike[str]) -> dict:
 def _verified_process(pid: int, launcher: Path) -> bool:
     proc = Path("/proc") / str(pid) / "cmdline"
     try:
-        parts = proc.read_bytes().split(b"\\0")
+        parts = proc.read_bytes().split(b"\0")
     except OSError:
         return False
     if len(parts) < 2 or not parts[1]:

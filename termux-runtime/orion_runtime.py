@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """User-controlled ORION Termux runtime: local llama.cpp + persistent conversation CORE."""
 from __future__ import annotations
+from contextlib import contextmanager
 import argparse, json, os, signal, sqlite3, subprocess, sys, tempfile, time, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -8,6 +9,17 @@ from pathlib import Path
 HOME=Path.home(); STATE=HOME/".orion"; DATA=STATE/"data"; LOGS=STATE/"logs"
 PID_FILE=STATE/"runtime.pid"; DB_FILE=DATA/"runtime.sqlite3"
 MODEL_PORT=8080; BRIDGE_PORT=8002; STOP=False; MODEL_PROCESS=None
+
+@contextmanager
+def managed_sqlite_connection(*args, **kwargs):
+    db = sqlite3.connect(*args, **kwargs)
+    try:
+        with db:
+            yield db
+    finally:
+        db.close()
+
+
 
 def config():
     values=dict(os.environ)
@@ -65,7 +77,7 @@ def init_db():
     DATA.mkdir(parents=True,exist_ok=True)
     try: DATA.chmod(0o700)
     except OSError: pass
-    with sqlite3.connect(DB_FILE) as db:
+    with managed_sqlite_connection(DB_FILE) as db:
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("CREATE TABLE IF NOT EXISTS conversations(id INTEGER PRIMARY KEY,role TEXT NOT NULL,content TEXT NOT NULL,created_at REAL NOT NULL)")
         db.execute("CREATE TABLE IF NOT EXISTS memory(id INTEGER PRIMARY KEY,content TEXT NOT NULL UNIQUE,created_at REAL NOT NULL)")
@@ -117,17 +129,17 @@ def inference_probe(cfg=None):
 def add_memory(content):
     content=str(content).strip()
     if not content or len(content)>12000: raise ValueError("Contenu mémoire vide ou trop long.")
-    with sqlite3.connect(DB_FILE) as db:
+    with managed_sqlite_connection(DB_FILE) as db:
         db.execute("INSERT OR IGNORE INTO memory(content,created_at) VALUES(?,?)",(content,time.time()))
         db.commit()
     return content
 
 def read_memory(limit=50):
-    with sqlite3.connect(DB_FILE) as db:
+    with managed_sqlite_connection(DB_FILE) as db:
         return [row[0] for row in db.execute("SELECT content FROM memory ORDER BY id DESC LIMIT ?",(max(1,min(int(limit),200)),))]
 
 def read_history(limit=50):
-    with sqlite3.connect(DB_FILE) as db:
+    with managed_sqlite_connection(DB_FILE) as db:
         return [{"role":r,"content":c,"created_at":t} for r,c,t in db.execute(
             "SELECT role,content,created_at FROM conversations ORDER BY id DESC LIMIT ?",
             (max(1,min(int(limit),200)),))]
@@ -135,7 +147,7 @@ def read_history(limit=50):
 def data_ready():
     if not DB_FILE.is_file(): return False
     try:
-        with sqlite3.connect(DB_FILE,timeout=1) as db: db.execute("SELECT 1").fetchone()
+        with managed_sqlite_connection(DB_FILE,timeout=1) as db: db.execute("SELECT 1").fetchone()
         return True
     except sqlite3.Error: return False
 
@@ -210,13 +222,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(201,{"stored":True,"content":item}); return
             prompt=str(body.get("message","")).strip()
             if not prompt: raise ValueError("Message vide.")
-            with sqlite3.connect(DB_FILE) as db:
+            with managed_sqlite_connection(DB_FILE) as db:
                 db.execute("INSERT INTO conversations(role,content,created_at) VALUES(?,?,?)",("user",prompt,time.time()))
                 history=db.execute("SELECT role,content FROM conversations ORDER BY id DESC LIMIT 12").fetchall()[::-1]
                 memories=db.execute("SELECT content FROM memory ORDER BY id DESC LIMIT 8").fetchall()
             messages=build_chat_messages(history,[x[0] for x in memories],config())
             answer=infer(messages,config())
-            with sqlite3.connect(DB_FILE) as db:
+            with managed_sqlite_connection(DB_FILE) as db:
                 db.execute("INSERT INTO conversations(role,content,created_at) VALUES(?,?,?)",("assistant",answer,time.time())); db.commit()
             self.send_json(200,{"response":answer,"model":"local-qwen","core":"connected"})
         except (ValueError,json.JSONDecodeError) as exc: self.send_json(400,{"error":str(exc)})

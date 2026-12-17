@@ -43,7 +43,14 @@ class OrionQwenSupervisor:
         self.expected_model_sha256 = expected_model_sha256.lower() if expected_model_sha256 else None
         self.api_key_file = Path(api_key_file).expanduser() if api_key_file else None
         self.process = None
+        self.log_path = Path.home() / ".orion" / "logs" / "llama-server.log"
+        self._log_stream = None
         self._opener = urllib.request.build_opener(_NoRedirect())
+
+    def _close_log(self):
+        stream, self._log_stream = self._log_stream, None
+        if stream is not None:
+            stream.close()
 
     @classmethod
     def from_environment(cls):
@@ -125,33 +132,54 @@ class OrionQwenSupervisor:
         ]
         if self.api_key_file is not None:
             command.extend(["--api-key-file", str(self.api_key_file)])
-        self.process = subprocess.Popen(
-            command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL, close_fds=True,
-            start_new_session=True,
-        )
+        self.log_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(self.log_path.parent, 0o700)
+
+        if self.log_path.exists() and self.log_path.stat().st_size > 2 * 1024 * 1024:
+            previous = self.log_path.with_suffix(".log.1")
+            if previous.exists():
+                previous.unlink()
+            self.log_path.replace(previous)
+
+        self._log_stream = self.log_path.open("a", encoding="utf-8")
+        os.chmod(self.log_path, 0o600)
+        try:
+            self.process = subprocess.Popen(
+                command, stdin=subprocess.DEVNULL,
+                stdout=self._log_stream, stderr=subprocess.STDOUT,
+                close_fds=True, start_new_session=True,
+            )
+        except Exception:
+            self._close_log()
+            raise
         deadline = time.monotonic() + self.startup_timeout
-        while time.monotonic() < deadline:
-            if self.process.poll() is not None:
-                code = self.process.returncode
-                self.process = None
-                raise RuntimeError(f"llama-server s'est arrêté au démarrage (code {code}).")
-            if self.health():
-                return True
-            time.sleep(1)
-        self.stop()
-        raise TimeoutError("Qwen n'est pas devenu disponible dans le délai prévu.")
+        try:
+            while time.monotonic() < deadline:
+                if self.process.poll() is not None:
+                    code = self.process.returncode
+                    raise RuntimeError(
+                        f"llama-server s'est arrêté au démarrage (code {code})."
+                    )
+                if self.health():
+                    return True
+                time.sleep(1)
+            raise TimeoutError("Qwen n'est pas devenu disponible dans le délai prévu.")
+        except BaseException:
+            self.stop()
+            raise
 
     def stop(self):
         process, self.process = self.process, None
-        if process is None or process.poll() is not None:
-            return
-        process.terminate()
         try:
-            process.wait(timeout=8)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait(timeout=3)
+            if process is not None and process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=8)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=3)
+        finally:
+            self._close_log()
 
     def status(self):
         return {

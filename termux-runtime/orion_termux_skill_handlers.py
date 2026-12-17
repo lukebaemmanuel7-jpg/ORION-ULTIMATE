@@ -22,9 +22,18 @@ def _android_am() -> str | None:
 
 def build_default_skill_handlers(runtime) -> dict:
     def memory_search(args):
+        include_personal = runtime.memory.personal_memory_enabled
+        allowed_domains = (
+            "KNOWLEDGE", "DOCUMENT", "TASK", "CONVERSATION", "PERSONAL"
+        ) if include_personal else (
+            "KNOWLEDGE", "DOCUMENT", "TASK", "CONVERSATION"
+        )
+
         records = runtime.memory.search_context(
-            args["query"], limit=5,
-            allowed_domains=("KNOWLEDGE", "DOCUMENT", "TASK", "CONVERSATION"),
+            args["query"],
+            limit=5,
+            allowed_domains=allowed_domains,
+            include_personal=include_personal,
         )
         if not records:
             return "Aucun élément pertinent dans la mémoire ORION."
