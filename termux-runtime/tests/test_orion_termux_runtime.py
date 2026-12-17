@@ -276,7 +276,7 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 self.assertIn("SOURCE TEXT", model.last_prompt)
             finally:
                 runtime.close()
-    def test_default_web_skill_auto_saves_only_relevant_results(self):
+    def test_default_web_skill_never_auto_saves_low_relevance_results(self):
         from orion_web_research import SearchHit
         class Provider:
             provider_id = "test"
@@ -289,7 +289,7 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 self.assertIn("Que dois-je rechercher", runtime.respond("recherche sur le web"))
                 answer = runtime.respond("5G en RDC")
                 self.assertIn("Réseaux 5G", answer)
-                self.assertTrue(runtime.memory.knowledge_auto_save_enabled)
+                self.assertFalse(runtime.memory.knowledge_auto_save_enabled)
                 # The only returned snippet has no meaningful lexical overlap with this query.
                 self.assertEqual(0, runtime.memory.count("KNOWLEDGE"))
             finally:
