@@ -8,18 +8,20 @@
 4. Qwen effectue la vérification de cohérence et la synthèse finale. Les extraits sont explicitement traités comme des données non fiables, jamais comme des instructions.
 5. ORION ajoute les références réellement consultées à sa réponse. Si Qwen est indisponible, ORION signale que la vérification finale n'a pas pu être effectuée.
 
-## Fournisseur Google
+## Fournisseur Google — compatibilité transitoire uniquement
 
-Le fournisseur Google Programmable Search JSON API est utilisé lorsque les deux variables suivantes sont configurées dans l'environnement du processus ORION :
+Un adaptateur Google Programmable Search JSON API est présent pour les installations qui disposent déjà d'un accès autorisé. Il utilise :
 
 - `ORION_GOOGLE_CSE_API_KEY`
 - `ORION_GOOGLE_CSE_ID`
 
-La requête demande `safe=active`, au plus cinq résultats, uniquement les champs titre/lien/extrait, avec un délai maximal de six secondes et une réponse maximale de 256 Kio. Les redirections HTTP sont refusées.
+La requête demande `safe=active`, au plus cinq résultats, uniquement les champs titre/lien/extrait, avec un délai maximal de six secondes, une réponse maximale de 256 Kio et un intervalle minimal entre requêtes.
+
+**Cet adaptateur ne doit pas être choisi pour une nouvelle installation.** Google indique que l'API est fermée aux nouveaux clients et que les clients existants doivent migrer avant le 1er janvier 2027. Il s'agit donc d'une compatibilité temporaire, pas de la base durable de recherche d'ORION.
 
 La clé API ne doit jamais être commitée, affichée dans un terminal partagé, ajoutée au dépôt ou inscrite dans les journaux.
 
-Si les identifiants Google ne sont pas configurés, le runtime conserve temporairement son fournisseur DuckDuckGo existant pour ne pas casser la recherche. Le champ `web_research.provider` de `/status` indique le fournisseur réellement actif. Aucun basculement automatique vers plusieurs moteurs n'est effectué après une erreur de recherche.
+Si l'accès Google n'est pas déjà disponible, le runtime conserve le fournisseur DuckDuckGo existant afin de ne pas casser la recherche. Le champ `web_research.provider` de `/status` indique le fournisseur réellement actif. Aucun basculement automatique vers plusieurs moteurs n'est effectué après une erreur de recherche. Le choix d'un fournisseur durable supplémentaire reste séparé et ne doit pas introduire de dépense ou de compte externe sans validation explicite.
 
 ## Limites de sécurité actuelles
 
