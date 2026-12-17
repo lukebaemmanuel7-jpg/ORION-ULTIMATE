@@ -34,12 +34,17 @@ SHA-256, sa taille, sa provenance et ses métadonnées. Les réponses générée
 ne deviennent pas automatiquement des connaissances fiables : elles doivent
 être qualifiées comme vérifiées, calculées, hypothétiques ou à confirmer.
 
-La bibliothèque est initialisée par le runtime Termux sous data/library. L'import explicite d'un
-document archive l'original et indexe les passages extraits lorsque l'adaptateur le permet. Les
-fichiers de plus de 12 Mio peuvent être archivés intégralement, mais l'indexation Termux reste limitée
-à 12 Mio par import dans cette première intégration. Les calculs arithmétiques simples sont évalués
-localement et archivés. Les connaissances tirées d'une conversation ne sont enregistrées que si
-l'utilisateur les approuve explicitement; les conversations brutes ne sont pas aspirées.
+La bibliothèque est initialisée par le runtime Termux sous data/library; ses dossiers sont créés,
+mais aucun livre tiers n'est préinstallé dans cette première intégration. Les ouvrages doivent être
+ajoutés depuis des sources légalement réutilisables ou des fichiers fournis par l'utilisateur.
+L'import explicite d'un document archive l'original et indexe les passages extraits lorsque
+l'adaptateur le permet. Les fichiers de plus de 12 Mio peuvent être archivés intégralement, mais
+l'indexation Termux reste limitée à 12 Mio par import dans cette première intégration. Les calculs
+arithmétiques simples sont évalués localement et archivés. Les extraits des trois meilleurs résultats
+Web sont conservés comme candidats avec leur provenance; jusqu'à cinq résultats pertinents peuvent
+être ajoutés à la mémoire de connaissances. Les connaissances tirées d'une conversation ne sont
+enregistrées que si l'utilisateur les approuve explicitement; les conversations brutes ne sont pas
+aspirées.
 
 La bibliothèque est indépendante de Qwen, du code et des versions d'ORION.
 Son export ZIP comprend un manifeste et exclut toujours PRIVATE.
