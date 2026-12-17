@@ -17,7 +17,7 @@ from urllib.request import HTTPRedirectHandler
 from typing import Callable, Mapping
 
 from orion_conversation import (
-    Decision, OfflineConversationOrchestrator, build_prompt,
+    Decision, OfflineConversationOrchestrator, build_prompt, reasoning_budget,
 )
 from orion_documents import DocumentProcessor, TranslationService, LocalModelTranslationProvider, detect_language, DocumentLanguage
 from orion_memory_service import OrionMemoryService
