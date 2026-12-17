@@ -171,6 +171,33 @@ class OrionKnowledgeLibrary:
             self._atomic_write(sidecar, encoded)
         return {**metadata, "path": str(destination), "duplicate": duplicate}
 
+    def import_knowledge_bytes(self, file_name: str, raw: bytes, *,
+                              category: str = "documents",
+                              provenance: str = "user_import") -> dict:
+        """Archive bytes from an explicitly selected document without a temp plaintext copy."""
+        if not isinstance(raw, bytes) or not raw or len(raw) > MAX_KNOWLEDGE_FILE_BYTES:
+            raise ValueError("Contenu documentaire vide ou trop volumineux.")
+        original_name = _safe_component(file_name)
+        suffix = Path(original_name).suffix.casefold()
+        if suffix not in ALLOWED_KNOWLEDGE_SUFFIXES:
+            raise ValueError("Format documentaire non pris en charge par la bibliothèque.")
+        digest = hashlib.sha256(raw).hexdigest()
+        destination = self._category_dir(category) / f"{digest[:16]}-{original_name}"
+        duplicate = destination.exists()
+        if not duplicate:
+            self._atomic_write(destination, raw)
+        metadata = {
+            "schema": "ORION-KNOWLEDGE-FILE-V1", "sha256": digest,
+            "size_bytes": len(raw), "file_name": destination.name,
+            "display_name": original_name, "category": category,
+            "provenance": str(provenance)[:240], "format": suffix.lstrip("."),
+        }
+        sidecar = self.metadata / f"{digest}.json"
+        if not sidecar.exists():
+            encoded = (json.dumps(metadata, ensure_ascii=False, sort_keys=True, indent=2) + "\\n").encode("utf-8")
+            self._atomic_write(sidecar, encoded)
+        return {**metadata, "path": str(destination), "duplicate": duplicate}
+
     def store_private_encrypted_blob(self, name: str, plaintext: bytes, *,
                                      encryptor: Callable[[bytes], bytes],
                                      category: str = "Documents") -> dict:
