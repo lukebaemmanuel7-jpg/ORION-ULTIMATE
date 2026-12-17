@@ -132,6 +132,8 @@ class WebResearchTests(unittest.TestCase):
         self.assertTrue(should_fallback_to_web(analyze("Quel est le prix actuel du carburant ?"), "Réponse locale."))
         self.assertFalse(should_fallback_to_web(analyze("Que sais-tu de moi ?"), "Je ne sais pas."))
         self.assertFalse(should_fallback_to_web(analyze("Envoie ce message"), "Je ne sais pas."))
+        self.assertTrue(should_fallback_to_web(analyze("Fais une recherche avec des sources fiables sur la 5G"), "Réponse locale."))
+        self.assertTrue(should_fallback_to_web(analyze("Trouve des études scientifiques sur la 5G"), "Réponse locale."))
 
     def test_save_requires_opt_in_or_selection_and_relevance(self):
         self.assertFalse(may_save_knowledge(0.9, False, False))
