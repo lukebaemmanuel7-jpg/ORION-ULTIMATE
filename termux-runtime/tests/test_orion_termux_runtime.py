@@ -596,7 +596,14 @@ class RuntimeIntegrationTests(unittest.TestCase):
             self.assertEqual(result, "Réponse locale validée.")
             payload = server.last_payload
             self.assertEqual(payload["messages"][0]["role"], "system")
-            self.assertIn("moteur de langage local", payload["messages"][0]["content"])
+            system_prompt = payload["messages"][0]["content"]
+            self.assertIn("majordome numérique personnel", system_prompt)
+            self.assertIn("Qwen est uniquement le moteur de langage local", system_prompt)
+            self.assertIn("Le CORE est l'autorité de coordination", system_prompt)
+            self.assertIn("Adapte l'effort", system_prompt)
+            self.assertIn("Distingue faits établis, hypothèses et inconnues", system_prompt)
+            self.assertIn("La réflexion seule ne modifie pas la mémoire", system_prompt)
+            self.assertIn("Comprendre. Anticiper. Analyser. Agir.", system_prompt)
             self.assertEqual(payload["messages"][1], {
                 "role": "user",
                 "content": "Contexte transmis par le CORE.",
