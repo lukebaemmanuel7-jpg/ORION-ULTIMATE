@@ -23,6 +23,7 @@ from orion_conversation import (
 from orion_documents import DocumentProcessor, TranslationService, LocalModelTranslationProvider, detect_language, DocumentLanguage
 from orion_memory_service import OrionMemoryService
 from orion_knowledge_library import OrionKnowledgeLibrary
+from orion_offline_book_library import OrionOfflineBookLibrary
 from orion_language_profile import FrenchCommunicationProfile
 from orion_calculator import calculate_simple
 from orion_skills import SkillCapability, builtin_skills
@@ -226,6 +227,7 @@ class OrionTermuxRuntime:
             memory_cipher=memory_cipher,
         )
         self.knowledge_library = OrionKnowledgeLibrary(self.data_root)
+        self.offline_book_library = OrionOfflineBookLibrary(self.knowledge_library)
         self.language_profile = self._load_communication_profile()
         self.conversation_history_enabled = bool(conversation_history_enabled)
         self.dialogue = OfflineConversationOrchestrator()
@@ -532,6 +534,7 @@ class OrionTermuxRuntime:
                 "ask_before_saving_new_research": True,
             },
             "knowledge_library": self.knowledge_library.status(),
+            "offline_book_library": self.offline_book_library.coverage(),
             "language": {
                 "primary": "fr", "communication_profile": "runtime-guidance",
                 "session_context_adaptation": True,
