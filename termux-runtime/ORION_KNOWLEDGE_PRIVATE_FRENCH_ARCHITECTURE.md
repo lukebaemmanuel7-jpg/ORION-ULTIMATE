@@ -81,9 +81,11 @@ le langage de l'utilisateur ni reproduire volontairement ses fautes.
 
 La connaissance générale du français réside dans KNOWLEDGE/Languages/French.
 Les préférences personnelles de communication résident dans PRIVATE/Communication_Profile.
-La première intégration active les consignes françaises dans le prompt et exploite le contexte de
-session pour adapter la conversation. La persistance d'un profil linguistique personnel n'est pas
-encore activée : le statut l'indique explicitement.
+L'intégration active les consignes françaises dans le prompt et exploite le contexte de session
+pour adapter la conversation. Les préférences de communication abstraites peuvent aussi être
+sauvegardées dans PRIVATE/Communication_Profile après approbation explicite, uniquement lorsque le
+trousseau AES-256-GCM est déverrouillé. Le profil ne conserve ni conversations brutes ni secrets; le
+statut indique si un profil persistant chiffré est effectivement présent.
 
 ## Portabilité
 Les données et les index sont conservés hors du dépôt Git. KNOWLEDGE peut être
