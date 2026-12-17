@@ -202,7 +202,7 @@ class OrionTermuxRuntime:
         permission_check: Callable[[SkillCapability], bool] | None = None,
         skill_handlers: Mapping[SkillCapability, Callable[[Mapping[str, str]], str]] | None = None,
         personal_memory_enabled: bool = False,
-        knowledge_auto_save_enabled: bool = True,
+        knowledge_auto_save_enabled: bool = False,
         conversation_history_enabled: bool = False,
         pdf_extractor: Callable | None = None,
         ocr_extractor: Callable | None = None,
@@ -267,6 +267,7 @@ class OrionTermuxRuntime:
                 )
             except Exception as exc:
                 self.agent_swarm_error = type(exc).__name__
+        self._pending_research_proposal = None
         self._last_document = None
         self._imported_documents = OrderedDict()
         self._last_document_token = None
@@ -526,6 +527,7 @@ class OrionTermuxRuntime:
                 "qwen_final_review": True,
                 "arbitrary_pages_fetched": False,
                 "auto_save_relevant_results": self.memory.knowledge_auto_save_enabled,
+                "ask_before_saving_new_research": True,
             },
             "knowledge_library": self.knowledge_library.status(),
             "language": {
@@ -601,6 +603,20 @@ class OrionTermuxRuntime:
         return {"status": result.status, "message": result.message}
 
     def respond(self, text: str, *, save_conversation: bool | None = None) -> str:
+        if self._pending_research_proposal is not None:
+            consent = str(text).strip().casefold().strip(" .!?;,:")
+            if consent in {"oui", "oui enregistre", "enregistre", "enregistre-les", "vas-y", "d'accord", "yes"}:
+                response = self.resolve_pending_research_consent(True)
+                self.dialogue.complete(response)
+                self._save_turns(text, response, save_conversation)
+                return response
+            if consent in {"non", "non merci", "pas maintenant", "ne pas enregistrer", "no"}:
+                response = self.resolve_pending_research_consent(False)
+                self.dialogue.complete(response)
+                self._save_turns(text, response, save_conversation)
+                return response
+            # A different request cancels the old proposal; consent is never inferred.
+            self._pending_research_proposal = None
         # Continue an explicitly started skill dialogue before general intent analysis.
         if self.skills.arguments.has_pending:
             result = self.skills.continue_arguments(text)
@@ -992,26 +1008,6 @@ class OrionTermuxRuntime:
                 )
 
         selected = response.results[:3]
-        # Preserve bounded search evidence locally with explicit candidate provenance.
-        for item in selected:
-            if getattr(item, "relevance", 0.0) < 0.25:
-                continue
-            research_note = (
-                "STATUT : extrait de recherche candidat, non équivalent à une page complète ni à une vérité certifiée.\n"
-                f"Titre : {item.title}\nExtrait : {item.snippet}\n"
-                f"URL : {item.canonical_url}\nFournisseur : {item.provider_id}\n"
-                f"Date de publication : {item.published_at or 'non indiquée'}\n"
-                f"Collecté : {item.collected_at}\nPertinence : {item.relevance}\n"
-                f"Provenance : {item.source_tier}\nEmpreinte : {item.fingerprint}"
-            )
-            try:
-                self.knowledge_library.import_knowledge_bytes(
-                    "research-" + item.fingerprint[:16] + ".md",
-                    research_note.encode("utf-8"), category="research",
-                    provenance="bounded_web_search_candidate",
-                )
-            except Exception:
-                pass
         evidence_lines = []
         for index, item in enumerate(selected, start=1):
             evidence_lines.append(
@@ -1053,10 +1049,75 @@ class OrionTermuxRuntime:
             f"[SOURCE {index}] {item.title} — {item.canonical_url}"
             for index, item in enumerate(selected, start=1)
         )
-        return (str(answer).strip()[:6_000] or "La vérification finale n'a produit aucune réponse.") + citations
+        answer_text = (str(answer).strip()[:6_000] or "La vérification finale n'a produit aucune réponse.") + citations
+        candidates = []
+        for item in selected:
+            if getattr(item, "relevance", 0.0) < 0.45:
+                continue
+            fingerprint = getattr(item, "fingerprint", "")
+            if not re.fullmatch(r"[a-f0-9]{64}", str(fingerprint)):
+                continue
+            try:
+                already_in_library = self.knowledge_library.has_research_fingerprint(fingerprint)
+                already_in_memory = bool(self.memory.search_context(
+                    fingerprint, limit=1, allowed_domains=("KNOWLEDGE",)
+                ))
+            except Exception:
+                already_in_library = False
+                already_in_memory = False
+            if not already_in_library and not already_in_memory:
+                candidates.append(item)
+        if candidates:
+            self._pending_research_proposal = (response.query, candidates[:3])
+            answer_text += (
+                "\n\nJ'ai trouvé de nouvelles informations qui pourraient être utiles plus tard. "
+                "Souhaites-tu que je les ajoute à ma bibliothèque KNOWLEDGE avec leurs sources ? "
+                "Réponds « oui » pour enregistrer ou « non » pour refuser."
+            )
+        else:
+            self._pending_research_proposal = None
+        return answer_text
+
+    def _archive_research_result(self, result) -> bool:
+        fingerprint = str(getattr(result, "fingerprint", ""))
+        if not re.fullmatch(r"[a-f0-9]{64}", fingerprint):
+            return False
+        title = str(getattr(result, "title", "")).strip()[:240]
+        snippet = str(getattr(result, "snippet", "")).strip()[:1200]
+        canonical = str(getattr(result, "canonical_url", "")).strip()[:1000]
+        provider = str(getattr(result, "provider_id", "")).strip()[:48]
+        if not title or not snippet or not canonical or not provider:
+            return False
+        note = (
+            "STATUT : extrait de recherche explicitement approuvé; ce document n'est pas une page complète.\n"
+            f"Titre : {title}\nExtrait : {snippet}\nURL : {canonical}\n"
+            f"Fournisseur : {provider}\nDate de publication : {getattr(result, 'published_at', None) or 'non indiquée'}\n"
+            f"Collecté : {getattr(result, 'collected_at', 0)}\nPertinence : {getattr(result, 'relevance', 0)}\n"
+            f"Empreinte : {fingerprint}"
+        )
+        archived = self.knowledge_library.import_knowledge_bytes(
+            "research-" + fingerprint[:16] + ".md", note.encode("utf-8"),
+            category="research", provenance="user_approved_web_research",
+        )
+        remembered = self.memory.remember_web_research(result, explicitly_selected=True)
+        return bool(remembered or not archived.get("duplicate", False))
 
     def save_research_result(self, result) -> bool:
-        return self.memory.remember_web_research(result, explicitly_selected=True)
+        return self._archive_research_result(result)
+
+    def resolve_pending_research_consent(self, approved: bool) -> str:
+        pending = self._pending_research_proposal
+        self._pending_research_proposal = None
+        if pending is None:
+            return "Aucune proposition d'enregistrement n'est en attente."
+        query, results = pending
+        if not approved:
+            return "D'accord. Je n'enregistre pas cette recherche dans KNOWLEDGE."
+        saved = sum(int(self._archive_research_result(item)) for item in results)
+        if saved:
+            return (f"{saved} ressource(s) enregistrée(s) dans KNOWLEDGE avec leurs références. "
+                    "Il s'agit des extraits et métadonnées disponibles, pas des pages complètes.")
+        return "Aucune nouvelle ressource n'a été ajoutée; elles étaient déjà présentes ou n'ont pas pu être archivées."
 
     def _communication_profile_path(self) -> Path:
         return self.knowledge_library.private / "Communication_Profile" / "profile.orionenc"
