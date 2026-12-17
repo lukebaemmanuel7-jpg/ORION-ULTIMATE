@@ -623,7 +623,6 @@ def main() -> int:
             if line.startswith("/search "):
                 try:
                     print(runtime.answer_web_research(line[8:]))
-                    print("Tu peux répondre oui ou non à la proposition d'enregistrement.")
                 except Exception as exc:
                     print("Recherche indisponible :", type(exc).__name__)
                 continue
