@@ -1,5 +1,6 @@
 package com.orion.assistant.core
 
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.locks.ReentrantLock
 
 /**
@@ -10,6 +11,7 @@ import java.util.concurrent.locks.ReentrantLock
  * service synchronously without deadlocking itself.
  */
 class OrionHeavyTaskCoordinator {
+    private companion object { const val MAX_WAITING_TASKS = 8 }
     private val lock = ReentrantLock(true)
     private val stateLock = Any()
     private var activeTask: String? = null
@@ -19,16 +21,26 @@ class OrionHeavyTaskCoordinator {
 
     fun <T> execute(name: String, operation: () -> T): T {
         val taskName = name.trim().take(80).ifBlank { "unnamed" }
-        synchronized(stateLock) { waiting += 1 }
+        val reentrant = lock.isHeldByCurrentThread
+        if (!reentrant) {
+            synchronized(stateLock) {
+                if (waiting >= MAX_WAITING_TASKS) {
+                    throw RejectedExecutionException("ORION CORE heavy-task queue is full.")
+                }
+                waiting += 1
+            }
+        }
         try {
             lock.lockInterruptibly()
         } catch (interrupted: InterruptedException) {
-            synchronized(stateLock) { waiting = (waiting - 1).coerceAtLeast(0) }
+            if (!reentrant) {
+                synchronized(stateLock) { waiting = (waiting - 1).coerceAtLeast(0) }
+            }
             Thread.currentThread().interrupt()
             throw interrupted
         }
         val previous = synchronized(stateLock) {
-            waiting = (waiting - 1).coerceAtLeast(0)
+            if (!reentrant) waiting = (waiting - 1).coerceAtLeast(0)
             val current = activeTask
             activeTask = taskName
             current
@@ -54,7 +66,8 @@ class OrionHeavyTaskCoordinator {
             "waiting" to waiting,
             "completed" to completed,
             "failed" to failed,
-            "fair_queue" to true
+            "fair_queue" to true,
+            "maximum_waiting" to MAX_WAITING_TASKS
         )
     }
 }
