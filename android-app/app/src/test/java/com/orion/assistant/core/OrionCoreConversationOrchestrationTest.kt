@@ -227,6 +227,44 @@ class OrionCoreConversationOrchestrationTest {
     }
 
     @Test
+    fun failedSeshatFallbackIsRoutedThroughCoreMasterAgent() {
+        var seshatCalls = 0
+        var conversationCalls = 0
+        val master = OrionMasterAgent(
+            specialists = mapOf(
+                OrionBuiltInSpecialists.SESHAT to OrionSpecialistAgent {
+                    seshatCalls++
+                    OrionAgentTaskOutcome(
+                        success = false,
+                        content = "Aucune source exploitable.",
+                        retryable = false
+                    )
+                },
+                OrionBuiltInSpecialists.CONVERSATION to OrionSpecialistAgent {
+                    conversationCalls++
+                    OrionAgentTaskOutcome(
+                        success = true,
+                        content = "Réponse générale contrôlée."
+                    )
+                }
+            )
+        )
+        val core = OrionCore(
+            modelGateway = UnavailableOrionModelGateway,
+            masterAgent = master
+        )
+
+        val reply = core.respond("Recherche une documentation sur un sujet absent.", emptyList())
+
+        assertEquals(1, seshatCalls)
+        assertEquals(1, conversationCalls)
+        assertEquals(OrionReplyState.MODEL_ANSWER, reply.state)
+        assertTrue(reply.text.contains("non sourcée"))
+        assertTrue(reply.text.contains("Réponse générale contrôlée."))
+        assertEquals("orion-master-agent", reply.provider)
+    }
+
+    @Test
     fun modelFailureIsReportedAndDoesNotPretendToHaveAnswered() {
         val core = OrionCore(
             modelGateway = object : OrionModelGateway {
