@@ -2840,7 +2840,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         createBase("MÉMOIRE")
 
         addTitle("MÉMOIRE UTILISATEUR")
-        val memories = structuredMemoryRepository.snapshot().map { fact ->
+        val memories = structuredMemoryRepository.personalSnapshot().map { fact ->
             OrionKnowledgeItem(
                 title = "${fact.subject} — ${fact.predicate}",
                 content = fact.content,
@@ -2860,7 +2860,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .setMessage("Cette opération supprimera les informations mémorisées par ORION.")
                         .setNegativeButton("Annuler", null)
                         .setPositiveButton("Effacer") { _, _ ->
-                            structuredMemoryRepository.clear()
+                            structuredMemoryRepository.clearPersonal()
                             showMemory()
                         }
                         .show()
