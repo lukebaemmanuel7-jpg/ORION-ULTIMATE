@@ -1994,10 +1994,11 @@ class OrionTermuxRuntime:
     ):
         """Re-verify a staged envelope and import it only after explicit approval.
 
-        A fresh, bounded replay guard is used for this one persisted item because
-        the receive-time guard has already consumed its sequence. Exact wire
-        deduplication is enforced by the inbox; durable cross-session replay
-        protection remains a separate requirement.
+        A fresh, bounded replay guard is used only to re-verify this already
+        persisted wire item. The durable receive-time replay guard has already
+        consumed the sender sequence; approval-time verification must not consume
+        that sequence a second time. Inbox identity/digest checks bind approval
+        to the exact staged message.
         """
         if explicitly_approved is not True:
             raise PermissionError("Une approbation explicite est obligatoire.")
