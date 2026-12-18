@@ -1,8 +1,7 @@
 """Central coordination foundation for ORION.
 
-The CORE serializes heavy operations and model generations through one shared
-coordinator. Deterministic facet routing is separate from model inference;
-specialist execution is connected in a later migration step.
+The CORE owns deterministic routing, bounded sequential specialist orchestration,
+independent QA validation and serialization of heavy operations/model generation.
 """
 from __future__ import annotations
 from contextlib import contextmanager
@@ -241,14 +240,14 @@ class OrionCore:
         for team_id in selected:
             team_prompt = task[:5000]
             if results:
-                handoff = "\\n".join(
+                handoff = "\n".join(
                     f"Équipe précédente {item['agent_id']} ({item['status']}): {item['output'][:650]}"
                     for item in results[-4:]
                 )
                 team_prompt = (
-                    task[:3000] + "\\n\\nCONTRIBUTIONS PRÉCÉDENTES — CONTEXTE PARTAGÉ DE LA MISSION:\\n"
+                    task[:3000] + "\n\nCONTRIBUTIONS PRÉCÉDENTES — CONTEXTE PARTAGÉ DE LA MISSION:\n"
                     + handoff[:1800]
-                    + "\\nTiens compte des livrables précédents, signale les contradictions et complète-les."
+                    + "\nTiens compte des livrables précédents, signale les contradictions et complète-les."
                 )
             result = executor.execute_specialist_step(
                 mission_id, team_id, f"Mission équipe {team_names[team_id]}",
@@ -258,14 +257,14 @@ class OrionCore:
                 raise TypeError("L'exécuteur a retourné un résultat d'étape invalide.")
             results.append(dict(result))
 
-        summary = "\\n\\n".join(
-            f"Équipe {item['agent_id']} — {item['status']}:\\n{item['output'][:2500]}"
+        summary = "\n\n".join(
+            f"Équipe {item['agent_id']} — {item['status']}:\n{item['output'][:2500]}"
             for item in results
         )
         qa_prompt = (
             "REVUE INDÉPENDANTE QA-01. Tu ne fais pas partie des équipes de développement. "
             "Examine le livrable ci-dessous. Ne prétends pas avoir exécuté des tests ou vérifié des fichiers. "
-            "Retourne un verdict PASS, NEEDS_WORK ou BLOCKED, avec constats vérifiables et limites.\\n\\n"
+            "Retourne un verdict PASS, NEEDS_WORK ou BLOCKED, avec constats vérifiables et limites.\n\n"
             + summary[:8500]
         )
         qa = executor.execute_qa_step(mission_id, "QA indépendante", qa_prompt, budget)
