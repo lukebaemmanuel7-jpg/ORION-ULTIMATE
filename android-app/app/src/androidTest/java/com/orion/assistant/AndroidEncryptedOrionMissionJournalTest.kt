@@ -99,6 +99,9 @@ class AndroidEncryptedOrionMissionJournalTest {
             assertTrue(restored?.decisions.orEmpty().isEmpty())
 
             assertTrue(journal.save(requireNotNull(restored)))
+            val persisted = AndroidEncryptedOrionPreferences(File(root, "mission-legacy_mission.enc"))
+                .getString("mission.v1.checkpoint")
+            assertEquals(2, org.json.JSONObject(requireNotNull(persisted)).getInt("version"))
             val upgraded = AndroidEncryptedOrionMissionJournal(root).load("legacy_mission")
             assertEquals(restored, upgraded)
         } finally {
