@@ -48,7 +48,7 @@ data class OrionKnowledgeRequest(
 
         fun decode(value: String, fallbackRequester: String = "orion"): OrionKnowledgeRequest {
             require(value.length <= 5_000) { "Requête SESHAT trop longue." }
-            if (!value.startsWith("SESHAT_REQUEST\\n")) {
+            if (!value.startsWith("SESHAT_REQUEST\n")) {
                 return OrionKnowledgeRequest(fallbackRequester, value.trim().take(4_000))
             }
             val fields = decodeFields(value)
@@ -73,7 +73,7 @@ data class OrionKnowledgeRequest(
          */
         fun decodeForCore(value: String): OrionKnowledgeRequest {
             require(value.length <= 5_000) { "Requête SESHAT trop longue." }
-            if (!value.startsWith("SESHAT_REQUEST\\n")) {
+            if (!value.startsWith("SESHAT_REQUEST\n")) {
                 return OrionKnowledgeRequest("orion", value.trim().take(4_000), recipients = setOf("orion"))
             }
             val fields = decodeFields(value)
