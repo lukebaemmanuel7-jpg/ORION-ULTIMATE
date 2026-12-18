@@ -275,7 +275,7 @@ class OrionAgentSwarm:
         rows = self.store.snapshot()
         return {"teams": len(TEAMS), "declared_agents": len(ROLES), "model_bindings": 1,
                 "model_provider": "shared-local-qwen", "execution": "sequential-no-self-delegation",
-                "collaboration": "sequential-specialist-handoff-migration-pending", "persistent_journal": "encrypted-aes-gcm",
+                "collaboration": "core-selected-team-plan-legacy-sequential-executor", "persistent_journal": "encrypted-aes-gcm",
                 "read_only_tools": sorted(self.ALLOWED_READ_ONLY_SKILLS),
                 "pending_tasks": sum(r["status"] in ("QUEUED","RUNNING") for r in rows),
                 "completed_tasks": sum(r["status"] == "COMPLETED" for r in rows),
