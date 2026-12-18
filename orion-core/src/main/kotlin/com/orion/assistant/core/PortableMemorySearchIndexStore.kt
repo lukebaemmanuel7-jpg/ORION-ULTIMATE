@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermission
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
@@ -39,6 +40,7 @@ class PortableMemorySearchIndexStore(rootDirectory: Path) {
     init {
         Files.createDirectories(rootDirectory)
         root = rootDirectory.toRealPath()
+        setPrivateDirectory(root)
         dataRoot = root.resolve("data")
         stagingRoot = root.resolve(".orion-staging")
         ensureDirectory(dataRoot)
@@ -121,11 +123,13 @@ class PortableMemorySearchIndexStore(rootDirectory: Path) {
         val temporary = indexDirectory.resolve(".memory-index-${UUID.randomUUID()}.tmp")
         try {
             FileChannel.open(temporary, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE).use { channel ->
+                setPrivateFile(temporary)
                 val buffer = ByteBuffer.wrap(bytes)
                 while (buffer.hasRemaining()) channel.write(buffer)
                 channel.force(true)
             }
             Files.move(temporary, indexFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            setPrivateFile(indexFile)
             runCatching { FileChannel.open(indexDirectory, StandardOpenOption.READ).use { it.force(true) } }
         } finally {
             Files.deleteIfExists(temporary)
@@ -222,6 +226,29 @@ class PortableMemorySearchIndexStore(rootDirectory: Path) {
         if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
             require(!Files.isSymbolicLink(path) && Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS))
         } else Files.createDirectory(path)
+        setPrivateDirectory(path)
+    }
+
+    private fun setPrivateDirectory(path: Path) {
+        runCatching {
+            Files.setPosixFilePermissions(
+                path,
+                setOf(
+                    PosixFilePermission.OWNER_READ,
+                    PosixFilePermission.OWNER_WRITE,
+                    PosixFilePermission.OWNER_EXECUTE
+                )
+            )
+        }
+    }
+
+    private fun setPrivateFile(path: Path) {
+        runCatching {
+            Files.setPosixFilePermissions(
+                path,
+                setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE)
+            )
+        }
     }
 
     private fun validRecordReference(record: MemoryRecord): Boolean =
