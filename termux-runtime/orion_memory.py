@@ -15,6 +15,7 @@ import os
 import re
 import struct
 import tempfile
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Optional
@@ -33,6 +34,9 @@ DOMAINS = {
     "TASK": ("tasks", "task"),
     "SYSTEM": ("security", "system"),
 }
+
+_ROOT_LOCKS: dict[str, threading.RLock] = {}
+_ROOT_LOCKS_GUARD = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -257,19 +261,39 @@ class PortableMemoryRepository:
         class Lease:
             def __init__(lease_self, owner):
                 lease_self.owner = owner
-                lease_self.fd = os.open(owner.lock_path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
-                os.fchmod(lease_self.fd, 0o600)
-                # Java FileChannel.lock() uses POSIX record locks (fcntl),
-                # not BSD flock(). Use lockf so Android/JVM and Termux/Python
-                # serialize access to the same .root.lock inode.
-                fcntl.lockf(lease_self.fd, fcntl.LOCK_EX)
+                # POSIX record locks are process-scoped, so pair them with a
+                # per-root thread lock. This mirrors the JVM adapter's
+                # in-process semaphore plus FileChannel.lock() cross-process lock.
+                root_key = str(owner.root)
+                with _ROOT_LOCKS_GUARD:
+                    lease_self.thread_lock = _ROOT_LOCKS.setdefault(root_key, threading.RLock())
+                lease_self.thread_lock.acquire()
+                lease_self.fd = None
+                try:
+                    lease_self.fd = os.open(
+                        owner.lock_path,
+                        os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0),
+                        0o600,
+                    )
+                    os.fchmod(lease_self.fd, 0o600)
+                    fcntl.lockf(lease_self.fd, fcntl.LOCK_EX)
+                except BaseException:
+                    if lease_self.fd is not None:
+                        os.close(lease_self.fd)
+                    lease_self.thread_lock.release()
+                    raise
+
             def __enter__(lease_self):
                 return lease_self
+
             def __exit__(lease_self, exc_type, exc, tb):
                 try:
                     fcntl.lockf(lease_self.fd, fcntl.LOCK_UN)
                 finally:
-                    os.close(lease_self.fd)
+                    try:
+                        os.close(lease_self.fd)
+                    finally:
+                        lease_self.thread_lock.release()
         return Lease(self)
 
     def _directory(self, domain: str) -> Path:
