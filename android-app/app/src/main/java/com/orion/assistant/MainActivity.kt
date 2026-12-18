@@ -2665,15 +2665,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             var finalResult = result
                             if (dataRestored) {
                                 val reloadSucceeded = runCatching {
-                                    conversationHistoryEpoch += 1L
-                                    encryptedDataRepository.reload()
-                                    structuredMemoryRepository.reload()
-                                    check((application as OrionApplication)
-                                        .reconcileCompletedTaskMemoryProjections()) {
-                                        "La réconciliation des projections mémoire a échoué."
+                                    (application as OrionApplication).heavyTaskCoordinator.execute("backup.reload") {
+                                        conversationHistoryEpoch += 1L
+                                        encryptedDataRepository.reload()
+                                        structuredMemoryRepository.reload()
+                                        check((application as OrionApplication)
+                                            .reconcileCompletedTaskMemoryProjections()) {
+                                            "La réconciliation des projections mémoire a échoué."
+                                        }
+                                        history.clear()
+                                        history.addAll(encryptedDataRepository.loadConversationHistory(activeConversationId, 200))
                                     }
-                                    history.clear()
-                                    history.addAll(encryptedDataRepository.loadConversationHistory(activeConversationId, 200))
                                     if (page == "MESSAGERIE") showChat()
                                 }.isSuccess
                                 if (!reloadSucceeded) {
@@ -3242,8 +3244,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     val resumed = agentRuntime.taskStore.resumeSuspended(task.id, prompt)
                                     if (resumed) {
                                         runCatching {
-                                            (application as? OrionApplication)
-                                                ?.reconcileCompletedTaskMemoryProjections()
+                                            (application as? OrionApplication)?.let { app ->
+                                                app.heavyTaskCoordinator.execute("memory.resume_reconcile") {
+                                                    app.reconcileCompletedTaskMemoryProjections()
+                                                }
+                                            }
                                         }
                                         OrionAgentWorkScheduler.schedule(applicationContext)
                                     }
