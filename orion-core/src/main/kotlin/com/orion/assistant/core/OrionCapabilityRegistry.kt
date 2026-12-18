@@ -4,7 +4,8 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 
 enum class OrionCapabilityPermission {
-    READ_MEMORY, WRITE_MEMORY, READ_FILES, WRITE_FILES, NETWORK,
+    READ_MEMORY, WRITE_MEMORY, READ_KNOWLEDGE, WRITE_KNOWLEDGE,
+    READ_FILES, WRITE_FILES, NETWORK,
     MICROPHONE, CAMERA, ORION_NAVIGATION, DEVICE_ACTION, EXTERNAL_ACCOUNT
 }
 
