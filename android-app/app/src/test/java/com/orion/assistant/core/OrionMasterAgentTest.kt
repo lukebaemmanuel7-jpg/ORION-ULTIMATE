@@ -118,7 +118,7 @@ class OrionMasterAgentTest {
         assertEquals(OrionAgentTaskState.FAILED, result.taskResults["fail"]?.state)
         assertEquals(OrionAgentTaskState.SKIPPED, result.taskResults["dependent"]?.state)
         assertEquals(OrionAgentTaskState.SUCCESS, result.taskResults["independent"]?.state)
-        // These tasks are independent and may execute concurrently; assert membership, not order.
+        // Independent tasks remain eligible, but CORE executes them one by one.
         assertEquals(setOf("fail", "independent"), calls)
     }
 
