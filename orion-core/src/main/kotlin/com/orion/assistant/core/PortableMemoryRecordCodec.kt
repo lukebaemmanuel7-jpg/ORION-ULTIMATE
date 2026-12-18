@@ -88,25 +88,7 @@ object PortableMemoryRecordCodec {
             r.tags.all { it.isNotBlank() && it.length <= 48 } &&
             r.createdAtEpochMillis >= 0 &&
             r.updatedAtEpochMillis >= r.createdAtEpochMillis &&
-            r.importance in 0..100 && semanticIdentityValid(r)
-
-    private fun semanticIdentityValid(record: MemoryRecord): Boolean = runCatching {
-        val normalized = java.text.Normalizer.normalize(
-            "${record.category}|${record.subject}|${record.content}".lowercase(java.util.Locale.ROOT),
-            java.text.Normalizer.Form.NFD
-        ).replace(Regex("\\p{Mn}+"), "")
-            .replace(Regex("[ \\t\\n\\x0B\\f\\r]+"), " ").trim()
-        val fingerprint = MessageDigest.getInstance("SHA-256")
-            .digest(normalized.toByteArray(StandardCharsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
-        val id = MessageDigest.getInstance("SHA-256")
-            .digest("${record.domain.name}|${fingerprint}".toByteArray(StandardCharsets.UTF_8))
-            .joinToString("").take(32)
-        MessageDigest.isEqual(record.fingerprint.toByteArray(StandardCharsets.US_ASCII),
-            fingerprint.toByteArray(StandardCharsets.US_ASCII)) &&
-            MessageDigest.isEqual(record.id.toByteArray(StandardCharsets.US_ASCII),
-                id.toByteArray(StandardCharsets.US_ASCII))
-    }.getOrDefault(false)
+            r.importance in 0..100
 
     private fun DataOutputStream.writeString(value: String, maxChars: Int) {
         val encoded = value.toByteArray(StandardCharsets.UTF_8)
