@@ -76,14 +76,14 @@ class AndroidOrionSyncDeliveryCoordinator(
         // Consent may have been revoked while the row was being prepared.
         if (!identities.isPeerAuthorizedForSync(
                 expectedPeer, SYNC_READ_PERMISSION, payload.domain
-            )) return Result.AUTHORIZATION_DENIED
+            )) return deferAuthorization(entryId)
 
         val encryptedAck = try {
             identities.withPeerAuthorizationForSync(
                 expectedPeer, SYNC_READ_PERMISSION, payload.domain
             ) {
                 transport.exchange(endpoint, payload.envelope.copyOf())
-            } ?: return Result.AUTHORIZATION_DENIED
+            } ?: return deferAuthorization(entryId)
         } catch (_: Exception) {
             val retry = outbox.scheduleRetry(
                 entryId, System.currentTimeMillis() / 1000L,
@@ -121,7 +121,7 @@ class AndroidOrionSyncDeliveryCoordinator(
 
         if (!identities.isPeerAuthorizedForSync(
                 expectedPeer, SYNC_READ_PERMISSION, payload.domain
-            )) return Result.AUTHORIZATION_DENIED
+            )) return deferAuthorization(entryId)
 
         val acknowledged = runCatching {
             outbox.verifyAndAcknowledge(
@@ -141,10 +141,23 @@ class AndroidOrionSyncDeliveryCoordinator(
         }
     }
 
+    private fun deferAuthorization(entryId: String): Result {
+        val now = System.currentTimeMillis() / 1000L
+        val scheduled = outbox.scheduleRetry(
+            entryId, now, NETWORK_RETRY_SECONDS, AUTHORIZATION_REVOKED_CODE
+        )
+        return if (scheduled == OrionSyncJournalResult.OK) {
+            Result.AUTHORIZATION_DENIED
+        } else {
+            Result.OUTBOX_ERROR
+        }
+    }
+
     companion object {
         private const val SYNC_READ_PERMISSION = "sync:read"
         private const val ACTIVE_KEY_VERSION = 1
         private const val NETWORK_RETRY_SECONDS = 60L
         private const val NETWORK_ERROR_CODE = "NETWORK_ERROR"
+        private const val AUTHORIZATION_REVOKED_CODE = "AUTHORIZATION_REVOKED"
     }
 }
