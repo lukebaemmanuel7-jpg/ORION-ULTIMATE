@@ -120,8 +120,15 @@ class UniversalMemoryCoordinator(
         if (query.isBlank() || request.limit !in 1..100 || request.domains.isEmpty()) return emptyList()
         val tokens = tokenize(query).toSet()
         if (tokens.isEmpty()) return emptyList()
-        return repository.search(request.copy(limit = 10_000)).asSequence()
-            .filter { it.domain in request.domains }
+        val personalEnabled = runCatching { personalMemoryEnabled() }.getOrDefault(false)
+        val allowedDomains = if (personalEnabled) {
+            request.domains
+        } else {
+            request.domains - MemoryDomain.PERSONAL
+        }
+        if (allowedDomains.isEmpty()) return emptyList()
+        return repository.search(request.copy(domains = allowedDomains, limit = 10_000)).asSequence()
+            .filter { it.domain in allowedDomains }
             .map { it to score(it, tokens) }
             .filter { it.second > 0 }
             .sortedWith(compareByDescending<Pair<MemoryRecord, Int>> { it.second }
