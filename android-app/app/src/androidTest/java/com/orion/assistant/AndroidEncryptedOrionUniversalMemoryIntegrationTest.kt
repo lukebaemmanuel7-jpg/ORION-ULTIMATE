@@ -288,6 +288,7 @@ class AndroidEncryptedOrionUniversalMemoryIntegrationTest {
             remember(MemoryDomain.PERSONAL, "Préférence personnelle")
             remember(MemoryDomain.KNOWLEDGE, "Connaissance universelle")
             remember(MemoryDomain.TASK, "Livrable agent")
+            assertTrue(repository.snapshotUnclassified().isEmpty())
 
             assertEquals(1, repository.deleteDomain(MemoryDomain.PERSONAL))
             assertEquals(0L, repository.count(MemoryDomain.PERSONAL))
