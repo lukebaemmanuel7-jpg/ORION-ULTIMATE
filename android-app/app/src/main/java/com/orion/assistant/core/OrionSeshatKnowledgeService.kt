@@ -335,6 +335,9 @@ class OrionUrgentKnowledgeRequestRouter(
     ): OrionKnowledgeAcquisitionResult {
         require(missionId.matches(Regex("[A-Za-z0-9_-]{1,64}"))) { "Identifiant de mission invalide." }
         require(reason.isNotBlank() && reason.length <= 500) { "Une justification réelle est obligatoire." }
+        require(recipients == setOf(requesterAgentId)) {
+            "Une demande urgente ne peut distribuer des connaissances qu'au demandeur ; CORE gouverne les transferts inter-facettes."
+        }
         val request = OrionKnowledgeRequest(
             requesterAgentId = requesterAgentId,
             query = query,
