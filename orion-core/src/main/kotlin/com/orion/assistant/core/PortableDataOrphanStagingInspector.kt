@@ -67,8 +67,21 @@ class PortableDataOrphanStagingInspector(
         Files.newDirectoryStream(staging).use { children ->
             for (session in children) {
                 if (inspected >= maxSessions) { truncated = true; break }
-                inspected++
                 val name = session.fileName?.toString() ?: "<unknown>"
+                // PortableDataRootLock owns this reserved root-level file; it is not a session.
+                // Ignore only the expected empty regular file. Any other form is suspicious.
+                if (name == ".root.lock") {
+                    if (Files.isRegularFile(session, LinkOption.NOFOLLOW_LINKS) &&
+                        !Files.isSymbolicLink(session) &&
+                        runCatching { Files.size(session) == 0L }.getOrDefault(false)) {
+                        continue
+                    }
+                    inspected++
+                    findings += finding(name, PortableDataOrphanState.UNSAFE_ENTRY, "ROOT_LOCK_FILE_UNSAFE")
+                    continue
+                }
+                if (inspected >= maxSessions) { truncated = true; break }
+                inspected++
                 if (Files.isSymbolicLink(session) || !Files.isDirectory(session, LinkOption.NOFOLLOW_LINKS)) {
                     findings += finding(name, PortableDataOrphanState.UNSAFE_ENTRY, "SESSION_NOT_SAFE_DIRECTORY")
                     continue
