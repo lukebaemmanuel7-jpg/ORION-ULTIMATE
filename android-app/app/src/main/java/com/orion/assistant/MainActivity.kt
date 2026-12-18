@@ -2694,6 +2694,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         Toast.makeText(this, "Import du document en cours…", Toast.LENGTH_SHORT).show()
         responseExecutor.execute {
             val result = runCatching {
+                (application as OrionApplication).heavyTaskCoordinator.execute("document.import") {
                 val input = contentResolver.openInputStream(uri)
                     ?: throw IllegalStateException("Impossible d'ouvrir ce document.")
                 val bytes = input.use { stream ->
@@ -2739,6 +2740,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 )
                 if (!saved) throw IllegalStateException("Document déjà présent ou impossible à enregistrer.")
                 "Document enregistré dans la base de connaissances ORION."
+                }
             }.getOrElse { failure ->
                 failure.message ?: "Échec de l'importation du document."
             }
