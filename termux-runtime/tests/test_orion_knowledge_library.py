@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
 from pathlib import Path
 
 from orion_knowledge_library import OrionKnowledgeLibrary
@@ -59,6 +60,28 @@ class KnowledgeLibraryTests(unittest.TestCase):
             restored = list((destination_library.knowledge / "Books").glob("*.txt"))
             self.assertEqual(1, len(restored))
             self.assertIn("taux de variation", restored[0].read_text(encoding="utf-8"))
+
+    def test_document_import_rolls_back_file_when_sidecar_write_fails(self):
+        with tempfile.TemporaryDirectory() as root:
+            library = OrionKnowledgeLibrary(Path(root) / "orion")
+            payload = b"knowledge note with a provenance sidecar"
+            digest = hashlib.sha256(payload).hexdigest()
+            original_write = library._atomic_write
+
+            def fail_metadata(destination, content, mode=0o600):
+                if destination.parent == library.metadata:
+                    raise OSError("simulated sidecar failure")
+                return original_write(destination, content, mode)
+
+            with patch.object(library, "_atomic_write", side_effect=fail_metadata):
+                with self.assertRaises(OSError):
+                    library.import_knowledge_bytes(
+                        "note.txt", payload, category="documents",
+                        provenance="instrumentation-test",
+                    )
+
+            self.assertEqual([], list((library.knowledge / "Documents").glob("*.txt")))
+            self.assertFalse((library.metadata / f"{digest}.json").exists())
 
     def test_invalid_late_archive_entry_publishes_no_earlier_files(self):
         with tempfile.TemporaryDirectory() as root:
