@@ -7,6 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from orion_agents import EncryptedAgentTaskStore, OrionAgentSwarm, ROLES, TEAMS, DIRECT_REPORTS
+from orion_core import OrionCore
 from orion_memory_crypto import OrionMemoryEncryption
 
 
@@ -73,9 +74,11 @@ class AgentSwarmTests(unittest.TestCase):
         for parent, children in expected_reports.items():
             self.assertEqual({role.id for role in DIRECT_REPORTS[parent]}, children)
 
-    def test_french_mission_keywords_select_relevant_teams(self):
-        self.assertEqual(["mind-01"], OrionAgentSwarm._select_teams("Améliorer la mémoire et le contexte."))
-        self.assertEqual(["sentinel-01"], OrionAgentSwarm._select_teams("Renforcer la sécurité et les autorisations."))
+    def test_core_selects_facet_and_existing_specialist_team(self):
+        core = OrionCore(FakeModel())
+        self.assertEqual(("seshat",), core.route_facets("Améliorer la mémoire et le contexte."))
+        self.assertEqual(("mind-01",), core.plan_specialist_teams("Améliorer la mémoire et le contexte."))
+        self.assertEqual(("core-01",), core.plan_specialist_teams("Analyser l'architecture ORION."))
 
     def test_store_fails_closed_without_unlocked_encryption(self):
         with tempfile.TemporaryDirectory() as root:
@@ -164,7 +167,12 @@ class AgentSwarmTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             model = FakeModel()
             swarm = OrionAgentSwarm(model, root, FakeCipher())
-            report = swarm.run_mission("Finaliser l'architecture et les contrats du CORE.")
+            with self.assertRaisesRegex(ValueError, "ORION CORE"):
+                swarm.run_mission("Finaliser l'architecture et les contrats du CORE.")
+            report = swarm.run_mission(
+                "Finaliser l'architecture et les contrats du CORE.",
+                team_ids=["core-01"],
+            )
             self.assertEqual(report["status"], "COMPLETED")
             self.assertEqual(report["qa_verdict"], "PASS")
             self.assertEqual(report["teams"], ["core-01"])
