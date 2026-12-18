@@ -200,6 +200,31 @@ os._exit(78)
         self.assertTrue(acquired.is_set())
 
 
+    def test_file_lock_serializes_independent_processes(self):
+        import time
+        module_root = str(Path(__file__).resolve().parents[1])
+        marker = self.root / "lock-acquired"
+        child = r"""
+import pathlib, sys
+from orion_memory import PortableMemoryRepository
+root, marker = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+repo = PortableMemoryRepository(root)
+with repo._locked():
+    marker.write_text("acquired", encoding="ascii")
+"""
+        env = os.environ.copy()
+        env["PYTHONPATH"] = module_root + os.pathsep + env.get("PYTHONPATH", "")
+        with self.repository._locked():
+            process = subprocess.Popen(
+                [sys.executable, "-c", child, str(self.root), str(marker)],
+                env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
+            time.sleep(0.2)
+            self.assertFalse(marker.exists(), "A second process bypassed the shared root lock.")
+        stdout, stderr = process.communicate(timeout=5)
+        self.assertEqual(0, process.returncode, stderr.decode("utf-8", "replace"))
+        self.assertEqual("acquired", marker.read_text(encoding="ascii"))
+
     def test_integrity_recovery_quarantines_corrupt_bytes_without_deleting_them(self):
         good = make_record("KNOWLEDGE", "science", "Good", "Still readable", now_epoch_ms=2)
         bad = make_record("KNOWLEDGE", "science", "Bad", "Preserve these bytes", now_epoch_ms=3)
