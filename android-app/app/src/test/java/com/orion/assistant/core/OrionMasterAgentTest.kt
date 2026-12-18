@@ -5,8 +5,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 class OrionMasterAgentTest {
     @Test
@@ -123,16 +121,24 @@ class OrionMasterAgentTest {
     }
 
     @Test
-    fun independentTasksRunConcurrentlyWithinConfiguredBound() {
-        val started = CountDownLatch(2)
+    fun independentTasksExecuteSequentiallyThroughTheSharedCoordinator() {
+        val active = java.util.concurrent.atomic.AtomicInteger(0)
+        val maximumActive = java.util.concurrent.atomic.AtomicInteger(0)
         val agent = OrionSpecialistAgent {
-            started.countDown()
-            val bothStarted = started.await(2, TimeUnit.SECONDS)
-            OrionAgentTaskOutcome(bothStarted, if (bothStarted) "parallel" else "")
+            val now = active.incrementAndGet()
+            maximumActive.updateAndGet { current -> maxOf(current, now) }
+            try {
+                Thread.sleep(20)
+                OrionAgentTaskOutcome(true, "sequential")
+            } finally {
+                active.decrementAndGet()
+            }
         }
+        val coordinator = OrionHeavyTaskCoordinator()
         val master = OrionMasterAgent(
             mapOf("agent" to agent),
-            maxParallelism = 2
+            maxParallelism = 1,
+            executionCoordinator = coordinator
         )
 
         val result = master.execute(
@@ -147,6 +153,9 @@ class OrionMasterAgentTest {
 
         assertTrue(result.success)
         assertEquals(2, result.executionOrder.size)
+        assertEquals(1, maximumActive.get())
+        assertEquals("single-heavy-task", coordinator.status()["execution"])
+        assertEquals(2L, coordinator.status()["completed"])
     }
 
     @Test
