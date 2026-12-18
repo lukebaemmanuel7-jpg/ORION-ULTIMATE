@@ -642,6 +642,7 @@ class OrionMasterAgent(
             // Cancellation is terminal for this attempt: never retry after cancellation
             // and never publish a late specialist success as mission success.
             if (cancellationToken.isCancellationRequested) {
+                collaborationSession.discardPendingMessagesFromTask(task.id)
                 return OrionAgentTaskResult(
                     taskId = task.id,
                     agentId = task.agentId,
