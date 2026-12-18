@@ -275,6 +275,18 @@ class OrionAgentCollaborationTest {
     }
 
     @Test
+    fun onlyCoreCanAdmitBoundedNewParticipantsToAnOpenMission() {
+        val session = OrionAgentCollaborationHub().openMission(setOf("athena"))
+        assertFalse(session.participantIds().contains("seshat"))
+        assertTrue(session.addCoreAuthorizedParticipants(setOf("seshat")))
+        assertTrue(session.participantIds().contains("seshat"))
+        assertFalse(session.addCoreAuthorizedParticipants(setOf("invalid agent")))
+        assertFalse(session.addCoreAuthorizedParticipants((1..32).map { "agent_$it" }.toSet()))
+        session.close()
+        assertFalse(session.addCoreAuthorizedParticipants(setOf("harmonia")))
+        assertFalse(session.participantIds().contains("harmonia"))
+    }
+    @Test
     fun messagesCannotBeSentOutsideMissionParticipants() {
         val session = OrionAgentCollaborationHub().openMission(setOf("athena", "seshat"))
         val athena = context(session, "athena", OrionAgentMessageKind.QUESTION to setOf("seshat"))
