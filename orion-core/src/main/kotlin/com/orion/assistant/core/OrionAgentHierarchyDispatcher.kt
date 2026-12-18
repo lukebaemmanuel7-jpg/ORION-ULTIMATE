@@ -20,9 +20,13 @@ data class OrionAgentDelegationResult(
 )
 
 /**
- * Converts a department/project lead's structured plan into an atomic batch of
- * direct-report tasks. It cannot assign outside the declared hierarchy.
+ * Retired legacy fan-out implementation.
+ *
+ * This component is intentionally disconnected from the Android runtime:
+ * CORE now authorizes and dispatches one specialist step at a time. Kept
+ * temporarily only for migration compatibility and isolated legacy tests.
  */
+@Deprecated("Legacy specialist fan-out is not part of the ORION CORE architecture.")
 class OrionAgentHierarchyDispatcher(
     private val store: OrionAgentTaskStore,
     private val executor: OrionAgentExecutor,
