@@ -168,8 +168,8 @@ class OrionSeshatKnowledgeServiceTest {
         val registry = OrionCapabilityRegistry(
             auditSink = OrionCapabilityAuditSink { true },
             permissionChecker = OrionCapabilityPermissionChecker {
-                it == OrionCapabilityPermission.READ_MEMORY ||
-                    it == OrionCapabilityPermission.WRITE_MEMORY
+                it == OrionCapabilityPermission.READ_KNOWLEDGE ||
+                    it == OrionCapabilityPermission.WRITE_KNOWLEDGE
             }
         )
         val localItem = OrionKnowledgeItem("Cours local", "Information disponible hors ligne.", "library://physics/electricity")
