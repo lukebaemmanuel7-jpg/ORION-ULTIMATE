@@ -144,6 +144,23 @@ class OrionSeshatKnowledgeServiceTest {
         assertTrue(evidence.evidenceSince(0L).isEmpty())
     }
 
+    @Test(expected = IllegalArgumentException::class)
+    fun urgentRouterRejectsCrossAgentInboxDelivery() {
+        val service = OrionSeshatKnowledgeService(
+            EmptyOrionKnowledgeRepository,
+            EmptyOrionSearchProvider,
+            OrionKnowledgeDeliveryPort { _, _ -> true }
+        )
+        OrionUrgentKnowledgeRequestRouter(service).request(
+            requesterAgentId = "thoth",
+            missionId = "mission-cross-agent-routing",
+            query = "Notion scientifique",
+            domain = "science",
+            reason = "La mission nécessite une référence vérifiable.",
+            recipients = setOf("sophia")
+        )
+    }
+
     @Test fun unresolvedUrgentRequestIsRecordedAsEvidence() {
         val evidence = InMemoryOrionKnowledgeGapStore()
         val router = OrionUrgentKnowledgeRequestRouter(
