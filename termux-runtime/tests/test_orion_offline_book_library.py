@@ -51,7 +51,7 @@ def test_import_rejects_unknown_subject_and_bad_hash(tmp_path):
 
 def test_coverage_rechecks_hash_and_rejects_paths_outside_books_root(tmp_path):
     manager = make_library(tmp_path)
-    pdf = b"%PDF-1.7\\nIntegrity checked book"
+    pdf = b"%PDF-1.7\nIntegrity checked book"
     result = manager.import_book(
         "integrity.pdf", pdf, subject="physique", title="Physics",
         author="Test", source_url="https://example.org/physics.pdf",
@@ -60,7 +60,7 @@ def test_coverage_rechecks_hash_and_rejects_paths_outside_books_root(tmp_path):
     assert manager.coverage()["covered_disciplines"] == 1
 
     # A catalog entry cannot keep a book marked as verified after its bytes change.
-    Path(result["path"]).write_bytes(b"%PDF-1.7\\nmodified after import")
+    Path(result["path"]).write_bytes(b"%PDF-1.7\nmodified after import")
     assert manager.coverage()["covered_disciplines"] == 0
 
     # A valid file and matching digest outside KNOWLEDGE/Books are not coverage.
@@ -74,7 +74,7 @@ def test_coverage_rechecks_hash_and_rejects_paths_outside_books_root(tmp_path):
 
 def test_download_uses_the_exact_public_ip_validated_by_dns(tmp_path):
     manager = make_library(tmp_path)
-    payload = b"%PDF-1.7\\nPinned HTTPS download"
+    payload = b"%PDF-1.7\nPinned HTTPS download"
     instances = []
 
     class FakeResponse:
@@ -104,8 +104,10 @@ def test_download_uses_the_exact_public_ip_validated_by_dns(tmp_path):
     dns_answer = [
         (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
     ]
-    with patch("orion_offline_book_library.socket.getaddrinfo", return_value=dns_answer) as resolve, \\
-         patch("orion_offline_book_library._PinnedHTTPSConnection", FakeConnection):
+    with (
+        patch("orion_offline_book_library.socket.getaddrinfo", return_value=dns_answer) as resolve,
+        patch("orion_offline_book_library._PinnedHTTPSConnection", FakeConnection),
+    ):
         result = manager.download_book(
             url="https://example.org/file.pdf?download=1",
             allowed_domains=("example.org",),
