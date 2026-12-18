@@ -2552,33 +2552,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setTitle("Créer un snapshot local ?")
             .setMessage(
                 "ORION va créer un point de restauration incrémental du dossier privé data/. " +
-                    "Les snapshots restent dans le stockage privé de l'application. " +
+                    "Le snapshot sera signé et son historique protégé avant d'être déclaré réussi. " +
                     "Cette opération ne remplace pas l'export chiffré ORION DATA."
             )
             .setNegativeButton("Annuler", null)
             .setPositiveButton("Créer") { _, _ ->
-                runtimeExecutor.execute {
-                    val outcome = runCatching {
-                        com.orion.assistant.core.PortableDataSnapshotStore(filesDir.toPath())
-                            .createSnapshot(System.currentTimeMillis())
-                    }
-                    runOnUiThread {
-                        if (!isFinishing && !isDestroyed) {
-                            val message = outcome.fold(
-                                { result ->
-                                    if (result.created) {
-                                        "Snapshot créé et publié. ID : ${result.manifest?.snapshotId ?: "inconnu"}\n" +
-                                            "Objets créés : ${result.objectCountCreated} • Réutilisés : ${result.objectCountReused}"
-                                    } else {
-                                        "Snapshot non créé : ${result.status}\n${result.detail}"
-                                    }
-                                },
-                                { "Création impossible : ${it.message ?: it.javaClass.simpleName}" }
-                            )
-                            AlertDialog.Builder(this).setMessage(message).setPositiveButton("OK", null).show()
-                        }
-                    }
+                val queued = com.orion.assistant.core.PortableDataBackupWorkScheduler
+                    .get(this).requestBackupNow()
+                val message = if (queued) {
+                    "Demande de sauvegarde sécurisée envoyée. ORION vérifiera les signatures et l'ancrage de l'historique avant de confirmer la réussite."
+                } else {
+                    "La demande de sauvegarde n'a pas pu être mise en file. Aucun snapshot n'est déclaré créé."
                 }
+                AlertDialog.Builder(this)
+                    .setTitle("Sauvegarde locale")
+                    .setMessage(message)
+                    .setPositiveButton("OK", null)
+                    .show()
             }
             .show()
     }
@@ -2586,17 +2576,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun verifyPortableDataSnapshots() {
         runtimeExecutor.execute {
             val outcome = runCatching {
-                val store = com.orion.assistant.core.PortableDataSnapshotStore(filesDir.toPath())
-                val recent = store.listSnapshots()?.takeLast(5).orEmpty()
-                recent.map { snapshot ->
-                    val valid = store.verifySnapshot(snapshot.snapshotId)
-                    "${snapshot.snapshotId} — ${if (valid) "INTÉGRITÉ OK" else "ÉCHEC D'INTÉGRITÉ"}"
+                val root = filesDir.toPath()
+                val store = com.orion.assistant.core.PortableDataSnapshotStore(root)
+                val history = store.listSnapshots()?.sortedBy { it.generation }.orEmpty()
+                if (history.isEmpty()) {
+                    listOf("Aucun snapshot local enregistré.")
+                } else {
+                    val keys = com.orion.assistant.core.AndroidPortableDataKeyManager(this)
+                    val signatures = keys.createSnapshotSignatureStore(root)
+                    val payloadsValid = history.all { store.verifySnapshot(it.snapshotId) }
+                    val signaturesValid = history.all { signatures.verifySnapshot(it.snapshotId) }
+                    val anchorValid = signatures.verifyHistory(
+                        history.map { it.snapshotId }, history.last().generation
+                    )
+                    listOf(
+                        "Snapshots : ${history.size}",
+                        "Intégrité des objets : ${if (payloadsValid) "OK" else "ÉCHEC"}",
+                        "Signatures : ${if (signaturesValid) "OK" else "ÉCHEC"}",
+                        "Historique anti-retour : ${if (anchorValid) "OK" else "ÉCHEC OU ANCRE ABSENTE"}",
+                        if (payloadsValid && signaturesValid && anchorValid) {
+                            "RÉSULTAT : HISTORIQUE DE CONFIANCE VALIDE"
+                        } else {
+                            "RÉSULTAT : RESTAURATION NON AUTORISÉE — historique non fiable"
+                        }
+                    )
                 }
             }
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) {
                     val message = outcome.fold(
-                        { rows -> if (rows.isEmpty()) "Aucun snapshot local enregistré." else rows.joinToString("\n") },
+                        { rows -> rows.joinToString("\n") },
                         { "Vérification impossible : ${it.message ?: it.javaClass.simpleName}" }
                     )
                     AlertDialog.Builder(this)
