@@ -368,7 +368,7 @@ class OrionAgentCollaborationTest {
         )
 
         assertEquals("Private result", firstMission.receive("seshat", setOf("test-task"), 5).single().content)
-        assertTrue(firstMission.receive("seshat", 5).isEmpty())
+        assertTrue(firstMission.receive("seshat", setOf("test-task"), 5).isEmpty())
         assertEquals(1, firstMission.messageCount())
         assertTrue(secondMission.receive("seshat", setOf("test-task"), 5).isEmpty())
         assertNotNull(firstMission.missionId)
@@ -469,7 +469,7 @@ class OrionAgentCollaborationTest {
             "This message is still valid"
         )
         assertTrue(fresh.accepted)
-        assertEquals("This message is still valid", session.receive("seshat", 8).single().content)
+        assertEquals("This message is still valid", session.receive("seshat", setOf("test-task"), 8).single().content)
     }
 
     @Test
@@ -491,7 +491,7 @@ class OrionAgentCollaborationTest {
 
         session.close()
 
-        assertTrue(session.receive("seshat", 8).isEmpty())
+        assertTrue(session.receive("seshat", setOf("test-task"), 8).isEmpty())
         val rejected = athena.send(
             "seshat",
             OrionAgentMessageKind.KNOWLEDGE,
