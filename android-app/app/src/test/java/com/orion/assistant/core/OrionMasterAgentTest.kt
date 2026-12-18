@@ -123,12 +123,20 @@ class OrionMasterAgentTest {
     }
 
     @Test
-    fun independentTasksRunConcurrentlyWithinConfiguredBound() {
-        val started = CountDownLatch(2)
-        val agent = OrionSpecialistAgent {
-            started.countDown()
-            val bothStarted = started.await(2, TimeUnit.SECONDS)
-            OrionAgentTaskOutcome(bothStarted, if (bothStarted) "parallel" else "")
+    fun independentTasksAreExecutedSequentiallyEvenWhenLegacyParallelismIsConfigured() {
+        val active = java.util.concurrent.atomic.AtomicInteger(0)
+        val peak = java.util.concurrent.atomic.AtomicInteger(0)
+        val order = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val agent = OrionSpecialistAgent { context ->
+            val current = active.incrementAndGet()
+            peak.updateAndGet { previous -> maxOf(previous, current) }
+            try {
+                order += context.task.id
+                Thread.sleep(40)
+                OrionAgentTaskOutcome(true, "sequential")
+            } finally {
+                active.decrementAndGet()
+            }
         }
         val master = OrionMasterAgent(
             mapOf("agent" to agent),
@@ -146,7 +154,45 @@ class OrionMasterAgentTest {
         )
 
         assertTrue(result.success)
-        assertEquals(2, result.executionOrder.size)
+        assertEquals(listOf("one", "two"), order)
+        assertEquals(1, peak.get())
+    }
+
+    @Test
+    fun separateMissionsOnOneMasterAgentCannotOverlap() {
+        val firstStarted = CountDownLatch(1)
+        val releaseFirst = CountDownLatch(1)
+        val secondStarted = java.util.concurrent.atomic.AtomicBoolean(false)
+        val master = OrionMasterAgent(
+            mapOf("agent" to OrionSpecialistAgent { context ->
+                if (context.task.id == "first") {
+                    firstStarted.countDown()
+                    releaseFirst.await(2, TimeUnit.SECONDS)
+                } else {
+                    secondStarted.set(true)
+                }
+                OrionAgentTaskOutcome(true, context.task.id)
+            })
+        )
+        val firstThread = Thread {
+            master.execute("first mission", OrionAgentPlan(
+                listOf(OrionAgentTask("first", "agent", "first"))
+            ))
+        }
+        val secondThread = Thread {
+            master.execute("second mission", OrionAgentPlan(
+                listOf(OrionAgentTask("second", "agent", "second"))
+            ))
+        }
+        firstThread.start()
+        assertTrue(firstStarted.await(1, TimeUnit.SECONDS))
+        secondThread.start()
+        Thread.sleep(80)
+        assertFalse(secondStarted.get())
+        releaseFirst.countDown()
+        firstThread.join(2_000)
+        secondThread.join(2_000)
+        assertTrue(secondStarted.get())
     }
 
     @Test
