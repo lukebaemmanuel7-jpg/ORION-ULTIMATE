@@ -113,6 +113,7 @@ class OrionMasterAgent(
     private val learningProgressRepository: OrionLearningProgressRepository? = null
 ) {
     private val specialists = specialists.toMap()
+    @Volatile private var nonCooperativeWorkerDetected = false
 
     init {
         require(maxTasks > 0)
@@ -137,6 +138,7 @@ class OrionMasterAgent(
         confirmedTaskIds: Set<String> = emptySet(),
         cancellationToken: OrionMissionCancellationToken = OrionMissionCancellationToken()
     ): OrionMasterAgentResult {
+        if (nonCooperativeWorkerDetected) return rejected("specialist_worker_not_terminated")
         if (originalRequest.isBlank() || originalRequest.length > maxInstructionCharacters) {
             return rejected("invalid_original_request")
         }
@@ -498,11 +500,15 @@ class OrionMasterAgent(
                 }
             } finally {
                 pool.shutdownNow()
-                try {
-                    pool.awaitTermination(100, TimeUnit.MILLISECONDS)
+                val terminated = try {
+                    pool.awaitTermination(500, TimeUnit.MILLISECONDS)
                 } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
+                    false
                 }
+                // Never start another mission while a specialist that ignored
+                // cancellation may still be doing work in the background.
+                if (!terminated) nonCooperativeWorkerDetected = true
             }
         }
 
