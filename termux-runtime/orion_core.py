@@ -206,6 +206,7 @@ class OrionCore:
         report["teams"] = list(selected)
         report["orchestration_owner"] = "orion-core"
         report["execution_owner"] = "legacy-specialist-executor"
+        report["collaboration_mode"] = "core-selected-team-plan-sequential-execution-independent-qa"
         return report
 
     def run_heavy(self, task_name: str, operation: Callable, *args, **kwargs):
