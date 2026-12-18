@@ -155,6 +155,7 @@ class OrionAgentOrchestrator(
      * Claims and executes at most one task. The store owns atomic claiming and
      * recovery of stale RUNNING tasks; this method never starts background work.
      */
+    @Synchronized
     fun runNext(): OrionAgentExecutionResult? {
         val task = store.claimNext(nowEpochMillis()) ?: return null
         if (task.status != OrionAgentTaskStatus.RUNNING) {
