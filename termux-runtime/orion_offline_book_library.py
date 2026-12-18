@@ -207,8 +207,10 @@ class OrionOfflineBookLibrary:
             raise ValueError("Titre, auteur, source et licence sont obligatoires.")
         self._validate_book(raw, filename)
         digest = hashlib.sha256(raw).hexdigest()
-        manifest_before = self.manifest_path.read_bytes()
         manifest = self._read_manifest()
+        manifest_before = self.library._read_regular_file(
+            self.manifest_path, 16 * 1024 * 1024
+        )
         sidecar = self.library.metadata / f"{digest}.json"
         sidecar_existed = sidecar.exists()
         imported = self.library.import_knowledge_bytes(
