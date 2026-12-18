@@ -133,7 +133,9 @@ class OrionCore(
 
     /** All optional tools are invoked through this CORE-owned permission gate. */
     fun executeCapability(request: OrionCapabilityRequest): OrionCapabilityResult =
-        capabilityRegistry.execute(request)
+        executionCoordinator.execute("capability.execute") {
+            capabilityRegistry.execute(request)
+        }
 
     fun availableCapabilities(): List<OrionCapabilityDescriptor> =
         capabilityRegistry.available()
