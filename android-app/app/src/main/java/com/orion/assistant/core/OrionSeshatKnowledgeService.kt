@@ -399,9 +399,11 @@ object OrionSeshatCapabilities {
     ): Map<String, Boolean> {
         // Local-first retrieval and durable queueing work offline. The service's
         // onlineSearchAllowed gate checks NETWORK separately before any web call.
+        // SESHAT operates on the knowledge repository and its targeted inboxes;
+        // it must not inherit access to the user's personal-memory domain.
         val permissions = setOf(
-            OrionCapabilityPermission.READ_MEMORY,
-            OrionCapabilityPermission.WRITE_MEMORY
+            OrionCapabilityPermission.READ_KNOWLEDGE,
+            OrionCapabilityPermission.WRITE_KNOWLEDGE
         )
         return mapOf(
             ACQUIRE_ID to registry.register(
