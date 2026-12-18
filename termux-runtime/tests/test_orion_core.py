@@ -246,20 +246,37 @@ class OrionCoreSpecialistDispatchTests(unittest.TestCase):
     class Executor:
         def __init__(self):
             self.calls = []
-        def run_mission(self, task, team_ids=None):
-            self.calls.append((task, list(team_ids or [])))
-            return {"status": "COMPLETED", "qa_verdict": "PASS", "teams": list(team_ids or [])}
+        def execute_specialist_step(self, mission_id, team_id, title, prompt, budget):
+            self.calls.append(("specialist", mission_id, team_id, title, prompt, budget[0]))
+            return {"agent_id": team_id, "status": "COMPLETED", "output": "Livrable vérifiable."}
+        def execute_qa_step(self, mission_id, title, prompt, budget):
+            self.calls.append(("qa", mission_id, title, prompt, budget[0]))
+            return {
+                "agent_id": "qa.core", "status": "COMPLETED",
+                "output": "ORION_QA_VERDICT_V1\\n" + json.dumps({"verdict": "PASS", "findings": []}),
+            }
 
-    def test_core_selects_and_dispatches_one_existing_specialist_team(self):
+    def test_core_owns_ordered_steps_handoffs_and_independent_qa(self):
         core = OrionCore(FakeModel())
         executor = self.Executor()
-        report = core.run_specialist_mission("Analyser l'architecture du CORE.", executor)
-        self.assertEqual([("Analyser l'architecture du CORE.", ["core-01"])], executor.calls)
-        self.assertEqual(["athena"], report["facets"])
-        self.assertEqual(["core-01"], report["teams"])
+        report = core.run_specialist_mission(
+            "Analyser l'architecture du CORE et documenter la mémoire.",
+            executor,
+        )
+        self.assertEqual(["core-01", "mind-01"], [call[2] for call in executor.calls if call[0] == "specialist"])
+        self.assertEqual("qa", executor.calls[-1][0])
         self.assertEqual("orion-core", report["orchestration_owner"])
-        self.assertEqual("legacy-specialist-executor", report["execution_owner"])
-        self.assertEqual("core-selected-team-plan-sequential-execution-independent-qa", report["collaboration_mode"])
+        self.assertEqual("orion-agent-single-step-executor", report["execution_owner"])
+        self.assertEqual("core-owned-sequential-handoffs-independent-qa", report["collaboration_mode"])
+        self.assertEqual("PASS", report["qa_verdict"])
+        self.assertEqual("COMPLETED", report["status"])
+        self.assertEqual(16, report["remaining_model_calls"])
+
+    def test_core_validates_qa_verdict_and_rejects_malformed_pass(self):
+        valid = {"status": "COMPLETED", "output": "ORION_QA_VERDICT_V1\\n" + json.dumps({"verdict": "PASS", "findings": []})}
+        self.assertEqual(("PASS", []), OrionCore._qa_verdict(valid))
+        malformed = {"status": "COMPLETED", "output": "ORION_QA_VERDICT_V1\\n" + json.dumps({"verdict": "PASS", "findings": ["issue"]})}
+        self.assertEqual("INVALID", OrionCore._qa_verdict(malformed)[0])
 
     def test_thoth_is_not_sent_to_a_language_agent_without_a_deterministic_service(self):
         core = OrionCore(FakeModel())
@@ -284,7 +301,7 @@ class OrionCoreSpecialistDispatchTests(unittest.TestCase):
         core = OrionCore(FakeModel())
         executor = self.Executor()
         core.run_specialist_mission("Mission explicite.", executor, team_ids=["mind-01", "connect-01"])
-        self.assertEqual(["mind-01", "connect-01"], executor.calls[0][1])
+        self.assertEqual(["mind-01", "connect-01"], [c[2] for c in executor.calls if c[0] == "specialist"])
         with self.assertRaises(ValueError):
             core.run_specialist_mission("Mission invalide.", executor, team_ids=["unknown-team"])
         with self.assertRaises(ValueError):
@@ -292,9 +309,14 @@ class OrionCoreSpecialistDispatchTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             core.run_specialist_mission("Mission invalide.", executor, team_ids=["core-01", 7])
 
-    def test_core_refuses_invalid_specialist_executor(self):
+    def test_core_refuses_legacy_or_invalid_specialist_executor(self):
         with self.assertRaises(TypeError):
             OrionCore(FakeModel()).run_specialist_mission("Mission.", object())
+        class LegacyExecutor:
+            def run_mission(self, task, team_ids=None):
+                raise AssertionError("L'ancien scheduler ne doit plus être appelé.")
+        with self.assertRaises(TypeError):
+            OrionCore(FakeModel()).run_specialist_mission("Mission.", LegacyExecutor())
 
 
 if __name__ == "__main__":
