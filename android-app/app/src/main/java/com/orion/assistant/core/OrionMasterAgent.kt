@@ -428,20 +428,20 @@ class OrionMasterAgent(
                             .filter { task.id in it.dependsOn }
                             .map { it.agentId }
                             .toSet()
-                        val harmoniaTask = tasks.firstOrNull { it.agentId == "harmonia" }
                         // Incoming messages are scoped to the current task's declared
-                        // dependencies. HARMONIA with no explicit dependencies is the
-                        // sole exception: it receives results from every peer task.
-                        val allowedIncomingTaskIds = when {
-                            task.agentId == "harmonia" && harmoniaTask?.dependsOn?.isEmpty() == true ->
-                                tasks.filter { it.agentId != "harmonia" }.map { it.id }.toSet()
-                            else -> task.dependsOn
+                        // dependencies. A HARMONIA task with no explicit dependencies is
+                        // the sole exception: it receives results from every peer task.
+                        val allowedIncomingTaskIds = if (
+                            task.agentId == "harmonia" && task.dependsOn.isEmpty()
+                        ) {
+                            tasks.filter { it.agentId != "harmonia" }.map { it.id }.toSet()
+                        } else task.dependsOn
+                        // Every HARMONIA task is checked independently; do not let the
+                        // first HARMONIA task in the plan define another task's allowlist.
+                        val harmoniaMayReceiveResults = tasks.any { harmoniaTask ->
+                            harmoniaTask.agentId == "harmonia" &&
+                                (harmoniaTask.dependsOn.isEmpty() || task.id in harmoniaTask.dependsOn)
                         }
-                        // An explicit dependency list is an allowlist. Only when
-                        // HARMONIA has no declared dependencies does CORE treat it
-                        // as the final synthesis stage for all non-HARMONIA tasks.
-                        val harmoniaMayReceiveResults = harmoniaTask != null &&
-                            (harmoniaTask.dependsOn.isEmpty() || task.id in harmoniaTask.dependsOn)
                         val allowedByKind = mapOf(
                             OrionAgentMessageKind.KNOWLEDGE to allowedRecipients,
                             OrionAgentMessageKind.QUESTION to allowedRecipients,
