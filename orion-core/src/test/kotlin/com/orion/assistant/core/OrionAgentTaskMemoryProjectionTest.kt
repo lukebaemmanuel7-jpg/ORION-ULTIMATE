@@ -26,7 +26,7 @@ class OrionAgentTaskMemoryProjectionTest {
     @Test fun completedOutputProjectsOnlyIntoTaskDomain() {
         val record = assertNotNull(OrionAgentTaskMemoryProjection.project(task()))
         assertEquals(MemoryDomain.TASK, record.domain)
-        assertEquals("Architecture CORE", record.subject)
+        assertEquals("Architecture CORE [mission-001]", record.subject)
         assertEquals("Livrable vérifié.", record.content)
         assertEquals("orion://agent-tasks/mission-001", record.source)
         assertFalse(record.content.contains("Ne pas conserver le prompt."))
