@@ -8,6 +8,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 
+private const val ORION_MASTER_PLANNING_POLICY_VERSION = "core-sequential-v1"
+
 /**
  * Dependency-aware task execution engine for the ORION Master Agent.
  * Planning and specialist implementations are injected real providers; this
@@ -196,7 +198,8 @@ class OrionMasterAgent(
                 )
             ) return rejected("mission_checkpoint_state_not_resumable")
             val storedTasks = resumeFrom.tasks.associateBy { it.taskId }
-            if (resumeFrom.missionId != stableMissionId ||
+            if (resumeFrom.planningPolicyVersion != ORION_MASTER_PLANNING_POLICY_VERSION ||
+                resumeFrom.missionId != stableMissionId ||
                 resumeFrom.objective != originalRequest ||
                 storedTasks.size != tasks.size ||
                 tasks.any { task ->
@@ -307,7 +310,7 @@ class OrionMasterAgent(
                 createdAtEpochMillis = createdAt,
                 updatedAtEpochMillis = now,
                 lastErrorCode = errorCode,
-                planningPolicyVersion = resumeFrom?.planningPolicyVersion ?: "core-sequential-v1",
+                planningPolicyVersion = ORION_MASTER_PLANNING_POLICY_VERSION,
                 decisions = resumeFrom?.decisions.orEmpty()
             )
             val saved = runCatching { checkpointListener?.invoke(snapshot) ?: true }.getOrDefault(false)
