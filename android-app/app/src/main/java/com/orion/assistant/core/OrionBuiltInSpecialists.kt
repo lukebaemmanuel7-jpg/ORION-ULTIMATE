@@ -62,16 +62,18 @@ object OrionBuiltInSpecialists {
             OrionSeshatCapabilities.register(it, activeSeshatService, activeUrgentKnowledgeRouter)
         }
         val seshatAgent = OrionSpecialistAgent { context ->
-            val encodedRequest = context.task.instruction.startsWith("SESHAT_REQUEST\n")
             val request = runCatching {
-                OrionKnowledgeRequest.decode(context.task.instruction, fallbackRequester = "orion")
+                OrionKnowledgeRequest.decodeForCore(context.task.instruction)
             }.getOrElse {
-                OrionKnowledgeRequest(requesterAgentId = "orion", query = context.task.instruction.take(4_000))
-            }.let { decoded ->
-                if (encodedRequest) decoded
-                else decoded.copy(recipients = setOf(CONVERSATION))
+                OrionKnowledgeRequest(
+                    requesterAgentId = "orion",
+                    query = context.task.instruction.take(4_000),
+                    recipients = setOf("orion")
+                )
             }
-            val acquired = activeSeshatService.acquire(request)
+            // A specialist task may retrieve evidence, but it cannot select
+            // inbox recipients. CORE receives the artifacts and owns routing.
+            val acquired = activeSeshatService.acquireForCore(request)
             val output = if (acquired.items.isEmpty()) {
                 "SESHAT n'a trouvé aucune connaissance exploitable. " +
                     acquired.notes.joinToString(", ")
@@ -80,7 +82,7 @@ object OrionBuiltInSpecialists {
                     append("SESHAT a récupéré ").append(acquired.items.size).append(" élément(s). ")
                     append("Recherche locale : ").append(acquired.searchedLocal)
                     append(" ; recherche en ligne : ").append(acquired.searchedOnline).append(". ")
-                    append("Distribution : ").append(acquired.deliveredTo)
+                    append("Résultats remis à CORE ; aucune distribution directe aux facettes.")
                     if (acquired.notes.isNotEmpty()) {
                         append("\nNotes : ").append(acquired.notes.joinToString(", "))
                     }
