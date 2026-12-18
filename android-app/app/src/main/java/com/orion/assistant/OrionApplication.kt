@@ -43,6 +43,27 @@ class OrionApplication : Application() {
         return runCatching { structuredMemoryRepository.upsert(record) }.getOrDefault(false)
     }
 
+    /**
+     * Reconcile auxiliary TASK projections from both active and archived encrypted
+     * task journals. Safe to repeat after a crash or any state transition.
+     */
+    fun reconcileCompletedTaskMemoryProjections(): Int {
+        val tasks = agentRuntime.taskStore.snapshot() +
+            agentRuntime.taskStore.archivedSnapshot(512)
+        val current = structuredMemoryRepository.snapshotRecords(MemoryDomain.TASK)
+        val plan = com.orion.assistant.core.OrionAgentTaskMemoryReconciler.plan(tasks, current)
+        var changed = 0
+        plan.removeIds.forEach { id ->
+            if (structuredMemoryRepository.delete(id)) changed += 1
+        }
+        plan.upsertRecords.forEach { record ->
+            if (structuredMemoryRepository.get(record.id) != record &&
+                structuredMemoryRepository.upsert(record)
+            ) changed += 1
+        }
+        return changed
+    }
+
     override fun onCreate() {
         super.onCreate()
         val securePrefs = AndroidEncryptedOrionPreferences(
@@ -117,6 +138,7 @@ class OrionApplication : Application() {
                 }
             }
         )
+        runCatching { reconcileCompletedTaskMemoryProjections() }
     }
 
 }
