@@ -38,6 +38,7 @@ class PortableMemorySearchIndexStore(rootDirectory: Path) {
     private val lock: PortableDataRootLock
 
     init {
+        require(!Files.isSymbolicLink(rootDirectory)) { "Memory index root cannot be a symbolic link." }
         Files.createDirectories(rootDirectory)
         root = rootDirectory.toRealPath()
         setPrivateDirectory(root)
