@@ -68,7 +68,7 @@ class PortableDataBackupWorkScheduler private constructor(private val context: C
             .addTag(WORK_NAME)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
-            WORK_NAME, ExistingWorkPolicy.REPLACE, request
+            MANUAL_WORK_NAME, ExistingWorkPolicy.KEEP, request
         )
         true
     }.getOrDefault(false)
@@ -82,6 +82,7 @@ class PortableDataBackupWorkScheduler private constructor(private val context: C
         private const val KEY_SCHEDULE = "schedule_v1"
         private const val KEY_STATE = "run_state_v1"
         private const val WORK_NAME = "orion.portable-data.backup.v1"
+        private const val MANUAL_WORK_NAME = "orion.portable-data.backup.manual.v1"
         private const val KEY_MANUAL_RUN = "manual_run"
         private const val MAX_DELAY_MINUTES = 365L * 24L * 60L
 
