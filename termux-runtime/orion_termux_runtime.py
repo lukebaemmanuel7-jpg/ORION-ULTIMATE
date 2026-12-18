@@ -1172,7 +1172,10 @@ class OrionTermuxRuntime:
             category="research", provenance="user_approved_web_research",
         )
         remembered = self.memory.remember_web_research(result, explicitly_selected=True)
-        return bool(remembered or not archived.get("duplicate", False))
+        # A library copy alone is not a complete archive: the searchable memory
+        # projection must also persist. Returning False keeps the consent proposal
+        # retryable; the content-addressed library import is safe to repeat.
+        return bool(remembered)
 
     def _archive_research_dossier(self, query: str, synthesis: str, results) -> bool:
         safe_query = str(query).strip()[:240]
@@ -1212,19 +1215,49 @@ class OrionTermuxRuntime:
 
     def resolve_pending_research_consent(self, approved: bool) -> str:
         pending = self._pending_research_proposal
-        self._pending_research_proposal = None
         if pending is None:
             return "Aucune proposition d'enregistrement n'est en attente."
         query, results, synthesis = pending
         if not approved:
+            self._pending_research_proposal = None
             return "D'accord. Je n'enregistre pas cette recherche dans KNOWLEDGE."
-        saved = sum(int(self._archive_research_result(item)) for item in results)
-        dossier_saved = self._archive_research_dossier(query, synthesis, results)
+
+        saved = 0
+        failed_results = []
+        for item in results:
+            try:
+                if self._archive_research_result(item):
+                    saved += 1
+                else:
+                    failed_results.append(item)
+            except Exception as exc:
+                _log_runtime_exception(exc, phase="research_archive_source")
+                failed_results.append(item)
+
+        dossier_saved = False
+        dossier_failed = False
+        try:
+            dossier_saved = self._archive_research_dossier(query, synthesis, results)
+        except Exception as exc:
+            _log_runtime_exception(exc, phase="research_archive_dossier")
+            dossier_failed = True
+
+        if failed_results or dossier_failed:
+            # Keep only failed source items where possible. If only the dossier
+            # failed, retain the complete source set so the dossier can be retried.
+            retry_results = failed_results if failed_results else results
+            self._pending_research_proposal = (query, retry_results, synthesis)
+            return (
+                f"{saved} source(s) ont été archivées, mais une partie de la proposition "
+                "n'a pas pu être finalisée. Elle reste en attente et pourra être réessayée."
+            )
+
+        self._pending_research_proposal = None
         if saved or dossier_saved:
             return (f"{saved} source(s) et {'un dossier' if dossier_saved else 'aucun nouveau dossier'} "
                     "enregistrés dans KNOWLEDGE avec leurs références. "
                     "Il s'agit des extraits et de la synthèse disponibles, pas des pages complètes.")
-        return "Aucune nouvelle ressource n'a été ajoutée; elles étaient déjà présentes ou n'ont pas pu être archivées."
+        return "Aucune nouvelle ressource n'a été ajoutée; les éléments étaient déjà présents dans KNOWLEDGE."
 
     def _communication_profile_path(self) -> Path:
         return self.knowledge_library.private / "Communication_Profile" / "profile.orionenc"
