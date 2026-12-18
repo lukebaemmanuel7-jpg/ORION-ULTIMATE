@@ -60,7 +60,11 @@ def test_coverage_rechecks_hash_and_rejects_paths_outside_books_root(tmp_path):
     assert manager.coverage()["covered_disciplines"] == 1
 
     # A catalog entry cannot keep a book marked as verified after its bytes change.
-    Path(result["path"]).write_bytes(b"%PDF-1.7\nmodified after import")
+    Path(result["path"]).write_bytes(b"X" * len(pdf))
+    provisional = manager.coverage(verify_hashes=False)
+    assert provisional["integrity_verified"] is False
+    assert provisional["complete"] is False
+    assert provisional["covered_disciplines"] == 1
     assert manager.coverage()["covered_disciplines"] == 0
 
     # A valid file and matching digest outside KNOWLEDGE/Books are not coverage.
@@ -75,7 +79,7 @@ def test_coverage_rechecks_hash_and_rejects_paths_outside_books_root(tmp_path):
 def test_book_catalog_failure_rolls_back_new_document_and_sidecar(tmp_path):
     manager = make_library(tmp_path)
     before = manager.manifest_path.read_bytes()
-    pdf = b"%PDF-1.7\\nRollback book"
+    pdf = b"%PDF-1.7\nRollback book"
     digest = hashlib.sha256(pdf).hexdigest()
 
     with patch.object(manager, "_write_manifest", side_effect=OSError("simulated catalog failure")):
