@@ -114,7 +114,7 @@ class AgentSwarmTests(unittest.TestCase):
                 team_ids=["core-01", "mind-01"],
             )
             self.assertEqual(report["status"], "COMPLETED")
-            self.assertEqual(report["collaboration_mode"], "sequential-cross-team-handoff")
+            self.assertEqual(report["collaboration_mode"], "core-selected-sequential-specialist-handoff")
             self.assertTrue(any(
                 "CONTRIBUTIONS PRÉCÉDENTES" in prompt and "core-01" in prompt
                 for prompt in model.calls
@@ -160,7 +160,7 @@ class AgentSwarmTests(unittest.TestCase):
             self.assertEqual(len(archived), 2)
             self.assertTrue(all(b"private result" not in item.read_bytes() for item in archived))
 
-    def test_hierarchical_collaboration_and_independent_qa(self):
+    def test_specialists_cannot_self_delegate_and_qa_remains_independent(self):
         with tempfile.TemporaryDirectory() as root:
             model = FakeModel()
             swarm = OrionAgentSwarm(model, root, FakeCipher())
@@ -168,10 +168,12 @@ class AgentSwarmTests(unittest.TestCase):
             self.assertEqual(report["status"], "COMPLETED")
             self.assertEqual(report["qa_verdict"], "PASS")
             self.assertEqual(report["teams"], ["core-01"])
-            self.assertEqual(report["results"][0]["children"][0]["agent_id"], "core.contracts")
+            self.assertEqual(report["results"][0]["children"], [])
+            self.assertIn("seul le CORE coordonne", report["results"][0]["output"])
             self.assertEqual(report["qa"]["agent_id"], "qa.core")
-            self.assertGreaterEqual(len(model.calls), 4)
-            self.assertEqual(swarm.status()["completed_tasks"], 3)
+            self.assertEqual(swarm.status()["completed_tasks"], 2)
+            self.assertEqual(swarm.status()["model_bindings"], 1)
+            self.assertEqual(swarm.status()["execution"], "core-controlled-sequential")
 
 
     def test_task_journal_uses_real_aes_gcm_and_survives_lock_unlock(self):
