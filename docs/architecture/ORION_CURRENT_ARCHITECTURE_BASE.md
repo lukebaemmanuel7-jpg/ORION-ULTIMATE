@@ -46,6 +46,21 @@ Le CORE coordonne les missions étape par étape :
 
 Une seule tâche lourde ou inférence de modèle à la fois par défaut. Pas de générations parallèles inutiles, de répétitions, de boucles infinies ni de duplication de travail. Les services déterministes sont privilégiés lorsqu'ils suffisent. Les résultats intermédiaires sont conservés pour permettre une reprise fiable.
 
+
+
+### 5.1 Centralisation des décisions sans goulot d'étranglement
+
+La centralisation du CORE concerne l'autorité de décision et de gouvernance, pas l'exécution physique de toutes les opérations. Le CORE classe, route, autorise, coordonne et valide ; les services spécialisés réalisent les opérations dans leur périmètre, avec des contrats et des limites explicites. Le routage courant doit rester léger et éviter les analyses ou appels au modèle lorsqu'une règle déterministe suffit.
+
+La sérialisation des ressources doit être ciblée :
+- Le verrou exclusif du moteur Qwen protège chaque génération locale, afin d'éviter plusieurs inférences simultanées sur un appareil aux ressources limitées.
+- Ce verrou est acquis uniquement pendant l'appel de génération Qwen et libéré dès son retour ; il ne doit pas couvrir toute une mission, les handoffs entre facettes, les validations locales, les calculs purs ou les accès mémoire/recherche indépendants.
+- Les missions multi-étapes restent séquentielles à l'intérieur de chaque mission, sous pilotage du CORE. Le CORE ne doit pas conserver un verrou global pendant les périodes où aucun moteur partagé n'est utilisé.
+- Les services déterministes indépendants peuvent travailler sans attendre le verrou Qwen, sous réserve de leurs propres verrous de données, limites de ressources et règles de concurrence.
+- Les missions concurrentes restent bornées par une file/priorité et des limites explicites de nombre, durée et consommation. Un verrou de coordination protégeant un état réellement partagé doit être distinct du verrou Qwen et ne doit pas englober inutilement les opérations longues.
+
+Ainsi, le CORE demeure l'unique autorité et chef d'orchestre sans devenir un exécutant central ni un goulot d'étranglement. La règle « une seule inférence Qwen à la fois » ne signifie pas « une seule opération ORION à la fois » : les opérations indépendantes non génératives peuvent progresser sans bloquer le moteur linguistique, et inversement.
+
 ## 6. Services spécialisés
 
 Les services exécutent des fonctions opérationnelles précises sous gouvernance du CORE. Ils ne sont pas des agents autonomes. Ils couvrent notamment :
