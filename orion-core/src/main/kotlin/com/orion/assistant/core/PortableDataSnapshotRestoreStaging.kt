@@ -147,7 +147,7 @@ class PortableDataSnapshotRestoreStaging(
             // Hashes prove object integrity, not provenance. Restoration is refused
             // unless independently trusted signing keys AND a protected history anchor
             // authenticate the complete canonical chain.
-            val verifier = trustVerifier ?: error("Snapshot restore requires an independent manifest trust verifier.")
+            val verifier = requireNotNull(trustVerifier) { "Snapshot restore requires an independent manifest trust verifier." }
             require(verifier.trustDomainId.matches(Regex("[a-f0-9]{64}"))) {
                 "Snapshot restore trust domain is invalid."
             }
