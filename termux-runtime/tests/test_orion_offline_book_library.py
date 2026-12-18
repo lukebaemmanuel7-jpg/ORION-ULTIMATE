@@ -72,6 +72,25 @@ def test_coverage_rechecks_hash_and_rejects_paths_outside_books_root(tmp_path):
     assert manager.coverage()["covered_disciplines"] == 0
 
 
+def test_book_catalog_failure_rolls_back_new_document_and_sidecar(tmp_path):
+    manager = make_library(tmp_path)
+    before = manager.manifest_path.read_bytes()
+    pdf = b"%PDF-1.7\\nRollback book"
+    digest = hashlib.sha256(pdf).hexdigest()
+
+    with patch.object(manager, "_write_manifest", side_effect=OSError("simulated catalog failure")):
+        with pytest.raises(OSError):
+            manager.import_book(
+                "rollback.pdf", pdf, subject="chimie", title="Chemistry",
+                author="Test", source_url="https://example.org/chemistry.pdf",
+                license_name="CC BY", user_approved=True,
+            )
+
+    assert manager.manifest_path.read_bytes() == before
+    assert list(manager.books_dir.glob("*rollback.pdf")) == []
+    assert not (manager.library.metadata / f"{digest}.json").exists()
+
+
 def test_download_uses_the_exact_public_ip_validated_by_dns(tmp_path):
     manager = make_library(tmp_path)
     payload = b"%PDF-1.7\nPinned HTTPS download"
