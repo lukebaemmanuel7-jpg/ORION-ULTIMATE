@@ -197,13 +197,17 @@ class OrionMasterAgentTest {
 
     @Test
     fun everySpecialistReceivesMissionScopedUrgentSeshatRequestPort() {
+        val deliveredRecipients = mutableListOf<String>()
         val service = OrionSeshatKnowledgeService(
             EmptyOrionKnowledgeRepository,
             object : OrionSearchProvider {
                 override fun search(query: String, limit: Int) =
                     listOf(OrionKnowledgeItem("Référence", "Connaissance utile.", "https://example.org/knowledge"))
             },
-            OrionKnowledgeDeliveryPort { _, _ -> true },
+            OrionKnowledgeDeliveryPort { agentId, _ ->
+                deliveredRecipients += agentId
+                true
+            },
             onlineSearchAllowed = { true }
         )
         val router = OrionUrgentKnowledgeRequestRouter(service)
@@ -234,6 +238,7 @@ class OrionMasterAgentTest {
         assertTrue(result.missionId?.isNotBlank() == true)
         assertEquals(result.missionId, result.taskResults.getValue("solve").content.removePrefix("Mission : "))
         assertEquals("Référence", result.taskResults.getValue("solve").artifacts.single().title)
+        assertEquals(listOf("thoth"), deliveredRecipients)
     }
 
     @Test
