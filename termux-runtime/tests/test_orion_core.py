@@ -242,5 +242,44 @@ class OrionCoreFacetRoutingTests(unittest.TestCase):
             OrionCore.route_facets("", max_facets=0)
 
 
+class OrionCoreSpecialistDispatchTests(unittest.TestCase):
+    class Executor:
+        def __init__(self):
+            self.calls = []
+        def run_mission(self, task, team_ids=None):
+            self.calls.append((task, list(team_ids or [])))
+            return {"status": "COMPLETED", "qa_verdict": "PASS", "teams": list(team_ids or [])}
+
+    def test_core_selects_and_dispatches_one_existing_specialist_team(self):
+        core = OrionCore(FakeModel())
+        executor = self.Executor()
+        report = core.run_specialist_mission("Analyser l'architecture du CORE.", executor)
+        self.assertEqual([("Analyser l'architecture du CORE.", ["core-01"])], executor.calls)
+        self.assertEqual(["athena"], report["facets"])
+        self.assertEqual(["core-01"], report["teams"])
+        self.assertEqual("orion-core", report["orchestration_owner"])
+        self.assertEqual("legacy-specialist-executor", report["execution_owner"])
+
+    def test_thoth_is_not_sent_to_a_language_agent_without_a_deterministic_service(self):
+        core = OrionCore(FakeModel())
+        executor = self.Executor()
+        report = core.run_specialist_mission("Calculer une équation de physique.", executor)
+        self.assertEqual("DETERMINISTIC_SERVICE_REQUIRED", report["status"])
+        self.assertEqual(["thoth"], report["facets"])
+        self.assertEqual([], executor.calls)
+
+    def test_explicit_compatibility_team_list_is_validated_by_core(self):
+        core = OrionCore(FakeModel())
+        executor = self.Executor()
+        core.run_specialist_mission("Mission explicite.", executor, team_ids=["mind-01", "connect-01"])
+        self.assertEqual(["mind-01", "connect-01"], executor.calls[0][1])
+        with self.assertRaises(ValueError):
+            core.run_specialist_mission("Mission invalide.", executor, team_ids=["unknown-team"])
+
+    def test_core_refuses_invalid_specialist_executor(self):
+        with self.assertRaises(TypeError):
+            OrionCore(FakeModel()).run_specialist_mission("Mission.", object())
+
+
 if __name__ == "__main__":
     unittest.main()
