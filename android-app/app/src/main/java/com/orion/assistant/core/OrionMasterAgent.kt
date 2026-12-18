@@ -102,7 +102,7 @@ class OrionMasterAgent(
     specialists: Map<String, OrionSpecialistAgent>,
     private val maxTasks: Int = 32,
     private val maxAttempts: Int = 2,
-    private val maxParallelism: Int = 3,
+    private val maxParallelism: Int = 1,
     private val maxInstructionCharacters: Int = 8_192,
     private val maxResultCharacters: Int = 16_384,
     private val maxTaskDurationMillis: Long = 30_000L,
@@ -110,14 +110,15 @@ class OrionMasterAgent(
     private val collaborationHub: OrionAgentCollaborationHub = OrionAgentCollaborationHub(),
     private val urgentKnowledgeRequestRouter: OrionUrgentKnowledgeRequestRouter? = null,
     private val knowledgeInboxReader: OrionKnowledgeInboxReader = NoOpOrionKnowledgeInboxReader,
-    private val learningProgressRepository: OrionLearningProgressRepository? = null
+    private val learningProgressRepository: OrionLearningProgressRepository? = null,
+    private val executionCoordinator: OrionHeavyTaskCoordinator = OrionHeavyTaskCoordinator()
 ) {
     private val specialists = specialists.toMap()
 
     init {
         require(maxTasks > 0)
         require(maxAttempts in 1..5)
-        require(maxParallelism in 1..8)
+        require(maxParallelism == 1) { "ORION CORE exécute une seule tâche lourde à la fois." }
         require(maxInstructionCharacters > 0)
         require(maxResultCharacters > 0)
         require(maxTaskDurationMillis in 100L..300_000L)
@@ -390,18 +391,20 @@ class OrionMasterAgent(
             try {
                 val futures = executable.map { (task, dependencies) ->
                     pool.submit(Callable {
-                        executeTask(
-                            originalRequest,
-                            task,
-                            dependencies,
-                            collaborationSession,
-                            conversation.takeLast(12).map { it.copy(content = it.content.take(2_000)) },
-                            initialAttempts = initialAttemptsByTask.getValue(task.id),
-                            cancellationToken = cancellationToken,
-                            attemptLimit = if (checkpointListener != null) {
-                                (initialAttemptsByTask.getValue(task.id) + 1).coerceAtMost(maxAttempts)
-                            } else maxAttempts
-                        )
+                        executionCoordinator.execute("agent.${task.agentId}") {
+                            executeTask(
+                                originalRequest,
+                                task,
+                                dependencies,
+                                collaborationSession,
+                                conversation.takeLast(12).map { it.copy(content = it.content.take(2_000)) },
+                                initialAttempts = initialAttemptsByTask.getValue(task.id),
+                                cancellationToken = cancellationToken,
+                                attemptLimit = if (checkpointListener != null) {
+                                    (initialAttemptsByTask.getValue(task.id) + 1).coerceAtMost(maxAttempts)
+                                } else maxAttempts
+                            )
+                        }
                     })
                 }
                 futures.forEachIndexed { index, future ->
