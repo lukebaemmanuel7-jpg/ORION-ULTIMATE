@@ -10,6 +10,11 @@ from orion_agents import EncryptedAgentTaskStore, OrionAgentSwarm, ROLES, TEAMS,
 from orion_core import OrionCore
 from orion_memory_crypto import OrionMemoryEncryption
 
+ 
+def run_via_core(swarm, prompt, team_ids):
+    core = OrionCore(FakeModel())
+    return core.run_specialist_mission(prompt, swarm, team_ids=team_ids)
+
 
 class FakeCipher:
     unlocked = True
@@ -103,7 +108,7 @@ class AgentSwarmTests(unittest.TestCase):
                 calls.append((skill_id, dict(arguments)))
                 return {"status":"completed","message":"Qwen local disponible."}
             swarm = OrionAgentSwarm(model, root, FakeCipher(), skill_executor=execute)
-            report = swarm.run_mission("Vérifier l'état du moteur local.", team_ids=["core-01"])
+            report = run_via_core(swarm, "Vérifier l'état du moteur local.", ["core-01"])
             self.assertEqual(report["status"], "COMPLETED")
             self.assertEqual(calls, [("model.status", {})])
             self.assertTrue(any("Qwen local disponible." in prompt for prompt in model.calls))
@@ -112,12 +117,12 @@ class AgentSwarmTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             model = FakeModel()
             swarm = OrionAgentSwarm(model, root, FakeCipher())
-            report = swarm.run_mission(
-                "Améliorer l'architecture et la mémoire partagée.",
-                team_ids=["core-01", "mind-01"],
+            report = run_via_core(
+                swarm, "Améliorer l'architecture et la mémoire partagée.",
+                ["core-01", "mind-01"],
             )
             self.assertEqual(report["status"], "COMPLETED")
-            self.assertEqual(report["collaboration_mode"], "sequential-specialist-handoff")
+            self.assertEqual(report["collaboration_mode"], "core-owned-sequential-handoffs-independent-qa")
             self.assertTrue(any(
                 "CONTRIBUTIONS PRÉCÉDENTES" in prompt and "core-01" in prompt
                 for prompt in model.calls
@@ -128,7 +133,7 @@ class AgentSwarmTests(unittest.TestCase):
             model = FakeModel()
             swarm = OrionAgentSwarm(model, root, FakeCipher())
             team_ids = [team.id for team in TEAMS if team.id != "qa-01"]
-            report = swarm.run_mission("Auditer et améliorer le CORE ORION.", team_ids=team_ids)
+            report = run_via_core(swarm, "Auditer et améliorer le CORE ORION.", team_ids)
             self.assertEqual(len(report["teams"]), 9)
             self.assertEqual(report["status"], "COMPLETED")
             self.assertEqual(report["qa_verdict"], "PASS")
@@ -167,11 +172,10 @@ class AgentSwarmTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             model = FakeModel()
             swarm = OrionAgentSwarm(model, root, FakeCipher())
-            with self.assertRaisesRegex(ValueError, "ORION CORE"):
-                swarm.run_mission("Finaliser l'architecture et les contrats du CORE.")
-            report = swarm.run_mission(
-                "Finaliser l'architecture et les contrats du CORE.",
-                team_ids=["core-01"],
+            self.assertFalse(hasattr(swarm, "run_mission"))
+            report = run_via_core(
+                swarm, "Finaliser l'architecture et les contrats du CORE.",
+                ["core-01"],
             )
             self.assertEqual(report["status"], "COMPLETED")
             self.assertEqual(report["qa_verdict"], "PASS")
@@ -181,7 +185,7 @@ class AgentSwarmTests(unittest.TestCase):
             self.assertEqual(report["qa"]["agent_id"], "qa.core")
             self.assertEqual(swarm.status()["completed_tasks"], 2)
             self.assertEqual(swarm.status()["model_bindings"], 1)
-            self.assertEqual(swarm.status()["execution"], "sequential-no-self-delegation")
+            self.assertEqual(swarm.status()["execution"], "single-step-executor")
 
 
     def test_task_journal_uses_real_aes_gcm_and_survives_lock_unlock(self):
