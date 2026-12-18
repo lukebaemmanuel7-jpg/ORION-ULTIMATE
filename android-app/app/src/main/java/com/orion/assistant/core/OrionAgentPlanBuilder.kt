@@ -15,18 +15,11 @@ object OrionAgentPlanBuilder {
         require(original.length <= MAX_REQUEST_CHARACTERS) { "La demande dépasse la limite autorisée." }
 
         val normalized = normalize(original)
-        // Resolve the first persona actually mentioned in the request, not
-        // the first entry in the catalog. Otherwise a sentence addressed to
-        // HARMONIA but mentioning ATHENA/THOTH later is misrouted to ATHENA.
-        val normalizedWords = normalized.split(' ')
-        val explicitlyRequestedAgent = PERSONA_INTENTS
-            .mapNotNull { (name, agentId) ->
-                normalizedWords.indexOf(name)
-                    .takeIf { it >= 0 }
-                    ?.let { position -> position to agentId }
-            }
-            .minByOrNull { it.first }
-            ?.second
+        // A persona name is not an address by itself. Only treat it as an
+        // explicit recipient when it opens the request ("THOTH, ...") or follows
+        // a clear address verb ("demande à THOTH", "consulte ATHENA", ...).
+        // Neutral mentions remain context and must not hijack domain routing.
+        val explicitlyRequestedAgent = findExplicitlyAddressedAgent(normalized)
         val tasks = mutableListOf<OrionAgentTask>()
         val dependencies = linkedSetOf<String>()
 
@@ -113,6 +106,25 @@ object OrionAgentPlanBuilder {
             dependsOn = dependencies
         )
         return OrionAgentPlan(tasks)
+    }
+
+    private fun findExplicitlyAddressedAgent(normalized: String): String? {
+        val tokens = normalized.split(' ')
+        val addressVerbs = setOf("demande", "parle", "consulte", "interroge", "sollicite", "contacte")
+        val matches = PERSONA_INTENTS.mapNotNull { (name, agentId) ->
+            val position = tokens.indexOf(name)
+            if (position < 0) return@mapNotNull null
+            val opensRequest = position == 0
+            val followsAddressVerb = position >= 2 &&
+                tokens[position - 1] == "a" &&
+                tokens[position - 2] in addressVerbs
+            val followsDirectAddressPhrase = position >= 3 &&
+                tokens.subList(position - 3, position) == listOf("adresse", "toi", "a")
+            if (opensRequest || followsAddressVerb || followsDirectAddressPhrase) {
+                position to agentId
+            } else null
+        }
+        return matches.minByOrNull { it.first }?.second
     }
 
     private fun matchesIntent(normalized: String, intent: String): Boolean {
