@@ -85,6 +85,45 @@ class OrionHeavyTaskCoordinatorTest {
     }
 
     @Test
+    fun waitingQueueIsBoundedAndRejectsExcessWorkImmediately() {
+        val coordinator = OrionHeavyTaskCoordinator()
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val executor = Executors.newFixedThreadPool(9)
+        try {
+            val holder = executor.submit {
+                coordinator.execute("holder") {
+                    entered.countDown()
+                    release.await()
+                }
+            }
+            assertTrue(entered.await(2, TimeUnit.SECONDS))
+            val waiters = (0 until 8).map { index ->
+                executor.submit {
+                    coordinator.execute("waiter-$index") { index }
+                }
+            }
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+            while ((coordinator.status()["waiting"] as Int) < 8 && System.nanoTime() < deadline) {
+                Thread.sleep(5)
+            }
+            assertEquals(8, coordinator.status()["waiting"])
+            org.junit.Assert.assertThrows(
+                java.util.concurrent.RejectedExecutionException::class.java
+            ) {
+                coordinator.execute("overflow") { "should not run" }
+            }
+            release.countDown()
+            holder.get(2, TimeUnit.SECONDS)
+            waiters.forEach { it.get(3, TimeUnit.SECONDS) }
+            assertEquals(0, coordinator.status()["waiting"])
+        } finally {
+            release.countDown()
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
     fun nestedCoreOperationsAreReentrantAndRemainInsideOneActiveTask() {
         val coordinator = OrionHeavyTaskCoordinator()
         val result = coordinator.execute("outer") {
