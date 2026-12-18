@@ -199,6 +199,48 @@ class AndroidEncryptedOrionMissionJournalTest {
         }
     }
     @Test
+    fun missionJournalRejectsCoreDecisionWithoutTaskReferences() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "orion-mission-empty-decision-${System.nanoTime()}")
+        try {
+            val journal = AndroidEncryptedOrionMissionJournal(root)
+            val now = System.currentTimeMillis()
+            val checkpoint = OrionMissionCheckpoint(
+                missionId = "empty_decision_mission",
+                objective = "Validate CORE decision integrity",
+                state = OrionMissionState.PAUSED,
+                tasks = listOf(
+                    OrionMissionTaskCheckpoint(
+                        taskId = "completed",
+                        agentId = "athena",
+                        state = OrionMissionTaskState.SUCCESS,
+                        attempts = 1,
+                        result = "Completed",
+                        updatedAtEpochMillis = now,
+                        instruction = "Analyze"
+                    )
+                ),
+                createdAtEpochMillis = now,
+                updatedAtEpochMillis = now,
+                decisions = listOf(
+                    OrionMissionDecisionCheckpoint(
+                        sequence = 1,
+                        decisionId = "empty_reference",
+                        summary = "Malformed decision",
+                        taskIds = emptyList(),
+                        createdAtEpochMillis = now
+                    )
+                )
+            )
+
+            assertFalse(journal.save(checkpoint))
+            assertNull(journal.load(checkpoint.missionId))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun missionJournalIgnoresOversizedEncryptedPreferenceFilesBeforeReadingThem() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val root = File(context.cacheDir, "orion-mission-oversized-file-${System.nanoTime()}")
