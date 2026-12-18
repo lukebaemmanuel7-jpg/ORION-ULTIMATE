@@ -60,6 +60,30 @@ class KnowledgeLibraryTests(unittest.TestCase):
             self.assertEqual(1, len(restored))
             self.assertIn("taux de variation", restored[0].read_text(encoding="utf-8"))
 
+    def test_invalid_late_archive_entry_publishes_no_earlier_files(self):
+        with tempfile.TemporaryDirectory() as root:
+            bundle = Path(root) / "partially-invalid.zip"
+            first = b"valid first entry"
+            second = b"invalid second entry"
+            manifest = {
+                "schema": "ORION-KNOWLEDGE-EXPORT-V1",
+                "files": [
+                    {"path": "Books/first.txt", "sha256": hashlib.sha256(first).hexdigest(),
+                     "size_bytes": len(first)},
+                    {"path": "Books/second.txt", "sha256": "0" * 64,
+                     "size_bytes": len(second)},
+                ],
+            }
+            with zipfile.ZipFile(bundle, "w") as archive:
+                archive.writestr("MANIFEST.json", json.dumps(manifest))
+                archive.writestr("KNOWLEDGE/Books/first.txt", first)
+                archive.writestr("KNOWLEDGE/Books/second.txt", second)
+
+            library = OrionKnowledgeLibrary(Path(root) / "destination")
+            with self.assertRaises(ValueError):
+                library.import_knowledge_export(bundle)
+            self.assertEqual([], list((library.knowledge / "Books").glob("*.txt")))
+
     def test_knowledge_import_rejects_path_traversal(self):
         with tempfile.TemporaryDirectory() as root:
             bundle = Path(root) / "malicious.zip"
