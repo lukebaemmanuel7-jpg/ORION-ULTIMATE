@@ -237,6 +237,17 @@ class OrionMemoryEncryptionTests(unittest.TestCase):
         finally:
             check.close()
 
+    def test_encryption_report_bounds_oversized_record_reads(self):
+        repository = self.crypto.repository(self.root)
+        directory = repository.root / "data" / "memory" / "personal"
+        directory.mkdir(parents=True, exist_ok=True)
+        oversized = directory / ("a" * 32 + ".ormem")
+        oversized.write_bytes(b"x" * (64 * 1024 + 1))
+
+        report = self.crypto.encryption_report(repository)
+        self.assertEqual(1, report["invalid_records"])
+        self.assertFalse(report["fully_encrypted"])
+
     def test_legacy_plaintext_sources_keep_full_encryption_flag_false(self):
         repository = self.crypto.repository(self.root)
         legacy = self.root / "data" / "history.json"
