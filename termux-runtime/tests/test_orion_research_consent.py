@@ -78,6 +78,28 @@ class ResearchConsentTests(unittest.TestCase):
             finally:
                 runtime.close()
 
+    def test_partial_archive_failure_keeps_consent_proposal_retryable(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(root, model=FakeModel(), search_provider=RelevantProvider())
+            try:
+                runtime.answer_web_research("télécommunications antennes réseaux mobiles")
+                with patch.object(runtime, "_archive_research_result", side_effect=OSError("simulated write failure")):
+                    first = runtime.resolve_pending_research_consent(True)
+                self.assertIn("reste en attente", first)
+                self.assertIsNotNone(runtime._pending_research_proposal)
+                self.assertEqual(0, runtime.memory.count("KNOWLEDGE"))
+
+                second = runtime.resolve_pending_research_consent(True)
+                self.assertIn("1 source(s)", second)
+                self.assertIsNone(runtime._pending_research_proposal)
+                self.assertEqual(1, runtime.memory.count("KNOWLEDGE"))
+                research_files = list((runtime.knowledge_library.knowledge / "Research").glob("*.md"))
+                self.assertEqual(2, len(research_files))
+            finally:
+                runtime.close()
+
     def test_explicit_no_discards_proposal_without_saving(self):
         with tempfile.TemporaryDirectory() as root:
             runtime = OrionTermuxRuntime(root, model=FakeModel(), search_provider=RelevantProvider())
