@@ -175,13 +175,17 @@ class OrionCore:
         The specialist catalogue remains the sequential executor temporarily;
         it receives an explicit CORE-approved team list and cannot choose it.
         """
-        if not callable(getattr(executor, "run_mission", None)):
-            raise TypeError("L'exécuteur spécialiste ORION est indisponible.")
+        if not isinstance(task, str) or not task.strip() or len(task) > 5000:
+            raise ValueError("Mission vide ou trop volumineuse.")
         if team_ids is None:
             selected = self.plan_specialist_teams(task)
         else:
+            if isinstance(team_ids, (str, bytes)):
+                raise ValueError("Sélection d'équipes explicite invalide.")
             selected = tuple(team_ids)
-            if (not selected or len(selected) > 9 or len(set(selected)) != len(selected)
+            if (not selected or len(selected) > 9
+                    or any(not isinstance(team, str) for team in selected)
+                    or len(set(selected)) != len(selected)
                     or any(team not in self.ALLOWED_SPECIALIST_TEAMS for team in selected)):
                 raise ValueError("Sélection d'équipes explicite invalide.")
         if not selected:
@@ -192,6 +196,8 @@ class OrionCore:
                 "message": "La facette demandée relève d'un service déterministe; aucun agent linguistique n'a été lancé.",
                 "qa_verdict": "NOT_RUN",
             }
+        if not callable(getattr(executor, "run_mission", None)):
+            raise TypeError("L'exécuteur spécialiste ORION est indisponible.")
         report = executor.run_mission(task, team_ids=list(selected))
         if not isinstance(report, dict):
             raise TypeError("L'exécuteur spécialiste a retourné un rapport invalide.")
