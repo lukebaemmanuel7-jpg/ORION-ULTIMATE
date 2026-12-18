@@ -44,7 +44,8 @@ class PortableDataSnapshotRestorePublisher(
         // mutable list cannot change the transaction after its CAS checks begin.
         val operations = plan.operations.toList()
         if (!plan.canExecute || plan.snapshotId != batch.snapshotId ||
-            plan.generation != batch.generation || operations.isEmpty() ||
+            plan.generation != batch.generation ||
+            !batch.verifiedTrustDomainId.matches(Regex("[a-f0-9]{64}")) || operations.isEmpty() ||
             operations.any { it.action == PortableDataSnapshotRestoreAction.CONFLICT } ||
             operations.map { it.targetPath }.distinct().size != operations.size
         ) return rejected("PLAN_OR_BATCH_IDENTITY_INVALID")
