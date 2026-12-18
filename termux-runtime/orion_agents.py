@@ -354,7 +354,7 @@ class OrionAgentSwarm:
         if "ORION_DELEGATION_V1" not in clean:
             return clean, []
         clean = clean.split("ORION_DELEGATION_V1", 1)[0].rstrip()
-        return clean + "\nDemande de sous-délégation ignorée : seul le CORE coordonne les spécialistes.", []
+        return clean + "\nDemande de sous-délégation ignorée : le scheduler central ORION coordonne les étapes.", []
 
     def _run_role(self, mission_id, role, title, prompt, budget):
         """Execute one selected specialist step; never recurse or fan out."""
