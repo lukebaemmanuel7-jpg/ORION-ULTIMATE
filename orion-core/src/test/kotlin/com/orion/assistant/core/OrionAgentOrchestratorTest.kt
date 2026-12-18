@@ -252,11 +252,12 @@ class OrionAgentOrchestratorTest {
         assertEquals("task_completion_persistence_failed", result?.errorCode)
     }
 
-    @Test fun submitMissionCreatesDelegationRootForDeclaredDepartmentLead() {
+    @Test fun submitMissionCreatesOneCoreAuthorizedSequentialStep() {
         val store = FakeStore()
+        val objective = "Inspect architecture, identify gaps, implement and validate improvements."
         val orchestrator = OrionAgentOrchestrator(
             store,
-            OrionAgentExecutor { _, _ -> error("planning must not run during submission") },
+            OrionAgentExecutor { _, _ -> error("execution must wait until the worker claims the step") },
             OrionAgentAuthorization { true },
             nowEpochMillis = { 1_800_000_000_000L }
         )
@@ -265,13 +266,13 @@ class OrionAgentOrchestratorTest {
             id = "mission-core-01",
             teamId = "core-01",
             title = "Audit and improve CORE",
-            objective = "Inspect architecture, identify gaps, implement and validate improvements."
+            objective = objective
         ))
         val root = store.tasks["mission-core-01"]
         assertEquals("core-01", root?.agentId)
         assertEquals(OrionAgentTaskStatus.QUEUED, root?.status)
-        assertTrue(root?.prompt?.startsWith(OrionAgentDelegationProtocol.REQUEST_PREFIX) == true)
-        assertTrue(root?.prompt?.contains("Inspect architecture") == true)
+        assertEquals(objective, root?.prompt)
+        assertFalse(root?.prompt?.startsWith(OrionAgentDelegationProtocol.REQUEST_PREFIX) == true)
     }
 
     @Test fun submitMissionRejectsUnknownTeamsIndependentQaAndNonLeadAgents() {
