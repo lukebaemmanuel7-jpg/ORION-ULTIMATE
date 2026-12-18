@@ -191,14 +191,20 @@ class OrionKnowledgeLibrary:
                 self._atomic_write(destination, raw)
             if created_sidecar:
                 self._atomic_write(sidecar, encoded)
-        except Exception:
+        except Exception as failure:
+            rollback_errors = []
             for created in (sidecar if created_sidecar else None,
                             destination if created_document else None):
                 if created is not None and created.exists() and not created.is_symlink():
                     try:
                         created.unlink()
-                    except OSError:
-                        pass
+                    except OSError as rollback_error:
+                        rollback_errors.append(type(rollback_error).__name__)
+            if rollback_errors:
+                raise RuntimeError(
+                    "Import documentaire interrompu et rollback incomplet : "
+                    + ", ".join(rollback_errors[:4])
+                ) from failure
             raise
         return {**metadata, "path": str(destination), "duplicate": duplicate}
 
@@ -245,14 +251,20 @@ class OrionKnowledgeLibrary:
             if created_sidecar:
                 encoded = (json.dumps(metadata, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
                 self._atomic_write(sidecar, encoded)
-        except Exception:
+        except Exception as failure:
+            rollback_errors = []
             for created in (sidecar if created_sidecar else None,
                             destination if created_document else None):
                 if created is not None and created.exists() and not created.is_symlink():
                     try:
                         created.unlink()
-                    except OSError:
-                        pass
+                    except OSError as rollback_error:
+                        rollback_errors.append(type(rollback_error).__name__)
+            if rollback_errors:
+                raise RuntimeError(
+                    "Import documentaire interrompu et rollback incomplet : "
+                    + ", ".join(rollback_errors[:4])
+                ) from failure
             raise
         return {**metadata, "path": str(destination), "duplicate": duplicate}
 
