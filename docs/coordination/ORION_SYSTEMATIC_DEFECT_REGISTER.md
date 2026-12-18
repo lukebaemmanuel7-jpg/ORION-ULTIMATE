@@ -1,0 +1,74 @@
+# ORION — registre systématique des défauts
+
+**Branche :** `fix/orion-systematic-stabilization-20261218`  
+**Base vérifiée :** `27eda7537b35e2a747fd545a58f259de3ded53ca`
+
+> Première consolidation opérationnelle, non certifiée exhaustive. Les tests/builds GitHub sont actuellement bloqués par l'épuisement du quota. Aucun test de cette branche ni validation Infinix n'est déclaré réussi sans exécution effective.
+
+## Statuts
+- **À corriger** — défaut confirmé, correction requise.
+- **Correction enregistrée** — code modifié, tests à revalider.
+- **Relu et raccordé** — code relu depuis HEAD et raccordements contrôlés.
+- **Tests réussis** — tests réellement exécutés avec succès.
+- **Validé sur Infinix** — vérifié sur l'appareil cible.
+- **Bloqué / à vérifier** — preuve manquante ou vérification impossible.
+
+## A. Corrections déjà enregistrées
+
+| ID | Domaine | Correction / défaut traité | État |
+|---|---|---|---|
+| FIX-01 | CORE | Limite d'entrée 8192 caractères, rejet avant retrieval/génération, tests dédiés | Correction enregistrée |
+| FIX-02 | Routage | Mentions neutres ne déclenchent plus les personas; délégation HARMONIA bornée; null-safety | Correction enregistrée |
+| FIX-03 | Provenance | Connaissance web exige une source HTTPS valide avant usage/persistance | Correction enregistrée |
+| FIX-04 | Retrieval | Exceptions repository/provider signalées via retrievalWarnings au lieu de faux résultats vides | Correction enregistrée |
+| FIX-05 | Mémoire | Recherche personnelle filtre PERSONAL avant ranking/limit; métadonnées réservées malformées traitées fail-closed | Correction enregistrée |
+| FIX-06 | UI mémoire | personalSnapshot()/clearPersonal() limitent l'écran et l'effacement au domaine personnel | Correction enregistrée |
+| FIX-07 | Capabilities | memory.search générique limité à PERSONAL, test couvrant TASK/KNOWLEDGE | Correction enregistrée |
+| FIX-08 | SESHAT | Permissions READ_KNOWLEDGE/WRITE_KNOWLEDGE séparées de la mémoire personnelle | Correction enregistrée |
+| FIX-09 | Inbox | Recherche générique knowledge exclut orion://inbox/ et utilise les permissions knowledge | Correction enregistrée |
+| FIX-10 | Identité inbox | Identifiants d'agents enregistrés et bornes titre/contenu/query vérifiés | Correction enregistrée |
+| FIX-11 | Routage SESHAT | Requester CORE fixé à orion; demande urgente limitée à l'inbox de la facette appelante | Correction enregistrée |
+| FIX-12 | SESHAT spécialiste | decodeForCore/acquireForCore: SESHAT retourne les preuves au CORE sans distribution autonome | Correction enregistrée |
+| FIX-13 | Collaboration | Destinataires autorisés par type de message et dépendances du plan CORE | Correction enregistrée |
+| FIX-14 | Tentatives | taskId scoped; nettoyage des messages lors retry/échec/annulation; test de régression ajouté | Relu et raccordé |
+
+Les tests associés à FIX-01..FIX-14 ont été ajoutés historiquement, mais ne sont pas réputés exécutés sur le HEAD actuel. FIX-14 a été relu dans les fichiers collaboration et MasterAgent à la base indiquée.
+
+## B. Défauts connus à solder
+
+| ID | Priorité | Domaine | Point à solder | État |
+|---|---:|---|---|---|
+| OPEN-01 | P0 | CORE | OrionCore.respond() crée encore un OrionMasterAgent temporaire pour certains plans au lieu de réutiliser l'orchestrateur configuré; vérifier cycle de vie et dépendances | À corriger |
+| OPEN-02 | P0 | Validation CORE | Fallback de spécialiste appelant directement modelGateway.generate(); supprimer tout chemin contournant l'assemblage/validation finale CORE | À corriger |
+| OPEN-03 | P0 | Autorité | Vérifier l'authenticité de l'identité appelante et l'émission des contextes scoped; viser un contexte d'exécution émis par CORE | À corriger |
+| OPEN-04 | P1 | Collaboration | Vérifier pull/consommation, TTL, nettoyage, audit, synchronisation et fin de mission; aucune donnée obsolète ne doit survivre | À corriger |
+| OPEN-05 | P1 | Collaboration | Revoir la règle HARMONIA et l'autorisation du résultat final; autorisation exclusivement dérivée du plan CORE | À corriger |
+| OPEN-06 | P1 | Knowledge | Le scan générique plafonné à 5000 éléments peut omettre des entrées; vérifier le contrat repository et préférer une recherche scoped à la source | À corriger |
+| OPEN-07 | P1 | Intégration | Call sites et tests des signatures collaboration récentes non compilés sur HEAD actuel; inspection statique complète requise | Bloqué / à vérifier |
+| OPEN-08 | P1 | Architecture | Ancien OrionAgentSwarm / 60 rôles / 10 équipes peut coexister avec CORE + facettes + services séquentiels; inventorier usages actifs et routes concurrentes | À corriger |
+| OPEN-09 | P1 | Sessions | Vérifier isolation des historiques, styles, identités de session ORION/ATHENA/SESHAT/HARMONIA/THOTH et transfert minimal de contexte | À corriger |
+| OPEN-10 | P1 | Qwen/Termux | Readiness ne prouve pas la génération réelle; vérifier llama-server, port 8080, fallback adaptatif, erreurs et diagnostics | Bloqué / à vérifier |
+| OPEN-11 | P1 | Routage | Vérifier que calculs, recherches et opérations déterministes évitent l'inférence Qwen inutile; verrou d'inférence unique | À corriger |
+| OPEN-12 | P1 | Android-Termux | Vérifier bridge, démarrage/arrêt, permissions, identité commune, disponibilité et erreurs bout en bout | Bloqué / à vérifier |
+| OPEN-13 | P1 | Mémoire/sécurité | Vérifier chiffrement verrouillé, séparation PERSONAL/KNOWLEDGE/TASK/inbox et refus fail-closed en situation réelle | Bloqué / à vérifier |
+| OPEN-14 | P2 | Bibliothèque | OrionResearchKnowledgeService est conçu mais non prouvé implémenté; inventorier composants existants et éviter les doublons | À corriger |
+| OPEN-15 | P2 | Bibliothèque | Vérifier droits, intégrité, extraction/OCR, chunking, déduplication, indexation plein texte, récupération, quotas et reprise | À corriger |
+| OPEN-16 | P2 | Diagnostics | Vérifier propagation des causes Qwen jusqu'à l'interface et confidentialité/rotation des journaux | Bloqué / à vérifier |
+| OPEN-17 | P2 | Tests | Reconstituer matrice unitaires/intégration/smoke/non-régression; résultats historiques ne prouvent pas le HEAD actuel | Bloqué / à vérifier |
+| OPEN-18 | P2 | Infinix | Validation finale Termux + Android sur Infinix après tests; aucun verdict opérationnel avant preuve | Bloqué / à vérifier |
+
+## C. Ordre de traitement
+1. Autorité CORE et validation finale : OPEN-01 à OPEN-03.
+2. Collaboration : OPEN-04 à OPEN-07, puis revalidation FIX-13/FIX-14.
+3. Architecture unifiée et sessions : OPEN-08/OPEN-09.
+4. Qwen, Termux, Android et mémoire : OPEN-10 à OPEN-13, OPEN-16.
+5. Bibliothèque documentaire : OPEN-14/OPEN-15.
+6. Tests et validation appareil : OPEN-17/OPEN-18.
+7. Une fois les défauts connus soldés ou bloqués avec preuve : second scan exhaustif A à Z et corrections finales.
+
+## D. Règles de clôture
+- Pas de statut « Relu et raccordé » sans relecture depuis HEAD et contrôle des call sites.
+- Pas de statut « Tests réussis » sans exécution réelle sur la version concernée.
+- Pas de statut « Validé sur Infinix » sans observation sur le téléphone cible.
+- Chaque correction reste petite, traçable et accompagnée de tests pertinents.
+- Ne jamais modifier main ni fusionner sans autorisation explicite.
