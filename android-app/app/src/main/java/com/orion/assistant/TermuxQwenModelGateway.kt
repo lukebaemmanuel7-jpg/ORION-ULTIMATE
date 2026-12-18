@@ -73,7 +73,11 @@ class TermuxQwenModelGateway(
     private fun discoverModel(): String? {
         val response = get("/v1/models") ?: return null
         val data = response.optJSONArray("data") ?: return null
-        return data.optJSONObject(0)?.optString("id")?.takeIf { it.isNotBlank() }
+        for (index in 0 until data.length()) {
+            val id = data.optJSONObject(index)?.optString("id")?.trim()
+            if (!id.isNullOrBlank()) return id.take(256)
+        }
+        return null
     }
 
     private fun buildSystemPrompt(request: OrionModelRequest): String = buildString {
