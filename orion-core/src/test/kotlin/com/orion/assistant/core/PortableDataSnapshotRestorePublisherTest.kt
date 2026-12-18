@@ -23,6 +23,15 @@ class PortableDataSnapshotRestorePublisherTest {
         return PortableDataSnapshotStore(root).createSnapshot(1_800_000_000_000L).manifest!!
     }
 
+    private fun testVerifier(manifest: PortableDataVersionManifest) = object : PortableDataSnapshotManifestTrustVerifier {
+        override val trustDomainId = "a".repeat(64)
+        override fun verify(snapshotId: String, canonicalManifestBytes: ByteArray): Boolean =
+            PortableDataVersionManifestCodec.decode(canonicalManifestBytes)?.snapshotId == snapshotId &&
+                snapshotId == manifest.snapshotId
+        override fun verifyHistory(snapshotIdsInGenerationOrder: List<String>, highestGeneration: Long): Boolean =
+            snapshotIdsInGenerationOrder == listOf(manifest.snapshotId) && highestGeneration == manifest.generation
+    }
+
     private fun fingerprint(value: String): PortableDataExpectedFile {
         val bytes = value.toByteArray()
         val hash = MessageDigest.getInstance("SHA-256").digest(bytes)
@@ -34,7 +43,7 @@ class PortableDataSnapshotRestorePublisherTest {
         val manifest = createSnapshot(root)
         Files.delete(root.resolve("data/memory/profile.json"))
         val plan = PortableDataSnapshotRestorePlanner.plan(manifest, true, emptyMap())
-        val batch = PortableDataSnapshotRestoreStaging(root).stage(plan)
+        val batch = PortableDataSnapshotRestoreStaging(root, testVerifier(manifest)).stage(plan)
         try {
             // The import store performs startup recovery when constructed. An active
             // restore batch must not be classified as an abandoned import session.
@@ -50,7 +59,7 @@ class PortableDataSnapshotRestorePublisherTest {
         val manifest = createSnapshot(root)
         Files.delete(root.resolve("data/memory/profile.json"))
         val plan = PortableDataSnapshotRestorePlanner.plan(manifest, true, emptyMap())
-        val batch = PortableDataSnapshotRestoreStaging(root).stage(plan)
+        val batch = PortableDataSnapshotRestoreStaging(root, testVerifier(manifest)).stage(plan)
         try {
             val result = PortableDataSnapshotRestorePublisher(root).publish(plan, batch)
             assertEquals(PortableDataSnapshotRestorePublishStatus.PUBLISHED, result.status)
@@ -68,7 +77,7 @@ class PortableDataSnapshotRestorePublisherTest {
             manifest, true, current,
             conflictPolicy = PortableDataSnapshotRestoreConflictPolicy.REPLACE_EXISTING
         )
-        val batch = PortableDataSnapshotRestoreStaging(root).stage(plan)
+        val batch = PortableDataSnapshotRestoreStaging(root, testVerifier(manifest)).stage(plan)
         try {
             val result = PortableDataSnapshotRestorePublisher(root).publish(plan, batch)
             assertEquals(PortableDataSnapshotRestorePublishStatus.PUBLISHED, result.status)
@@ -85,7 +94,7 @@ class PortableDataSnapshotRestorePublisherTest {
             mapOf("data/memory/profile.json" to fingerprint("old value")),
             conflictPolicy = PortableDataSnapshotRestoreConflictPolicy.REPLACE_EXISTING
         )
-        val batch = PortableDataSnapshotRestoreStaging(root).stage(plan)
+        val batch = PortableDataSnapshotRestoreStaging(root, testVerifier(manifest)).stage(plan)
         try {
             Files.writeString(target, "newer concurrent value")
             val result = PortableDataSnapshotRestorePublisher(root).publish(plan, batch)
@@ -98,7 +107,7 @@ class PortableDataSnapshotRestorePublisherTest {
         val manifest = createSnapshot(root)
         Files.delete(root.resolve("data/memory/profile.json"))
         val validPlan = PortableDataSnapshotRestorePlanner.plan(manifest, true, emptyMap())
-        val batch = PortableDataSnapshotRestoreStaging(root).stage(validPlan)
+        val batch = PortableDataSnapshotRestoreStaging(root, testVerifier(manifest)).stage(validPlan)
         val forgedPlan = validPlan.copy(
             operations = validPlan.operations.map {
                 it.copy(expectedLiveState = PortableDataSnapshotLiveState.PRESENT)
@@ -122,6 +131,7 @@ class PortableDataSnapshotRestorePublisherTest {
         val forged = PortableDataSnapshotRestoreBatch(
             manifest.snapshotId,
             manifest.generation,
+            "a".repeat(64),
             listOf(PortableDataSnapshotStagedFile(
                 "data/memory/profile.json",
                 Files.size(externalPayload),
@@ -145,7 +155,7 @@ class PortableDataSnapshotRestorePublisherTest {
         val manifest = createSnapshot(root)
         Files.delete(root.resolve("data/memory/profile.json"))
         val plan = PortableDataSnapshotRestorePlanner.plan(manifest, true, emptyMap())
-        val batch = PortableDataSnapshotRestoreStaging(root).stage(plan)
+        val batch = PortableDataSnapshotRestoreStaging(root, testVerifier(manifest)).stage(plan)
         try {
             Files.writeString(batch.stagedFiles.single().stagedPath, "tampered")
             val result = PortableDataSnapshotRestorePublisher(root).publish(plan, batch)
@@ -163,7 +173,7 @@ class PortableDataSnapshotRestorePublisherTest {
             mapOf("data/memory/profile.json" to fingerprint("original value")),
             conflictPolicy = PortableDataSnapshotRestoreConflictPolicy.REPLACE_EXISTING
         )
-        val batch = PortableDataSnapshotRestoreStaging(root).stage(plan)
+        val batch = PortableDataSnapshotRestoreStaging(root, testVerifier(manifest)).stage(plan)
         try {
             val failingStore = PortableDataFileSystemStore(
                 root,
