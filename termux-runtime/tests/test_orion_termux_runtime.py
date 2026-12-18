@@ -133,6 +133,49 @@ class RuntimeIntegrationTests(unittest.TestCase):
             finally:
                 runtime.close()
 
+
+    def test_agent_missions_are_routed_through_core_before_specialist_execution(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})()
+            )
+            class Executor:
+                def __init__(self):
+                    self.calls = []
+                def run_mission(self, prompt, team_ids=None):
+                    self.calls.append((prompt, team_ids))
+                    return {"status": "COMPLETED", "qa_verdict": "PASS"}
+            executor = Executor()
+            runtime.agent_swarm = executor
+            try:
+                report = runtime.run_agent_mission("Analyser l'architecture ORION.")
+                self.assertEqual(
+                    [("Analyser l'architecture ORION.", ["core-01"])],
+                    executor.calls,
+                )
+                self.assertEqual("orion-core", report["orchestration_owner"])
+                self.assertEqual(["athena"], report["facets"])
+            finally:
+                runtime.close()
+
+    def test_science_facet_does_not_launch_language_agent_mission(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})()
+            )
+            class Executor:
+                def run_mission(self, prompt, team_ids=None):
+                    raise AssertionError("Aucune génération agent ne doit être lancée.")
+            runtime.agent_swarm = Executor()
+            try:
+                report = runtime.run_agent_mission("Calculer une équation de physique.")
+                self.assertEqual("DETERMINISTIC_SERVICE_REQUIRED", report["status"])
+                self.assertEqual(["thoth"], report["facets"])
+            finally:
+                runtime.close()
+
     def test_runtime_initializes_without_daemon_or_microphone(self):
         with tempfile.TemporaryDirectory() as root:
             model = FakeModel()
