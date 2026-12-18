@@ -3,11 +3,13 @@ package com.orion.assistant.core
 /**
  * Exposes the connected persistent knowledge repository through ORION CORE.
  * Search is read-only. Saving is a persistent write and requires explicit
- * confirmation at execution time as well as the host's WRITE_MEMORY grant.
+ * confirmation at execution time as well as the host's WRITE_KNOWLEDGE grant.
  */
 object OrionKnowledgeCapabilities {
     const val SEARCH_ID = "knowledge.search"
     const val SAVE_ID = "knowledge.save"
+    private const val INBOX_SOURCE_PREFIX = "orion://inbox/"
+    private const val MAX_KNOWLEDGE_SCAN = 5_000
 
     fun register(
         registry: OrionCapabilityRegistry,
@@ -22,7 +24,7 @@ object OrionKnowledgeCapabilities {
             descriptor = OrionCapabilityDescriptor(
                 id = SEARCH_ID,
                 title = "Rechercher dans les connaissances persistantes d'ORION",
-                requiredPermissions = setOf(OrionCapabilityPermission.READ_MEMORY)
+                requiredPermissions = setOf(OrionCapabilityPermission.READ_KNOWLEDGE)
             )
         ) { arguments ->
             val query = arguments["query"]?.trim().orEmpty()
@@ -31,8 +33,15 @@ object OrionKnowledgeCapabilities {
             val requestedLimit = arguments["limit"]?.toIntOrNull() ?: 5
             require(requestedLimit in 1..maxResults) { "Limite de résultats invalide." }
 
-            val hits = repository.search(query, requestedLimit).take(requestedLimit)
+            // Agent inbox entries share the encrypted journal but are private delivery
+            // records, not globally searchable knowledge. Filter before applying the
+            // caller's limit so private hits cannot leak or starve shared results.
+            val hits = repository.search(query, MAX_KNOWLEDGE_SCAN)
+                .asSequence()
+                .filter { it.source?.startsWith(INBOX_SOURCE_PREFIX) != true }
                 .filter { it.title.isNotBlank() && it.content.isNotBlank() }
+                .take(requestedLimit)
+                .toList()
             buildMap {
                 put("count", hits.size.toString())
                 hits.forEachIndexed { index, item ->
@@ -47,7 +56,7 @@ object OrionKnowledgeCapabilities {
             descriptor = OrionCapabilityDescriptor(
                 id = SAVE_ID,
                 title = "Enregistrer un élément dans les connaissances persistantes d'ORION",
-                requiredPermissions = setOf(OrionCapabilityPermission.WRITE_MEMORY),
+                requiredPermissions = setOf(OrionCapabilityPermission.WRITE_KNOWLEDGE),
                 destructive = true
             )
         ) { arguments ->
