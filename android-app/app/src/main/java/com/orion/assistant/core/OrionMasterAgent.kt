@@ -51,7 +51,12 @@ data class OrionAgentTaskContext(
         recipients: Set<String> = setOf(task.agentId),
         critical: Boolean = true,
         maxResults: Int = 5
-    ): OrionKnowledgeAcquisitionResult? = urgentKnowledgeRequestRouter?.request(
+    ): OrionKnowledgeAcquisitionResult? {
+        // A specialist may request knowledge for itself, but it cannot choose
+        // additional inbox recipients. Cross-agent delivery is a CORE routing
+        // decision and must not be delegated to model-controlled arguments.
+        if (recipients != setOf(task.agentId)) return null
+        return urgentKnowledgeRequestRouter?.request(
         requesterAgentId = task.agentId,
         missionId = missionId,
         query = query,
@@ -60,7 +65,8 @@ data class OrionAgentTaskContext(
         recipients = recipients,
         critical = critical,
         maxResults = maxResults
-    )
+        )
+    }
 }
 
 data class OrionAgentTaskOutcome(
