@@ -108,11 +108,13 @@ class OrionHeavyTaskCoordinatorTest {
                 Thread.sleep(5)
             }
             assertEquals(8, coordinator.status()["waiting"])
-            org.junit.Assert.assertThrows(
-                java.util.concurrent.RejectedExecutionException::class.java
-            ) {
+            var rejected = false
+            try {
                 coordinator.execute("overflow") { "should not run" }
+            } catch (_: java.util.concurrent.RejectedExecutionException) {
+                rejected = true
             }
+            assertTrue(rejected)
             release.countDown()
             holder.get(2, TimeUnit.SECONDS)
             waiters.forEach { it.get(3, TimeUnit.SECONDS) }
