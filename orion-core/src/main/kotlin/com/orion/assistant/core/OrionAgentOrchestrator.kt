@@ -83,8 +83,7 @@ class OrionAgentOrchestrator(
     private val authorization: OrionAgentAuthorization,
     private val nowEpochMillis: () -> Long = System::currentTimeMillis,
     private val maxPromptCharacters: Int = 16_384,
-    private val maxOutputCharacters: Int = 32_768,
-    private val delegationDispatcher: OrionAgentHierarchyDispatcher? = null
+    private val maxOutputCharacters: Int = 32_768
 ) {
     init {
         require(maxPromptCharacters in 1..65_536)
@@ -121,9 +120,9 @@ class OrionAgentOrchestrator(
     }
 
     /**
-     * Submit a complex mission to a declared department lead. The mission is
-     * persisted as one root task using the existing delegation protocol; actual
-     * planning and child creation happen only when the authorized worker claims it.
+     * Submit one bounded specialist step to a CORE-authorized department lead.
+     * CORE must inspect the result before explicitly submitting a subsequent step.
+     * Specialists cannot create child tasks or select the next executor.
      * Independent QA cannot be selected as a delivery department.
      */
     fun submitMission(
@@ -147,7 +146,7 @@ class OrionAgentOrchestrator(
             teamId = team.id,
             agentId = lead.id,
             title = title,
-            prompt = OrionAgentDelegationProtocol.wrap(objective)
+            prompt = objective
         )
     }
 
@@ -169,51 +168,9 @@ class OrionAgentOrchestrator(
         }
 
         if (task.prompt.startsWith(OrionAgentDelegationProtocol.REQUEST_PREFIX)) {
-            val dispatcher = delegationDispatcher
-            if (dispatcher == null) {
-                store.fail(task.id, "delegation_unavailable", blocked = true)
-                return OrionAgentExecutionResult(task.id, OrionAgentTaskStatus.BLOCKED, errorCode = "delegation_unavailable")
-            }
-            val delegated = dispatcher.delegate(
-                task,
-                task.prompt.removePrefix(OrionAgentDelegationProtocol.REQUEST_PREFIX)
-            )
-            if (!delegated.accepted) {
-                store.fail(task.id, delegated.errorCode ?: "delegation_failed", blocked = false)
-                return OrionAgentExecutionResult(
-                    task.id, OrionAgentTaskStatus.FAILED,
-                    errorCode = delegated.errorCode ?: "delegation_failed"
-                )
-            }
-            val summary = if (delegated.childTaskIds.isEmpty()) {
-                "No child task required."
-            } else {
-                "Delegated to ${delegated.childTaskIds.size} direct report(s): ${delegated.childTaskIds.joinToString(", ")}"
-            }
-            if (delegated.childTaskIds.isNotEmpty()) {
-                if (!store.awaitChildren(task.id)) {
-                    store.fail(task.id, "delegation_wait_persistence_failed", blocked = false)
-                    return OrionAgentExecutionResult(
-                        task.id, OrionAgentTaskStatus.FAILED,
-                        errorCode = "delegation_wait_persistence_failed"
-                    )
-                }
-                return OrionAgentExecutionResult(task.id, OrionAgentTaskStatus.WAITING_CHILDREN, output = summary)
-            }
-            if (!store.complete(task.id, summary)) {
-                store.fail(task.id, "delegation_completion_persistence_failed", blocked = false)
-                return OrionAgentExecutionResult(
-                    task.id, OrionAgentTaskStatus.FAILED,
-                    errorCode = "delegation_completion_persistence_failed"
-                )
-            }
-            return OrionAgentExecutionResult(task.id, OrionAgentTaskStatus.COMPLETED, output = summary)
-        }
-
-        val output = try {
-            executor.execute(task.agentId, task.prompt)
-        } catch (_: Exception) {
-            store.fail(task.id, "agent_execution_failed", blocked = false)
+            val dispatcher = delega        // Legacy persisted delegation roots are executed as one bounded lead step.
+        // Their old prefix is stripped; no child tasks are generated or scheduled.
+          store.fail(task.id, "agent_execution_failed", blocked = false)
             return OrionAgentExecutionResult(task.id, OrionAgentTaskStatus.FAILED, errorCode = "agent_execution_failed")
         }
 
