@@ -14,13 +14,13 @@ data class OrionKnowledgeRequest(
 ) {
     init {
         require(requesterAgentId.matches(Regex("[a-z][a-z0-9_.-]{1,47}")))
-        require(isKnownAgent(requesterAgentId)) { "Agent demandeur non enregistré." }
+        require(isKnownAgentId(requesterAgentId)) { "Agent demandeur non enregistré." }
         require(query.isNotBlank() && query.length <= 4_000)
         require(domain.isNotBlank() && domain.length <= 120)
         require(need.isNotBlank() && need.length <= 500)
         require(recipients.isNotEmpty() && recipients.size <= 12)
         require(recipients.all {
-            it.matches(Regex("[a-z][a-z0-9_.-]{1,47}")) && isKnownAgent(it)
+            it.matches(Regex("[a-z][a-z0-9_.-]{1,47}")) && isKnownAgentId(it)
         }) { "Un destinataire SESHAT n'est pas enregistré." }
         require(maxResults in 1..10)
     }
@@ -28,8 +28,9 @@ data class OrionKnowledgeRequest(
     companion object {
         private val BUILT_IN_AGENT_IDS = setOf("orion", "conversation", "memory", "watchtower")
 
-        private fun isKnownAgent(id: String): Boolean =
-            id in BUILT_IN_AGENT_IDS || OrionAgentPersonaCatalog.find(id) != null
+        internal fun isKnownAgentId(id: String): Boolean =
+            id.matches(Regex("[a-z][a-z0-9_.-]{1,47}")) &&
+                (id in BUILT_IN_AGENT_IDS || OrionAgentPersonaCatalog.find(id) != null)
 
         fun encode(request: OrionKnowledgeRequest): String {
             fun field(value: String, limit: Int): String =
@@ -137,6 +138,11 @@ object NoOpOrionKnowledgeInboxReader : OrionKnowledgeInboxReader {
 class OrionRepositoryKnowledgeInbox(private val repository: OrionKnowledgeRepository) :
     OrionKnowledgeDeliveryPort, OrionKnowledgeInboxReader {
     override fun deliver(agentId: String, item: OrionKnowledgeItem): Boolean {
+        require(OrionKnowledgeRequest.isKnownAgentId(agentId)) {
+            "La boîte de réception cible n'est pas une facette ORION enregistrée."
+        }
+        require(item.title.isNotBlank() && item.title.length <= 500)
+        require(item.content.isNotBlank() && item.content.length <= 16_000)
         val inboxItem = item.copy(
             title = "[Inbox:$agentId] ${item.title}",
             source = "orion://inbox/$agentId/" + stableId(
@@ -149,11 +155,16 @@ class OrionRepositoryKnowledgeInbox(private val repository: OrionKnowledgeReposi
         return alreadyDelivered || repository.save(inboxItem)
     }
 
-    override fun read(agentId: String, query: String, limit: Int): List<OrionKnowledgeItem> =
-        repository.search(query, (limit.coerceIn(1, 10) * 5).coerceAtMost(50))
+    override fun read(agentId: String, query: String, limit: Int): List<OrionKnowledgeItem> {
+        require(OrionKnowledgeRequest.isKnownAgentId(agentId)) {
+            "La boîte de réception demandée n'est pas une facette ORION enregistrée."
+        }
+        require(query.isNotBlank() && query.length <= 4_000)
+        return repository.search(query, (limit.coerceIn(1, 10) * 5).coerceAtMost(50))
             .filter { it.source?.startsWith("orion://inbox/$agentId/") == true }
             .take(limit.coerceIn(1, 10))
             .map { it.copy(title = it.title.removePrefix("[Inbox:$agentId] ")) }
+    }
 
     private fun stableId(value: String): String =
         MessageDigest.getInstance("SHA-256")
