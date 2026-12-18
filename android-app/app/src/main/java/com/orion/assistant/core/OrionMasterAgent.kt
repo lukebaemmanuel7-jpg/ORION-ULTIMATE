@@ -577,7 +577,26 @@ class OrionMasterAgent(
                 val inboxKnowledge = runCatching {
                     knowledgeInboxReader.read(task.agentId, task.instruction, limit = 8)
                 }.getOrDefault(emptyList()).take(8)
-                val collaborationContext = collaborationSession.contextFor(task.agentId)
+                val allowedRecipients = tasks
+                    .filter { task.id in it.dependsOn }
+                    .map { it.agentId }
+                    .toSet()
+                val harmoniaTask = tasks.firstOrNull { it.agentId == "harmonia" }
+                val harmoniaMayReceiveResults = harmoniaTask != null &&
+                    (task.id in harmoniaTask.dependsOn ||
+                        (harmoniaTask.dependsOn.none { dependencyId ->
+                            tasks.firstOrNull { it.id == dependencyId }?.agentId == task.agentId
+                        } && tasks.any { it.agentId != "harmonia" }))
+                val allowedByKind = mapOf(
+                    OrionAgentMessageKind.KNOWLEDGE to allowedRecipients,
+                    OrionAgentMessageKind.QUESTION to allowedRecipients,
+                    OrionAgentMessageKind.PROGRESS to allowedRecipients,
+                    OrionAgentMessageKind.BLOCKER to allowedRecipients,
+                    OrionAgentMessageKind.RESULT to (
+                        allowedRecipients + if (harmoniaMayReceiveResults) setOf("harmonia") else emptySet()
+                    )
+                )
+                val collaborationContext = collaborationSession.contextFor(task.agentId, allowedByKind)
                 val collaborationKnowledge = collaborationContext?.receive(limit = 8).orEmpty().map { message ->
                     OrionKnowledgeItem(
                         title = "Message ${message.kind.name} de ${message.fromAgentId} — ${message.purpose}",
