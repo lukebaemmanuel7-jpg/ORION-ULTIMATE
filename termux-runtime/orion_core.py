@@ -254,7 +254,10 @@ class OrionCore:
                 mission_id, team_id, f"Mission équipe {team_names[team_id]}",
                 team_prompt, budget,
             )
-            if not isinstance(result, dict) or result.get("agent_id") != team_id:
+            if (not isinstance(result, dict) or result.get("agent_id") != team_id
+                    or result.get("status") not in {"COMPLETED", "FAILED", "BLOCKED"}
+                    or not isinstance(result.get("output"), str)
+                    or len(result["output"]) > 6000):
                 raise TypeError("L'exécuteur a retourné un résultat d'étape invalide.")
             results.append(dict(result))
 
@@ -269,7 +272,9 @@ class OrionCore:
             + summary[:8500]
         )
         qa = executor.execute_qa_step(mission_id, "QA indépendante", qa_prompt, budget)
-        if not isinstance(qa, dict) or qa.get("agent_id") != "qa.core":
+        if (not isinstance(qa, dict) or qa.get("agent_id") != "qa.core"
+                or qa.get("status") not in {"COMPLETED", "FAILED", "BLOCKED"}
+                or not isinstance(qa.get("output"), str) or len(qa["output"]) > 6000):
             raise TypeError("L'exécuteur a retourné un rapport QA invalide.")
         qa = dict(qa)
         verdict, findings = self._qa_verdict(qa)
