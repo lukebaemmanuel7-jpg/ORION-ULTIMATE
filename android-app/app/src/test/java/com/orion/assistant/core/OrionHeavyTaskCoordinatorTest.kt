@@ -48,6 +48,43 @@ class OrionHeavyTaskCoordinatorTest {
     }
 
     @Test
+    fun cancelledWaiterNeverRunsAfterTheCurrentTaskReleasesTheGate() {
+        val coordinator = OrionHeavyTaskCoordinator()
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val ranSecond = java.util.concurrent.atomic.AtomicBoolean(false)
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val first = executor.submit {
+                coordinator.execute("first") {
+                    entered.countDown()
+                    release.await()
+                }
+            }
+            assertTrue(entered.await(2, TimeUnit.SECONDS))
+            val second = executor.submit {
+                coordinator.execute("second") {
+                    ranSecond.set(true)
+                }
+            }
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+            while ((coordinator.status()["waiting"] as Int) == 0 && System.nanoTime() < deadline) {
+                Thread.sleep(5)
+            }
+            assertTrue((coordinator.status()["waiting"] as Int) > 0)
+            second.cancel(true)
+            release.countDown()
+            first.get(2, TimeUnit.SECONDS)
+            Thread.sleep(30)
+            assertFalse(ranSecond.get())
+            assertEquals(0, coordinator.status()["waiting"])
+        } finally {
+            release.countDown()
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
     fun nestedCoreOperationsAreReentrantAndRemainInsideOneActiveTask() {
         val coordinator = OrionHeavyTaskCoordinator()
         val result = coordinator.execute("outer") {
