@@ -394,4 +394,66 @@ class AndroidEncryptedOrionUniversalMemoryIntegrationTest {
         }
     }
 
+
+    @Test
+    fun personalMemoryScreenAndClearRemainScopedToPersonalDomain() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.cacheDir, "orion-personal-memory-screen-scope-test").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val journal = File(directory, "facts.enc")
+        try {
+            val repository = AndroidEncryptedOrionMemoryRepository(journal, null, null)
+            val coordinator = UniversalMemoryCoordinator(repository) { true }
+            val personal = coordinator.remember(
+                com.orion.assistant.core.MemoryWriteRequest(
+                    domain = MemoryDomain.PERSONAL,
+                    category = "preference",
+                    subject = "Langue",
+                    content = "Français",
+                    source = "explicit-user-memory",
+                    explicitlyRequested = true,
+                    nowEpochMillis = 10
+                )
+            ) as com.orion.assistant.core.MemoryWriteResult.Stored
+            val task = coordinator.remember(
+                com.orion.assistant.core.MemoryWriteRequest(
+                    domain = MemoryDomain.TASK,
+                    category = "project",
+                    subject = "Projet ORION",
+                    content = "Étape de développement",
+                    source = "task-memory",
+                    nowEpochMillis = 20
+                )
+            ) as com.orion.assistant.core.MemoryWriteResult.Stored
+            val knowledge = coordinator.remember(
+                com.orion.assistant.core.MemoryWriteRequest(
+                    domain = MemoryDomain.KNOWLEDGE,
+                    category = "science",
+                    subject = "Physique",
+                    content = "Connaissance scientifique",
+                    source = "knowledge-library",
+                    nowEpochMillis = 30
+                )
+            ) as com.orion.assistant.core.MemoryWriteResult.Stored
+
+            assertEquals(listOf(personal.record.id), repository.personalSnapshot().map { it.id })
+            assertTrue(repository.clearPersonal())
+            assertTrue(repository.personalSnapshot().isEmpty())
+            assertEquals(0L, coordinator.count(MemoryDomain.PERSONAL))
+            assertNotNull(repository.get(task.record.id))
+            assertNotNull(repository.get(knowledge.record.id))
+            assertEquals(1L, coordinator.count(MemoryDomain.TASK))
+            assertEquals(1L, coordinator.count(MemoryDomain.KNOWLEDGE))
+
+            val restored = AndroidEncryptedOrionMemoryRepository(journal, null, null)
+            assertTrue(restored.personalSnapshot().isEmpty())
+            assertNotNull(restored.get(task.record.id))
+            assertNotNull(restored.get(knowledge.record.id))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
 }
