@@ -190,6 +190,22 @@ class RuntimeIntegrationTests(unittest.TestCase):
             finally:
                 runtime.close()
 
+    def test_mixed_deterministic_first_route_is_blocked_before_agent_unlock_check(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})()
+            )
+            try:
+                self.assertIsNone(runtime.agent_swarm)
+                report = runtime.run_agent_mission(
+                    "Analyser l'architecture et résoudre une équation de physique."
+                )
+                self.assertEqual("DETERMINISTIC_SERVICE_REQUIRED", report["status"])
+                self.assertIn("thoth", report["unresolved_facets"])
+            finally:
+                runtime.close()
+
     def test_runtime_initializes_without_daemon_or_microphone(self):
         with tempfile.TemporaryDirectory() as root:
             model = FakeModel()
