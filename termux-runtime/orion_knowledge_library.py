@@ -356,6 +356,8 @@ class OrionKnowledgeLibrary:
         bundle = Path(bundle_path).expanduser()
         if bundle.is_symlink() or not bundle.is_file():
             raise ValueError("Archive KNOWLEDGE non régulier.")
+        if bundle.stat().st_size > 512 * 1024 * 1024:
+            raise ValueError("Archive KNOWLEDGE compressée supérieure à 512 Mio.")
         imported, skipped, total_bytes = [], [], 0
         published: list[tuple[Path, str]] = []
         manifest_limit = 16 * 1024 * 1024
@@ -369,7 +371,8 @@ class OrionKnowledgeLibrary:
                 if len(by_name) != len(infos) or "MANIFEST.json" not in by_name:
                     raise ValueError("Archive KNOWLEDGE dupliquée ou manifeste absent.")
                 manifest_info = by_name["MANIFEST.json"]
-                if manifest_info.is_dir() or manifest_info.file_size > manifest_limit:
+                if (manifest_info.is_dir() or stat.S_ISLNK(manifest_info.external_attr >> 16)
+                        or manifest_info.file_size > manifest_limit):
                     raise ValueError("Manifeste KNOWLEDGE trop volumineux ou invalide.")
                 manifest_raw = archive.read(manifest_info)
                 manifest = json.loads(manifest_raw.decode("utf-8"))
