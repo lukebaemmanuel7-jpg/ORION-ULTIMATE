@@ -2831,7 +2831,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setOnClickListener {
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle("Effacer les mémoires ?")
-                        .setMessage("Cette opération supprimera les informations mémorisées par ORION.")
+                        .setMessage("Cette opération supprime uniquement les enregistrements explicitement classés PERSONAL. Les anciennes entrées non classifiées restent conservées dans la section dédiée pour examen.")
                         .setNegativeButton("Annuler", null)
                         .setPositiveButton("Effacer") { _, _ ->
                             val removed = structuredMemoryRepository.deleteDomain(MemoryDomain.PERSONAL)
@@ -2847,6 +2847,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .show()
                 }
             })
+        }
+
+        addTitle("ANCIENNES MÉMOIRES NON CLASSIFIÉES")
+        val unclassifiedMemories = structuredMemoryRepository.snapshotUnclassified()
+        if (unclassifiedMemories.isEmpty()) {
+            addCard("AUCUNE ENTRÉE À CLASSER", "Toutes les mémoires visibles possèdent un domaine explicite.") {}
+        } else {
+            addCard(
+                "ENTRÉES À EXAMINER — ${unclassifiedMemories.size}",
+                "Ces anciennes entrées n'ont pas de domaine explicite. ORION les conserve et ne les inclut pas dans l'effacement ciblé de PERSONAL."
+            ) {}
+            unclassifiedMemories.take(100).forEach { fact ->
+                addCard(
+                    "NON CLASSIFIÉ — ${fact.subject}",
+                    fact.content + (fact.source.takeIf { it.isNotBlank() }?.let { "\\nSource : $it" } ?: "")
+                ) {}
+            }
+            if (unclassifiedMemories.size > 100) {
+                addCard("AFFICHAGE LIMITÉ", "100 anciennes entrées affichées sur ${unclassifiedMemories.size}.") {}
+            }
         }
 
         addTitle("NOTES DE CONNAISSANCES")
