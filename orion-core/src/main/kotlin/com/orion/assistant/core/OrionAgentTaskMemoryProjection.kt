@@ -51,3 +51,35 @@ object OrionAgentTaskMemoryProjection {
             .digest(value.toByteArray(StandardCharsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
 }
+
+
+/** Idempotent repair plan for the searchable TASK projection of the task journal. */
+data class OrionAgentTaskMemoryReconciliationPlan(
+    val removeIds: List<String>,
+    val upsertRecords: List<MemoryRecord>
+)
+
+object OrionAgentTaskMemoryReconciler {
+    private const val PROJECTION_SOURCE_PREFIX = "orion://agent-tasks/"
+
+    fun plan(
+        tasks: Collection<OrionPersistedAgentTask>,
+        currentRecords: Collection<MemoryRecord>
+    ): OrionAgentTaskMemoryReconciliationPlan {
+        val expected = tasks.mapNotNull(OrionAgentTaskMemoryProjection::project)
+            .associateBy { it.id }
+        val currentProjections = currentRecords.filter {
+            it.domain == MemoryDomain.TASK &&
+                it.category == "agent-deliverable" &&
+                it.source.startsWith(PROJECTION_SOURCE_PREFIX)
+        }.associateBy { it.id }
+
+        val removeIds = currentProjections.keys
+            .filterNot { it in expected }
+            .sorted()
+        val upserts = expected.values
+            .filter { currentProjections[it.id] != it }
+            .sortedBy { it.id }
+        return OrionAgentTaskMemoryReconciliationPlan(removeIds, upserts)
+    }
+}
