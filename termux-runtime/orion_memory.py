@@ -84,7 +84,7 @@ def _identity_valid(record: MemoryRecord) -> bool:
         "NFD", (record.category + "|" + record.subject + "|" + record.content).lower()
     )
     normalized = "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn")
-    normalized = re.sub(r"[ \\t\\n\\x0b\\f\\r]+", " ", normalized).strip()
+    normalized = re.sub(r"[ \t\n\x0b\f\r]+", " ", normalized).strip()
     expected_fingerprint = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
     expected_id = hashlib.sha256(
         (record.domain + "|" + expected_fingerprint).encode("utf-8")
