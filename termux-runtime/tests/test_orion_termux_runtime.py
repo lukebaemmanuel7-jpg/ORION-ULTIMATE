@@ -969,3 +969,41 @@ class RuntimeIntegrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_runtime_uses_shared_core_for_every_model_generation(self):
+        with tempfile.TemporaryDirectory() as root:
+            model = FakeModel()
+            runtime = OrionTermuxRuntime(
+                root, model=model,
+                search_provider=type("P", (), {"search": lambda *_: []})()
+            )
+            try:
+                self.assertEqual("Réponse locale de test.", runtime.model.generate("test"))
+                core_status = runtime.status()["core"]
+                self.assertEqual("centralized-foundation", core_status["orchestration"])
+                self.assertEqual("single-heavy-task", core_status["coordination"]["execution"])
+                self.assertEqual(1, core_status["coordination"]["completed"])
+                self.assertFalse(core_status["coordination"]["active"])
+            finally:
+                runtime.close()
+
+    def test_automatic_web_fallback_cannot_bypass_explicit_skill_grant(self):
+        with tempfile.TemporaryDirectory() as root:
+            provider = type("P", (), {"search": lambda *_: (_ for _ in ()).throw(
+                AssertionError("Web provider must not run without a persistent grant")
+            )})()
+            runtime = OrionTermuxRuntime(root, model=FakeModel(), search_provider=provider)
+            try:
+                with patch("orion_termux_runtime.should_fallback_to_web", return_value=True):
+                    denied = runtime.respond("Explique un sujet complexe.")
+                self.assertIn("autorisation explicite", denied.lower())
+
+                runtime.skills.grant_skill("web.search")
+                with patch("orion_termux_runtime.should_fallback_to_web", return_value=True), \\
+                     patch.object(runtime, "answer_web_research", return_value="Recherche autorisée.") as research:
+                    allowed = runtime.respond("Explique un autre sujet complexe.")
+                self.assertEqual("Recherche autorisée.", allowed)
+                research.assert_called_once()
+            finally:
+                runtime.close()
