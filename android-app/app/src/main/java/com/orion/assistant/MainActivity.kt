@@ -2621,8 +2621,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 responseExecutor.execute {
                     var dataRestored = false
-                    val result = runCatching {
-                        (application as OrionApplication).heavyTaskCoordinator.execute("backup.data") {
+                    val result = try {
+                        runCatching {
+                            (application as OrionApplication).heavyTaskCoordinator.execute("backup.data") {
                             val manager = OrionDataBackupManager()
                             val temporary = java.io.File(cacheDir, "orion-data-backup-${System.nanoTime()}.tmp")
                             try {
