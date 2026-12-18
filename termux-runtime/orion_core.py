@@ -28,7 +28,7 @@ FACETS = {
         ("analyse", "analyser", "stratégie", "strategique", "architecture", "architectural",
          "planifier", "planification", "priorité", "priorite", "décision", "decision",
          "audit", "cohérence", "coherence"),
-        ("core-01", "mission-01", "sentinel-01")),
+        ("core-01",)),
     "seshat": FacetDefinition(
         "seshat", "SESHAT", "Connaissances, documentation, mémoire, recherche et curation.",
         ("connaissance", "documentation", "document", "bibliothèque", "bibliotheque",
@@ -40,7 +40,7 @@ FACETS = {
         ("communication", "communiquer", "traduction", "traduire", "langue", "dialogue",
          "message", "coordination", "intégration", "integration", "interface", "connecteur",
          "fédération", "federation", "synchronisation"),
-        ("connect-01", "android-01", "federation-01")),
+        ("connect-01",)),
     "thoth": FacetDefinition(
         "thoth", "THOTH", "Mathématiques, physique, chimie, sciences et calculs déterministes.",
         ("mathématique", "mathematique", "mathématiques", "mathematiques", "calcul",
@@ -117,7 +117,12 @@ class SerializedModel:
 
 
 class OrionCore:
-    """Shared CORE: deterministic facet selection plus serialized execution."""
+    """Shared CORE: deterministic routing, mission selection and serialized execution."""
+
+    ALLOWED_SPECIALIST_TEAMS = frozenset({
+        "core-01", "mind-01", "mission-01", "sentinel-01", "nexus-01",
+        "federation-01", "connect-01", "android-01", "infra-01",
+    })
     def __init__(self, model: object):
         self.coordinator = HeavyTaskCoordinator()
         self.model = SerializedModel(model, self.coordinator)
@@ -155,10 +160,52 @@ class OrionCore:
         """Build a minimal sequential facet plan; does not execute specialist work."""
         return tuple(FACETS[item] for item in self.route_facets(task))
 
+    def plan_specialist_teams(self, task: str) -> tuple[str, ...]:
+        """Map the CORE-owned facet plan to the smallest existing specialist set."""
+        selected = []
+        for facet in self.plan_facets(task):
+            for team_id in facet.legacy_teams:
+                if team_id not in selected:
+                    selected.append(team_id)
+        return tuple(selected)
+
+    def run_specialist_mission(self, task: str, executor: object, team_ids=None):
+        """Select and order specialist teams centrally, then dispatch one bounded mission.
+
+        The specialist catalogue remains the sequential executor temporarily;
+        it receives an explicit CORE-approved team list and cannot choose it.
+        """
+        if not callable(getattr(executor, "run_mission", None)):
+            raise TypeError("L'exécuteur spécialiste ORION est indisponible.")
+        if team_ids is None:
+            selected = self.plan_specialist_teams(task)
+        else:
+            selected = tuple(team_ids)
+            if (not selected or len(selected) > 9 or len(set(selected)) != len(selected)
+                    or any(team not in self.ALLOWED_SPECIALIST_TEAMS for team in selected)):
+                raise ValueError("Sélection d'équipes explicite invalide.")
+        if not selected:
+            return {
+                "status": "DETERMINISTIC_SERVICE_REQUIRED",
+                "facets": self.route_facets(task),
+                "teams": [],
+                "message": "La facette demandée relève d'un service déterministe; aucun agent linguistique n'a été lancé.",
+                "qa_verdict": "NOT_RUN",
+            }
+        report = executor.run_mission(task, team_ids=list(selected))
+        if not isinstance(report, dict):
+            raise TypeError("L'exécuteur spécialiste a retourné un rapport invalide.")
+        report = dict(report)
+        report["facets"] = self.route_facets(task)
+        report["teams"] = list(selected)
+        report["orchestration_owner"] = "orion-core"
+        report["execution_owner"] = "legacy-specialist-executor"
+        return report
+
     def run_heavy(self, task_name: str, operation: Callable, *args, **kwargs):
         return self.coordinator.execute(task_name, operation, *args, **kwargs)
 
     def status(self) -> dict[str, Any]:
-        return {"identity": "ORION CORE", "orchestration": "centralized-facet-routing-foundation",
-                "facets": tuple(FACETS), "specialist_scheduler": "not-yet-migrated",
+        return {"identity": "ORION CORE", "orchestration": "centralized-facet-and-team-selection",
+                "facets": tuple(FACETS), "specialist_scheduler": "core-selection-legacy-sequential-execution",
                 "coordination": self.coordinator.status()}
