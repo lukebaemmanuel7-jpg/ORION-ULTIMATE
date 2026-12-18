@@ -79,6 +79,18 @@ class OrionWatchtowerWorker(
     parameters: WorkerParameters
 ) : Worker(context, parameters) {
     override fun doWork(): Result {
+        val app = applicationContext as? OrionApplication ?: return Result.retry()
+        return try {
+            app.heavyTaskCoordinator.execute("watchtower.check") { runWatchtowerWork() }
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            Result.retry()
+        } catch (_: Exception) {
+            Result.retry()
+        }
+    }
+
+    private fun runWatchtowerWork(): Result {
         return try {
             val preferences = AndroidEncryptedOrionPreferences(
                 File(applicationContext.filesDir, "data/preferences/settings.enc")
