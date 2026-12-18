@@ -76,6 +76,12 @@ class OrionAgentCollaborationSession internal constructor(
     private val messages = mutableListOf<OrionAgentMessage>()
     private val audit = mutableListOf<OrionAgentCollaborationAuditEntry>()
     private var acceptedMessageCount = 0
+    private var closed = false
+
+    private fun purgeExpiredMessages(nowNanos: Long = System.nanoTime()) {
+        val ttlNanos = TimeUnit.MILLISECONDS.toNanos(messageTtlMillis)
+        messages.removeAll { nowNanos - it.createdAtNanos >= ttlNanos }
+    }
 
     @Synchronized
     internal fun send(
@@ -87,7 +93,9 @@ class OrionAgentCollaborationSession internal constructor(
         content: String,
         allowedRecipients: Set<String>
     ): OrionAgentMessageReceipt {
+        purgeExpiredMessages()
         val error = when {
+            closed -> "mission_closed"
             fromAgentId !in participants || toAgentId !in participants -> "agent_not_in_mission"
             fromAgentId == toAgentId -> "self_message_not_allowed"
             toAgentId !in allowedRecipients -> "recipient_not_authorized_for_task"
@@ -128,10 +136,8 @@ class OrionAgentCollaborationSession internal constructor(
 
     @Synchronized
     internal fun receive(agentId: String, limit: Int): List<OrionAgentMessage> {
-        if (agentId !in participants || limit <= 0) return emptyList()
-        val ttlNanos = TimeUnit.MILLISECONDS.toNanos(messageTtlMillis)
-        val now = System.nanoTime()
-        messages.removeAll { now - it.createdAtNanos > ttlNanos }
+        if (closed || agentId !in participants || limit <= 0) return emptyList()
+        purgeExpiredMessages()
         val delivered = messages.asSequence()
             .filter { it.toAgentId == agentId }
             .take(limit.coerceAtMost(32))
@@ -156,6 +162,14 @@ class OrionAgentCollaborationSession internal constructor(
     @Synchronized
     internal fun discardPendingMessagesFromTask(taskId: String) {
         messages.removeAll { it.taskId == taskId }
+    }
+
+    /** Permanently closes this mission's message channel and clears undelivered data. */
+    @Synchronized
+    internal fun close() {
+        if (closed) return
+        closed = true
+        messages.clear()
     }
 
     @Synchronized
