@@ -256,6 +256,10 @@ def verify_signed_sync_ack(
     trust_store: PeerTrustStore,
     verifier: Callable[[FederatedDevice, bytes, bytes], bool],
     replay_guard: ReplayGuard,
+    expected_batch_id: str | None = None,
+    expected_batch_digest: str | None = None,
+    expected_session_id: str | None = None,
+    expected_sequence: int | None = None,
 ) -> VerifiedSyncAck:
     if (not isinstance(raw, bytes) or not 1 <= len(raw) <= 16 * 1024
         or not expected_sender.valid() or not isinstance(expected_recipient_device_id, str)
@@ -290,6 +294,16 @@ def verify_signed_sync_ack(
             raise PermissionError("Clé de l'émetteur d'accusé non approuvée.")
         if verifier(expected_sender, _canonical(unsigned), signature) is not True:
             raise PermissionError("Signature d'accusé invalide.")
+        # Bind the signed ACK to the caller's live outbox row before consuming
+        # its replay sequence. Otherwise a valid but mismatched ACK can burn the
+        # sequence and prevent the correct ACK for that transfer from succeeding.
+        if (
+            (expected_batch_id is not None and data["batch_id"] != expected_batch_id)
+            or (expected_batch_digest is not None and data["batch_digest"] != expected_batch_digest)
+            or (expected_session_id is not None and data["session_id"] != expected_session_id)
+            or (expected_sequence is not None and data["sequence"] != expected_sequence)
+        ):
+            raise PermissionError("Accusé signé lié à un autre lot ou contexte.")
         authenticated_replay = getattr(replay_guard, "accept_authenticated", None)
         replay_accepted = (
             authenticated_replay(data["session_id"], data["sequence"], hashlib.sha256(raw).hexdigest())
