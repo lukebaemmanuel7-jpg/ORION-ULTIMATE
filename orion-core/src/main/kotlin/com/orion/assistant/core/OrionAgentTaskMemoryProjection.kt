@@ -23,7 +23,9 @@ object OrionAgentTaskMemoryProjection {
             task.teamId.isBlank() || task.agentId.isBlank()
         ) return null
 
-        val subject = task.title.trim()
+        // Include the durable task identity in the subject so two different
+        // missions with identical titles and outputs cannot overwrite one another.
+        val subject = "${task.title.trim().take(160)} [${task.id}]"
         val content = task.output.trim()
         val normalized = Normalizer.normalize(
             "$CATEGORY|$subject|$content".lowercase(Locale.ROOT),
