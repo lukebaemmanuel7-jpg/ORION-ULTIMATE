@@ -254,7 +254,7 @@ class OrionCoreSpecialistDispatchTests(unittest.TestCase):
             self.calls.append(("qa", mission_id, title, prompt, budget[0]))
             return {
                 "agent_id": "qa.core", "status": "COMPLETED",
-                "output": "ORION_QA_VERDICT_V1\\n" + json.dumps({"verdict": "PASS", "findings": []}),
+                "output": "ORION_QA_VERDICT_V1\n" + json.dumps({"verdict": "PASS", "findings": []}),
             }
 
     def test_core_owns_ordered_steps_handoffs_and_independent_qa(self):
@@ -274,9 +274,9 @@ class OrionCoreSpecialistDispatchTests(unittest.TestCase):
         self.assertEqual(16, report["remaining_model_calls"])
 
     def test_core_validates_qa_verdict_and_rejects_malformed_pass(self):
-        valid = {"status": "COMPLETED", "output": "ORION_QA_VERDICT_V1\\n" + json.dumps({"verdict": "PASS", "findings": []})}
+        valid = {"status": "COMPLETED", "output": "ORION_QA_VERDICT_V1\n" + json.dumps({"verdict": "PASS", "findings": []})}
         self.assertEqual(("PASS", []), OrionCore._qa_verdict(valid))
-        malformed = {"status": "COMPLETED", "output": "ORION_QA_VERDICT_V1\\n" + json.dumps({"verdict": "PASS", "findings": ["issue"]})}
+        malformed = {"status": "COMPLETED", "output": "ORION_QA_VERDICT_V1\n" + json.dumps({"verdict": "PASS", "findings": ["issue"]})}
         self.assertEqual("INVALID", OrionCore._qa_verdict(malformed)[0])
 
     def test_thoth_is_not_sent_to_a_language_agent_without_a_deterministic_service(self):
