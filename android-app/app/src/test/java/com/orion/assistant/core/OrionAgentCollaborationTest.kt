@@ -11,7 +11,9 @@ class OrionAgentCollaborationTest {
         session: OrionAgentCollaborationSession,
         agentId: String,
         vararg allowed: Pair<OrionAgentMessageKind, Set<String>>
-    ): OrionAgentCollaborationContext = session.contextFor(agentId, "test-task", allowed.toMap())!!
+    ): OrionAgentCollaborationContext = session.contextFor(
+        agentId, "test-task", allowed.toMap(), setOf("test-task")
+    )!!
 
     @Test
     fun specialistsExchangePurposeBoundMessagesThroughMasterAgent() {
@@ -274,6 +276,38 @@ class OrionAgentCollaborationTest {
         assertEquals(listOf("Fresh verified finding"), receivedByAnalyst)
     }
 
+
+    @Test
+    fun recipientOnlyReceivesMessagesFromItsAuthorizedDependencyTasks() {
+        val session = OrionAgentCollaborationHub()
+            .openMission(setOf("researcher", "analyst"))
+        val senderOne = session.contextFor(
+            "researcher", "research-one",
+            mapOf(OrionAgentMessageKind.KNOWLEDGE to setOf("analyst")), emptySet()
+        )!!
+        val senderTwo = session.contextFor(
+            "researcher", "research-two",
+            mapOf(OrionAgentMessageKind.KNOWLEDGE to setOf("analyst")), emptySet()
+        )!!
+        assertTrue(senderOne.send(
+            "analyst", OrionAgentMessageKind.KNOWLEDGE, "Declared dependency", "Finding one"
+        ).accepted)
+        assertTrue(senderTwo.send(
+            "analyst", OrionAgentMessageKind.KNOWLEDGE, "Unrelated task", "Finding two"
+        ).accepted)
+
+        val firstAnalysis = session.contextFor(
+            "analyst", "analysis-one", emptyMap(), setOf("research-one")
+        )!!
+        assertEquals(listOf("Finding one"), firstAnalysis.receive().map { it.content })
+
+        val secondAnalysis = session.contextFor(
+            "analyst", "analysis-two", emptyMap(), setOf("research-two")
+        )!!
+        assertEquals(listOf("Finding two"), secondAnalysis.receive().map { it.content })
+        assertTrue(firstAnalysis.receive().isEmpty())
+    }
+
     @Test
     fun onlyCoreCanAdmitBoundedNewParticipantsToAnOpenMission() {
         val session = OrionAgentCollaborationHub().openMission(setOf("athena"))
@@ -300,7 +334,7 @@ class OrionAgentCollaborationTest {
         assertFalse(receipt.accepted)
         assertEquals("agent_not_in_mission", receipt.errorCode)
         assertTrue(session.auditSnapshot().single().errorCode == "agent_not_in_mission")
-        assertTrue(session.receive("unknown-agent", 10).isEmpty())
+        assertTrue(session.receive("unknown-agent", setOf("test-task"), 10).isEmpty())
     }
 
     @Test
@@ -333,10 +367,10 @@ class OrionAgentCollaborationTest {
             "seshat", OrionAgentMessageKind.RESULT, "Mission one result", "Private result"
         )
 
-        assertEquals("Private result", firstMission.receive("seshat", 5).single().content)
+        assertEquals("Private result", firstMission.receive("seshat", setOf("test-task"), 5).single().content)
         assertTrue(firstMission.receive("seshat", 5).isEmpty())
         assertEquals(1, firstMission.messageCount())
-        assertTrue(secondMission.receive("seshat", 5).isEmpty())
+        assertTrue(secondMission.receive("seshat", setOf("test-task"), 5).isEmpty())
         assertNotNull(firstMission.missionId)
         assertTrue(firstMission.missionId != secondMission.missionId)
     }
@@ -426,7 +460,7 @@ class OrionAgentCollaborationTest {
         assertTrue(first.accepted)
 
         Thread.sleep(1_100L)
-        assertTrue(session.receive("seshat", 8).isEmpty())
+        assertTrue(session.receive("seshat", setOf("test-task"), 8).isEmpty())
 
         val fresh = athena.send(
             "seshat",
