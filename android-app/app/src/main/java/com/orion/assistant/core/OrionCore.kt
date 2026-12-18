@@ -551,8 +551,8 @@ class OrionCore(
                         knowledgeIdentity(item) in onlineKeys && persistedKeys.add(knowledgeIdentity(item))
                     }.forEach { item ->
                         val saved = runCatching { knowledgeRepository.save(item) }
-                        if (saved.isFailure || saved.getOrDefault(false).not()) {
-                            retrievalWarnings += "knowledge_persistence_unavailable"
+                        if (saved.isFailure) {
+                            retrievalWarnings += "knowledge_persistence_failed"
                         }
                     }
 
@@ -624,7 +624,8 @@ class OrionCore(
                     "L'orchestration conversationnelle ORION n'a pas pu terminer les étapes requises."
                 },
                 state = OrionReplyState.PROVIDER_ERROR,
-                references = knowledge
+                references = knowledge,
+                retrievalWarnings = retrievalWarnings.distinct()
             )
         }
 
@@ -634,7 +635,8 @@ class OrionCore(
             return OrionAssistantReply(
                 text = fallbackResponse(normalized),
                 state = OrionReplyState.MODEL_UNAVAILABLE,
-                references = knowledge
+                references = knowledge,
+                retrievalWarnings = retrievalWarnings.distinct()
             )
         }
 
