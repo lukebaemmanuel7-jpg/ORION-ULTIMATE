@@ -61,7 +61,7 @@ class TermuxRuntimeCoordinator(
             parsed.protocol == "http" &&
                 parsed.host == "127.0.0.1" &&
                 parsed.userInfo == null &&
-                parsed.port in -1..65535 &&
+                (parsed.port == -1 || parsed.port in 1..65535) &&
                 parsed.path.startsWith("/") &&
                 parsed.query == null &&
                 parsed.ref == null
