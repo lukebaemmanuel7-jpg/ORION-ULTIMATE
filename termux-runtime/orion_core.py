@@ -8,17 +8,21 @@ available while a heavy operation is running.
 from __future__ import annotations
 
 from contextlib import contextmanager
-from threading import RLock
+from threading import RLock, get_ident
 from typing import Any, Callable
 
 
 class HeavyTaskCoordinator:
     """One-at-a-time coordinator shared by ORION heavy operations."""
 
+    MAX_WAITING_TASKS = 8
+
     def __init__(self):
         self._lock = RLock()
         self._state_lock = RLock()
         self._active_task: str | None = None
+        self._owner_thread: int | None = None
+        self._depth = 0
         self._waiting = 0
         self._completed = 0
         self._failed = 0
@@ -26,21 +30,27 @@ class HeavyTaskCoordinator:
     @contextmanager
     def run(self, task_name: str):
         name = str(task_name or "heavy-task")[:96]
-
+        thread_id = get_ident()
         with self._state_lock:
-            self._waiting += 1
+            reentrant = self._owner_thread == thread_id
+            if not reentrant:
+                if self._waiting >= self.MAX_WAITING_TASKS:
+                    raise RuntimeError("ORION CORE heavy-task queue is full.")
+                self._waiting += 1
 
         acquired = False
         previous_task = None
-
         try:
             self._lock.acquire()
             acquired = True
 
             with self._state_lock:
-                self._waiting = max(0, self._waiting - 1)
+                if not reentrant:
+                    self._waiting = max(0, self._waiting - 1)
                 previous_task = self._active_task
                 self._active_task = name
+                self._owner_thread = thread_id
+                self._depth += 1
 
             try:
                 yield
@@ -53,11 +63,15 @@ class HeavyTaskCoordinator:
                     self._completed += 1
             finally:
                 with self._state_lock:
+                    self._depth = max(0, self._depth - 1)
                     self._active_task = previous_task
+                    if self._depth == 0:
+                        self._owner_thread = None
         finally:
             if not acquired:
-                with self._state_lock:
-                    self._waiting = max(0, self._waiting - 1)
+                if not reentrant:
+                    with self._state_lock:
+                        self._waiting = max(0, self._waiting - 1)
             else:
                 self._lock.release()
 
@@ -74,6 +88,8 @@ class HeavyTaskCoordinator:
                 "waiting": self._waiting,
                 "completed": self._completed,
                 "failed": self._failed,
+                "maximum_waiting": self.MAX_WAITING_TASKS,
+                "reentrant": True,
             }
 
 
