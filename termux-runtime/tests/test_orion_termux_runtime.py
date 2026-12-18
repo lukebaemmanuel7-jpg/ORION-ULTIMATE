@@ -958,6 +958,7 @@ class RuntimeIntegrationTests(unittest.TestCase):
             provider = Provider()
             runtime = OrionTermuxRuntime(root, model=model, search_provider=provider)
             try:
+                runtime.skills.grant_skill("web.search")
                 answer = runtime.respond("Fais une recherche avec des sources fiables sur la télécommunication.")
                 self.assertEqual(1, provider.calls)
                 self.assertIn("ÉLÉMENTS PRÉFILTRÉS", model.last_prompt)
