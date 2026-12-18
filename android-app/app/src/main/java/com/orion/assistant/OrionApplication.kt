@@ -3,6 +3,7 @@ package com.orion.assistant
 import android.app.Application
 import com.orion.assistant.core.OrionModelCandidate
 import com.orion.assistant.core.OrionModelGatewayRouter
+import com.orion.assistant.core.OrionModelMemoryAdmissionPolicy
 import com.orion.assistant.core.OrionModelRequirements
 import com.orion.assistant.core.OrionGitHubAuthorizationPolicy
 import com.orion.assistant.core.OrionGitHubToolGateway
@@ -77,7 +78,7 @@ class OrionApplication : Application() {
                     id = "android-native-gguf",
                     gateway = nativeGgufModelGateway,
                     requirements = OrionModelRequirements(
-                        minimumAvailableRamBytes = NativeGgufModelGateway.MIN_AVAILABLE_RAM_BYTES,
+                        minimumAvailableRamBytes = OrionModelMemoryAdmissionPolicy.MIN_AVAILABLE_BYTES,
                         minimumCpuCores = 4,
                         requiredAbi = "arm64-v8a",
                         localOnly = true,
