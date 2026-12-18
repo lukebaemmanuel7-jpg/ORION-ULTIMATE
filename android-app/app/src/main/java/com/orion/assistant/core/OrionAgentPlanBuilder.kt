@@ -139,7 +139,8 @@ object OrionAgentPlanBuilder {
                     val peer = personaByName[tokens[cursor]] ?: break
                     peers += peer
                     cursor++
-                    if (tokens.getOrNull(cursor) !in setOf("et", "avec")) break
+                    val separator = tokens.getOrNull(cursor)
+                    if (separator != "et" && separator != "avec") break
                     cursor++
                 }
             }
