@@ -259,6 +259,55 @@ class AndroidEncryptedOrionUniversalMemoryIntegrationTest {
 
 
     @Test
+    fun personalDomainClearPreservesKnowledgeAndTaskRecordsAcrossReload() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.cacheDir, "orion-memory-domain-clear-test").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val journal = File(directory, "facts.enc")
+        try {
+            val repository = AndroidEncryptedOrionMemoryRepository(journal, null, null)
+            val coordinator = UniversalMemoryCoordinator(repository) { true }
+            fun remember(domain: MemoryDomain, subject: String) {
+                val result = coordinator.remember(
+                    com.orion.assistant.core.MemoryWriteRequest(
+                        domain = domain,
+                        category = "domain-clear-test",
+                        subject = subject,
+                        content = "Contenu de test pour $subject",
+                        source = "instrumentation-test",
+                        explicitlyRequested = domain == MemoryDomain.PERSONAL,
+                        nowEpochMillis = 30
+                    )
+                )
+                assertTrue("Expected stored record for $domain/$subject",
+                    result is com.orion.assistant.core.MemoryWriteResult.Stored)
+            }
+
+            remember(MemoryDomain.PERSONAL, "Préférence personnelle")
+            remember(MemoryDomain.KNOWLEDGE, "Connaissance universelle")
+            remember(MemoryDomain.TASK, "Livrable agent")
+
+            assertEquals(1, repository.deleteDomain(MemoryDomain.PERSONAL))
+            assertEquals(0L, repository.count(MemoryDomain.PERSONAL))
+            assertEquals(1L, repository.count(MemoryDomain.KNOWLEDGE))
+            assertEquals(1L, repository.count(MemoryDomain.TASK))
+            assertTrue(repository.snapshot(MemoryDomain.PERSONAL).isEmpty())
+            assertEquals(1, repository.snapshot(MemoryDomain.KNOWLEDGE).size)
+            assertEquals(1, repository.snapshot(MemoryDomain.TASK).size)
+            assertEquals(null, repository.lastPersistenceFailure)
+
+            val restored = AndroidEncryptedOrionMemoryRepository(journal, null, null)
+            assertEquals(0L, restored.count(MemoryDomain.PERSONAL))
+            assertEquals(1L, restored.count(MemoryDomain.KNOWLEDGE))
+            assertEquals(1L, restored.count(MemoryDomain.TASK))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun explicitMemoryClearSurvivesRepositoryRecreation() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = File(context.cacheDir, "orion-memory-clear-test").apply {
