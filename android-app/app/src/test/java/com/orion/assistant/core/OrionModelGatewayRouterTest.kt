@@ -101,11 +101,23 @@ class OrionModelGatewayRouterTest {
         assertEquals("local-qwen", router.generate(request)?.provider)
     }
     @Test
-    fun concurrentRequestsAreNotSerializedByRouterHealthTracking() {
-        val entered = CountDownLatch(2)
+    fun concurrentRequestsAreSerializedByTheCoreModelRouter() {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val calls = java.util.concurrent.atomic.AtomicInteger(0)
+        val peak = java.util.concurrent.atomic.AtomicInteger(0)
         val gateway = FakeGateway {
-            entered.countDown()
-            if (entered.await(2, TimeUnit.SECONDS)) OrionModelResult("Réponse", "local") else null
+            val current = calls.incrementAndGet()
+            peak.updateAndGet { previous -> maxOf(previous, current) }
+            try {
+                if (current == 1) {
+                    entered.countDown()
+                    check(release.await(2, TimeUnit.SECONDS))
+                }
+                OrionModelResult("Réponse", "local")
+            } finally {
+                calls.decrementAndGet()
+            }
         }
         val router = OrionModelGatewayRouter(
             listOf(OrionModelCandidate("local", gateway))
@@ -113,13 +125,16 @@ class OrionModelGatewayRouterTest {
         val executor = Executors.newFixedThreadPool(2)
         try {
             val first = executor.submit<OrionModelResult?> { router.generate(request) }
+            assertTrue(entered.await(1, TimeUnit.SECONDS))
             val second = executor.submit<OrionModelResult?> { router.generate(request) }
-
-            assertTrue("Les deux requêtes doivent entrer simultanément dans le fournisseur.",
-                entered.await(1, TimeUnit.SECONDS))
+            Thread.sleep(80)
+            assertEquals(1, peak.get())
+            release.countDown()
             assertEquals("Réponse", first.get(2, TimeUnit.SECONDS)?.answer)
             assertEquals("Réponse", second.get(2, TimeUnit.SECONDS)?.answer)
+            assertEquals(1, peak.get())
         } finally {
+            release.countDown()
             executor.shutdownNow()
         }
     }
