@@ -17,6 +17,7 @@ enum class OrionAgentMessageKind {
 data class OrionAgentMessage(
     val id: String,
     val missionId: String,
+    val taskId: String,
     val fromAgentId: String,
     val toAgentId: String,
     val kind: OrionAgentMessageKind,
@@ -44,6 +45,7 @@ data class OrionAgentCollaborationAuditEntry(
 /** Agent-facing port. It exposes only the current agent's identity. */
 class OrionAgentCollaborationContext internal constructor(
     val agentId: String,
+    val taskId: String,
     private val session: OrionAgentCollaborationSession,
     private val allowedRecipientsByKind: Map<OrionAgentMessageKind, Set<String>>
 ) {
@@ -53,7 +55,7 @@ class OrionAgentCollaborationContext internal constructor(
         purpose: String,
         content: String
     ): OrionAgentMessageReceipt = session.send(
-        agentId, toAgentId, kind, purpose, content,
+        agentId, taskId, toAgentId, kind, purpose, content,
         allowedRecipientsByKind[kind].orEmpty()
     )
 
@@ -78,6 +80,7 @@ class OrionAgentCollaborationSession internal constructor(
     @Synchronized
     internal fun send(
         fromAgentId: String,
+        taskId: String,
         toAgentId: String,
         kind: OrionAgentMessageKind,
         purpose: String,
@@ -105,6 +108,7 @@ class OrionAgentCollaborationSession internal constructor(
         val message = OrionAgentMessage(
             id = id,
             missionId = missionId,
+            taskId = taskId,
             fromAgentId = fromAgentId,
             toAgentId = toAgentId,
             kind = kind,
@@ -139,13 +143,19 @@ class OrionAgentCollaborationSession internal constructor(
 
     internal fun contextFor(
         agentId: String,
+        taskId: String,
         allowedRecipientsByKind: Map<OrionAgentMessageKind, Set<String>>
     ): OrionAgentCollaborationContext? {
-        if (agentId !in participants) return null
+        if (agentId !in participants || !taskId.matches(Regex("[a-zA-Z0-9_-]{1,64}"))) return null
         val normalized = allowedRecipientsByKind.mapValues { (_, recipients) ->
             recipients.filterTo(linkedSetOf()) { it in participants && it != agentId }
         }
-        return OrionAgentCollaborationContext(agentId, this, normalized)
+        return OrionAgentCollaborationContext(agentId, taskId, this, normalized)
+    }
+
+    @Synchronized
+    internal fun discardPendingMessagesFromTask(taskId: String) {
+        messages.removeAll { it.taskId == taskId }
     }
 
     @Synchronized
