@@ -101,6 +101,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var voiceStatus: TextView
 
     private val history = mutableListOf<String>()
+    // Invalidates late model replies after a destructive history clear.
+    private var conversationHistoryEpoch: Long = 0L
     private var activeConversationId: String = AndroidEncryptedOrionDataRepository.DEFAULT_CONVERSATION_ID
     private lateinit var orionCore: OrionCore
     private lateinit var orionDataStore: OrionFileDataStore
@@ -1093,6 +1095,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         while (history.size > 200) history.removeAt(0)
         encryptedDataRepository.saveConversationHistory(activeConversationId, history, 200)
         val requestConversationId = activeConversationId
+        val requestHistoryEpoch = conversationHistoryEpoch
 
         // Capture uniquement les demandes explicites de mémorisation.
         // Les formulations usuelles en français sont acceptées sans déclencher
@@ -1181,7 +1184,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (sources.isEmpty()) reply.text
                     else reply.text + "\n\nSources consultées :\n" + sources.joinToString("\n")
                 }
-                finishAssistantTurn(citedAnswer, pendingView, reply.speakerAgentId, requestConversationId, speakResponse)
+                finishAssistantTurn(
+                    citedAnswer, pendingView, reply.speakerAgentId,
+                    requestConversationId, speakResponse, requestHistoryEpoch
+                )
             }
         }
     }
@@ -1191,9 +1197,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         pendingView: View? = null,
         speakerAgentId: String = "orion",
         conversationId: String = activeConversationId,
-        speakResponse: Boolean = false
+        speakResponse: Boolean = false,
+        historyEpoch: Long = conversationHistoryEpoch
     ) {
         (pendingView?.parent as? android.view.ViewGroup)?.removeView(pendingView)
+        if (historyEpoch != conversationHistoryEpoch) return
         val speakerName = OrionAgentPersonaCatalog.find(speakerAgentId)?.displayName ?: "ORION"
         val response = "$speakerName: $answer"
         val targetHistory = if (conversationId == activeConversationId) history else
@@ -2856,7 +2864,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .setMessage("Cette opération supprimera les connaissances acquises localement.")
                         .setNegativeButton("Annuler", null)
                         .setPositiveButton("Effacer") { _, _ ->
-                            encryptedDataRepository.clearKnowledge()
+                            val cleared = encryptedDataRepository.clearKnowledge()
+                            Toast.makeText(
+                                this@MainActivity,
+                                if (cleared) "Connaissances locales supprimées."
+                                else "Suppression impossible : les connaissances ont été conservées.",
+                                Toast.LENGTH_LONG
+                            ).show()
                             showMemory()
                         }
                         .show()
@@ -3045,15 +3059,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("Effacer l'historique ?")
-                    .setMessage("Cette opération supprimera les conversations enregistrées.")
+                    .setMessage("Cette opération supprimera tous les historiques de conversation enregistrés sur cet appareil. Les réponses encore en cours seront invalidées.")
                     .setNegativeButton("Annuler", null)
                     .setPositiveButton("Effacer") { _, _ ->
-                        history.clear()
-                        encryptedDataRepository.saveConversationHistory(activeConversationId, emptyList())
-                        prefs.edit()
-                            .remove("history")
-                            .remove("history_ordered")
-                            .apply()
+                        val cleared = encryptedDataRepository.clearAllConversationHistory()
+                        if (cleared) {
+                            conversationHistoryEpoch += 1L
+                            history.clear()
+                            prefs.edit()
+                                .remove("history")
+                                .remove("history_ordered")
+                                .apply()
+                        }
+                        Toast.makeText(
+                            this@MainActivity,
+                            if (cleared) "Tous les historiques de conversation ont été supprimés."
+                            else "Suppression impossible : les historiques ont été conservés.",
+                            Toast.LENGTH_LONG
+                        ).show()
                         showMemory()
                     }
                     .show()
