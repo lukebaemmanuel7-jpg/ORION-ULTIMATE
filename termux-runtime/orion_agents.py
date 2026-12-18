@@ -310,7 +310,6 @@ class OrionAgentSwarm:
                "Tu peux demander un seul outil en lecture seule si nécessaire: termine par ORION_SKILL_REQUEST_V1 "
                "puis un JSON strict {\"skillId\":\"memory.search|web.search|document.read_selected|reminder.list|model.status|device.status\","
                "\"arguments\":{}}. Aucun autre outil n'est autorisé; l'autorisation existante doit être accordée. "
-               "Après le résultat, fournis ta conclusion.\n"
                "Après le résultat, fournis ta conclusion. Ne crée pas de sous-tâches et ne choisis "
                "jamais un autre spécialiste : seul le CORE décide d'un éventuel transfert séquentiel.\\n")
             + (("Contexte mémoire partagé:\n"+memory_block+"\n") if memory_block else "")
@@ -350,7 +349,11 @@ class OrionAgentSwarm:
         Keep this method temporarily so old callers fail closed without breaking
         the encrypted task journal or the existing report shape.
         """
-        return str(output), []
+        clean = str(output)
+        if "ORION_DELEGATION_V1" not in clean:
+            return clean, []
+        clean = clean.split("ORION_DELEGATION_V1", 1)[0].rstrip()
+        return clean + "\\nDemande de sous-délégation ignorée : seul le CORE coordonne les spécialistes.", []
 
     def _run_role(self, mission_id, role, title, prompt, parent_id, budget, depth):
         if budget[0] <= 0: return {"agent_id": role.id, "status":"BLOCKED", "output":"Budget d'exécution atteint."}
