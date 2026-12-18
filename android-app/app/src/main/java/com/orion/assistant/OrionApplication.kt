@@ -16,6 +16,10 @@ import com.orion.assistant.core.MemorySearchRequest
 class OrionApplication : Application() {
     lateinit var modelRouter: OrionModelGatewayRouter
         private set
+    lateinit var heavyTaskCoordinator: com.orion.assistant.core.OrionHeavyTaskCoordinator
+        private set
+    lateinit var coordinatedModelGateway: com.orion.assistant.core.OrionModelGateway
+        private set
     lateinit var nativeGgufModelGateway: NativeGgufModelGateway
         private set
     lateinit var agentRuntime: AndroidOrionAgentRuntime
@@ -112,9 +116,13 @@ class OrionApplication : Application() {
             ),
             runtimeProfileProvider = { runtimeProbe.snapshot() }
         )
+        heavyTaskCoordinator = com.orion.assistant.core.OrionHeavyTaskCoordinator()
+        coordinatedModelGateway = com.orion.assistant.core.OrionCoordinatedModelGateway(
+            modelRouter, heavyTaskCoordinator
+        )
         agentRuntime = AndroidOrionAgentRuntime.create(
             context = applicationContext,
-            gateway = modelRouter,
+            gateway = coordinatedModelGateway,
             enabledAgentIds = com.orion.assistant.core.OrionAgentOrganization.roles().map { it.id }.toSet(),
             authorizationPolicy = { task ->
                 com.orion.assistant.core.OrionAgentOrganization.agent(task.agentId)?.teamId == task.teamId
