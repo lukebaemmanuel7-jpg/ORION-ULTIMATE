@@ -1482,6 +1482,11 @@ class OrionTermuxRuntime:
                 "warnings": list(extracted.warnings)}
 
     def import_document(self, file_path: str | os.PathLike[str], *, allow_ocr: bool = False):
+        return self.core.run_heavy(
+            "document.read_import", self._import_document, file_path, allow_ocr=allow_ocr
+        )
+
+    def _import_document(self, file_path: str | os.PathLike[str], *, allow_ocr: bool = False):
         """Read only the explicitly selected regular file, without following a final symlink."""
         import stat
 
@@ -1553,6 +1558,12 @@ class OrionTermuxRuntime:
         return self._last_document_token
 
     def save_document_chunks(self, selected_chunk_ids, *, document_token: str | None = None) -> int:
+        return self.core.run_heavy(
+            "document.save_selected_chunks", self._save_document_chunks,
+            selected_chunk_ids, document_token=document_token,
+        )
+
+    def _save_document_chunks(self, selected_chunk_ids, *, document_token: str | None = None) -> int:
         """Persist only valid chunk IDs explicitly selected by the user."""
         document = self._imported_documents.get(document_token) if document_token else self._last_document
         if document is None or isinstance(selected_chunk_ids, (str, bytes, bytearray)):
@@ -1579,6 +1590,13 @@ class OrionTermuxRuntime:
 
     def translate(self, text: str, source: str, target: str, *,
                   allow_external_provider: bool = False):
+        return self.core.run_heavy(
+            "translation", self._translate, text, source, target,
+            allow_external_provider=allow_external_provider,
+        )
+
+    def _translate(self, text: str, source: str, target: str, *,
+                   allow_external_provider: bool = False):
         if source == "auto":
             detected = detect_language(text)
             source = detected.value if isinstance(detected, DocumentLanguage) else str(detected)
@@ -1613,10 +1631,18 @@ class OrionTermuxRuntime:
 
     def run_due_automations(self):
         # No daemon: the host/user must explicitly invoke this method.
-        return self.skills.run_due_automations()
+        return self.core.run_heavy(
+            "automation.run_due", self.skills.run_due_automations
+        )
 
 
     def unlock_sync_journal(self, passphrase: str, *, initialize_if_missing: bool = False) -> int:
+        return self.core.run_heavy(
+            "sync.unlock_journal", self._unlock_sync_journal,
+            passphrase, initialize_if_missing=initialize_if_missing,
+        )
+
+    def _unlock_sync_journal(self, passphrase: str, *, initialize_if_missing: bool = False) -> int:
         """Unlock the encrypted local outbox; no network transfer is started."""
         if self._sync_store is not None:
             raise RuntimeError("Journal de synchronisation déjà déverrouillé.")
@@ -1645,6 +1671,20 @@ class OrionTermuxRuntime:
 
 
     def prepare_sync_batch(
+        self, *, peer_device_id: str, peer_key_id: str, local_device_id: str,
+        requested_domains: set[str], approved_domains: set[str],
+        consent_approved_at: int, consent_expires_at: int,
+        now: int | None = None, batch_index: int = 0,
+    ):
+        return self.core.run_heavy(
+            "sync.prepare_batch", self._prepare_sync_batch,
+            peer_device_id=peer_device_id, peer_key_id=peer_key_id,
+            local_device_id=local_device_id, requested_domains=requested_domains,
+            approved_domains=approved_domains, consent_approved_at=consent_approved_at,
+            consent_expires_at=consent_expires_at, now=now, batch_index=batch_index,
+        )
+
+    def _prepare_sync_batch(
         self, *, peer_device_id: str, peer_key_id: str, local_device_id: str,
         requested_domains: set[str], approved_domains: set[str],
         consent_approved_at: int, consent_expires_at: int,
@@ -1777,6 +1817,12 @@ class OrionTermuxRuntime:
 
 
     def apply_verified_sync_message(self, message, *, explicitly_approved: bool):
+        return self.core.run_heavy(
+            "sync.apply_verified_batch", self._apply_verified_sync_message,
+            message, explicitly_approved=explicitly_approved,
+        )
+
+    def _apply_verified_sync_message(self, message, *, explicitly_approved: bool):
         """Apply one cryptographically verified batch after explicit approval.
 
         Memory application depends on the local memory repository, not on the
@@ -1789,6 +1835,11 @@ class OrionTermuxRuntime:
         )
 
     def unlock_sync_inbox(self, *, capacity: int = 256):
+        return self.core.run_heavy(
+            "sync.unlock_inbox", self._unlock_sync_inbox, capacity=capacity
+        )
+
+    def _unlock_sync_inbox(self, *, capacity: int = 256):
         """Open the encrypted receive inbox using the already-unlocked sync keyring."""
         if self._sync_keyring is None:
             raise RuntimeError("Déverrouillez d'abord le trousseau de synchronisation.")
@@ -1818,6 +1869,16 @@ class OrionTermuxRuntime:
         self, raw: bytes, *, expected_sender, verifier,
         local_device_id: str, replay_guard=None,
     ) -> str:
+        return self.core.run_heavy(
+            "sync.receive_for_approval", self._receive_sync_wire_for_approval,
+            raw, expected_sender=expected_sender, verifier=verifier,
+            local_device_id=local_device_id, replay_guard=replay_guard,
+        )
+
+    def _receive_sync_wire_for_approval(
+        self, raw: bytes, *, expected_sender, verifier,
+        local_device_id: str, replay_guard=None,
+    ) -> str:
         """Verify and persist an incoming envelope; never imports it."""
         if getattr(self, "_sync_inbox", None) is None:
             raise RuntimeError("Déverrouillez d'abord la boîte de réception.")
@@ -1842,6 +1903,16 @@ class OrionTermuxRuntime:
         return self._sync_inbox.list_pending(limit=limit)
 
     def approve_pending_sync_and_apply(
+        self, pending_id: str, *, expected_sender, verifier, local_device_id: str,
+        explicitly_approved: bool,
+    ):
+        return self.core.run_heavy(
+            "sync.approve_and_apply", self._approve_pending_sync_and_apply,
+            pending_id, expected_sender=expected_sender, verifier=verifier,
+            local_device_id=local_device_id, explicitly_approved=explicitly_approved,
+        )
+
+    def _approve_pending_sync_and_apply(
         self, pending_id: str, *, expected_sender, verifier, local_device_id: str,
         explicitly_approved: bool,
     ):
@@ -1946,6 +2017,9 @@ class OrionTermuxRuntime:
                 replay_guard.close()
 
     def rotate_sync_key(self) -> int:
+        return self.core.run_heavy("sync.rotate_key", self._rotate_sync_key)
+
+    def _rotate_sync_key(self) -> int:
         if self._sync_keyring is None:
             raise RuntimeError("Déverrouillez d'abord le journal de synchronisation.")
         return self._sync_keyring.rotate()
@@ -2028,6 +2102,14 @@ class OrionTermuxRuntime:
     def send_sync_wire_https(
         self, url: str, wire_message: bytes, *, ssl_context, timeout: float = 10.0,
     ) -> bytes:
+        return self.core.run_heavy(
+            "sync.send_https", self._send_sync_wire_https,
+            url, wire_message, ssl_context=ssl_context, timeout=timeout,
+        )
+
+    def _send_sync_wire_https(
+        self, url: str, wire_message: bytes, *, ssl_context, timeout: float = 10.0,
+    ) -> bytes:
         """Send an already-signed envelope; callers must verify the signed ACK."""
         from orion_sync_transport import OrionSyncHttpsClient
         return OrionSyncHttpsClient.post_wire(
@@ -2035,6 +2117,21 @@ class OrionTermuxRuntime:
         )
 
     def deliver_sync_batch_https(
+        self, entry_id: str, *, endpoint: str, ssl_context,
+        sender_device, expected_peer, local_device_id: str,
+        session_id: str, sequence: int, signer, verifier,
+        ack_replay_guard, now: int | None = None, timeout: float = 10.0,
+    ):
+        return self.core.run_heavy(
+            "sync.deliver_https", self._deliver_sync_batch_https,
+            entry_id, endpoint=endpoint, ssl_context=ssl_context,
+            sender_device=sender_device, expected_peer=expected_peer,
+            local_device_id=local_device_id, session_id=session_id,
+            sequence=sequence, signer=signer, verifier=verifier,
+            ack_replay_guard=ack_replay_guard, now=now, timeout=timeout,
+        )
+
+    def _deliver_sync_batch_https(
         self, entry_id: str, *, endpoint: str, ssl_context,
         sender_device, expected_peer, local_device_id: str,
         session_id: str, sequence: int, signer, verifier,
