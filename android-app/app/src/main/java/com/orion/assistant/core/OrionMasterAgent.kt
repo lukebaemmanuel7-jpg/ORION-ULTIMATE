@@ -371,14 +371,17 @@ class OrionMasterAgent(
             // their completed RESULT messages are available before its inbox is
             // read. Explicit dependencies still govern plans where HARMONIA is
             // intentionally an upstream prerequisite.
-            val ready = if (
+            val ready = (if (
                 readyCandidates.any { it.agentId == "harmonia" } &&
                 readyCandidates.any { it.agentId != "harmonia" }
             ) {
                 readyCandidates.filterNot { it.agentId == "harmonia" }
             } else {
                 readyCandidates
-            }
+            }).take(1)
+            // Select exactly one task per CORE cycle. Do not mark queued siblings
+            // RUNNING before their own turn; the next loop re-evaluates readiness
+            // against the just-persisted result of this task.
             pending.removeAll(ready.toSet())
 
             val executable = mutableListOf<Pair<OrionAgentTask, Map<String, OrionAgentTaskResult>>>()
