@@ -3,6 +3,7 @@ package com.orion.assistant
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
@@ -48,6 +49,11 @@ class TermuxRuntimeCoordinator(
         private const val MAX_AUTHORITY_BUNDLE_BYTES = 144 * 1024
         private const val MAX_AUTHORITY_ROOT_BYTES = 16 * 1024
         private const val MAX_AUTHORITY_MANIFEST_BYTES = 80 * 1024
+
+        internal fun hasUsableModelPayload(data: JSONArray?): Boolean =
+            data != null && (0 until data.length()).any { index ->
+                data.optJSONObject(index)?.optString("id")?.isNotBlank() == true
+            }
 
         internal fun isOperationalBridgePayload(
             apiVersion: String?,
@@ -120,7 +126,7 @@ class TermuxRuntimeCoordinator(
                     conversation.opt("history_enabled") is Boolean
             )
         } ?: false
-        val modelOk = model?.optJSONArray("data") != null
+        val modelOk = hasUsableModelPayload(model?.optJSONArray("data"))
         val detail = when {
             bridgeOperational && modelOk ->
                 "Bridge Termux authentifié (runtime " + authenticatedRuntimeId.take(8) + ") et modèle détecté."
