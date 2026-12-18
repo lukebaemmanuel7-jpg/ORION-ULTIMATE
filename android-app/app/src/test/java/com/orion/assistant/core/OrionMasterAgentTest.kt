@@ -5,6 +5,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class OrionMasterAgentTest {
     @Test
@@ -156,6 +160,47 @@ class OrionMasterAgentTest {
         assertEquals(1, maximumActive.get())
         assertEquals("single-heavy-task", coordinator.status()["execution"])
         assertEquals(2L, coordinator.status()["completed"])
+    }
+
+    @Test
+    fun separateMissionsShareOneSequentialExecutionCoordinator() {
+        val coordinator = OrionHeavyTaskCoordinator()
+        val active = AtomicInteger(0)
+        val maximumActive = AtomicInteger(0)
+        val start = CountDownLatch(2)
+        val specialist = OrionSpecialistAgent {
+            val now = active.incrementAndGet()
+            maximumActive.updateAndGet { current -> maxOf(current, now) }
+            try {
+                OrionAgentTaskOutcome(true, "done")
+            } finally {
+                active.decrementAndGet()
+            }
+        }
+        val first = OrionMasterAgent(
+            mapOf("agent" to specialist), executionCoordinator = coordinator
+        )
+        val second = OrionMasterAgent(
+            mapOf("agent" to specialist), executionCoordinator = coordinator
+        )
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val missions = listOf(first, second).mapIndexed { index, master ->
+                executor.submit<OrionMasterAgentResult> {
+                    start.countDown()
+                    check(start.await(2, TimeUnit.SECONDS))
+                    master.execute(
+                        "mission-$index",
+                        OrionAgentPlan(listOf(OrionAgentTask("task-$index", "agent", "work")))
+                    )
+                }
+            }
+            missions.forEach { assertTrue(it.get(5, TimeUnit.SECONDS).success) }
+            assertEquals(1, maximumActive.get())
+            assertEquals(2L, coordinator.status()["completed"])
+        } finally {
+            executor.shutdownNow()
+        }
     }
 
     @Test
