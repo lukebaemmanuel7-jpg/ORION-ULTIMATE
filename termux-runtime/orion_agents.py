@@ -1,8 +1,9 @@
-"""Encrypted specialist catalogue and bounded sequential execution engine.
+"""Encrypted specialist catalogue and bounded single-step execution engine.
 
 Sixty role profiles share one model gateway; they are not independent agents or
-model processes. CORE supplies the approved team order; this module executes
-that order and performs independent QA. Specialists cannot create subtasks.
+model processes. CORE owns team order, sequential handoffs, mission budgets and
+QA validation. This module executes one authorized role step at a time.
+Specialists cannot create subtasks or schedule other roles.
 """
 from __future__ import annotations
 
@@ -254,7 +255,7 @@ class EncryptedAgentTaskStore:
 
 
 class OrionAgentSwarm:
-    """One shared model, CORE-selected team execution and independent QA."""
+    """One shared model and encrypted executor for CORE-dispatched role steps."""
     MAX_TOTAL_CALLS = 16
     ALLOWED_READ_ONLY_SKILLS = {
         "memory.search", "web.search", "document.read_selected",
