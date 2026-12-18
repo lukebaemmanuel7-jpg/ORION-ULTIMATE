@@ -267,7 +267,8 @@ class AndroidEncryptedOrionMissionJournal(
         require(value.decisions.all { decision ->
             decision.sequence > 0 && decision.decisionId.matches(DECISION_ID) &&
                 decision.summary.isNotBlank() && decision.summary.length <= MAX_TEXT &&
-                decision.taskIds.size <= MAX_TASKS && decision.taskIds.distinct().size == decision.taskIds.size &&
+                decision.taskIds.isNotEmpty() && decision.taskIds.size <= MAX_TASKS &&
+                decision.taskIds.distinct().size == decision.taskIds.size &&
                 decision.taskIds.all { it in idSet } &&
                 decision.createdAtEpochMillis in value.createdAtEpochMillis..value.updatedAtEpochMillis
         })
