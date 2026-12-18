@@ -227,7 +227,7 @@ class EncryptedAgentTaskStore:
                     pass
                 row["status"] = "INTERRUPTED"
                 row["updated_at"] = int(time.time() * 1000)
-                row["output"] = (str(row.get("output", "")) + "\\nMission interrompue par l'arrêt du processus; aucune relance automatique.").strip()[:6000]
+                row["output"] = (str(row.get("output", "")) + "\nMission interrompue par l'arrêt du processus; aucune relance automatique.").strip()[:6000]
                 recovered += 1
             if recovered:
                 self._write(rows)
@@ -254,7 +254,7 @@ class EncryptedAgentTaskStore:
 
 
 class OrionAgentSwarm:
-    """One local model, 60 role prompts, hierarchical sequential collaboration and QA."""
+    """One shared model with CORE-selected sequential specialists and independent QA."""
     MAX_TOTAL_CALLS = 16
     ALLOWED_READ_ONLY_SKILLS = {
         "memory.search", "web.search", "document.read_selected",
@@ -311,7 +311,7 @@ class OrionAgentSwarm:
                "puis un JSON strict {\"skillId\":\"memory.search|web.search|document.read_selected|reminder.list|model.status|device.status\","
                "\"arguments\":{}}. Aucun autre outil n'est autorisé; l'autorisation existante doit être accordée. "
                "Après le résultat, fournis ta conclusion. Ne crée pas de sous-tâches et ne choisis "
-               "jamais un autre spécialiste : seul le CORE décide d'un éventuel transfert séquentiel.\\n")
+               "jamais un autre spécialiste : seul le CORE décide d'un éventuel transfert séquentiel.\n")
             + (("Contexte mémoire partagé:\n"+memory_block+"\n") if memory_block else "")
             + "\nMISSION:\n" + prompt[:5000]
         )
@@ -353,7 +353,7 @@ class OrionAgentSwarm:
         if "ORION_DELEGATION_V1" not in clean:
             return clean, []
         clean = clean.split("ORION_DELEGATION_V1", 1)[0].rstrip()
-        return clean + "\\nDemande de sous-délégation ignorée : seul le CORE coordonne les spécialistes.", []
+        return clean + "\nDemande de sous-délégation ignorée : seul le CORE coordonne les spécialistes.", []
 
     def _run_role(self, mission_id, role, title, prompt, parent_id, budget, depth):
         if budget[0] <= 0: return {"agent_id": role.id, "status":"BLOCKED", "output":"Budget d'exécution atteint."}
