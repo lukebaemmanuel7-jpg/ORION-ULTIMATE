@@ -229,7 +229,13 @@ class OrionTermuxRuntime:
         self.data_root.mkdir(parents=True, exist_ok=True, mode=0o700)
         if self.data_root.is_symlink() or not self.data_root.is_dir():
             raise ValueError("Le dossier data/ doit être un répertoire local sûr.")
-        self.model = model or LocalQwenClient()
+        raw_model = model or LocalQwenClient()
+        # The process-wide CORE owns the only model-generation adapter. Every
+        # consumer (conversation, translation, research review and agents) uses
+        # this same serialized facade instead of retaining the raw Qwen client.
+        from orion_core import OrionCore
+        self.core = OrionCore(raw_model)
+        self.model = self.core.model
         self.voice = voice or TermuxVoiceAdapter()
         self.memory_cipher = memory_cipher
         self.agent_swarm = None
@@ -579,6 +585,7 @@ class OrionTermuxRuntime:
                 "encryption": memory_encryption,
             },
             "conversation": {"history_enabled": self.conversation_history_enabled},
+            "core": self.core.status(),
             "runtime": runtime_state,
             "model_local": model_ok,
             "memory_health": memory_health,
