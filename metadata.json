@@ -1,0 +1,5 @@
+{
+  "name": "ORION-ULTIMATE",
+  "description": "Assistant personnel IA local-first avec orchestration Master Agent, mémoire structurée, recherche unifiée, commande vocale et sauvegardes chiffrées ORIONBK1.",
+  "requestFramePermissions": ["microphone"]
+}

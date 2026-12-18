@@ -1,0 +1,513 @@
+import React, { useMemo, useState } from 'react';
+import { AlertTriangle, Plus, Search, Trash2 } from 'lucide-react';
+import { OrionKnowledgeItem, OrionMemoryFact } from '../core/types';
+import { OrionModal } from '../components/OrionModal';
+
+interface MemoryViewProps {
+  memories: OrionMemoryFact[];
+  conflicts: Array<[OrionMemoryFact, OrionMemoryFact]>;
+  knowledge: OrionKnowledgeItem[];
+  history: string[];
+  onAddMemory: (subject: string, predicate: string, value: string, content: string) => void;
+  onRemoveMemory: (id: string) => void;
+  onClearMemories: () => void;
+  onRemoveKnowledge: (index: number) => void;
+  onClearKnowledge: () => void;
+  onClearHistory: () => void;
+}
+
+type ConfirmTarget = 'MEMORY' | 'KNOWLEDGE' | 'HISTORY' | null;
+
+export const MemoryView: React.FC<MemoryViewProps> = ({
+  memories,
+  conflicts,
+  knowledge,
+  history,
+  onAddMemory,
+  onRemoveMemory,
+  onClearMemories,
+  onRemoveKnowledge,
+  onClearKnowledge,
+  onClearHistory,
+}) => {
+  const [filter, setFilter] = useState('');
+  const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [subject, setSubject] = useState('Utilisateur');
+  const [predicate, setPredicate] = useState('information déclarée');
+  const [value, setValue] = useState('');
+  const [content, setContent] = useState('');
+
+  const normalizedFilter = filter.trim().toLowerCase();
+
+  const filteredMemories = useMemo(() => {
+    if (!normalizedFilter) return memories;
+    return memories.filter((m) =>
+      `${m.subject} ${m.predicate} ${m.value} ${m.content} ${m.source}`
+        .toLowerCase()
+        .includes(normalizedFilter)
+    );
+  }, [memories, normalizedFilter]);
+
+  const filteredKnowledge = useMemo(() => {
+    if (!normalizedFilter) return knowledge;
+    return knowledge.filter((k) =>
+      `${k.title} ${k.content} ${k.source ?? ''}`.toLowerCase().includes(normalizedFilter)
+    );
+  }, [knowledge, normalizedFilter]);
+
+  const filteredHistory = useMemo(() => {
+    if (!normalizedFilter) return history;
+    return history.filter((h) => h.toLowerCase().includes(normalizedFilter));
+  }, [history, normalizedFilter]);
+
+  const handleAddSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!subject.trim() || !predicate.trim() || !value.trim()) return;
+    onAddMemory(
+      subject.trim(),
+      predicate.trim(),
+      value.trim(),
+      content.trim() || value.trim()
+    );
+    setValue('');
+    setContent('');
+    setAddOpen(false);
+  };
+
+  return (
+    <div className="mx-auto w-full max-w-4xl space-y-8">
+      {/* Search & Primary Action */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative flex-1">
+          <Search
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
+            style={{ color: 'var(--orion-text-muted)' }}
+          />
+          <input
+            type="text"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="Filtrer la mémoire, les connaissances et l’historique…"
+            className="h-11 w-full rounded-xl border pl-10 pr-4 text-sm"
+            style={{
+              backgroundColor: 'var(--orion-panel)',
+              borderColor: 'var(--orion-border)',
+              color: 'var(--orion-text)',
+            }}
+          />
+        </div>
+        <button
+          type="button"
+          onClick={() => setAddOpen(true)}
+          className="flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold whitespace-nowrap"
+          style={{
+            backgroundColor: 'var(--orion-accent)',
+            color: 'var(--orion-accent-ink)',
+          }}
+        >
+          <Plus className="h-4 w-4" />
+          Ajouter un fait
+        </button>
+      </div>
+
+      {/* Contradiction Alert */}
+      {conflicts.length > 0 && (
+        <section
+          className="rounded-2xl border p-5"
+          style={{
+            backgroundColor: 'var(--orion-panel)',
+            borderColor: 'var(--orion-warning)',
+          }}
+        >
+          <div className="flex items-center gap-2 font-display text-sm font-semibold" style={{ color: 'var(--orion-warning)' }}>
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>
+              {conflicts.length} contradiction{conflicts.length > 1 ? 's' : ''} détectée
+              {conflicts.length > 1 ? 's' : ''} en mémoire
+            </span>
+          </div>
+          <ul className="mt-3 space-y-2 text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+            {conflicts.map(([a, b], idx) => (
+              <li key={idx}>
+                {a.subject} — {a.predicate} : « {a.value} » contre « {b.value} »
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* Structured User Memory */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-xl font-bold">
+            Mémoire utilisateur{' '}
+            <span className="font-mono-data text-sm font-normal opacity-60 tabular-nums">
+              ({filteredMemories.length})
+            </span>
+          </h2>
+          {memories.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setConfirmTarget('MEMORY')}
+              className="flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium"
+              style={{
+                borderColor: 'var(--orion-border)',
+                color: 'var(--orion-danger)',
+              }}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Effacer la mémoire
+            </button>
+          )}
+        </div>
+
+        {filteredMemories.length === 0 ? (
+          <div
+            className="rounded-2xl border p-6 text-sm"
+            style={{
+              backgroundColor: 'var(--orion-panel)',
+              borderColor: 'var(--orion-border)',
+              color: 'var(--orion-text-muted)',
+            }}
+          >
+            Aucune mémoire enregistrée. Utilisez « mémorise que … » dans la messagerie ou le bouton
+            « Ajouter un fait ».
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {filteredMemories.map((fact) => (
+              <article
+                key={fact.id}
+                className="flex items-start justify-between gap-4 rounded-2xl border p-5"
+                style={{
+                  backgroundColor: 'var(--orion-panel)',
+                  borderColor: 'var(--orion-border)',
+                }}
+              >
+                <div className="min-w-0 space-y-1.5">
+                  <h3
+                    className="font-display text-sm font-semibold"
+                    style={{ color: 'var(--orion-accent)' }}
+                  >
+                    {fact.subject} — {fact.predicate}
+                  </h3>
+                  <p className="text-sm leading-relaxed break-words">{fact.content}</p>
+                  <div
+                    className="text-xs tabular-nums"
+                    style={{ color: 'var(--orion-text-muted)' }}
+                  >
+                    Source : {fact.source}
+                    <span aria-hidden="true"> · </span>
+                    Confiance : {Math.round(fact.confidence * 100)} %
+                    <span aria-hidden="true"> · </span>
+                    {new Date(fact.createdAtMillis).toLocaleString('fr-FR')}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onRemoveMemory(fact.id)}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border opacity-70 hover:opacity-100"
+                  style={{ borderColor: 'var(--orion-border)' }}
+                  aria-label="Supprimer cette mémoire"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Knowledge Base */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-xl font-bold">
+            Base de connaissances{' '}
+            <span className="font-mono-data text-sm font-normal opacity-60 tabular-nums">
+              ({filteredKnowledge.length})
+            </span>
+          </h2>
+          {knowledge.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setConfirmTarget('KNOWLEDGE')}
+              className="flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium"
+              style={{
+                borderColor: 'var(--orion-border)',
+                color: 'var(--orion-danger)',
+              }}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Effacer les connaissances
+            </button>
+          )}
+        </div>
+
+        {filteredKnowledge.length === 0 ? (
+          <div
+            className="rounded-2xl border p-6 text-sm"
+            style={{
+              backgroundColor: 'var(--orion-panel)',
+              borderColor: 'var(--orion-border)',
+              color: 'var(--orion-text-muted)',
+            }}
+          >
+            Aucune connaissance enregistrée. Les documents importés et les résultats Wikipédia FR
+            pertinents apparaîtront ici.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {filteredKnowledge.map((item, idx) => (
+              <article
+                key={`${item.title}-${idx}`}
+                className="flex items-start justify-between gap-4 rounded-2xl border p-5"
+                style={{
+                  backgroundColor: 'var(--orion-panel)',
+                  borderColor: 'var(--orion-border)',
+                }}
+              >
+                <div className="min-w-0 space-y-1.5">
+                  <h3
+                    className="font-display text-sm font-semibold"
+                    style={{ color: 'var(--orion-accent)' }}
+                  >
+                    {item.title}
+                  </h3>
+                  <p className="text-sm leading-relaxed break-words">
+                    {item.content.length > 420
+                      ? `${item.content.slice(0, 420)}…`
+                      : item.content}
+                  </p>
+                  {item.source && (
+                    <div className="text-xs break-all" style={{ color: 'var(--orion-text-muted)' }}>
+                      Source :{' '}
+                      {item.source.startsWith('https://') ? (
+                        <a
+                          href={item.source}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="underline"
+                          style={{ color: 'var(--orion-accent)' }}
+                        >
+                          {item.source}
+                        </a>
+                      ) : (
+                        item.source
+                      )}
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onRemoveKnowledge(idx)}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border opacity-70 hover:opacity-100"
+                  style={{ borderColor: 'var(--orion-border)' }}
+                  aria-label="Supprimer cette connaissance"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Conversation History */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-xl font-bold">
+            Historique conversationnel{' '}
+            <span className="font-mono-data text-sm font-normal opacity-60 tabular-nums">
+              ({filteredHistory.length})
+            </span>
+          </h2>
+          {history.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setConfirmTarget('HISTORY')}
+              className="flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium"
+              style={{
+                borderColor: 'var(--orion-border)',
+                color: 'var(--orion-danger)',
+              }}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Effacer l’historique
+            </button>
+          )}
+        </div>
+
+        {filteredHistory.length === 0 ? (
+          <div
+            className="rounded-2xl border p-6 text-sm"
+            style={{
+              backgroundColor: 'var(--orion-panel)',
+              borderColor: 'var(--orion-border)',
+              color: 'var(--orion-text-muted)',
+            }}
+          >
+            Aucun message enregistré sur cet appareil.
+          </div>
+        ) : (
+          <div
+            className="divide-y rounded-2xl border"
+            style={{
+              backgroundColor: 'var(--orion-panel)',
+              borderColor: 'var(--orion-border)',
+            }}
+          >
+            {filteredHistory.slice(-40).reverse().map((msg, idx) => (
+              <div
+                key={idx}
+                className="px-5 py-3.5 text-sm leading-relaxed break-words"
+                style={{ borderColor: 'var(--orion-border)' }}
+              >
+                {msg}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Confirm Clear Modal */}
+      <OrionModal
+        open={confirmTarget !== null}
+        title={
+          confirmTarget === 'MEMORY'
+            ? 'Effacer la mémoire utilisateur ?'
+            : confirmTarget === 'KNOWLEDGE'
+              ? 'Effacer les connaissances ?'
+              : 'Effacer l’historique ?'
+        }
+        onClose={() => setConfirmTarget(null)}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setConfirmTarget(null)}
+              className="rounded-xl border px-4 py-2 text-sm font-medium"
+              style={{ borderColor: 'var(--orion-border)' }}
+            >
+              Annuler
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (confirmTarget === 'MEMORY') onClearMemories();
+                if (confirmTarget === 'KNOWLEDGE') onClearKnowledge();
+                if (confirmTarget === 'HISTORY') onClearHistory();
+                setConfirmTarget(null);
+              }}
+              className="rounded-xl px-4 py-2 text-sm font-semibold text-white"
+              style={{ backgroundColor: '#DC2626' }}
+            >
+              Effacer
+            </button>
+          </>
+        }
+      >
+        <p style={{ color: 'var(--orion-text-muted)' }}>
+          {confirmTarget === 'MEMORY'
+            ? 'Cette opération supprimera les informations mémorisées par ORION.'
+            : confirmTarget === 'KNOWLEDGE'
+              ? 'Cette opération supprimera les connaissances acquises localement.'
+              : 'Cette opération supprimera les conversations enregistrées.'}
+        </p>
+      </OrionModal>
+
+      {/* Add Fact Modal */}
+      <OrionModal
+        open={addOpen}
+        title="Ajouter un fait en mémoire"
+        onClose={() => setAddOpen(false)}
+      >
+        <form onSubmit={handleAddSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="space-y-1 text-xs">
+              <span style={{ color: 'var(--orion-text-muted)' }}>Sujet</span>
+              <input
+                type="text"
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                required
+                className="h-10 w-full rounded-lg border px-3 text-sm"
+                style={{
+                  backgroundColor: 'var(--orion-bg)',
+                  borderColor: 'var(--orion-border)',
+                  color: 'var(--orion-text)',
+                }}
+              />
+            </label>
+            <label className="space-y-1 text-xs">
+              <span style={{ color: 'var(--orion-text-muted)' }}>Prédicat</span>
+              <input
+                type="text"
+                value={predicate}
+                onChange={(e) => setPredicate(e.target.value)}
+                required
+                className="h-10 w-full rounded-lg border px-3 text-sm"
+                style={{
+                  backgroundColor: 'var(--orion-bg)',
+                  borderColor: 'var(--orion-border)',
+                  color: 'var(--orion-text)',
+                }}
+              />
+            </label>
+          </div>
+          <label className="block space-y-1 text-xs">
+            <span style={{ color: 'var(--orion-text-muted)' }}>Valeur</span>
+            <input
+              type="text"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              placeholder="Ex. : actif, désactivé, Lyon…"
+              required
+              className="h-10 w-full rounded-lg border px-3 text-sm"
+              style={{
+                backgroundColor: 'var(--orion-bg)',
+                borderColor: 'var(--orion-border)',
+                color: 'var(--orion-text)',
+              }}
+            />
+          </label>
+          <label className="block space-y-1 text-xs">
+            <span style={{ color: 'var(--orion-text-muted)' }}>Détail (optionnel)</span>
+            <textarea
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              rows={3}
+              placeholder="Texte complet conservé dans la mémoire structurée…"
+              className="w-full rounded-lg border p-3 text-sm"
+              style={{
+                backgroundColor: 'var(--orion-bg)',
+                borderColor: 'var(--orion-border)',
+                color: 'var(--orion-text)',
+              }}
+            />
+          </label>
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setAddOpen(false)}
+              className="rounded-xl border px-4 py-2 text-sm font-medium"
+              style={{ borderColor: 'var(--orion-border)' }}
+            >
+              Annuler
+            </button>
+            <button
+              type="submit"
+              className="rounded-xl px-4 py-2 text-sm font-semibold"
+              style={{
+                backgroundColor: 'var(--orion-accent)',
+                color: 'var(--orion-accent-ink)',
+              }}
+            >
+              Enregistrer
+            </button>
+          </div>
+        </form>
+      </OrionModal>
+    </div>
+  );
+};
