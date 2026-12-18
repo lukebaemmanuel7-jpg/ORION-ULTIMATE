@@ -74,6 +74,24 @@ class UniversalMemoryRepositoryTest {
         assertEquals("Android security", results.first().subject)
     }
 
+    @Test fun personalMemoryDisabledNeverReturnsPersonalRecordsEvenWhenRequested() {
+        val (memory, _) = coordinator(false)
+        memory.remember(MemoryWriteRequest(
+            MemoryDomain.PERSONAL, "profile", "Private project", "Secret project",
+            explicitlyRequested = true, nowEpochMillis = 1
+        ).copy(explicitlyRequested = true))
+        memory.remember(MemoryWriteRequest(
+            MemoryDomain.KNOWLEDGE, "general", "Public project", "Open project",
+            nowEpochMillis = 1
+        ))
+
+        val results = memory.search(
+            MemorySearchRequest("project", domains = MemoryDomain.entries.toSet(), limit = 10)
+        )
+
+        assertEquals(listOf("Public project"), results.map { it.subject })
+    }
+
     @Test fun domainsRemainIsolated() {
         val (memory, _) = coordinator()
         memory.remember(MemoryWriteRequest(MemoryDomain.PERSONAL, "profile", "A", "Private fact", explicitlyRequested = true, nowEpochMillis = 1))
