@@ -1653,11 +1653,11 @@ class OrionTermuxRuntime:
             expected_recipient_device_id=local_device_id,
             trust_store=self._peer_trust_store,
             verifier=verifier, replay_guard=replay_guard,
+            expected_batch_id=entry.entry_id,
+            expected_batch_digest=entry.batch_digest,
+            expected_session_id=expected_session_id,
+            expected_sequence=expected_sequence,
         )
-        if (ack.batch_id != entry.entry_id or ack.batch_digest != entry.batch_digest
-            or (expected_session_id is not None and ack.session_id != expected_session_id)
-            or (expected_sequence is not None and ack.sequence != expected_sequence)):
-            return False
         return self._sync_store.transition(
             entry_id, expected_states=(SyncState.IN_FLIGHT,),
             new_state=SyncState.ACKNOWLEDGED, now=now,
