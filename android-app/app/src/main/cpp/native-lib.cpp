@@ -115,6 +115,7 @@ Java_com_orion_assistant_NativeLlamaEngine_nativeGenerate(JNIEnv * env, jobject,
     std::string output;
     const int remaining = static_cast<int>(active_context_size - static_cast<uint32_t>(count));
     const int limit = std::clamp(max_tokens, 1, std::min(256, remaining));
+    bool decode_failed = false;
     for (int i = 0; i < limit; ++i) {
         const llama_token token = llama_sampler_sample(sampler, context, -1);
         llama_sampler_accept(sampler, token);
@@ -132,10 +133,17 @@ Java_com_orion_assistant_NativeLlamaEngine_nativeGenerate(JNIEnv * env, jobject,
         batch.n_tokens = 1; batch.token[0] = token;
         batch.pos[0] = count + i; batch.n_seq_id[0] = 1;
         batch.seq_id[0][0] = 0; batch.logits[0] = true;
-        if (llama_decode(context, batch) != 0 || generation_timed_out()) break;
+        const int decode_status = llama_decode(context, batch);
+        if (decode_status != 0) {
+            decode_failed = true;
+            LOGE("Native GGUF decode failed during token generation: %d", decode_status);
+            break;
+        }
+        if (generation_timed_out()) break;
     }
     llama_sampler_free(sampler);
     llama_batch_free(batch);
+    if (decode_failed) return nullptr;
     if (generation_timed_out()) {
         LOGE("Native GGUF generation exceeded the 90-second deadline");
         return nullptr;
