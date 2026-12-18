@@ -20,7 +20,13 @@ class OrionHeavyTaskCoordinator {
     fun <T> execute(name: String, operation: () -> T): T {
         val taskName = name.trim().take(80).ifBlank { "unnamed" }
         synchronized(stateLock) { waiting += 1 }
-        lock.lock()
+        try {
+            lock.lockInterruptibly()
+        } catch (interrupted: InterruptedException) {
+            synchronized(stateLock) { waiting = (waiting - 1).coerceAtLeast(0) }
+            Thread.currentThread().interrupt()
+            throw interrupted
+        }
         val previous = synchronized(stateLock) {
             waiting = (waiting - 1).coerceAtLeast(0)
             val current = activeTask
