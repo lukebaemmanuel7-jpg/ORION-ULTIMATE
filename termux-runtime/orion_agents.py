@@ -355,18 +355,21 @@ class OrionAgentSwarm:
         clean = clean.split("ORION_DELEGATION_V1", 1)[0].rstrip()
         return clean + "\nDemande de sous-délégation ignorée : seul le CORE coordonne les spécialistes.", []
 
-    def _run_role(self, mission_id, role, title, prompt, parent_id, budget, depth):
-        if budget[0] <= 0: return {"agent_id": role.id, "status":"BLOCKED", "output":"Budget d'exécution atteint."}
+    def _run_role(self, mission_id, role, title, prompt, budget):
+        """Execute one CORE-selected specialist step; never recurse or fan out."""
+        if budget[0] <= 0:
+            return {"agent_id": role.id, "status": "BLOCKED", "output": "Budget d'exécution atteint."}
         budget[0] -= 1
-        task = self._new_task(mission_id, role, title, prompt, parent_id)
-        task["status"] = "RUNNING"; self._persist(task)
+        task = self._new_task(mission_id, role, title, prompt)
+        task["status"] = "RUNNING"
+        self._persist(task)
         try:
             raw = self._call_agent(role, prompt)
             output, tool_request = self._tool_request(raw, role)
             if tool_request is not None:
                 skill_id, arguments = tool_request
                 if self.skill_executor is None:
-                    output += "\nOutil refusé: aucun adaptateur CORE n'est raccordé."
+                    output += "\\nOutil refusé: aucun adaptateur CORE n'est raccordé."
                 else:
                     try:
                         tool_result = self.skill_executor(skill_id, arguments)
@@ -377,34 +380,29 @@ class OrionAgentSwarm:
                     if tool_status == "completed" and budget[0] > 0:
                         budget[0] -= 1
                         follow_up = (
-                            "Résultat de l'outil autorisé " + skill_id + " (" + tool_status + "):\n"
-                            + tool_message + "\n\nReprends la mission avec ce résultat. "
+                            "Résultat de l'outil autorisé " + skill_id + " (" + tool_status + "):\\n"
+                            + tool_message + "\\n\\nReprends la mission avec ce résultat. "
                             "Ne prétends pas avoir utilisé d'autres outils."
                         )
-                        output = self._call_agent(role, prompt[:3000] + "\n\n" + follow_up)
+                        output = self._call_agent(role, prompt[:3000] + "\\n\\n" + follow_up)
                     else:
-                        output += "\nRésultat outil " + skill_id + " (" + tool_status + "): " + tool_message
-            output, children = self._delegation(output, role)
-            child_results = []
-            if children:
-                if depth >= self.MAX_DEPTH or budget[0] < len(children) + 1:
-                    output += "\nDélégation refusée: limite de profondeur ou de budget atteinte."
-                else:
-                    for child_role, child_title, child_prompt in children:
-                        child_results.append(self._run_role(mission_id, child_role, child_title, child_prompt, task["id"], budget, depth+1))
-                    synthesis = "Synthétise le travail des agents subordonnés. Ne masque aucun désaccord ni aucune limite.\n"
-                    synthesis += "Mission initiale:\n"+prompt[:2500]+"\n"
-                    synthesis += "\n".join(f"Agent {r['agent_id']} ({r['status']}):\n{r['output'][:1800]}" for r in child_results)
-                    budget[0] -= 1
-                    output = self._call_agent(role, synthesis)
-            final_status = "PARTIAL" if any(child.get("status") != "COMPLETED" for child in child_results) else "COMPLETED"
-            task["status"] = final_status; task["output"] = output[:6000]
+                        output += "\\nRésultat outil " + skill_id + " (" + tool_status + "): " + tool_message
+            output, _ = self._delegation(output, role)
+            task["status"] = "COMPLETED"
+            task["output"] = output[:6000]
             self._persist(task)
-            return {"agent_id":role.id,"status":final_status,"output":output[:6000],"children":child_results,"task_id":task["id"]}
+            return {
+                "agent_id": role.id,
+                "status": "COMPLETED",
+                "output": output[:6000],
+                "children": [],
+                "task_id": task["id"],
+            }
         except Exception as exc:
-            task["status"] = "FAILED"; task["output"] = f"{type(exc).__name__}: {str(exc)[:300]}"
+            task["status"] = "FAILED"
+            task["output"] = f"{type(exc).__name__}: {str(exc)[:300]}"
             self._persist(task)
-            return {"agent_id":role.id,"status":"FAILED","output":task["output"],"task_id":task["id"]}
+            return {"agent_id": role.id, "status": "FAILED", "output": task["output"], "task_id": task["id"]}
 
     def run_mission(self, prompt, team_ids=None):
         clean = str(prompt).strip()
@@ -431,7 +429,7 @@ class OrionAgentSwarm:
             results.append(self._run_role(
                 mission_id, role,
                 f"Mission {TEAMS[[t.id for t in TEAMS].index(team_id)].name}",
-                team_prompt, None, budget, 0
+                team_prompt, budget
             ))
         summary = "\n\n".join(f"Équipe {r['agent_id']} — {r['status']}:\n{r['output'][:2500]}" for r in results)
         qa_role=ROLES["qa.core"]
@@ -439,7 +437,7 @@ class OrionAgentSwarm:
                    "Examine le livrable ci-dessous. Ne prétends pas avoir exécuté des tests ou vérifié des fichiers. "
                    "Retourne un verdict PASS, NEEDS_WORK ou BLOCKED, avec constats vérifiables et limites.\n\n"
                    + summary[:9000])
-        qa=self._run_role(mission_id,qa_role,"QA indépendante",qa_prompt,None,budget,0)
+        qa=self._run_role(mission_id,qa_role,"QA indépendante",qa_prompt,budget)
         verdict = "INVALID"
         findings = ["Le rapport QA ne respecte pas le protocole structuré."]
         if qa["status"] == "COMPLETED" and "ORION_QA_VERDICT_V1" in qa["output"]:
