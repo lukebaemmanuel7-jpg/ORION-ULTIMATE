@@ -235,6 +235,15 @@ class OrionMemoryCapabilitiesTest {
         assertEquals(OrionCapabilityStatus.SUCCESS, result.status)
         assertEquals("0", result.data["count"])
 
+        val knowledgeResult = registry.execute(
+            OrionCapabilityRequest(
+                OrionMemoryCapabilities.SEARCH_ID,
+                mapOf("query" to "science")
+            )
+        )
+        assertEquals(OrionCapabilityStatus.SUCCESS, knowledgeResult.status)
+        assertEquals("0", knowledgeResult.data["count"])
+
         val personalResult = registry.execute(
             OrionCapabilityRequest(
                 OrionMemoryCapabilities.SEARCH_ID,
