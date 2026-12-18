@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import stat
 import struct
 import tempfile
 import time
@@ -521,9 +522,27 @@ class OrionMemoryEncryption:
                 continue
             for path in directory.glob("*.ormem"):
                 try:
-                    if path.is_symlink() or not path.is_file():
-                        raise ValueError("unsafe")
-                    raw = path.read_bytes()
+                    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+                    fd = os.open(path, flags)
+                    try:
+                        metadata = os.fstat(fd)
+                        if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > MAX_ENVELOPE_BYTES:
+                            raise ValueError("unsafe or oversized")
+                        chunks = []
+                        total = 0
+                        while True:
+                            block = os.read(fd, min(16 * 1024, MAX_ENVELOPE_BYTES + 1 - total))
+                            if not block:
+                                break
+                            chunks.append(block)
+                            total += len(block)
+                            if total > MAX_ENVELOPE_BYTES:
+                                raise ValueError("oversized")
+                        if total != metadata.st_size:
+                            raise ValueError("record changed while reading")
+                        raw = b"".join(chunks)
+                    finally:
+                        os.close(fd)
                     if raw.startswith(MAGIC):
                         decode_record(self.decrypt_blob(raw))
                         encrypted += 1
