@@ -484,7 +484,9 @@ class OrionTermuxRuntime:
         }
 
     def status(self) -> dict:
-        return self.core.run_heavy("runtime.status", self._status)
+        result = self.core.run_heavy("runtime.status", self._status)
+        result["core"] = self.core.status()
+        return result
 
     def _status(self) -> dict:
         try:
@@ -588,7 +590,6 @@ class OrionTermuxRuntime:
                 "encryption": memory_encryption,
             },
             "conversation": {"history_enabled": self.conversation_history_enabled},
-            "core": self.core.status(),
             "runtime": runtime_state,
             "model_local": model_ok,
             "memory_health": memory_health,
