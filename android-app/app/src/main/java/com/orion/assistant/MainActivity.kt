@@ -48,6 +48,7 @@ import com.orion.assistant.core.OrionModelRouterDiagnosticsCapability
 import com.orion.assistant.core.OrionKnowledgeCapabilities
 import com.orion.assistant.core.OrionMemoryCapabilities
 import com.orion.assistant.core.UniversalMemoryCoordinator
+import com.orion.assistant.core.MemoryDomain
 import com.orion.assistant.core.OrionOfficeDocumentParser
 import com.orion.assistant.core.OrionMasterAgent
 import com.orion.assistant.core.OrionBuiltInSpecialists
@@ -2805,7 +2806,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         createBase("MÉMOIRE")
 
         addTitle("MÉMOIRE UTILISATEUR")
-        val memories = structuredMemoryRepository.snapshot().map { fact ->
+        val memories = structuredMemoryRepository.snapshot(MemoryDomain.PERSONAL).map { fact ->
             OrionKnowledgeItem(
                 title = "${fact.subject} — ${fact.predicate}",
                 content = fact.content,
@@ -2825,7 +2826,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .setMessage("Cette opération supprimera les informations mémorisées par ORION.")
                         .setNegativeButton("Annuler", null)
                         .setPositiveButton("Effacer") { _, _ ->
-                            structuredMemoryRepository.clear()
+                            val removed = structuredMemoryRepository.deleteDomain(MemoryDomain.PERSONAL)
+                            val failure = structuredMemoryRepository.lastPersistenceFailure
+                            val message = when {
+                                failure != null -> "Suppression impossible : le journal chiffré n'a pas été modifié."
+                                removed > 0 -> "$removed mémoire(s) personnelle(s) supprimée(s). Les anciennes entrées non classifiées sont conservées pour examen."
+                                else -> "Aucune mémoire personnelle classifiée à supprimer. Les anciennes entrées non classifiées sont conservées."
+                            }
+                            Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
                             showMemory()
                         }
                         .show()
