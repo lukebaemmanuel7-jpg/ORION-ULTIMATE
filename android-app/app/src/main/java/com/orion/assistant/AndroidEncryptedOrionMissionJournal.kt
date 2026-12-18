@@ -25,16 +25,26 @@ class AndroidEncryptedOrionMissionJournal(
                 validateCheckpoint(checkpoint)
                 val json = encode(checkpoint)
                 require(json.length <= MAX_RECORD_CHARS)
+                // The encrypted mission snapshot is the source of truth. The index
+                // is recoverable metadata: an index read/write failure must not turn
+                // an already durable mission record into a reported save failure.
                 missionPreferences(checkpoint.missionId).putString(RECORD_KEY, json)
                 val index = indexPreferences()
-                val indexedIds = index.getString(INDEX_KEY).orEmpty()
+                val indexedIds = runCatching { index.getString(INDEX_KEY).orEmpty() }
+                    .getOrDefault("")
                     .split(',').filter { validId(it) }.distinct()
                 if (checkpoint.missionId !in indexedIds) {
                     val allIds = indexedIds + checkpoint.missionId
                     val retained = allIds.takeLast(MAX_MISSIONS)
-                    index.putString(INDEX_KEY, retained.joinToString(","))
-                    allIds.dropLast(MAX_MISSIONS).forEach { evicted ->
-                        File(directory, "mission-$evicted.enc").delete()
+                    val indexWritten = runCatching {
+                        index.putString(INDEX_KEY, retained.joinToString(","))
+                        true
+                    }.getOrDefault(false)
+                    // Eviction is safe only after the replacement index is durable.
+                    if (indexWritten) {
+                        allIds.dropLast(MAX_MISSIONS).forEach { evicted ->
+                            File(directory, "mission-$evicted.enc").delete()
+                        }
                     }
                 }
                 true
