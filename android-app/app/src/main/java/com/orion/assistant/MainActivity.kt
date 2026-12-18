@@ -3211,7 +3211,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 dialog.dismiss()
                                 runtimeExecutor.execute {
                                     val resumed = agentRuntime.taskStore.resumeSuspended(task.id, prompt)
-                                    if (resumed) OrionAgentWorkScheduler.schedule(applicationContext)
+                                    if (resumed) {
+                                        (application as? OrionApplication)
+                                            ?.reconcileCompletedTaskMemoryProjections()
+                                        OrionAgentWorkScheduler.schedule(applicationContext)
+                                    }
                                     runOnUiThread {
                                         if (!isFinishing && !isDestroyed) {
                                             Toast.makeText(
