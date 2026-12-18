@@ -39,7 +39,7 @@ Les tests associés à FIX-01..FIX-14 ont été ajoutés historiquement, mais ne
 | ID | Priorité | Domaine | Point à solder | État |
 |---|---:|---|---|---|
 | OPEN-01 | P0 | CORE | OrionCore.respond() crée encore un OrionMasterAgent temporaire pour certains plans au lieu de réutiliser l'orchestrateur configuré; vérifier cycle de vie et dépendances | À corriger |
-| OPEN-02 | P0 | Validation CORE | Fallback de spécialiste appelant directement modelGateway.generate(); supprimer tout chemin contournant l'assemblage/validation finale CORE | À corriger |
+| OPEN-02 | P0 | Validation CORE | Fallback SESHAT direct retiré : la réponse générale repasse par le Master Agent configuré et son contrôle de tâche; test de non-régression ajouté, exécution en attente | Relu et raccordé |
 | OPEN-03 | P0 | Autorité | Vérifier l'authenticité de l'identité appelante et l'émission des contextes scoped; viser un contexte d'exécution émis par CORE | À corriger |
 | OPEN-04 | P1 | Collaboration | Vérifier pull/consommation, TTL, nettoyage, audit, synchronisation et fin de mission; aucune donnée obsolète ne doit survivre | À corriger |
 | OPEN-05 | P1 | Collaboration | Revoir la règle HARMONIA et l'autorisation du résultat final; autorisation exclusivement dérivée du plan CORE | À corriger |
