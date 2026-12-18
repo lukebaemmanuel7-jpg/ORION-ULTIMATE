@@ -97,6 +97,19 @@ fun OrionMissionCheckpoint.withCoreDecision(
 /** Storage port. Implementations must persist atomically and reject malformed/oversized records. */
 interface OrionMissionJournal {
     fun save(checkpoint: OrionMissionCheckpoint): Boolean
+
+    /**
+     * Persist a CORE decision and all tasks it authorizes as one checkpoint snapshot.
+     * The caller must not dispatch any added task unless this returns true.
+     */
+    fun saveCoreTransition(
+        current: OrionMissionCheckpoint,
+        decision: OrionMissionDecisionCheckpoint,
+        newTasks: List<OrionMissionTaskCheckpoint>,
+        updatedAtEpochMillis: Long
+    ): Boolean = runCatching {
+        save(current.withCoreDecision(decision, newTasks, updatedAtEpochMillis))
+    }.getOrDefault(false)
     fun load(missionId: String): OrionMissionCheckpoint?
     fun list(limit: Int = 20): List<OrionMissionCheckpoint>
     fun delete(missionId: String): Boolean
