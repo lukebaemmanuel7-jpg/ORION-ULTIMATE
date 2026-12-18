@@ -149,7 +149,7 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 def execute_qa_step(self, mission_id, title, prompt, budget):
                     return {
                         "agent_id": "qa.core", "status": "COMPLETED",
-                        "output": "ORION_QA_VERDICT_V1\\n" + json.dumps({"verdict": "PASS", "findings": []}),
+                        "output": "ORION_QA_VERDICT_V1\n" + json.dumps({"verdict": "PASS", "findings": []}),
                     }
             executor = Executor()
             runtime.agent_swarm = executor
