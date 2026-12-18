@@ -58,6 +58,35 @@ class OrionMissionJournalTest {
     }
 
     @Test
+    fun coreDecisionMustReferenceEveryNewlyAuthorizedTask() {
+        val now = 1_500L
+        val before = runningCheckpoint(now)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            before.withCoreDecision(
+                decision = OrionMissionDecisionCheckpoint(
+                    sequence = 1,
+                    decisionId = "misbound_decision",
+                    summary = "Decision does not identify the task it authorizes",
+                    taskIds = listOf("initial"),
+                    createdAtEpochMillis = now + 1
+                ),
+                newTasks = listOf(
+                    OrionMissionTaskCheckpoint(
+                        taskId = "lookup",
+                        agentId = "seshat",
+                        state = OrionMissionTaskState.PENDING,
+                        updatedAtEpochMillis = now + 1,
+                        instruction = "Find supporting knowledge",
+                        dependsOn = setOf("initial")
+                    )
+                ),
+                updatedAtEpochMillis = now + 1
+            )
+        }
+    }
+
+    @Test
     fun coreDecisionRejectsCyclicTaskBeforeAnyCheckpointCanBeSaved() {
         val now = 2_000L
         val before = runningCheckpoint(now)
