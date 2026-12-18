@@ -79,11 +79,20 @@ class PortableMemorySearchIndexStore(rootDirectory: Path) {
      * Candidate IDs for AND-style token matching. Empty result is not proof that
      * no memory exists unless sourceDigest has first been compared with live records.
      */
-    fun candidateIds(query: String, limit: Int = 100): List<String> {
-        if (limit !in 1..10_000) return emptyList()
+    /**
+     * Returns null when the index is absent, corrupt or stale. An empty list
+     * is returned only after the caller-provided live-record digest matches.
+     */
+    fun candidateIds(
+        query: String,
+        expectedSourceDigest: String,
+        limit: Int = 100
+    ): List<String>? {
+        if (limit !in 1..10_000 || !HASH_PATTERN.matches(expectedSourceDigest)) return null
+        val snapshot = load() ?: return null
+        if (snapshot.sourceDigest != expectedSourceDigest) return null
         val tokens = tokenize(query).distinct()
         if (tokens.isEmpty()) return emptyList()
-        val snapshot = load() ?: return emptyList()
         val lists = tokens.map { snapshot.postings[it] ?: return emptyList() }
         return lists.drop(1).fold(lists.first().toSet()) { acc, next -> acc intersect next }
             .sorted().take(limit)
@@ -222,7 +231,7 @@ class PortableMemorySearchIndexStore(rootDirectory: Path) {
     private fun tokenize(value: String): List<String> {
         val normalized = Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
             .replace(Regex("\\p{Mn}+"), "")
-        return normalized.split(Regex("[^a-z0-9]+"))
+        return normalized.split(Regex("[^\\p{L}\\p{N}]+"))
             .filter { it.length >= 2 && it.length <= 64 }.distinct()
     }
 
@@ -237,6 +246,6 @@ class PortableMemorySearchIndexStore(rootDirectory: Path) {
         private const val MAX_INDEX_BYTES = 64 * 1024 * 1024
         private val ID_PATTERN = Regex("[a-f0-9]{32}")
         private val HASH_PATTERN = Regex("[a-f0-9]{64}")
-        private val TOKEN_PATTERN = Regex("[a-z0-9]{2,64}")
+        private val TOKEN_PATTERN = Regex("[\\p{L}\\p{N}]{2,64}")
     }
 }
