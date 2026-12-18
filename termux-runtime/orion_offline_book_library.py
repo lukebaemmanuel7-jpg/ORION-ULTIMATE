@@ -91,7 +91,10 @@ class OrionOfflineBookLibrary:
     def _read_manifest(self):
         raw = self.manifest_path.read_text(encoding="utf-8")
         data = json.loads(raw)
-        if data.get("schema") != "ORION-OFFLINE-BOOKS-V1" or not isinstance(data.get("books"), list):
+        books = data.get("books") if isinstance(data, dict) else None
+        if (data.get("schema") != "ORION-OFFLINE-BOOKS-V1"
+                or not isinstance(books, list) or len(books) > 20_000
+                or any(not isinstance(item, dict) for item in books)):
             raise ValueError("Catalogue de livres invalide.")
         return data
 
@@ -192,20 +195,52 @@ class OrionOfflineBookLibrary:
             raise ValueError("Titre, auteur, source et licence sont obligatoires.")
         self._validate_book(raw, filename)
         digest = hashlib.sha256(raw).hexdigest()
+        manifest_before = self.manifest_path.read_bytes()
+        manifest = self._read_manifest()
+        sidecar = self.library.metadata / f"{digest}.json"
+        sidecar_existed = sidecar.exists()
         imported = self.library.import_knowledge_bytes(
             filename, raw, category="books", provenance="user_approved_offline_book"
         )
-        manifest = self._read_manifest()
-        if not any(item.get("sha256") == digest for item in manifest["books"]):
-            manifest["books"].append({
-                "title": str(title)[:240], "author": str(author)[:160],
-                "subject": subject, "discipline_group": REQUIRED_DISCIPLINES[subject],
-                "source_url": str(source_url)[:2048], "license": str(license_name)[:160],
-                "sha256": digest, "size_bytes": len(raw),
-                "local_path": imported["path"], "format": Path(filename).suffix[1:].lower(),
-                "verified": True, "offline_available": True,
-            })
+        entry = {
+            "title": str(title)[:240], "author": str(author)[:160],
+            "subject": subject, "discipline_group": REQUIRED_DISCIPLINES[subject],
+            "source_url": str(source_url)[:2048], "license": str(license_name)[:160],
+            "sha256": digest, "size_bytes": len(raw),
+            "local_path": imported["path"], "format": Path(filename).suffix[1:].lower(),
+            "verified": True, "offline_available": True,
+        }
+        manifest["books"] = [
+            item for item in manifest["books"] if item.get("sha256") != digest
+        ] + [entry]
+        try:
             self._write_manifest(manifest)
+        except Exception as failure:
+            rollback_errors = []
+            try:
+                self.library._atomic_write(self.manifest_path, manifest_before)
+            except Exception as rollback_error:
+                rollback_errors.append(type(rollback_error).__name__)
+            if not imported.get("duplicate", False):
+                document = Path(imported["path"])
+                try:
+                    if (document.is_file() and not document.is_symlink()
+                            and document.resolve(strict=True).is_relative_to(self.books_dir.resolve())):
+                        document.unlink()
+                except Exception as rollback_error:
+                    rollback_errors.append(type(rollback_error).__name__)
+            if not sidecar_existed:
+                try:
+                    if sidecar.is_file() and not sidecar.is_symlink():
+                        sidecar.unlink()
+                except Exception as rollback_error:
+                    rollback_errors.append(type(rollback_error).__name__)
+            if rollback_errors:
+                raise RuntimeError(
+                    "Import de livre échoué et rollback incomplet : "
+                    + ", ".join(rollback_errors[:8])
+                ) from failure
+            raise
         return {**imported, "subject": subject, "verified": True, "offline_available": True}
 
     def download_book(self, *, url: str, allowed_domains: tuple[str, ...],
