@@ -44,7 +44,13 @@ object OrionMemoryCapabilities {
             val limit = arguments["limit"]?.toIntOrNull() ?: 5
             require(limit in 1..maxResults) { "Limite de résultats mémoire invalide." }
             val universalHits = universalCoordinator?.search(
-                MemorySearchRequest(query = query, limit = limit)
+                // The generic memory capability is the personal-memory surface. Other
+                // domains require dedicated, explicitly scoped capabilities.
+                MemorySearchRequest(
+                    query = query,
+                    domains = setOf(MemoryDomain.PERSONAL),
+                    limit = limit
+                )
             )
             val hits = if (universalHits != null) {
                 universalHits.map { OrionKnowledgeItem(
