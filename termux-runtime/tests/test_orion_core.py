@@ -275,6 +275,10 @@ class OrionCoreSpecialistDispatchTests(unittest.TestCase):
         self.assertEqual(["mind-01", "connect-01"], executor.calls[0][1])
         with self.assertRaises(ValueError):
             core.run_specialist_mission("Mission invalide.", executor, team_ids=["unknown-team"])
+        with self.assertRaises(ValueError):
+            core.run_specialist_mission("Mission invalide.", executor, team_ids="core-01")
+        with self.assertRaises(ValueError):
+            core.run_specialist_mission("Mission invalide.", executor, team_ids=["core-01", 7])
 
     def test_core_refuses_invalid_specialist_executor(self):
         with self.assertRaises(TypeError):
