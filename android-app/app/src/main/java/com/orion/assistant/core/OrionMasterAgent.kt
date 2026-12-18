@@ -102,7 +102,7 @@ class OrionMasterAgent(
     specialists: Map<String, OrionSpecialistAgent>,
     private val maxTasks: Int = 32,
     private val maxAttempts: Int = 2,
-    private val maxParallelism: Int = 3,
+    maxParallelism: Int = 1,
     private val maxInstructionCharacters: Int = 8_192,
     private val maxResultCharacters: Int = 16_384,
     private val maxTaskDurationMillis: Long = 30_000L,
@@ -117,6 +117,8 @@ class OrionMasterAgent(
     init {
         require(maxTasks > 0)
         require(maxAttempts in 1..5)
+        // Kept as a source-compatible constructor argument. ORION intentionally
+        // executes one specialist at a time; parallelism is not an operational mode.
         require(maxParallelism in 1..8)
         require(maxInstructionCharacters > 0)
         require(maxResultCharacters > 0)
@@ -124,6 +126,7 @@ class OrionMasterAgent(
         require(maxPlanDurationMillis in 1_000L..600_000L)
     }
 
+    @Synchronized
     fun execute(
         originalRequest: String,
         plan: OrionAgentPlan,
@@ -386,7 +389,9 @@ class OrionMasterAgent(
                     ) maxOf(stored.attempts, 1) else stored.attempts
                 } ?: 0)
             }
-            val pool = Executors.newFixedThreadPool(minOf(maxParallelism, executable.size))
+            // One worker preserves deterministic sequential hand-offs and bounds
+            // CPU/RAM pressure on low-memory Android devices.
+            val pool = Executors.newSingleThreadExecutor()
             try {
                 val futures = executable.map { (task, dependencies) ->
                     pool.submit(Callable {
