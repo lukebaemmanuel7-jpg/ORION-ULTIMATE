@@ -89,13 +89,25 @@ class OrionOfflineBookLibrary:
             self._write_manifest({"schema": "ORION-OFFLINE-BOOKS-V1", "books": []})
 
     def _read_manifest(self):
-        raw = self.manifest_path.read_text(encoding="utf-8")
-        data = json.loads(raw)
-        books = data.get("books") if isinstance(data, dict) else None
-        if (data.get("schema") != "ORION-OFFLINE-BOOKS-V1"
-                or not isinstance(books, list) or len(books) > 20_000
-                or any(not isinstance(item, dict) for item in books)):
+        if self.manifest_path.is_symlink() or not self.manifest_path.is_file():
+            raise ValueError("Catalogue de livres non régulier.")
+        raw = self.library._read_regular_file(self.manifest_path, 16 * 1024 * 1024)
+        data = json.loads(raw.decode("utf-8"))
+        if not isinstance(data, dict):
             raise ValueError("Catalogue de livres invalide.")
+        books = data.get("books")
+        if (data.get("schema") != "ORION-OFFLINE-BOOKS-V1"
+                or not isinstance(books, list) or len(books) > 20_000):
+            raise ValueError("Catalogue de livres invalide.")
+        for item in books:
+            if (not isinstance(item, dict)
+                    or item.get("subject") not in REQUIRED_DISCIPLINES
+                    or not isinstance(item.get("sha256"), str)
+                    or not re.fullmatch(r"[a-f0-9]{64}", item["sha256"])
+                    or not isinstance(item.get("local_path"), str)
+                    or type(item.get("size_bytes")) is not int
+                    or not 0 <= item["size_bytes"] <= MAX_BOOK_BYTES):
+                raise ValueError("Entrée de catalogue de livres invalide.")
         return data
 
     def _write_manifest(self, data):
