@@ -2,7 +2,6 @@ package com.orion.assistant.core
 
 import java.io.InputStream
 import java.nio.channels.FileChannel
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
@@ -523,11 +522,10 @@ class PortableDataFileSystemStore private constructor(
     }
 
     private fun move(source: Path, destination: Path) {
-        try {
-            Files.move(source, destination, StandardCopyOption.ATOMIC_MOVE)
-        } catch (_: AtomicMoveNotSupportedException) {
-            Files.move(source, destination)
-        }
+        // This store's recovery protocol depends on rename atomicity. A copy/delete
+        // fallback can expose partial files after a crash, so unsupported atomic
+        // moves fail closed and leave the journal/session available for recovery.
+        Files.move(source, destination, StandardCopyOption.ATOMIC_MOVE)
     }
 
     private fun deleteTree(path: Path) {
