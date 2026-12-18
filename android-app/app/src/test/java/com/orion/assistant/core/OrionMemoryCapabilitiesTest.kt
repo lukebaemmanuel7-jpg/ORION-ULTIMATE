@@ -77,6 +77,64 @@ class OrionMemoryCapabilitiesTest {
     }
 
     @Test
+    fun personalMemoryDisabledExcludesPersonalDomainFromUniversalSearch() {
+        val store = MemoryStore()
+        val source = InMemoryUniversalMemoryRepository()
+        val universal = UniversalMemoryCoordinator(source) { true }
+        universal.remember(
+            MemoryWriteRequest(
+                domain = MemoryDomain.PERSONAL, category = "fact",
+                subject = "Private project", content = "Secret project code",
+                source = "orion://personal", explicitlyRequested = true, nowEpochMillis = 1_000L
+            )
+        )
+        universal.remember(
+            MemoryWriteRequest(
+                domain = MemoryDomain.KNOWLEDGE, category = "notes",
+                subject = "Public project", content = "Open project overview",
+                source = "orion://knowledge", nowEpochMillis = 1_000L
+            )
+        )
+        val registry = OrionCapabilityRegistry(
+            auditSink = OrionCapabilityAuditSink { true },
+            permissionChecker = OrionCapabilityPermissionChecker { true }
+        )
+        OrionMemoryCapabilities.register(
+            registry, store, store,
+            universalCoordinator = universal,
+            personalMemoryEnabled = { false }
+        )
+
+        val result = registry.execute(
+            OrionCapabilityRequest(
+                OrionMemoryCapabilities.SEARCH_ID,
+                mapOf("query" to "project", "limit" to "5")
+            )
+        )
+
+        assertEquals(OrionCapabilityStatus.SUCCESS, result.status)
+        assertEquals("1", result.data["count"])
+        assertTrue(result.data["item_0_title"].orEmpty().contains("Public project"))
+        assertFalse(result.data.values.any { it.contains("Private project") || it.contains("Secret project code") })
+    }
+
+    @Test
+    fun legacyMemorySearchFailsClosedWhenPersonalDomainCannotBeFiltered() {
+        val store = MemoryStore().apply {
+            hits += OrionKnowledgeItem("Private project", "Secret project code", "memory://private")
+        }
+        val registry = registry(store, personalMemoryEnabled = { false })
+        val result = registry.execute(
+            OrionCapabilityRequest(
+                OrionMemoryCapabilities.SEARCH_ID,
+                mapOf("query" to "project")
+            )
+        )
+        assertEquals(OrionCapabilityStatus.SUCCESS, result.status)
+        assertEquals("0", result.data["count"])
+    }
+
+    @Test
     fun memoryWriteRequiresConfirmationAndReportsNewFact() {
         val store = MemoryStore()
         val authority = OrionActionConfirmationAuthority()
