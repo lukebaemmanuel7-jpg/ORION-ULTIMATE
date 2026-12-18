@@ -20,7 +20,8 @@ object OrionAgentTaskMemoryProjection {
             task.createdAtEpochMillis <= 0L ||
             task.updatedAtEpochMillis < task.createdAtEpochMillis ||
             task.id.isBlank() || task.id.length > 128 ||
-            task.teamId.isBlank() || task.agentId.isBlank()
+            task.teamId.isBlank() || task.agentId.isBlank() ||
+            task.teamId == "qa-01" || task.agentId == "qa.core"
         ) return null
 
         // Include the durable task identity in the subject so two different
