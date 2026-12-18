@@ -1,9 +1,8 @@
-"""Encrypted specialist catalogue with bounded sequential mission execution.
+"""Encrypted specialist catalogue and bounded sequential execution engine.
 
 Sixty role profiles share one model gateway; they are not independent agents or
-model processes. The legacy scheduler remains here during the CORE migration.
-A specialist cannot spawn subtasks or choose another specialist; QA remains an
-independent final review.
+model processes. CORE supplies the approved team order; this module executes
+that order and performs independent QA. Specialists cannot create subtasks.
 """
 from __future__ import annotations
 
@@ -255,7 +254,7 @@ class EncryptedAgentTaskStore:
 
 
 class OrionAgentSwarm:
-    """One shared model, legacy sequential scheduler and independent QA."""
+    """One shared model, CORE-selected team execution and independent QA."""
     MAX_TOTAL_CALLS = 16
     ALLOWED_READ_ONLY_SKILLS = {
         "memory.search", "web.search", "document.read_selected",
@@ -275,7 +274,7 @@ class OrionAgentSwarm:
         rows = self.store.snapshot()
         return {"teams": len(TEAMS), "declared_agents": len(ROLES), "model_bindings": 1,
                 "model_provider": "shared-local-qwen", "execution": "sequential-no-self-delegation",
-                "collaboration": "core-selected-team-plan-legacy-sequential-executor", "persistent_journal": "encrypted-aes-gcm",
+                "collaboration": "core-selected-team-plan-sequential-executor", "persistent_journal": "encrypted-aes-gcm",
                 "read_only_tools": sorted(self.ALLOWED_READ_ONLY_SKILLS),
                 "pending_tasks": sum(r["status"] in ("QUEUED","RUNNING") for r in rows),
                 "completed_tasks": sum(r["status"] == "COMPLETED" for r in rows),
