@@ -2,8 +2,10 @@ package com.orion.assistant.core
 
 import java.net.URI
 import java.util.LinkedHashMap
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Callable
-import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 /**
@@ -21,9 +23,14 @@ class OrionUnifiedSearchEngine(
 
     private data class CacheEntry(val storedAt: Long, val results: List<OrionKnowledgeItem>)
 
-    private val executor = Executors.newFixedThreadPool(providers.size.coerceAtLeast(1)) { task ->
-        Thread(task, "orion-unified-search").apply { isDaemon = true }
-    }
+    // Provider work is deliberately serialized and queue-bounded. Search fan-out
+    // must not create parallel network workloads or an unbounded executor backlog.
+    private val executor = ThreadPoolExecutor(
+        1, 1, 0L, TimeUnit.MILLISECONDS,
+        ArrayBlockingQueue(32),
+        { task -> Thread(task, "orion-unified-search").apply { isDaemon = true } },
+        ThreadPoolExecutor.AbortPolicy()
+    )
     private val cache = LinkedHashMap<String, CacheEntry>(16, 0.75f, true)
 
     init {
@@ -35,17 +42,21 @@ class OrionUnifiedSearchEngine(
 
     override fun search(query: String, limit: Int): List<OrionKnowledgeItem> {
         val normalized = query.trim().replace(Regex("\\s+"), " ")
-        if (normalized.isEmpty() || limit <= 0 || providers.isEmpty()) return emptyList()
+        if (normalized.isEmpty() || normalized.length > 2_048 || limit <= 0 || providers.isEmpty()) return emptyList()
         val boundedLimit = limit.coerceAtMost(maxResults)
         val key = normalized.lowercase()
         cached(key)?.let { return it.take(boundedLimit) }
 
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis)
-        val futures = providers.map { provider ->
-            executor.submit(Callable {
-                runCatching { provider.search(normalized, boundedLimit) }
-                    .getOrDefault(emptyList())
-            })
+        val futures = providers.mapNotNull { provider ->
+            try {
+                executor.submit(Callable {
+                    runCatching { provider.search(normalized, boundedLimit) }
+                        .getOrDefault(emptyList())
+                })
+            } catch (_: RejectedExecutionException) {
+                null
+            }
         }
 
         val collected = mutableListOf<OrionKnowledgeItem>()
@@ -98,6 +109,7 @@ class OrionUnifiedSearchEngine(
             val scheme = uri.scheme?.lowercase()
             val host = uri.host?.lowercase()
             require((scheme == "http" || scheme == "https") && !host.isNullOrBlank())
+            require(uri.rawUserInfo == null)
             val port = when {
                 scheme == "http" && uri.port == 80 -> -1
                 scheme == "https" && uri.port == 443 -> -1
