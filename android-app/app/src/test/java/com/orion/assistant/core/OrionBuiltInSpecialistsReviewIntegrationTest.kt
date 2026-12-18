@@ -7,6 +7,54 @@ import org.junit.Test
 
 class OrionBuiltInSpecialistsReviewIntegrationTest {
     @Test
+    fun seshatSpecialistReturnsEvidenceToCoreWithoutHonoringEncodedRecipients() {
+        val item = OrionKnowledgeItem(
+            "Référence QAM",
+            "La modulation QAM combine plusieurs amplitudes et phases.",
+            "library://telecom/qam"
+        )
+        val deliveredTo = mutableListOf<String>()
+        val repository = object : OrionKnowledgeRepository {
+            override fun search(query: String, limit: Int) = listOf(item)
+        }
+        val service = OrionSeshatKnowledgeService(
+            repository,
+            EmptyOrionSearchProvider,
+            OrionKnowledgeDeliveryPort { agentId, _ ->
+                deliveredTo += agentId
+                true
+            },
+            onlineSearchAllowed = { false }
+        )
+        val specialists = OrionBuiltInSpecialists.create(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest): OrionModelResult? = null
+            },
+            memoryRepository = EmptyOrionMemoryRepository,
+            searchProvider = EmptyOrionSearchProvider,
+            knowledgeAcquisitionService = service
+        )
+        val encoded = OrionKnowledgeRequest.encode(
+            OrionKnowledgeRequest(
+                requesterAgentId = "thoth",
+                query = "QAM",
+                recipients = setOf("sophia")
+            )
+        )
+
+        val result = OrionMasterAgent(specialists).execute(
+            "Recherche une référence sur la QAM.",
+            OrionAgentPlan(
+                listOf(OrionAgentTask("research", OrionBuiltInSpecialists.SESHAT, encoded))
+            )
+        )
+
+        assertTrue(result.success)
+        assertEquals(listOf(item), result.taskResults.getValue("research").artifacts)
+        assertTrue(deliveredTo.isEmpty())
+    }
+
+    @Test
     fun conversationSpecialistUsesTheBoundedReviewCycleWhenConfigured() {
         val responses = ArrayDeque(
             listOf(
