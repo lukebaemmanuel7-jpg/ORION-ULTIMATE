@@ -1,32 +1,40 @@
 package com.orion.assistant.core
 
 /**
- * One-shot, time-bounded confirmation for a targeted memory deletion.
- * A confirmation is valid only for the exact phrase and the currently pending target.
+ * One-shot, time-bounded confirmation bound to immutable memory record IDs.
+ * A confirmation never stores a search query that could resolve to different
+ * records after the user has reviewed the deletion target.
  */
 class PendingMemoryDeletion(
     private val ttlMillis: Long = 120_000L
 ) {
-    private data class Pending(val query: String, val createdAtEpochMillis: Long)
+    private data class Pending(val recordIds: List<String>, val createdAtEpochMillis: Long)
     private var pending: Pending? = null
 
     init { require(ttlMillis in 30_000L..600_000L) }
 
     @Synchronized
-    fun request(query: String, nowEpochMillis: Long = System.currentTimeMillis()) {
-        val clean = query.trim().take(300)
-        require(clean.isNotBlank())
-        pending = Pending(clean, nowEpochMillis.coerceAtLeast(0L))
+    fun request(
+        recordIds: Collection<String>,
+        nowEpochMillis: Long = System.currentTimeMillis()
+    ) {
+        require(recordIds.isNotEmpty() && recordIds.size <= MAX_TARGETS)
+        require(recordIds.all { ID_PATTERN.matches(it) })
+        require(recordIds.toSet().size == recordIds.size) { "Duplicate deletion target IDs." }
+        pending = Pending(recordIds.toList(), nowEpochMillis.coerceAtLeast(0L))
     }
 
     @Synchronized
-    fun confirm(command: String, nowEpochMillis: Long = System.currentTimeMillis()): String? {
+    fun confirm(
+        command: String,
+        nowEpochMillis: Long = System.currentTimeMillis()
+    ): List<String>? {
         if (ConversationUnderstanding.normalize(command) != "confirmer la suppression") return null
         val current = pending ?: return null
         pending = null
         val now = nowEpochMillis.coerceAtLeast(0L)
         if (now < current.createdAtEpochMillis || now - current.createdAtEpochMillis > ttlMillis) return null
-        return current.query
+        return current.recordIds.toList()
     }
 
     @Synchronized
@@ -45,5 +53,10 @@ class PendingMemoryDeletion(
             return false
         }
         return true
+    }
+
+    companion object {
+        private const val MAX_TARGETS = 100
+        private val ID_PATTERN = Regex("[a-f0-9]{32}")
     }
 }
