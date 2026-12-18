@@ -5,6 +5,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class OrionAgentOrchestratorTest {
     private open class FakeStore : OrionAgentTaskStore {
@@ -134,6 +137,47 @@ class OrionAgentOrchestratorTest {
         assertTrue(store.fail(child.id, "agent_execution_failed", blocked = false))
         assertEquals(OrionAgentTaskStatus.FAILED, store.tasks[parent.id]?.status)
         assertEquals("child_task_failed", store.tasks[parent.id]?.errorCode)
+    }
+
+    @Test fun concurrentWorkersCannotRunSpecialistsAtTheSameTime() {
+        val store = FakeStore()
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val active = AtomicInteger(0)
+        val peak = AtomicInteger(0)
+        val coordinator = OrionAgentOrchestrator(
+            store,
+            OrionAgentExecutor { _, prompt ->
+                val current = active.incrementAndGet()
+                peak.updateAndGet { previous -> maxOf(previous, current) }
+                try {
+                    if (prompt == "first") {
+                        entered.countDown()
+                        check(release.await(2, TimeUnit.SECONDS))
+                    }
+                    "done:$prompt"
+                } finally {
+                    active.decrementAndGet()
+                }
+            },
+            OrionAgentAuthorization { true },
+            nowEpochMillis = { 1_800_000_000_000L }
+        )
+        assertTrue(coordinator.submit("task-first", "core-01", "core.lead", "First", "first"))
+        assertTrue(coordinator.submit("task-second", "core-01", "core.lead", "Second", "second"))
+        val first = Thread { coordinator.runNext() }
+        val second = Thread { coordinator.runNext() }
+        first.start()
+        assertTrue(entered.await(1, TimeUnit.SECONDS))
+        second.start()
+        Thread.sleep(80)
+        assertEquals(1, peak.get())
+        release.countDown()
+        first.join(2_000)
+        second.join(2_000)
+        assertEquals(1, peak.get())
+        assertEquals(OrionAgentTaskStatus.COMPLETED, store.tasks["task-first"]?.status)
+        assertEquals(OrionAgentTaskStatus.COMPLETED, store.tasks["task-second"]?.status)
     }
 
     @Test fun submitsAndExecutesOnlyAnAuthorizedQueuedTask() {
