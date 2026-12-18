@@ -280,6 +280,37 @@ class AndroidEncryptedOrionDataRepositoryTest {
     }
 
     @Test
+    fun clearAllConversationHistoryRemovesEverySessionAndSurvivesReload() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.cacheDir, "orion-clear-all-history-test").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val knowledge = File(directory, "knowledge.enc")
+        val history = File(directory, "history.enc")
+        try {
+            val repository = AndroidEncryptedOrionDataRepository(
+                knowledgeJournal = knowledge,
+                historyJournal = history
+            )
+            assertTrue(repository.saveConversationHistory("session_alpha", listOf("Alpha")))
+            assertTrue(repository.saveConversationHistory("session_beta", listOf("Beta")))
+            assertTrue(repository.clearAllConversationHistory())
+            assertTrue(repository.listConversationIds().isEmpty())
+
+            val restored = AndroidEncryptedOrionDataRepository(
+                knowledgeJournal = knowledge,
+                historyJournal = history
+            )
+            assertTrue(restored.listConversationIds().isEmpty())
+            assertTrue(restored.loadConversationHistory("session_alpha").isEmpty())
+            assertTrue(restored.loadConversationHistory("session_beta").isEmpty())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun encryptedRepositoryRejectsOversizedEntriesAndCapsConversationCount() {
         val root = File(context.cacheDir, "orion-data-bounds-${System.nanoTime()}")
         val knowledge = File(root, "knowledge.enc")
