@@ -1,6 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
-
-:root { font-family: 'DM Sans', system-ui, sans-serif; color: #f4f8fc; background: #050505; font-synthesis: none; }
+:root { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #f4f8fc; background: #050505; font-synthesis: none; }
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; min-height: 100vh; }
 button, select { font: inherit; }
@@ -12,7 +10,7 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--orion-acce
 .desktop-sidebar { width:260px; flex:0 0 260px; border-right:1px solid var(--orion-border); background:var(--orion-panel); }
 .sidebar-inner { display:flex; flex-direction:column; min-height:100vh; padding:18px 14px; }
 .sidebar-brand { display:flex; align-items:center; justify-content:space-between; padding:4px 8px 22px; border-bottom:1px solid var(--orion-border); }
-.brand-button { display:flex; align-items:center; gap:10px; border:0; background:none; color:var(--orion-accent); font:800 18px 'Plus Jakarta Sans',sans-serif; letter-spacing:.16em; cursor:pointer; }
+.brand-button { display:flex; align-items:center; gap:10px; border:0; background:none; color:var(--orion-accent); font:800 18px system-ui, -apple-system, 'Segoe UI', sans-serif; letter-spacing:.16em; cursor:pointer; }
 .sidebar-nav { display:grid; gap:6px; padding-top:22px; }
 .nav-item { display:flex; align-items:center; gap:12px; width:100%; padding:12px; border:1px solid transparent; border-radius:11px; color:var(--orion-text); background:transparent; text-align:left; cursor:pointer; }
 .nav-item:hover,.nav-item.active { color:var(--orion-accent); background:color-mix(in srgb,var(--orion-accent) 12%,transparent); border-color:var(--orion-border); }
