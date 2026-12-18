@@ -273,8 +273,8 @@ class OrionAgentSwarm:
     def status(self):
         rows = self.store.snapshot()
         return {"teams": len(TEAMS), "declared_agents": len(ROLES), "model_bindings": 1,
-                "model_provider": "shared-local-qwen", "execution": "core-controlled-sequential",
-                "collaboration": "core-selected-specialist-handoff", "persistent_journal": "encrypted-aes-gcm",
+                "model_provider": "shared-local-qwen", "execution": "sequential-no-self-delegation",
+                "collaboration": "central-sequential-specialist-handoff", "persistent_journal": "encrypted-aes-gcm",
                 "read_only_tools": sorted(self.ALLOWED_READ_ONLY_SKILLS),
                 "pending_tasks": sum(r["status"] in ("QUEUED","RUNNING") for r in rows),
                 "completed_tasks": sum(r["status"] == "COMPLETED" for r in rows),
@@ -311,7 +311,7 @@ class OrionAgentSwarm:
                "puis un JSON strict {\"skillId\":\"memory.search|web.search|document.read_selected|reminder.list|model.status|device.status\","
                "\"arguments\":{}}. Aucun autre outil n'est autorisé; l'autorisation existante doit être accordée. "
                "Après le résultat, fournis ta conclusion. Ne crée pas de sous-tâches et ne choisis "
-               "jamais un autre spécialiste : seul le CORE décide d'un éventuel transfert séquentiel.\n")
+               "jamais un autre spécialiste : seul l'orchestrateur central décide d'un éventuel transfert séquentiel.\n")
             + (("Contexte mémoire partagé:\n"+memory_block+"\n") if memory_block else "")
             + "\nMISSION:\n" + prompt[:5000]
         )
@@ -456,7 +456,7 @@ class OrionAgentSwarm:
         report={"mission_id":mission_id,"teams":selected,"results":results,"qa":qa,
                 "qa_verdict":verdict,"qa_findings":findings,
                 "status":"COMPLETED" if all_completed and verdict == "PASS" else ("PARTIAL" if not all_completed else "NEEDS_REVIEW"),
-                "collaboration_mode":"core-selected-sequential-specialist-handoff",
+                "collaboration_mode":"sequential-specialist-handoff",
                 "remaining_model_calls":budget[0]}
         self.last_mission=report
         return report
