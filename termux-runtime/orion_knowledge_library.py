@@ -328,7 +328,7 @@ class OrionKnowledgeLibrary:
                             or type(size) is not int or not 0 <= size <= MAX_KNOWLEDGE_FILE_BYTES):
                         raise ValueError("Métadonnées de fichier KNOWLEDGE invalides.")
                     relative = PurePosixPath(relative_text)
-                    if (relative.is_absolute()
+                    if (not relative.parts or relative.is_absolute()
                             or relative.as_posix() != relative_text
                             or any(part in {"", ".", ".."} for part in relative.parts)):
                         raise ValueError("Chemin interdit dans l'archive KNOWLEDGE.")
@@ -411,13 +411,15 @@ class OrionKnowledgeLibrary:
                     if destination.exists() or destination.is_symlink():
                         raise FileExistsError("La destination a changé pendant l'import KNOWLEDGE.")
                     os.replace(staged, destination)
+                    # Track the move immediately so a chmod/fsync failure also
+                    # rolls this newly published file back.
+                    published.append((destination, digest))
                     os.chmod(destination, 0o600)
                     directory_fd = os.open(parent, os.O_RDONLY)
                     try:
                         os.fsync(directory_fd)
                     finally:
                         os.close(directory_fd)
-                    published.append((destination, digest))
                     imported.append(str(destination))
             except Exception:
                 rollback_errors = []
