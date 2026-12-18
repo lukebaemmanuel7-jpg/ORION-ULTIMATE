@@ -85,7 +85,12 @@ class AndroidEncryptedOrionMemoryRepository(
 
     /** Return only records exposed in the requested universal-memory domain. */
     fun snapshot(domain: MemoryDomain): List<OrionMemoryFact> = synchronized(lock) {
-        memory.snapshot().filter { it.toUniversalRecord()?.domain == domain }
+        memory.snapshot().filter { it.explicitUniversalDomain() == domain }
+    }
+
+    /** Legacy facts without explicit domain metadata are never hidden or bulk-deleted. */
+    fun snapshotUnclassified(): List<OrionMemoryFact> = synchronized(lock) {
+        memory.snapshot().filter { it.explicitUniversalDomain() == null }
     }
 
     /**
