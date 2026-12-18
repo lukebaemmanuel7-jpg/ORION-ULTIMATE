@@ -238,6 +238,8 @@ class OrionCoreFacetRoutingTests(unittest.TestCase):
     def test_facet_limit_is_validated(self):
         with self.assertRaises(ValueError):
             OrionCore.route_facets("architecture", max_facets=0)
+        with self.assertRaises(ValueError):
+            OrionCore.route_facets("", max_facets=0)
 
 
 if __name__ == "__main__":
