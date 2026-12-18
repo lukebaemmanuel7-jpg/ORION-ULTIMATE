@@ -150,12 +150,25 @@ class AndroidEncryptedOrionMissionJournal(
             put("created", value.createdAtEpochMillis)
             put("updated", value.updatedAtEpochMillis)
             put("error", value.lastErrorCode ?: JSONObject.NULL)
+            put("planningPolicyVersion", value.planningPolicyVersion)
+            put("decisions", JSONArray().apply {
+                value.decisions.forEach { decision ->
+                    put(JSONObject().apply {
+                        put("sequence", decision.sequence)
+                        put("id", decision.decisionId)
+                        put("summary", decision.summary)
+                        put("taskIds", JSONArray(decision.taskIds))
+                        put("created", decision.createdAtEpochMillis)
+                    })
+                }
+            })
         }.toString()
     }
 
     private fun decode(raw: String, expectedId: String): OrionMissionCheckpoint {
         val json = JSONObject(raw)
-        require(json.getInt("version") == FORMAT_VERSION)
+        val storedVersion = json.getInt("version")
+        require(storedVersion in MIN_READABLE_FORMAT_VERSION..FORMAT_VERSION)
         require(json.getString("id") == expectedId)
         val tasksJson = json.getJSONArray("tasks")
         require(tasksJson.length() <= MAX_TASKS)
@@ -194,7 +207,27 @@ class AndroidEncryptedOrionMissionJournal(
             tasks = tasks,
             createdAtEpochMillis = json.getLong("created"),
             updatedAtEpochMillis = json.getLong("updated"),
-            lastErrorCode = json.optString("error").takeUnless { it == "null" }
+            lastErrorCode = json.optString("error").takeUnless { it == "null" },
+            planningPolicyVersion = if (storedVersion >= 2) {
+                json.getString("planningPolicyVersion")
+            } else {
+                LEGACY_PLANNING_POLICY_VERSION
+            },
+            decisions = if (storedVersion >= 2) {
+                val decisionsJson = json.getJSONArray("decisions")
+                require(decisionsJson.length() <= MAX_DECISIONS)
+                (0 until decisionsJson.length()).map { decisionIndex ->
+                    val decision = decisionsJson.getJSONObject(decisionIndex)
+                    val taskIds = decision.getJSONArray("taskIds")
+                    OrionMissionDecisionCheckpoint(
+                        sequence = decision.getInt("sequence"),
+                        decisionId = decision.getString("id"),
+                        summary = decision.getString("summary"),
+                        taskIds = (0 until taskIds.length()).map { taskIds.getString(it) },
+                        createdAtEpochMillis = decision.getLong("created")
+                    )
+                }
+            } else emptyList()
         ).also(::validateCheckpoint)
     }
 
@@ -205,9 +238,20 @@ class AndroidEncryptedOrionMissionJournal(
         require(value.createdAtEpochMillis > 0L)
         require(value.updatedAtEpochMillis >= value.createdAtEpochMillis)
         require(value.lastErrorCode == null || value.lastErrorCode.length <= 128)
+        require(value.planningPolicyVersion.matches(POLICY_VERSION))
+        require(value.decisions.size <= MAX_DECISIONS)
         val ids = value.tasks.map { it.taskId }
         require(ids.distinct().size == ids.size)
         val idSet = ids.toSet()
+        require(value.decisions.map { it.sequence } == (1..value.decisions.size).toList())
+        require(value.decisions.map { it.decisionId }.distinct().size == value.decisions.size)
+        require(value.decisions.all { decision ->
+            decision.sequence > 0 && decision.decisionId.matches(DECISION_ID) &&
+                decision.summary.isNotBlank() && decision.summary.length <= MAX_TEXT &&
+                decision.taskIds.size <= MAX_TASKS && decision.taskIds.distinct().size == decision.taskIds.size &&
+                decision.taskIds.all { it in idSet } &&
+                decision.createdAtEpochMillis in value.createdAtEpochMillis..value.updatedAtEpochMillis
+        })
         require(value.tasks.all { task ->
             task.taskId.matches(TASK_ID) && task.agentId.matches(AGENT_ID) &&
                 task.attempts in 0..5 &&
@@ -249,10 +293,13 @@ class AndroidEncryptedOrionMissionJournal(
     private fun validId(id: String) = id.matches(MISSION_ID)
 
     private companion object {
-        const val FORMAT_VERSION = 1
+        const val FORMAT_VERSION = 2
+        const val MIN_READABLE_FORMAT_VERSION = 1
+        const val LEGACY_PLANNING_POLICY_VERSION = "legacy-static-plan-v1"
         const val MAX_MISSIONS = 20
         const val MAX_TASKS = 32
         const val MAX_ARTIFACTS = 32
+        const val MAX_DECISIONS = 128
         const val MAX_TEXT = 16_384
         const val MAX_RECORD_CHARS = 600_000
         const val INDEX_KEY = "mission.v1.index"
@@ -260,5 +307,7 @@ class AndroidEncryptedOrionMissionJournal(
         val MISSION_ID = Regex("[A-Za-z0-9_-]{1,64}")
         val TASK_ID = Regex("[A-Za-z0-9_-]{1,64}")
         val AGENT_ID = Regex("[A-Za-z0-9_-]{1,64}")
+        val DECISION_ID = Regex("[A-Za-z0-9_-]{1,64}")
+        val POLICY_VERSION = Regex("[A-Za-z0-9_.-]{1,64}")
     }
 }
