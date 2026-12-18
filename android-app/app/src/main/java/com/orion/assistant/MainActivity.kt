@@ -63,7 +63,11 @@ import com.orion.assistant.core.OrionSeshatKnowledgeService
 import com.orion.assistant.core.OrionUrgentKnowledgeRequestRouter
 import com.orion.assistant.core.AndroidKeystoreAuthorityManifestAnchor
 import com.orion.assistant.core.AndroidOrionFederationIdentityService
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
@@ -113,7 +117,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var authorityManifestAnchor: AndroidKeystoreAuthorityManifestAnchor
     private lateinit var federationIdentityService: AndroidOrionFederationIdentityService
     private lateinit var documentOcr: AndroidDocumentOcr
-    private val responseExecutor = Executors.newSingleThreadExecutor()
+    // One bounded foreground queue prevents unbounded backlog and memory pressure.
+    private val responseExecutor = ThreadPoolExecutor(
+        1, 1, 0L, TimeUnit.MILLISECONDS,
+        ArrayBlockingQueue(8),
+        { task -> Thread(task, "orion-response").apply { isDaemon = true } },
+        ThreadPoolExecutor.AbortPolicy()
+    )
     private val runtimeExecutor = Executors.newSingleThreadExecutor()
     private var termuxRuntimeStatus = "Vérification en cours…"
     private var runtimeStartAttemptedThisSession = false
@@ -125,6 +135,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val agentAuditExportRequestCode = 207
     private val watchtowerNotificationRequestCode = 205
     private val maxDocumentImportBytes = OrionOfficeDocumentParser.MAX_COMPRESSED_BYTES
+
+    private fun submitResponseTask(task: () -> Unit) {
+        try {
+            responseExecutor.execute(task)
+        } catch (_: RejectedExecutionException) {
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    Toast.makeText(
+                        this,
+                        "ORION est occupé. La file de travail est pleine ; réessaie lorsque la tâche en cours sera terminée.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -1169,7 +1195,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
-        responseExecutor.execute {
+        submitResponseTask {
             val reply = orionCore.respond(trimmed, previousTurns)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
@@ -2151,7 +2177,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                         OrionSkillFactoryCapabilities.RUN_ID,
                                         arguments
                                     )
-                                    responseExecutor.execute {
+                                    submitResponseTask {
                                         val result = runCatching {
                                             orionCore.executeCapability(
                                                 OrionCapabilityRequest(
@@ -2367,7 +2393,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             execute.isEnabled = false
             resultView.text = "ORION prépare le plan et exécute les tâches indépendantes…"
-            responseExecutor.execute {
+            submitResponseTask {
                 val result = runCatching { orionCore.orchestrateRequest(request) }
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
@@ -2600,7 +2626,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     passphrase.fill(0.toChar())
                     return@setPositiveButton
                 }
-                responseExecutor.execute {
+                submitResponseTask {
                     var dataRestored = false
                     val result = runCatching {
                         val manager = OrionDataBackupManager()
@@ -2661,7 +2687,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Document importé"
 
         Toast.makeText(this, "Import du document en cours…", Toast.LENGTH_SHORT).show()
-        responseExecutor.execute {
+        submitResponseTask {
             val result = runCatching {
                 val input = contentResolver.openInputStream(uri)
                     ?: throw IllegalStateException("Impossible d'ouvrir ce document.")
@@ -3407,7 +3433,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun executeMissionResume(missionId: String, confirmedTaskIds: Set<String>) {
         Toast.makeText(this, "Reprise de la mission demandée…", Toast.LENGTH_SHORT).show()
-        responseExecutor.execute {
+        submitResponseTask {
             val result = orionCore.resumeMission(missionId, confirmedTaskIds)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
@@ -3710,7 +3736,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun writeCapabilityAuditExport(uri: Uri) {
-        responseExecutor.execute {
+        submitResponseTask {
             val result = runCatching {
                 val csv = capabilityAuditSink.exportCsv()
                 contentResolver.openOutputStream(uri, "w")?.use { output ->
