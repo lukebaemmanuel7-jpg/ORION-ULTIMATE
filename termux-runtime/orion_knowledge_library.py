@@ -286,72 +286,157 @@ class OrionKnowledgeLibrary:
                 "includes_private": False, "manifest": manifest}
 
     def import_knowledge_export(self, bundle_path: str | os.PathLike[str]) -> dict:
-        """Verify and import a portable KNOWLEDGE ZIP without path traversal or overwrite conflicts."""
+        """Verify the complete archive into private staging before publishing any file."""
         bundle = Path(bundle_path).expanduser()
         if bundle.is_symlink() or not bundle.is_file():
             raise ValueError("Archive KNOWLEDGE non régulier.")
         imported, skipped, total_bytes = [], [], 0
-        with zipfile.ZipFile(bundle, "r") as archive:
-            infos = archive.infolist()
-            if not 1 <= len(infos) <= 20_001:
-                raise ValueError("Nombre d'entrées d'archive hors limites.")
-            by_name = {info.filename: info for info in infos}
-            if len(by_name) != len(infos) or "MANIFEST.json" not in by_name:
-                raise ValueError("Archive KNOWLEDGE dupliquée ou manifeste absent.")
-            manifest_raw = archive.read(by_name["MANIFEST.json"])
-            manifest = json.loads(manifest_raw.decode("utf-8"))
-            if not isinstance(manifest, dict) or manifest.get("schema") != "ORION-KNOWLEDGE-EXPORT-V1":
-                raise ValueError("Format de manifeste KNOWLEDGE inconnu.")
-            entries = manifest.get("files")
-            if not isinstance(entries, list) or len(entries) > 20_000:
-                raise ValueError("Inventaire de fichiers KNOWLEDGE invalide.")
-            expected_names = {"MANIFEST.json"}
-            for item in entries:
-                if not isinstance(item, dict):
-                    raise ValueError("Entrée de manifeste invalide.")
-                relative_text = item.get("path")
-                digest = item.get("sha256")
-                size = item.get("size_bytes")
-                if (not isinstance(relative_text, str) or not relative_text or len(relative_text) > 512
-                        or "\\" in relative_text or "\x00" in relative_text
-                        or not re.fullmatch(r"[a-f0-9]{64}", str(digest))
-                        or type(size) is not int or not 0 <= size <= MAX_KNOWLEDGE_FILE_BYTES):
-                    raise ValueError("Métadonnées de fichier KNOWLEDGE invalides.")
-                relative = PurePosixPath(relative_text)
-                if relative.is_absolute() or any(part in {"", ".", ".."} for part in relative.parts):
-                    raise ValueError("Chemin interdit dans l'archive KNOWLEDGE.")
-                if relative.parts[0] not in {Path(value).parts[1] for value in CATEGORIES.values()} | {"Metadata"}:
-                    raise ValueError("Le fichier sort des catégories KNOWLEDGE autorisées.")
-                archive_name = "KNOWLEDGE/" + relative.as_posix()
-                expected_names.add(archive_name)
-                info = by_name.get(archive_name)
-                if info is None or info.is_dir() or stat.S_ISLNK(info.external_attr >> 16):
-                    raise ValueError("Fichier absent, répertoire ou lien symbolique dans l'archive.")
-                if info.file_size != size or size > MAX_KNOWLEDGE_FILE_BYTES:
-                    raise ValueError("Taille de fichier incohérente ou hors limites.")
-                total_bytes += size
-                if total_bytes > 1024 * 1024 * 1024:
-                    raise ValueError("Archive KNOWLEDGE supérieure à 1 Gio.")
-                raw = archive.read(info)
-                if len(raw) != size or not hashlib.sha256(raw).hexdigest() == digest:
-                    raise ValueError("Empreinte ou taille du fichier KNOWLEDGE invalide.")
-                destination = self.knowledge.joinpath(*relative.parts)
-                parent = destination.parent
-                self._ensure_dir(parent)
-                if not parent.resolve().is_relative_to(self.knowledge.resolve()):
-                    raise ValueError("Destination KNOWLEDGE hors de la bibliothèque.")
-                if destination.exists():
-                    if destination.is_symlink() or not destination.is_file():
-                        raise ValueError("Conflit avec une destination non régulière.")
-                    existing = self._read_regular_file(destination, MAX_KNOWLEDGE_FILE_BYTES)
-                    if hashlib.sha256(existing).hexdigest() != digest:
-                        raise FileExistsError("Un fichier différent existe déjà à cette destination.")
-                    skipped.append(relative_text)
-                else:
-                    self._atomic_write(destination, raw)
+        published: list[tuple[Path, str]] = []
+        manifest_limit = 16 * 1024 * 1024
+        with tempfile.TemporaryDirectory(prefix=".orion-import-", dir=self.root) as staging_name:
+            staging = Path(staging_name)
+            with zipfile.ZipFile(bundle, "r") as archive:
+                infos = archive.infolist()
+                if not 1 <= len(infos) <= 20_001:
+                    raise ValueError("Nombre d'entrées d'archive hors limites.")
+                by_name = {info.filename: info for info in infos}
+                if len(by_name) != len(infos) or "MANIFEST.json" not in by_name:
+                    raise ValueError("Archive KNOWLEDGE dupliquée ou manifeste absent.")
+                manifest_info = by_name["MANIFEST.json"]
+                if manifest_info.is_dir() or manifest_info.file_size > manifest_limit:
+                    raise ValueError("Manifeste KNOWLEDGE trop volumineux ou invalide.")
+                manifest_raw = archive.read(manifest_info)
+                manifest = json.loads(manifest_raw.decode("utf-8"))
+                if not isinstance(manifest, dict) or manifest.get("schema") != "ORION-KNOWLEDGE-EXPORT-V1":
+                    raise ValueError("Format de manifeste KNOWLEDGE inconnu.")
+                entries = manifest.get("files")
+                if not isinstance(entries, list) or len(entries) > 20_000:
+                    raise ValueError("Inventaire de fichiers KNOWLEDGE invalide.")
+
+                expected_names = {"MANIFEST.json"}
+                seen_paths = set()
+                staged_entries = []
+                for index, item in enumerate(entries):
+                    if not isinstance(item, dict):
+                        raise ValueError("Entrée de manifeste invalide.")
+                    relative_text = item.get("path")
+                    digest = item.get("sha256")
+                    size = item.get("size_bytes")
+                    if (not isinstance(relative_text, str) or not relative_text or len(relative_text) > 512
+                            or "\\" in relative_text or "\x00" in relative_text
+                            or not re.fullmatch(r"[a-f0-9]{64}", str(digest))
+                            or type(size) is not int or not 0 <= size <= MAX_KNOWLEDGE_FILE_BYTES):
+                        raise ValueError("Métadonnées de fichier KNOWLEDGE invalides.")
+                    relative = PurePosixPath(relative_text)
+                    if (relative.is_absolute()
+                            or relative.as_posix() != relative_text
+                            or any(part in {"", ".", ".."} for part in relative.parts)):
+                        raise ValueError("Chemin interdit dans l'archive KNOWLEDGE.")
+                    if relative_text in seen_paths:
+                        raise ValueError("Chemin répété dans le manifeste KNOWLEDGE.")
+                    seen_paths.add(relative_text)
+                    allowed_roots = {Path(value).parts[1] for value in CATEGORIES.values()} | {"Metadata"}
+                    if relative.parts[0] not in allowed_roots:
+                        raise ValueError("Le fichier sort des catégories KNOWLEDGE autorisées.")
+
+                    archive_name = "KNOWLEDGE/" + relative.as_posix()
+                    expected_names.add(archive_name)
+                    info = by_name.get(archive_name)
+                    if info is None or info.is_dir() or stat.S_ISLNK(info.external_attr >> 16):
+                        raise ValueError("Fichier absent, répertoire ou lien symbolique dans l'archive.")
+                    if info.file_size != size or size > MAX_KNOWLEDGE_FILE_BYTES:
+                        raise ValueError("Taille de fichier incohérente ou hors limites.")
+                    total_bytes += size
+                    if total_bytes > 1024 * 1024 * 1024:
+                        raise ValueError("Archive KNOWLEDGE supérieure à 1 Gio.")
+
+                    destination = self.knowledge.joinpath(*relative.parts)
+                    parent = destination.parent
+                    resolved_parent = parent.resolve(strict=False)
+                    if not resolved_parent.is_relative_to(self.knowledge.resolve()):
+                        raise ValueError("Destination KNOWLEDGE hors de la bibliothèque.")
+                    ancestor = parent
+                    while ancestor != self.knowledge and ancestor != ancestor.parent:
+                        if ancestor.is_symlink():
+                            raise ValueError("Lien symbolique interdit dans le chemin KNOWLEDGE.")
+                        ancestor = ancestor.parent
+                    if destination.is_symlink():
+                        raise ValueError("Conflit avec une destination symbolique.")
+                    if destination.exists():
+                        if not destination.is_file():
+                            raise ValueError("Conflit avec une destination non régulière.")
+                        existing = self._read_regular_file(destination, MAX_KNOWLEDGE_FILE_BYTES)
+                        if hashlib.sha256(existing).hexdigest() != digest:
+                            raise FileExistsError("Un fichier différent existe déjà à cette destination.")
+                        skipped.append(relative_text)
+
+                    staged = staging / f"{index:05d}.stage"
+                    hasher = hashlib.sha256()
+                    written = 0
+                    with archive.open(info, "r") as source, staged.open("xb") as target:
+                        while True:
+                            block = source.read(1024 * 1024)
+                            if not block:
+                                break
+                            written += len(block)
+                            if written > size or written > MAX_KNOWLEDGE_FILE_BYTES:
+                                raise ValueError("Fichier KNOWLEDGE décompressé au-delà de sa taille déclarée.")
+                            hasher.update(block)
+                            target.write(block)
+                        target.flush()
+                        os.fsync(target.fileno())
+                    if written != size or hasher.hexdigest() != digest:
+                        raise ValueError("Empreinte ou taille du fichier KNOWLEDGE invalide.")
+                    staged_entries.append((staged, destination, relative_text, digest))
+
+                if set(by_name) != expected_names:
+                    raise ValueError("L'archive contient des entrées non déclarées dans son manifeste.")
+
+            # Publication starts only after every entry and every existing conflict
+            # has been validated. Any ordinary exception rolls back files already moved.
+            try:
+                for staged, destination, relative_text, digest in staged_entries:
+                    if relative_text in skipped:
+                        continue
+                    parent = destination.parent
+                    missing = []
+                    ancestor = parent
+                    while ancestor != self.knowledge and not ancestor.exists():
+                        missing.append(ancestor)
+                        ancestor = ancestor.parent
+                    if ancestor.is_symlink() or not ancestor.resolve(strict=True).is_relative_to(self.knowledge.resolve()):
+                        raise ValueError("Répertoire parent KNOWLEDGE non sûr.")
+                    for directory in reversed(missing):
+                        self._ensure_dir(directory)
+                    if destination.exists() or destination.is_symlink():
+                        raise FileExistsError("La destination a changé pendant l'import KNOWLEDGE.")
+                    os.replace(staged, destination)
+                    os.chmod(destination, 0o600)
+                    directory_fd = os.open(parent, os.O_RDONLY)
+                    try:
+                        os.fsync(directory_fd)
+                    finally:
+                        os.close(directory_fd)
+                    published.append((destination, digest))
                     imported.append(str(destination))
-            if set(by_name) != expected_names:
-                raise ValueError("L'archive contient des entrées non déclarées dans son manifeste.")
+            except Exception:
+                rollback_errors = []
+                for destination, digest in reversed(published):
+                    try:
+                        if destination.is_symlink() or not destination.is_file():
+                            raise ValueError("Fichier publié devenu non régulier pendant le rollback.")
+                        current = self._read_regular_file(destination, MAX_KNOWLEDGE_FILE_BYTES)
+                        if hashlib.sha256(current).hexdigest() == digest:
+                            destination.unlink()
+                    except Exception as rollback_error:
+                        rollback_errors.append(type(rollback_error).__name__)
+                if rollback_errors:
+                    raise RuntimeError(
+                        "Import KNOWLEDGE interrompu et rollback incomplet : "
+                        + ", ".join(rollback_errors[:8])
+                    )
+                raise
+
         return {"imported": len(imported), "skipped": len(skipped),
                 "total_bytes": total_bytes, "paths": imported}
 
