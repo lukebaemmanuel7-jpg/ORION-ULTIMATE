@@ -159,6 +159,7 @@ class OrionAgentCollaborationSession internal constructor(
         participants.addAll(agentIds)
         return true
     }
+    @Synchronized
     internal fun contextFor(
         agentId: String,
         taskId: String,
