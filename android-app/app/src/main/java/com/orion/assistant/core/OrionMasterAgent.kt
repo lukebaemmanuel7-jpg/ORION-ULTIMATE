@@ -652,9 +652,10 @@ class OrionMasterAgent(
                     retryable = attempts < maxAttempts
                 )
             }
-            if (outcome.success || !outcome.retryable) break
-            // Messages from a failed attempt must not leak into a later retry.
+            if (outcome.success) break
+            // Failed attempts must not leak messages into a retry or a later task.
             collaborationSession.discardPendingMessagesFromTask(task.id)
+            if (!outcome.retryable) break
         }
 
         val validOutput = outcome?.content?.takeIf {
@@ -668,6 +669,7 @@ class OrionMasterAgent(
                 (artifact.source == null || artifact.source.length <= maxResultCharacters)
         }
         val success = outcome?.success == true && validOutput != null && validArtifacts
+        if (!success) collaborationSession.discardPendingMessagesFromTask(task.id)
         if (success) {
             val peers = collaborationSession.participantIds() - task.agentId
             val receiver = when {
