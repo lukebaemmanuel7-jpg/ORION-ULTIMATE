@@ -107,8 +107,11 @@ class OrionCore(
     private val missionJournal: OrionMissionJournal? = null,
     private val onlineSearchAllowed: () -> Boolean = { false },
     private val agentOrchestrator: OrionAgentOrchestrator? = null,
-    private val onAgentTaskQueued: () -> Unit = {}
+    private val onAgentTaskQueued: () -> Unit = {},
+    private val executionCoordinator: OrionHeavyTaskCoordinator = OrionHeavyTaskCoordinator()
 ) {
+    private val coordinatedModelGateway =
+        OrionCoordinatedModelGateway(modelGateway, executionCoordinator)
     init {
         require(maxHistoryMessages > 0)
         require(maxCharactersPerMessage > 0)
@@ -152,7 +155,10 @@ class OrionCore(
     }
 
     /** Execute at most one queued specialist task; invoke from a worker thread. */
-    fun executeNextAgentTask(): OrionAgentExecutionResult? = agentOrchestrator?.runNext()
+    fun executeNextAgentTask(): OrionAgentExecutionResult? =
+        executionCoordinator.execute("agent.durable_task") {
+            agentOrchestrator?.runNext()
+        }
 
     /** Queue a department/project lead mission that must be delegated to direct reports. */
     fun enqueueDelegatedAgentTask(
@@ -378,7 +384,7 @@ class OrionCore(
                     // clearly-labelled general answer. It must never present that
                     // answer as researched or source-verified.
                     val fallback = runCatching {
-                        modelGateway.generate(
+                        coordinatedModelGateway.generate(
                             OrionModelRequest(
                                 userMessage = normalized +
                                     "\n\nSESHAT n'a pas récupéré de source exploitable. " +
@@ -561,7 +567,9 @@ class OrionCore(
                     }
                 }
             ),
-            maxAttempts = 1
+            maxAttempts = 1,
+            maxParallelism = 1,
+            executionCoordinator = executionCoordinator
         )
 
         val orchestration = conversationMaster.execute(
