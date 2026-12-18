@@ -327,6 +327,7 @@ class AndroidEncryptedOrionMemoryRepository(
     }
 
     override fun deleteDomain(domain: MemoryDomain): Int = synchronized(lock) {
+        lastPersistenceFailure = null
         val before = memory.snapshot()
         // Only delete records whose domain was explicitly written by the universal
         // CORE adapter. Untagged legacy facts are surfaced as PERSONAL for reading,
