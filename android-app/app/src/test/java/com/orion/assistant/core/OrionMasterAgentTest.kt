@@ -332,6 +332,42 @@ class OrionMasterAgentTest {
     }
 
     @Test
+    fun refusesNewMissionWhenPreviousSpecialistIgnoresCancellation() {
+        val release = CountDownLatch(1)
+        val stopped = CountDownLatch(1)
+        val master = OrionMasterAgent(
+            mapOf("agent" to OrionSpecialistAgent {
+                try {
+                    while (release.count > 0) {
+                        try {
+                            release.await(20, TimeUnit.MILLISECONDS)
+                        } catch (_: InterruptedException) {
+                            // Deliberately simulate a provider that ignores cancellation.
+                        }
+                    }
+                    OrionAgentTaskOutcome(true, "late result")
+                } finally {
+                    stopped.countDown()
+                }
+            }),
+            maxTaskDurationMillis = 100L
+        )
+        val first = master.execute(
+            "first request",
+            OrionAgentPlan(listOf(OrionAgentTask("slow", "agent", "slow")))
+        )
+        assertFalse(first.success)
+        val second = master.execute(
+            "second request",
+            OrionAgentPlan(listOf(OrionAgentTask("next", "agent", "next")))
+        )
+        assertFalse(second.success)
+        assertEquals("specialist_worker_not_terminated", second.errorCode)
+        release.countDown()
+        assertTrue(stopped.await(1, TimeUnit.SECONDS))
+    }
+
+    @Test
     fun totalPlanDurationIsBoundedAcrossDependentTasks() {
         val master = OrionMasterAgent(
             mapOf("slow" to OrionSpecialistAgent {
