@@ -38,6 +38,38 @@ class PortableDataBackupWorkSchedulerTest {
         }
     }
 
+
+    @Test fun manualBackupUsesItsOwnUniqueWorkChain() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val scheduler = PortableDataBackupWorkScheduler.get(context)
+        val schedule = PortableDataBackupSchedule(
+            enabled = true,
+            cadence = PortableDataBackupCadence.INTERVAL,
+            createdAtEpochMillis = System.currentTimeMillis(),
+            intervalMinutes = 24L * 60L,
+            wifiOnly = false,
+            chargingOnly = false,
+            minimumBatteryPercent = 0,
+            pauseWhenLowMemory = true,
+            maximumThermalSeverity = 2
+        )
+        val workManager = WorkManager.getInstance(context)
+        try {
+            assertTrue(scheduler.configure(schedule))
+            assertTrue(scheduler.requestBackupNow())
+            val manual = workManager.getWorkInfosForUniqueWork("orion.portable-data.backup.manual.v1")
+                .get(10, TimeUnit.SECONDS)
+            val automatic = workManager.getWorkInfosForUniqueWork("orion.portable-data.backup.v1")
+                .get(10, TimeUnit.SECONDS)
+            assertTrue(manual.isNotEmpty())
+            assertTrue(automatic.isNotEmpty())
+            assertTrue(automatic.any { !it.state.isFinished })
+        } finally {
+            workManager.cancelUniqueWork("orion.portable-data.backup.manual.v1")
+            scheduler.disable()
+        }
+    }
+
     @Test fun invalidScheduleIsRejectedWithoutReplacingSavedSchedule() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val scheduler = PortableDataBackupWorkScheduler.get(context)
