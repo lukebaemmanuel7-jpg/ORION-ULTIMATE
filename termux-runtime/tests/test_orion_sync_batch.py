@@ -97,6 +97,48 @@ class SyncBatchTests(unittest.TestCase):
         self.assertEqual(1, len(second.entry.item_ids))
         self.assertTrue(set(first.entry.item_ids).isdisjoint(second.entry.item_ids))
 
+    def test_batch_selection_scans_records_beyond_the_old_ten_thousand_cap(self):
+        records = [
+            make_record(
+                "KNOWLEDGE", "web_research", f"Large store item {index}",
+                f"Distinct content {index}.", now_epoch_ms=index + 1,
+            )
+            for index in range(10_001)
+        ]
+
+        class LargeRepository:
+            def __init__(self, values):
+                self.values = values
+                self.by_id = {record.id: record for record in values}
+
+            def iter_records(self, domains):
+                for record in self.values:
+                    if record.domain in domains:
+                        yield record
+
+            def get(self, record_id):
+                return self.by_id.get(record_id)
+
+        class MemoryFacade:
+            pass
+
+        memory = MemoryFacade()
+        memory.repository = LargeRepository(records)
+        prepared = prepare_sync_batch(
+            memory, self.journal, self.trust,
+            peer_device_id=self.peer.device_id,
+            peer_key_id=self.peer.signing_key_id,
+            local_device_id="device-local-001",
+            requested_domains={"KNOWLEDGE"},
+            approved_domains={"KNOWLEDGE"},
+            consent_approved_at=100,
+            consent_expires_at=200,
+            now=150,
+        )
+        self.assertEqual(64, len(prepared.entry.item_ids))
+        self.assertIn(records[0].id, prepared.entry.item_ids)
+        self.assertNotIn(records[-1].id, prepared.entry.item_ids)
+
     def test_all_acknowledged_records_do_not_create_duplicate_batch(self):
         prepared = self.prepare()
         self.assertTrue(self.journal.transition(
@@ -112,7 +154,9 @@ class SyncBatchTests(unittest.TestCase):
 
     def test_prevents_duplicate_items_in_unacknowledged_batches(self):
         self.prepare()
-        with self.assertRaisesRegex(ValueError, "déjà présents"):
+        # Existing immutable batches are excluded; a second batch must not
+        # duplicate their records or let them block later eligible records.
+        with self.assertRaisesRegex(ValueError, "Aucun nouvel"):
             self.prepare(batch_index=1)
 
     def test_rejects_untrusted_peer_or_expired_consent(self):
