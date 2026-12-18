@@ -259,6 +259,7 @@ class OrionCoreSpecialistDispatchTests(unittest.TestCase):
         self.assertEqual(["core-01"], report["teams"])
         self.assertEqual("orion-core", report["orchestration_owner"])
         self.assertEqual("legacy-specialist-executor", report["execution_owner"])
+        self.assertEqual("core-selected-team-plan-sequential-execution-independent-qa", report["collaboration_mode"])
 
     def test_thoth_is_not_sent_to_a_language_agent_without_a_deterministic_service(self):
         core = OrionCore(FakeModel())
