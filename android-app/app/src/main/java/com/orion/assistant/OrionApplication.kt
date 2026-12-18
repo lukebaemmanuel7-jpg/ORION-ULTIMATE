@@ -139,7 +139,11 @@ class OrionApplication : Application() {
                 }
             }
         )
-        runCatching { reconcileCompletedTaskMemoryProjections() }
+        runCatching {
+            heavyTaskCoordinator.execute("memory.startup_reconcile") {
+                reconcileCompletedTaskMemoryProjections()
+            }
+        }
     }
 
 }
