@@ -226,7 +226,9 @@ class OrionWebConsoleTests(unittest.TestCase):
                         f"GET /health HTTP/1.1\r\nHost: 127.0.0.1:{console.port}\r\n\r\n".encode()
                     )
                     response = second.recv(1024)
-                    self.assertIn(b"503 Service Unavailable", response)
+                    self.assertIn(b"HTTP/1.1 503 Service Unavailable\\r\\n", response)
+                    self.assertIn(b"\\r\\n\\r\\n", response)
+                    self.assertNotIn(b"\\\\r\\\\n", response)
                 first.close()
                 first = None
                 self.assertTrue(slots.acquire(timeout=2))
