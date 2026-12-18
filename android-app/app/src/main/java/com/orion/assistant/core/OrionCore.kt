@@ -26,7 +26,8 @@ data class OrionModelRequest(
     val memories: List<OrionKnowledgeItem>,
     val knowledge: List<OrionKnowledgeItem>,
     val languageHint: String = "fr",
-    val maxOutputCharacters: Int = 12_000
+    val maxOutputCharacters: Int = 12_000,
+    val retrievalWarnings: List<String> = emptyList()
 )
 
 data class OrionModelResult(
@@ -49,7 +50,8 @@ data class OrionAssistantReply(
     val provider: String? = null,
     val model: String? = null,
     val references: List<OrionKnowledgeItem> = emptyList(),
-    val speakerAgentId: String = "orion"
+    val speakerAgentId: String = "orion",
+    val retrievalWarnings: List<String> = emptyList()
 )
 
 interface OrionModelGateway {
@@ -478,6 +480,7 @@ class OrionCore(
         var conversationContext: List<OrionConversationTurn> = emptyList()
         var memories: List<OrionKnowledgeItem> = emptyList()
         var knowledge: List<OrionKnowledgeItem> = emptyList()
+        val retrievalWarnings = mutableListOf<String>()
         var modelResult: OrionModelResult? = null
         var providerFailed = false
 
@@ -485,30 +488,42 @@ class OrionCore(
             specialists = mapOf(
                 "context-retrieval" to OrionSpecialistAgent {
                     conversationContext = boundConversation(previousConversation)
-                    memories = runCatching {
+                    val memorySearch = runCatching {
                         memoryRepository.search(normalized, retrievalLimit)
-                    }.getOrDefault(emptyList())
+                    }
+                    if (memorySearch.isFailure) {
+                        retrievalWarnings += "memory_repository_unavailable"
+                    }
+                    memories = memorySearch.getOrDefault(emptyList())
                         .mapNotNull(::boundContextItem)
                         .distinctBy(::knowledgeIdentity)
                         .take(retrievalLimit)
 
                     // Validate and deduplicate local hits before online retrieval.
                     val seenSources = mutableSetOf<String>()
-                    val localKnowledge = runCatching {
+                    val localSearch = runCatching {
                         knowledgeRepository.search(normalized, retrievalLimit)
-                    }.getOrDefault(emptyList())
+                    }
+                    if (localSearch.isFailure) {
+                        retrievalWarnings += "knowledge_repository_unavailable"
+                    }
+                    val localKnowledge = localSearch.getOrDefault(emptyList())
                         .filter { item ->
                             item.title.isNotBlank() && item.content.isNotBlank() &&
                                 seenSources.add(knowledgeIdentity(item))
                         }
                         .take(retrievalLimit)
 
-                    val networkAllowed = localKnowledge.size < retrievalLimit &&
-                        shouldSearchOnline(normalized) &&
-                        runCatching { onlineSearchAllowed() }.getOrDefault(false)
-                    val onlineKnowledge = if (networkAllowed) {
+                    val onlinePolicy = if (localKnowledge.size < retrievalLimit && shouldSearchOnline(normalized)) {
+                        runCatching { onlineSearchAllowed() }.also {
+                            if (it.isFailure) retrievalWarnings += "online_search_policy_unavailable"
+                        }.getOrDefault(false)
+                    } else false
+                    val onlineKnowledge = if (onlinePolicy) {
                         runCatching {
                             searchProvider.search(normalized, retrievalLimit - localKnowledge.size)
+                        }.also {
+                            if (it.isFailure) retrievalWarnings += "online_search_provider_unavailable"
                         }.getOrDefault(emptyList())
                     } else emptyList()
 
@@ -535,7 +550,10 @@ class OrionCore(
                     knowledge.filter { item ->
                         knowledgeIdentity(item) in onlineKeys && persistedKeys.add(knowledgeIdentity(item))
                     }.forEach { item ->
-                        runCatching { knowledgeRepository.save(item) }
+                        val saved = runCatching { knowledgeRepository.save(item) }
+                        if (saved.isFailure || saved.getOrDefault(false).not()) {
+                            retrievalWarnings += "knowledge_persistence_unavailable"
+                        }
                     }
 
                     OrionAgentTaskOutcome(
@@ -556,7 +574,8 @@ class OrionCore(
                         userMessage = normalized,
                         conversation = conversationContext,
                         memories = memories,
-                        knowledge = knowledge
+                        knowledge = knowledge,
+                        retrievalWarnings = retrievalWarnings.distinct()
                     )
                     try {
                         modelResult = modelGateway.generate(request)
@@ -624,7 +643,8 @@ class OrionCore(
             state = OrionReplyState.MODEL_ANSWER,
             provider = result.provider,
             model = result.model,
-            references = knowledge
+            references = knowledge,
+            retrievalWarnings = retrievalWarnings.distinct()
         )
     }
 
