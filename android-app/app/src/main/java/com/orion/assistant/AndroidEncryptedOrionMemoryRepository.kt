@@ -206,21 +206,47 @@ class AndroidEncryptedOrionMemoryRepository(
         if (conflicts.isNotEmpty()) return@synchronized AndroidPortableMemoryImportResult(
             "CONFLICT_REVIEW_REQUIRED", identicalIds = identical, conflictIds = conflicts
         )
-        val before = memory.snapshot()
-        val imported = mutableListOf<String>()
-        for (record in newRecords) {
-            if (upsert(record)) imported += record.id
-            else {
-                memory.restore(before)
-                val rollbackOk = runCatching { persist(); true }.getOrDefault(false)
-                return@synchronized AndroidPortableMemoryImportResult(
-                    if (rollbackOk) "FAILED" else "PARTIAL_FAILURE",
-                    identicalIds = identical,
-                    failedIds = newRecords.map { it.id }.filterNot { it in imported }
-                )
-            }
+        if (newRecords.isEmpty()) {
+            return@synchronized AndroidPortableMemoryImportResult("APPLIED", identicalIds = identical)
         }
-        AndroidPortableMemoryImportResult("APPLIED", imported, identical)
+
+        // Publish the entire import as one encrypted journal replacement. Calling
+        // upsert() in a loop would create intermediate durable states and require a
+        // second fallible write to roll them back after a storage failure.
+        val before = memory.snapshot()
+        val importedFacts = newRecords.map { record ->
+            val metadata = setOf(
+                universalTag("domain", record.domain.name),
+                universalTag("category", record.category),
+                universalTag("updated", record.updatedAtEpochMillis.toString()),
+                universalTag("importance", record.importance.toString()),
+                universalTag("fingerprint", record.fingerprint)
+            )
+            OrionMemoryFact(
+                id = record.id,
+                subject = record.subject,
+                predicate = record.category,
+                value = record.content,
+                content = record.content,
+                source = record.source,
+                createdAtMillis = record.createdAtEpochMillis,
+                confidence = 0.8,
+                tags = record.tags + metadata
+            )
+        }
+        memory.restore(before + importedFacts)
+        try {
+            persist()
+        } catch (_: Exception) {
+            memory.restore(before)
+            lastPersistenceFailure = "Portable memory batch import failed during atomic journal publication."
+            return@synchronized AndroidPortableMemoryImportResult(
+                "FAILED",
+                identicalIds = identical,
+                failedIds = newRecords.map { it.id }
+            )
+        }
+        AndroidPortableMemoryImportResult("APPLIED", newRecords.map { it.id }, identical)
     }
 
     /** Reload after an authenticated DATA archive restore. */
