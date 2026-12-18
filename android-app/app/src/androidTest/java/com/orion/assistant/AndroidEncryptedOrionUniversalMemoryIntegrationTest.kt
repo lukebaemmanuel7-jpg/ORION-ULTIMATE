@@ -309,6 +309,59 @@ class AndroidEncryptedOrionUniversalMemoryIntegrationTest {
     }
 
     @Test
+    fun taskProjectionReconciliationIsScopedAndPersistsInOneBatch() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.cacheDir, "orion-task-projection-reconcile-test").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val repository = AndroidEncryptedOrionMemoryRepository(
+            File(directory, "facts.enc"), null, null
+        )
+        try {
+            val coordinator = UniversalMemoryCoordinator(repository) { true }
+            fun store(subject: String, content: String, category: String, source: String) =
+                coordinator.remember(
+                    com.orion.assistant.core.MemoryWriteRequest(
+                        domain = MemoryDomain.TASK, category = category,
+                        subject = subject, content = content, source = source,
+                        nowEpochMillis = 40
+                    )
+                ) as com.orion.assistant.core.MemoryWriteResult.Stored
+
+            val stale = store(
+                "Old deliverable [task-1]", "Old output",
+                "agent-deliverable", "orion://agent-tasks/task-1"
+            )
+            val unrelated = store(
+                "User task", "Keep this record",
+                "user-task", "orion://user/tasks/1"
+            )
+            val current = store(
+                "Current deliverable [task-1]", "Corrected output",
+                "agent-deliverable", "orion://agent-tasks/task-1"
+            )
+
+            assertTrue(repository.applyTaskProjectionReconciliation(
+                removeIds = listOf(stale.record.id),
+                upsertRecords = listOf(current.record)
+            ))
+            assertEquals(null, repository.get(stale.record.id))
+            assertNotNull(repository.get(current.record.id))
+            assertNotNull(repository.get(unrelated.record.id))
+
+            val restored = AndroidEncryptedOrionMemoryRepository(
+                File(directory, "facts.enc"), null, null
+            )
+            assertEquals(null, restored.get(stale.record.id))
+            assertNotNull(restored.get(current.record.id))
+            assertNotNull(restored.get(unrelated.record.id))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun explicitMemoryClearSurvivesRepositoryRecreation() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = File(context.cacheDir, "orion-memory-clear-test").apply {
