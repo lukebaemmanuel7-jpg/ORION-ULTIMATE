@@ -369,7 +369,7 @@ class OrionAgentSwarm:
             if tool_request is not None:
                 skill_id, arguments = tool_request
                 if self.skill_executor is None:
-                    output += "\\nOutil refusé: aucun adaptateur CORE n'est raccordé."
+                    output += "\nOutil refusé: aucun adaptateur CORE n'est raccordé."
                 else:
                     try:
                         tool_result = self.skill_executor(skill_id, arguments)
@@ -380,13 +380,13 @@ class OrionAgentSwarm:
                     if tool_status == "completed" and budget[0] > 0:
                         budget[0] -= 1
                         follow_up = (
-                            "Résultat de l'outil autorisé " + skill_id + " (" + tool_status + "):\\n"
-                            + tool_message + "\\n\\nReprends la mission avec ce résultat. "
+                            "Résultat de l'outil autorisé " + skill_id + " (" + tool_status + "):\n"
+                            + tool_message + "\n\nReprends la mission avec ce résultat. "
                             "Ne prétends pas avoir utilisé d'autres outils."
                         )
-                        output = self._call_agent(role, prompt[:3000] + "\\n\\n" + follow_up)
+                        output = self._call_agent(role, prompt[:3000] + "\n\n" + follow_up)
                     else:
-                        output += "\\nRésultat outil " + skill_id + " (" + tool_status + "): " + tool_message
+                        output += "\nRésultat outil " + skill_id + " (" + tool_status + "): " + tool_message
             output, _ = self._delegation(output, role)
             task["status"] = "COMPLETED"
             task["output"] = output[:6000]
