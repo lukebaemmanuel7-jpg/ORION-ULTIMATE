@@ -747,7 +747,19 @@ class OrionTermuxRuntime:
         # local Qwen turn before invoking the bounded search pipeline.
         if should_fallback_to_web(analysis, ""):
             try:
-                response = self.answer_web_research(request, offline_analysis=analysis)
+                # Every Web request, including automatic freshness fallbacks,
+                # must pass through the same persistent skill grant as an explicit
+                # "web.search" request. Network availability is not user consent.
+                web_result = self.skills.request("web.search", {"query": request})
+                if web_result.status == "completed":
+                    response = str(web_result.message)
+                elif web_result.status == "confirmation_required":
+                    response = str(web_result.message)
+                else:
+                    response = (
+                        "La recherche Web n'a pas été exécutée : l'autorisation "
+                        "explicite de la compétence « Rechercher sur le Web » est requise."
+                    )
             except Exception as exc:
                 _log_runtime_exception(exc, phase="web_research")
                 response = "La recherche Web n'a pas pu être menée à bien. Aucune réponse non vérifiée ne sera présentée."
@@ -880,11 +892,18 @@ class OrionTermuxRuntime:
             )
         if should_fallback_to_web(analysis, local_answer):
             try:
-                fallback = self.answer_web_research(analysis.resolved_text)
-                if fallback:
-                    local_answer = fallback
-            except Exception:
-                pass
+                web_result = self.skills.request(
+                    "web.search", {"query": analysis.resolved_text}
+                )
+                if web_result.status == "completed" and web_result.message.strip():
+                    local_answer = web_result.message
+                elif web_result.status != "completed":
+                    local_answer += (
+                        "\\n\\nRecherche Web non exécutée : autorisation explicite "
+                        "de la compétence « Rechercher sur le Web » requise."
+                    )
+            except Exception as exc:
+                _log_runtime_exception(exc, phase="web_fallback")
         response = (str(local_answer).strip()[:8_000] or "Je n'ai pas obtenu de réponse exploitable.") + memory_warning
         self.dialogue.complete(response)
         self._save_turns(text, response, save_conversation)
