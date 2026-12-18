@@ -45,6 +45,7 @@ class OrionAgentTaskMemoryProjectionTest {
 
     @Test fun rejectsNonCompletedTasksAndOversizedOutputs() {
         assertNull(OrionAgentTaskMemoryProjection.project(task(OrionAgentTaskStatus.QUEUED)))
+        assertNull(OrionAgentTaskMemoryProjection.project(task().copy(teamId = "qa-01", agentId = "qa.core")))
         assertNull(OrionAgentTaskMemoryProjection.project(task(output = null)))
         assertNull(OrionAgentTaskMemoryProjection.project(task(output = "x".repeat(10_001))))
     }
