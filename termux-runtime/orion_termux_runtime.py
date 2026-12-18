@@ -559,7 +559,7 @@ class OrionTermuxRuntime:
                 "ask_before_saving_new_research": True,
             },
             "knowledge_library": self.knowledge_library.status(),
-            "offline_book_library": self.offline_book_library.coverage(),
+            "offline_book_library": self.offline_book_library.coverage(verify_hashes=False),
             "language": {
                 "primary": "fr", "communication_profile": "runtime-guidance",
                 "session_context_adaptation": True,
