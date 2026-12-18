@@ -2392,7 +2392,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 return@setOnClickListener
             }
             execute.isEnabled = false
-            resultView.text = "ORION prépare le plan et exécute les tâches indépendantes…"
+            resultView.text = "ORION prépare le plan et exécute les tâches successivement…"
             submitResponseTask {
                 val result = runCatching { orionCore.orchestrateRequest(request) }
                 runOnUiThread {
