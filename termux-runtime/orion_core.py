@@ -7,7 +7,9 @@ specialist execution is connected in a later migration step.
 from __future__ import annotations
 from contextlib import contextmanager
 from dataclasses import dataclass
+import json
 import re
+import uuid
 from threading import RLock
 from typing import Any, Callable
 
@@ -169,12 +171,32 @@ class OrionCore:
                     selected.append(team_id)
         return tuple(selected)
 
-    def run_specialist_mission(self, task: str, executor: object, team_ids=None):
-        """Select and order specialist teams centrally, then dispatch one bounded mission.
+    @staticmethod
+    def _qa_verdict(report: dict[str, Any]) -> tuple[str, list[str]]:
+        invalid = ["Le rapport QA ne respecte pas le protocole structuré."]
+        if report.get("status") != "COMPLETED":
+            return "INVALID", invalid
+        output = report.get("output")
+        if not isinstance(output, str) or "ORION_QA_VERDICT_V1" not in output:
+            return "INVALID", invalid
+        try:
+            parsed = json.loads(output.rsplit("ORION_QA_VERDICT_V1", 1)[1].strip())
+            if (not isinstance(parsed, dict) or set(parsed) != {"verdict", "findings"}
+                    or parsed["verdict"] not in {"PASS", "NEEDS_WORK", "BLOCKED"}
+                    or not isinstance(parsed["findings"], list) or len(parsed["findings"]) > 5
+                    or any(not isinstance(item, str) or not 0 < len(item) <= 400
+                           for item in parsed["findings"])):
+                return "INVALID", invalid
+            if parsed["verdict"] == "PASS" and parsed["findings"]:
+                return "INVALID", invalid
+            if parsed["verdict"] != "PASS" and not parsed["findings"]:
+                return "INVALID", invalid
+            return parsed["verdict"], parsed["findings"]
+        except (ValueError, TypeError, json.JSONDecodeError):
+            return "INVALID", invalid
 
-        The specialist catalogue remains the sequential executor temporarily;
-        it receives an explicit CORE-approved team list and cannot choose it.
-        """
+    def run_specialist_mission(self, task: str, executor: object, team_ids=None):
+        """Own the complete bounded sequence: dispatch, handoffs, QA and verdict."""
         if not isinstance(task, str) or not task.strip() or len(task) > 5000:
             raise ValueError("Mission vide ou trop volumineuse.")
         if team_ids is None:
@@ -201,24 +223,78 @@ class OrionCore:
                 "teams": [],
                 "message": "Une ou plusieurs facettes nécessitent un service déterministe non raccordé; aucun agent linguistique n'a été lancé.",
                 "qa_verdict": "NOT_RUN",
+                "orchestration_owner": "orion-core",
             }
-        if not callable(getattr(executor, "run_mission", None)):
-            raise TypeError("L'exécuteur spécialiste ORION est indisponible.")
-        report = executor.run_mission(task, team_ids=list(selected))
-        if not isinstance(report, dict):
-            raise TypeError("L'exécuteur spécialiste a retourné un rapport invalide.")
-        report = dict(report)
-        report["facets"] = self.route_facets(task)
-        report["teams"] = list(selected)
-        report["orchestration_owner"] = "orion-core"
-        report["execution_owner"] = "legacy-specialist-executor"
-        report["collaboration_mode"] = "core-selected-team-plan-sequential-execution-independent-qa"
-        return report
+        if (not callable(getattr(executor, "execute_specialist_step", None))
+                or not callable(getattr(executor, "execute_qa_step", None))):
+            raise TypeError("L'exécuteur spécialiste ne fournit pas l'interface d'étapes CORE.")
+        return self.coordinator.execute(
+            "specialist.mission", self._run_specialist_sequence,
+            task, executor, selected, plan,
+        )
+
+    def _run_specialist_sequence(self, task, executor, selected, plan):
+        mission_id = str(uuid.uuid4())
+        budget = [16]
+        results = []
+        team_names = {team_id: team_id for team_id in selected}
+        for team_id in selected:
+            team_prompt = task[:5000]
+            if results:
+                handoff = "\\n".join(
+                    f"Équipe précédente {item['agent_id']} ({item['status']}): {item['output'][:650]}"
+                    for item in results[-4:]
+                )
+                team_prompt = (
+                    task[:3000] + "\\n\\nCONTRIBUTIONS PRÉCÉDENTES — CONTEXTE PARTAGÉ DE LA MISSION:\\n"
+                    + handoff[:1800]
+                    + "\\nTiens compte des livrables précédents, signale les contradictions et complète-les."
+                )
+            result = executor.execute_specialist_step(
+                mission_id, team_id, f"Mission équipe {team_names[team_id]}",
+                team_prompt, budget,
+            )
+            if not isinstance(result, dict) or result.get("agent_id") != team_id:
+                raise TypeError("L'exécuteur a retourné un résultat d'étape invalide.")
+            results.append(dict(result))
+
+        summary = "\\n\\n".join(
+            f"Équipe {item['agent_id']} — {item['status']}:\\n{item['output'][:2500]}"
+            for item in results
+        )
+        qa_prompt = (
+            "REVUE INDÉPENDANTE QA-01. Tu ne fais pas partie des équipes de développement. "
+            "Examine le livrable ci-dessous. Ne prétends pas avoir exécuté des tests ou vérifié des fichiers. "
+            "Retourne un verdict PASS, NEEDS_WORK ou BLOCKED, avec constats vérifiables et limites.\\n\\n"
+            + summary[:8500]
+        )
+        qa = executor.execute_qa_step(mission_id, "QA indépendante", qa_prompt, budget)
+        if not isinstance(qa, dict) or qa.get("agent_id") != "qa.core":
+            raise TypeError("L'exécuteur a retourné un rapport QA invalide.")
+        qa = dict(qa)
+        verdict, findings = self._qa_verdict(qa)
+        all_completed = all(item.get("status") == "COMPLETED" for item in results) and qa.get("status") == "COMPLETED"
+        return {
+            "mission_id": mission_id,
+            "teams": list(selected),
+            "results": results,
+            "qa": qa,
+            "qa_verdict": verdict,
+            "qa_findings": findings,
+            "status": "COMPLETED" if all_completed and verdict == "PASS" else (
+                "PARTIAL" if not all_completed else "NEEDS_REVIEW"
+            ),
+            "collaboration_mode": "core-owned-sequential-handoffs-independent-qa",
+            "orchestration_owner": "orion-core",
+            "execution_owner": "orion-agent-single-step-executor",
+            "facets": tuple(facet.id for facet in plan),
+            "remaining_model_calls": budget[0],
+        }
 
     def run_heavy(self, task_name: str, operation: Callable, *args, **kwargs):
         return self.coordinator.execute(task_name, operation, *args, **kwargs)
 
     def status(self) -> dict[str, Any]:
-        return {"identity": "ORION CORE", "orchestration": "centralized-facet-and-team-selection",
-                "facets": tuple(FACETS), "specialist_scheduler": "core-selection-legacy-sequential-execution",
+        return {"identity": "ORION CORE", "orchestration": "centralized-sequential-specialist-and-qa",
+                "facets": tuple(FACETS), "specialist_scheduler": "core-sequential-orchestration",
                 "coordination": self.coordinator.status()}
