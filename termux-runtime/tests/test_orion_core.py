@@ -269,6 +269,17 @@ class OrionCoreSpecialistDispatchTests(unittest.TestCase):
         self.assertEqual(["thoth"], report["facets"])
         self.assertEqual([], executor.calls)
 
+    def test_mixed_mission_is_blocked_if_thoth_service_is_not_connected(self):
+        core = OrionCore(FakeModel())
+        executor = self.Executor()
+        report = core.run_specialist_mission(
+            "Analyser l'architecture et résoudre une équation de physique.",
+            executor,
+        )
+        self.assertEqual("DETERMINISTIC_SERVICE_REQUIRED", report["status"])
+        self.assertIn("thoth", report["unresolved_facets"])
+        self.assertEqual([], executor.calls)
+
     def test_explicit_compatibility_team_list_is_validated_by_core(self):
         core = OrionCore(FakeModel())
         executor = self.Executor()
