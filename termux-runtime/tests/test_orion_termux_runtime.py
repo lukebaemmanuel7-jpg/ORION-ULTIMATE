@@ -967,7 +967,7 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 runtime.close()
 
 
-    def test_runtime_uses_shared_core_for_every_model_generation(self):    def test_runtime_uses_shared_core_for_every_model_generation(self):
+    def test_runtime_uses_shared_core_for_every_model_generation(self):
         with tempfile.TemporaryDirectory() as root:
             model = FakeModel()
             runtime = OrionTermuxRuntime(
