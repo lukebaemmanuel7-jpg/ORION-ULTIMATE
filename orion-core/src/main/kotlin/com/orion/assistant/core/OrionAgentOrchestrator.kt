@@ -167,10 +167,13 @@ class OrionAgentOrchestrator(
             return OrionAgentExecutionResult(task.id, OrionAgentTaskStatus.BLOCKED, errorCode = "authorization_denied")
         }
 
-        if (task.prompt.startsWith(OrionAgentDelegationProtocol.REQUEST_PREFIX)) {
-            val dispatcher = delega        // Legacy persisted delegation roots are executed as one bounded lead step.
-        // Their old prefix is stripped; no child tasks are generated or scheduled.
-          store.fail(task.id, "agent_execution_failed", blocked = false)
+        // Compatibility for already-persisted missions: strip the legacy marker
+        // and execute only the authorized lead step. Never create child tasks.
+        val executionPrompt = task.prompt.removePrefix(OrionAgentDelegationProtocol.REQUEST_PREFIX)
+        val output = try {
+            executor.execute(task.agentId, executionPrompt)
+        } catch (_: Exception) {
+            store.fail(task.id, "agent_execution_failed", blocked = false)
             return OrionAgentExecutionResult(task.id, OrionAgentTaskStatus.FAILED, errorCode = "agent_execution_failed")
         }
 
