@@ -25,13 +25,22 @@ class PortableDataSnapshotRestoreStagingTest {
             .createSnapshot(1_800_000_000_000L).manifest)
     }
 
+    private fun testVerifier(manifest: PortableDataVersionManifest) = object : PortableDataSnapshotManifestTrustVerifier {
+        override val trustDomainId = "a".repeat(64)
+        override fun verify(snapshotId: String, canonicalManifestBytes: ByteArray): Boolean =
+            PortableDataVersionManifestCodec.decode(canonicalManifestBytes)?.snapshotId == snapshotId &&
+                snapshotId == manifest.snapshotId
+        override fun verifyHistory(snapshotIdsInGenerationOrder: List<String>, highestGeneration: Long): Boolean =
+            snapshotIdsInGenerationOrder == listOf(manifest.snapshotId) && highestGeneration == manifest.generation
+    }
+
     private fun plan(manifest: PortableDataVersionManifest) =
         PortableDataSnapshotRestorePlanner.plan(manifest, true, emptyMap())
 
     @Test fun stagesVerifiedSnapshotBytesWithoutChangingLiveData() = withRoot { root ->
         val manifest = snapshot(root)
         Files.writeString(root.resolve("data/memory/profile.json"), "live version")
-        val batch = PortableDataSnapshotRestoreStaging(root).stage(plan(manifest))
+        val batch = PortableDataSnapshotRestoreStaging(root, testVerifier(manifest)).stage(plan(manifest))
         try {
             val staged = batch.stagedFiles.single()
             assertEquals("data/memory/profile.json", staged.targetPath)
@@ -49,7 +58,7 @@ class PortableDataSnapshotRestoreStagingTest {
         val expected = manifest.files.getValue("data/memory/profile.json")
         Files.writeString(root.resolve(".orion-snapshots/objects/${expected.sha256}.blob"), "tampered")
         assertFailsWith<IllegalArgumentException> {
-            PortableDataSnapshotRestoreStaging(root).stage(plan(manifest))
+            PortableDataSnapshotRestoreStaging(root, testVerifier(manifest)).stage(plan(manifest))
         }
     }
 
@@ -65,7 +74,7 @@ class PortableDataSnapshotRestoreStagingTest {
         val manifest = snapshot(root)
         val current = manifest.files
         val keepPlan = PortableDataSnapshotRestorePlanner.plan(manifest, true, current)
-        val batch = PortableDataSnapshotRestoreStaging(root).stage(keepPlan)
+        val batch = PortableDataSnapshotRestoreStaging(root, testVerifier(manifest)).stage(keepPlan)
         try { assertTrue(batch.stagedFiles.isEmpty()) } finally { batch.close() }
     }
 
