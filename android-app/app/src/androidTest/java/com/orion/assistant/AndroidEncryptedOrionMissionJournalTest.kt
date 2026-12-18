@@ -83,6 +83,30 @@ class AndroidEncryptedOrionMissionJournalTest {
     }
 
     @Test
+    fun versionOneMissionCheckpointLoadsAsLegacyAndCanBeUpgradedOnNextSave() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "orion-mission-v1-migration-${System.nanoTime()}")
+        try {
+            val now = System.currentTimeMillis()
+            val legacyJson = """{"version":1,"id":"legacy_mission","objective":"Ancien checkpoint","state":"PAUSED","tasks":[{"id":"legacy_task","agent":"athena","state":"PENDING","attempts":0,"retryable":false,"result":null,"error":null,"updated":$now,"instruction":"Reprendre sans réinterpréter","dependsOn":[],"artifacts":[]}],"created":$now,"updated":$now,"error":null}"""
+            AndroidEncryptedOrionPreferences(File(root, "mission-legacy_mission.enc"))
+                .putString("mission.v1.checkpoint", legacyJson)
+
+            val journal = AndroidEncryptedOrionMissionJournal(root)
+            val restored = journal.load("legacy_mission")
+            assertNotNull(restored)
+            assertEquals("legacy-static-plan-v1", restored?.planningPolicyVersion)
+            assertTrue(restored?.decisions.orEmpty().isEmpty())
+
+            assertTrue(journal.save(requireNotNull(restored)))
+            val upgraded = AndroidEncryptedOrionMissionJournal(root).load("legacy_mission")
+            assertEquals(restored, upgraded)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun listRecoversAuthenticatedMissionRecordsWhenIndexIsMissing() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val root = File(context.cacheDir, "orion-mission-recovery-${System.nanoTime()}")
