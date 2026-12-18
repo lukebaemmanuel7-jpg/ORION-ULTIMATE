@@ -72,7 +72,7 @@ class OrionAgentCollaborationSession internal constructor(
     private val maxPurposeCharacters: Int,
     private val messageTtlMillis: Long
 ) {
-    private val participants = participants.toSet()
+    private val participants = participants.toMutableSet()
     private val messages = mutableListOf<OrionAgentMessage>()
     private val audit = mutableListOf<OrionAgentCollaborationAuditEntry>()
     private var acceptedMessageCount = 0
@@ -147,6 +147,18 @@ class OrionAgentCollaborationSession internal constructor(
         return delivered
     }
 
+    /**
+     * Admit newly authorized specialists only after CORE has durably recorded
+     * the task that requires them. Agent-facing contexts cannot call this method.
+     */
+    @Synchronized
+    internal fun addCoreAuthorizedParticipants(agentIds: Set<String>): Boolean {
+        if (closed || agentIds.isEmpty()) return false
+        if (agentIds.any { !it.matches(Regex("[a-zA-Z0-9_-]{1,64}")) }) return false
+        if ((participants + agentIds).size > 32) return false
+        participants.addAll(agentIds)
+        return true
+    }
     internal fun contextFor(
         agentId: String,
         taskId: String,
@@ -175,6 +187,7 @@ class OrionAgentCollaborationSession internal constructor(
     @Synchronized
     fun auditSnapshot(): List<OrionAgentCollaborationAuditEntry> = audit.toList()
 
+    @Synchronized
     fun participantIds(): Set<String> = participants.toSet()
 
     @Synchronized
