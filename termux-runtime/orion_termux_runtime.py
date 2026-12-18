@@ -615,7 +615,9 @@ class OrionTermuxRuntime:
             if self.agent_swarm_error:
                 raise RuntimeError("Initialisation du système multi-agents indisponible: " + self.agent_swarm_error)
             raise PermissionError("Déverrouillez le chiffrement mémoire pour activer les missions multi-agents.")
-        return self.agent_swarm.run_mission(prompt, team_ids=team_ids)
+        return self.core.run_specialist_mission(
+            prompt, self.agent_swarm, team_ids=team_ids
+        )
 
     def _execute_agent_skill(self, skill_id: str, arguments: Mapping[str, str]) -> dict:
         from orion_agents import OrionAgentSwarm
