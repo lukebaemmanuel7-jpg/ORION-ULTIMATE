@@ -156,9 +156,13 @@ class OrionKnowledgeLibrary:
         directory = self._category_dir(category)
         stored_name = f"{digest[:16]}-{original_name}"
         destination = directory / stored_name
+        if destination.is_symlink() or (destination.exists() and not destination.is_file()):
+            raise ValueError("Destination de bibliothèque non régulière.")
         duplicate = destination.exists()
-        if not duplicate:
-            self._atomic_write(destination, raw)
+        if duplicate:
+            existing = self._read_regular_file(destination, MAX_KNOWLEDGE_FILE_BYTES)
+            if hashlib.sha256(existing).hexdigest() != digest:
+                raise FileExistsError("Le fichier existant ne correspond pas à son nom de contenu.")
         metadata = {
             "schema": "ORION-KNOWLEDGE-FILE-V1",
             "sha256": digest,
@@ -171,8 +175,31 @@ class OrionKnowledgeLibrary:
         }
         sidecar = self.metadata / f"{digest}.json"
         encoded = (json.dumps(metadata, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
-        if not sidecar.exists():
-            self._atomic_write(sidecar, encoded)
+        if sidecar.is_symlink() or (sidecar.exists() and not sidecar.is_file()):
+            raise ValueError("Métadonnées de bibliothèque non régulières.")
+        sidecar_exists = sidecar.exists()
+        if sidecar_exists:
+            existing_metadata = json.loads(self._read_regular_file(sidecar, 64 * 1024).decode("utf-8"))
+            if (existing_metadata.get("schema") != "ORION-KNOWLEDGE-FILE-V1"
+                    or existing_metadata.get("sha256") != digest
+                    or existing_metadata.get("size_bytes") != len(raw)):
+                raise ValueError("Métadonnées existantes incohérentes.")
+        created_document = not duplicate
+        created_sidecar = not sidecar_exists
+        try:
+            if created_document:
+                self._atomic_write(destination, raw)
+            if created_sidecar:
+                self._atomic_write(sidecar, encoded)
+        except Exception:
+            for created in (sidecar if created_sidecar else None,
+                            destination if created_document else None):
+                if created is not None and created.exists() and not created.is_symlink():
+                    try:
+                        created.unlink()
+                    except OSError:
+                        pass
+            raise
         return {**metadata, "path": str(destination), "duplicate": duplicate}
 
     def import_knowledge_bytes(self, file_name: str, raw: bytes, *,
@@ -187,9 +214,13 @@ class OrionKnowledgeLibrary:
             raise ValueError("Format documentaire non pris en charge par la bibliothèque.")
         digest = hashlib.sha256(raw).hexdigest()
         destination = self._category_dir(category) / f"{digest[:16]}-{original_name}"
+        if destination.is_symlink() or (destination.exists() and not destination.is_file()):
+            raise ValueError("Destination de bibliothèque non régulière.")
         duplicate = destination.exists()
-        if not duplicate:
-            self._atomic_write(destination, raw)
+        if duplicate:
+            existing = self._read_regular_file(destination, MAX_KNOWLEDGE_FILE_BYTES)
+            if hashlib.sha256(existing).hexdigest() != digest:
+                raise FileExistsError("Le fichier existant ne correspond pas à son nom de contenu.")
         metadata = {
             "schema": "ORION-KNOWLEDGE-FILE-V1", "sha256": digest,
             "size_bytes": len(raw), "file_name": destination.name,
@@ -197,9 +228,32 @@ class OrionKnowledgeLibrary:
             "provenance": str(provenance)[:240], "format": suffix.lstrip("."),
         }
         sidecar = self.metadata / f"{digest}.json"
-        if not sidecar.exists():
-            encoded = (json.dumps(metadata, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
-            self._atomic_write(sidecar, encoded)
+        if sidecar.is_symlink() or (sidecar.exists() and not sidecar.is_file()):
+            raise ValueError("Métadonnées de bibliothèque non régulières.")
+        sidecar_exists = sidecar.exists()
+        if sidecar_exists:
+            existing_metadata = json.loads(self._read_regular_file(sidecar, 64 * 1024).decode("utf-8"))
+            if (existing_metadata.get("schema") != "ORION-KNOWLEDGE-FILE-V1"
+                    or existing_metadata.get("sha256") != digest
+                    or existing_metadata.get("size_bytes") != len(raw)):
+                raise ValueError("Métadonnées existantes incohérentes.")
+        created_document = not duplicate
+        created_sidecar = not sidecar_exists
+        try:
+            if created_document:
+                self._atomic_write(destination, raw)
+            if created_sidecar:
+                encoded = (json.dumps(metadata, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
+                self._atomic_write(sidecar, encoded)
+        except Exception:
+            for created in (sidecar if created_sidecar else None,
+                            destination if created_document else None):
+                if created is not None and created.exists() and not created.is_symlink():
+                    try:
+                        created.unlink()
+                    except OSError:
+                        pass
+            raise
         return {**metadata, "path": str(destination), "duplicate": duplicate}
 
     def store_private_encrypted_blob(self, name: str, plaintext: bytes, *,
