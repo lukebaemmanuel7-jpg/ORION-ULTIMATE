@@ -10,11 +10,8 @@ import re
 import socket
 import ssl
 import tempfile
-import urllib.error
-import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler
 
 from orion_knowledge_library import MAX_KNOWLEDGE_FILE_BYTES, OrionKnowledgeLibrary
 
@@ -54,11 +51,6 @@ REQUIRED_DISCIPLINES = {
 
 MAX_BOOK_BYTES = MAX_KNOWLEDGE_FILE_BYTES
 ALLOWED_BOOK_FORMATS = {".pdf", ".epub"}
-
-
-class _NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
 
 
 class _PinnedHTTPSConnection(http.client.HTTPSConnection):
