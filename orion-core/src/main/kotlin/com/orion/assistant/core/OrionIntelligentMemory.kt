@@ -92,19 +92,37 @@ class OrionIntelligentMemory(
     }
 
     @Synchronized
-    fun search(query: String, limit: Int = 10): List<OrionMemoryHit> {
+    fun search(query: String, limit: Int = 10): List<OrionMemoryHit> =
+        search(query, limit) { true }
+
+    /**
+     * Domain-aware retrieval applies the access predicate before ranking and limiting.
+     * Filtering after a top-N search could let inaccessible records crowd out
+     * authorized matches and produce misleadingly empty results.
+     */
+    @Synchronized
+    fun search(
+        query: String,
+        limit: Int,
+        includeFact: (OrionMemoryFact) -> Boolean
+    ): List<OrionMemoryHit> {
         if (limit <= 0 || query.isBlank()) return emptyList()
         val queryEmbedding = runCatching { embeddingProvider?.embed(query) }.getOrNull()
             ?.takeIf { it.isNotEmpty() && it.all(Float::isFinite) }
-        return facts.values.mapNotNull { fact ->
-            val semanticScore = if (queryEmbedding != null && fact.embedding != null)
-                cosine(queryEmbedding, fact.embedding) else null
-            val lexicalScore = lexicalScore(query, fact)
-            val score = semanticScore?.let { maxOf(0.0, it) * 0.75 + lexicalScore * 0.25 }
-                ?: lexicalScore
-            if (score <= 0.0) null else OrionMemoryHit(fact, score, semanticScore != null)
-        }.sortedWith(compareByDescending<OrionMemoryHit> { it.score }
-            .thenByDescending { it.fact.createdAtMillis }).take(limit)
+        return facts.values.asSequence()
+            .filter(includeFact)
+            .mapNotNull { fact ->
+                val semanticScore = if (queryEmbedding != null && fact.embedding != null)
+                    cosine(queryEmbedding, fact.embedding) else null
+                val lexicalScore = lexicalScore(query, fact)
+                val score = semanticScore?.let { maxOf(0.0, it) * 0.75 + lexicalScore * 0.25 }
+                    ?: lexicalScore
+                if (score <= 0.0) null else OrionMemoryHit(fact, score, semanticScore != null)
+            }
+            .sortedWith(compareByDescending<OrionMemoryHit> { it.score }
+                .thenByDescending { it.fact.createdAtMillis })
+            .take(limit)
+            .toList()
     }
 
     @Synchronized fun conflicts(): List<Pair<OrionMemoryFact, OrionMemoryFact>> {
