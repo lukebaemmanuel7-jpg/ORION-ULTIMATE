@@ -26,12 +26,20 @@ class OrionAgentWorker(
     override fun doWork(): Result {
         val app = applicationContext as? OrionApplication
             ?: return Result.failure(output("runtime_unavailable"))
+        return try {
+            app.heavyTaskCoordinator.execute("agent.worker") { runAgentWork(app) }
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            Result.retry()
+        } catch (_: Exception) {
+            retryOrFail("worker_execution_error")
+        }
+    }
 
+    private fun runAgentWork(app: OrionApplication): Result {
         return try {
             val beforeRun = app.agentRuntime.taskStore.snapshot().associateBy { it.id }
-            val result = app.heavyTaskCoordinator.execute("agent.worker") {
-                app.agentRuntime.orchestrator.runNext()
-            }
+            val result = app.agentRuntime.orchestrator.runNext()
             var qaOutcome: String? = null
             if (result?.status == OrionAgentTaskStatus.COMPLETED) {
                 val completed = app.agentRuntime.taskStore.snapshot()
@@ -116,6 +124,9 @@ class OrionAgentWorker(
                 qaOutcome ?: if (result == null) "queue_empty" else result.status.name.lowercase(),
                 result?.taskId
             ))
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            Result.retry()
         } catch (_: Exception) {
             retryOrFail("worker_execution_error")
         }
