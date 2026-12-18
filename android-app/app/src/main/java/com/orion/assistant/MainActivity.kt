@@ -2849,25 +2849,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             })
         }
 
-        addTitle("BASE DE CONNAISSANCES")
+        addTitle("NOTES DE CONNAISSANCES")
         val knowledge = encryptedDataRepository.listKnowledge()
         if (knowledge.isEmpty()) {
-            addCard("AUCUNE CONNAISSANCE", "Les résultats pertinents acquis par ORION apparaîtront ici.") {}
+            addCard("AUCUNE NOTE", "Les notes enregistrées dans le journal DATA apparaîtront ici.") {}
         } else {
             knowledge.forEach { item ->
                 addCard(item.title, item.content + (item.source?.let { "\nSource : $it" } ?: "")) {}
             }
-            content.addView(makeButton("EFFACER LES CONNAISSANCES").apply {
+            content.addView(makeButton("EFFACER CES NOTES").apply {
                 setOnClickListener {
                     AlertDialog.Builder(this@MainActivity)
-                        .setTitle("Effacer les connaissances ?")
-                        .setMessage("Cette opération supprimera les connaissances acquises localement.")
+                        .setTitle("Effacer les notes DATA ?")
+                        .setMessage("Cette opération efface uniquement les notes de ce journal DATA. Elle ne supprime ni les fichiers de la bibliothèque hors ligne, ni les extraits indexés, ni les autres domaines de mémoire.")
                         .setNegativeButton("Annuler", null)
                         .setPositiveButton("Effacer") { _, _ ->
                             val cleared = encryptedDataRepository.clearKnowledge()
                             Toast.makeText(
                                 this@MainActivity,
-                                if (cleared) "Connaissances locales supprimées."
+                                if (cleared) "Notes du journal DATA supprimées."
                                 else "Suppression impossible : les connaissances ont été conservées.",
                                 Toast.LENGTH_LONG
                             ).show()
