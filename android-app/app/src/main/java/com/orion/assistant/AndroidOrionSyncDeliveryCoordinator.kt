@@ -33,10 +33,20 @@ class AndroidOrionSyncDeliveryCoordinator(
         PEER_MISMATCH
     }
 
+    private enum class Failure {
+        NETWORK,
+        INVALID_ACK,
+        OUTBOX
+    }
+
     /**
-     * Sends the exact previously persisted envelope and validates the signed ACK.
-     * A network failure schedules a bounded retry; an invalid ACK is not retried
-     * automatically and leaves the immutable outbox row available for inspection.
+     * Sends the exact persisted envelope and validates the signed ACK.
+     *
+     * The trust-store authorization lock covers both the transport exchange
+     * and ACK verification/commit. This is intentional: if revocation were
+     * allowed between receiving an ACK and committing it, ORION could leave a
+     * successfully delivered immutable envelope IN_FLIGHT and resend it later.
+     * The callback is bounded by the transport's own network timeout.
      */
     fun deliver(
         entryId: String,
@@ -73,18 +83,68 @@ class AndroidOrionSyncDeliveryCoordinator(
             .getOrElse { OrionSyncJournalResult.STORE_ERROR }
         if (prepared != OrionSyncJournalResult.OK) return Result.OUTBOX_ERROR
 
-        // Consent may have been revoked while the row was being prepared.
-        if (!identities.isPeerAuthorizedForSync(
-                expectedPeer, SYNC_READ_PERMISSION, payload.domain
-            )) return deferAuthorization(entryId)
+        var failure: Failure? = null
+        var acknowledged: OrionSyncJournalResult? = null
 
-        val encryptedAck = try {
+        // Revocation/consent updates serialize against this complete critical
+        // section, including ACK signature, binding and replay verification.
+        val authorized = try {
             identities.withPeerAuthorizationForSync(
                 expectedPeer, SYNC_READ_PERMISSION, payload.domain
             ) {
-                transport.exchange(endpoint, payload.envelope.copyOf())
-            } ?: return deferAuthorization(entryId)
+                try {
+                    val encryptedAck = transport.exchange(endpoint, payload.envelope.copyOf())
+                    val signedAck = try {
+                        val ackCipher = OrionSyncWireCipher(
+                            activeKeyVersion = { ACTIVE_KEY_VERSION },
+                            keyResolver = { keyPeerId, version, sender, recipient ->
+                                require(keyPeerId == expectedPeer.deviceId &&
+                                    sender == expectedPeer.deviceId && recipient == localDeviceId)
+                                identities.deriveSyncKey(
+                                    localIdentity, expectedPeer, sender, recipient, version
+                                )
+                            }
+                        )
+                        ackCipher.decrypt(
+                            envelope = encryptedAck,
+                            expectedSenderDeviceId = expectedPeer.deviceId,
+                            expectedRecipientDeviceId = localDeviceId,
+                            expectedSessionId = expectation.sessionId,
+                            expectedSequence = expectation.sequence
+                        )
+                    } catch (_: Exception) {
+                        failure = Failure.INVALID_ACK
+                        return@withPeerAuthorizationForSync false
+                    }
+
+                    acknowledged = runCatching {
+                        outbox.verifyAndAcknowledge(
+                            rawAck = signedAck,
+                            expectedPeer = expectedPeer,
+                            localDeviceId = localDeviceId,
+                            expectation = expectation,
+                            verifier = ackVerifier,
+                            nowEpochSeconds = System.currentTimeMillis() / 1000L
+                        )
+                    }.getOrElse {
+                        failure = Failure.OUTBOX
+                        return@withPeerAuthorizationForSync false
+                    }
+                    true
+                } catch (_: Exception) {
+                    failure = Failure.NETWORK
+                    false
+                }
+            }
         } catch (_: Exception) {
+            failure = Failure.OUTBOX
+            false
+        }
+
+        if (authorized == null) return deferAuthorization(entryId)
+        if (failure == Failure.INVALID_ACK) return Result.INVALID_ACK
+        if (failure == Failure.OUTBOX) return Result.OUTBOX_ERROR
+        if (failure == Failure.NETWORK) {
             val retry = outbox.scheduleRetry(
                 entryId, System.currentTimeMillis() / 1000L,
                 NETWORK_RETRY_SECONDS, NETWORK_ERROR_CODE
@@ -97,42 +157,6 @@ class AndroidOrionSyncDeliveryCoordinator(
             }
         }
 
-        val signedAck = try {
-            val ackCipher = OrionSyncWireCipher(
-                activeKeyVersion = { ACTIVE_KEY_VERSION },
-                keyResolver = { keyPeerId, version, sender, recipient ->
-                    require(keyPeerId == expectedPeer.deviceId &&
-                        sender == expectedPeer.deviceId && recipient == localDeviceId)
-                    identities.deriveSyncKey(
-                        localIdentity, expectedPeer, sender, recipient, version
-                    )
-                }
-            )
-            ackCipher.decrypt(
-                envelope = encryptedAck,
-                expectedSenderDeviceId = expectedPeer.deviceId,
-                expectedRecipientDeviceId = localDeviceId,
-                expectedSessionId = expectation.sessionId,
-                expectedSequence = expectation.sequence
-            )
-        } catch (_: Exception) {
-            return Result.INVALID_ACK
-        }
-
-        if (!identities.isPeerAuthorizedForSync(
-                expectedPeer, SYNC_READ_PERMISSION, payload.domain
-            )) return deferAuthorization(entryId)
-
-        val acknowledged = runCatching {
-            outbox.verifyAndAcknowledge(
-                rawAck = signedAck,
-                expectedPeer = expectedPeer,
-                localDeviceId = localDeviceId,
-                expectation = expectation,
-                verifier = ackVerifier,
-                nowEpochSeconds = System.currentTimeMillis() / 1000L
-            )
-        }.getOrElse { return Result.OUTBOX_ERROR }
         return when (acknowledged) {
             OrionSyncJournalResult.OK -> Result.ACKNOWLEDGED
             OrionSyncJournalResult.CONFLICT, OrionSyncJournalResult.INVALID ->
