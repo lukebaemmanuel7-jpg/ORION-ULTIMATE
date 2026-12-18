@@ -143,7 +143,10 @@ class PortableFileUniversalMemoryRepository(rootDirectory: Path) : UniversalMemo
         runCatching {
             val bytes = Files.readAllBytes(path)
             require(bytes.size <= MAX_RECORD_BYTES)
-            decode(bytes)?.also { require(it.domain == domain && it.id == id) }
+            decode(bytes)?.also {
+                require(it.domain == domain && it.id == id)
+                require(semanticIdentityValid(it)) { "Memory semantic identity mismatch." }
+            }
         }.getOrNull()
 
     private fun encode(record: MemoryRecord): ByteArray? =
@@ -159,7 +162,25 @@ class PortableFileUniversalMemoryRepository(rootDirectory: Path) : UniversalMemo
         r.content.isNotBlank() && r.content.length <= 10_000 && r.source.length <= 1_000 &&
         r.tags.size <= 32 && r.tags.all { it.isNotBlank() && it.length <= 48 } &&
         r.createdAtEpochMillis >= 0 && r.updatedAtEpochMillis >= r.createdAtEpochMillis &&
-        r.importance in 0..100
+        r.importance in 0..100 && semanticIdentityValid(r)
+
+    private fun semanticIdentityValid(record: MemoryRecord): Boolean = runCatching {
+        val normalized = java.text.Normalizer.normalize(
+            "${record.category}|${record.subject}|${record.content}".lowercase(java.util.Locale.ROOT),
+            java.text.Normalizer.Form.NFD
+        ).replace(Regex("\\\\p{Mn}+"), "")
+            .replace(Regex("\\\\s+"), " ").trim()
+        val fingerprint = MessageDigest.getInstance("SHA-256")
+            .digest(normalized.toByteArray(StandardCharsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val expectedId = MessageDigest.getInstance("SHA-256")
+            .digest("${record.domain.name}|${fingerprint}".toByteArray(StandardCharsets.UTF_8))
+            .joinToString("").take(32)
+        MessageDigest.isEqual(record.fingerprint.toByteArray(StandardCharsets.US_ASCII),
+            fingerprint.toByteArray(StandardCharsets.US_ASCII)) &&
+            MessageDigest.isEqual(record.id.toByteArray(StandardCharsets.US_ASCII),
+                expectedId.toByteArray(StandardCharsets.US_ASCII))
+    }.getOrDefault(false)
 
     private fun recordPath(r: MemoryRecord): Path = domainDirectory(r.domain).resolve(r.id + ".ormem")
 
