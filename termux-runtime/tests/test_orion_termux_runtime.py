@@ -997,8 +997,10 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 self.assertIn("autorisation explicite", denied.lower())
 
                 runtime.skills.grant_skill("web.search")
-                with patch("orion_termux_runtime.should_fallback_to_web", return_value=True), \\
-                     patch.object(runtime, "answer_web_research", return_value="Recherche autorisée.") as research:
+                with (
+                    patch("orion_termux_runtime.should_fallback_to_web", return_value=True),
+                    patch.object(runtime, "answer_web_research", return_value="Recherche autorisée.") as research,
+                ):
                     allowed = runtime.respond("Explique un autre sujet complexe.")
                 self.assertEqual("Recherche autorisée.", allowed)
                 research.assert_called_once()
