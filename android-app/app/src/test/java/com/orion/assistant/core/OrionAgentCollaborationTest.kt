@@ -393,4 +393,67 @@ class OrionAgentCollaborationTest {
                 it.accepted
         })
     }
+
+
+    @Test
+    fun expiredMessagesArePurgedBeforeAnyNewSendOrReceive() {
+        val session = OrionAgentCollaborationHub(messageTtlMillis = 1_000L)
+            .openMission(setOf("athena", "seshat"))
+        val athena = context(
+            session,
+            "athena",
+            OrionAgentMessageKind.KNOWLEDGE to setOf("seshat")
+        )
+
+        val first = athena.send(
+            "seshat",
+            OrionAgentMessageKind.KNOWLEDGE,
+            "Short-lived finding",
+            "This message must expire"
+        )
+        assertTrue(first.accepted)
+
+        Thread.sleep(1_100L)
+        assertTrue(session.receive("seshat", 8).isEmpty())
+
+        val fresh = athena.send(
+            "seshat",
+            OrionAgentMessageKind.KNOWLEDGE,
+            "Fresh finding",
+            "This message is still valid"
+        )
+        assertTrue(fresh.accepted)
+        assertEquals("This message is still valid", session.receive("seshat", 8).single().content)
+    }
+
+    @Test
+    fun closingMissionClearsPendingMessagesAndRejectsFurtherTraffic() {
+        val session = OrionAgentCollaborationHub()
+            .openMission(setOf("athena", "seshat"))
+        val athena = context(
+            session,
+            "athena",
+            OrionAgentMessageKind.KNOWLEDGE to setOf("seshat")
+        )
+        val accepted = athena.send(
+            "seshat",
+            OrionAgentMessageKind.KNOWLEDGE,
+            "Mission result",
+            "Pending private result"
+        )
+        assertTrue(accepted.accepted)
+
+        session.close()
+
+        assertTrue(session.receive("seshat", 8).isEmpty())
+        val rejected = athena.send(
+            "seshat",
+            OrionAgentMessageKind.KNOWLEDGE,
+            "Late mission result",
+            "Must not be delivered"
+        )
+        assertFalse(rejected.accepted)
+        assertEquals("mission_closed", rejected.errorCode)
+        assertEquals(1, session.messageCount())
+    }
 }
