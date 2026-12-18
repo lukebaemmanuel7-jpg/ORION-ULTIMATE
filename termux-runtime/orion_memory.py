@@ -76,6 +76,28 @@ def _read_string(data: memoryview, offset: int, max_chars: int) -> tuple[str, in
     return value, offset + size
 
 
+def _identity_valid(record: MemoryRecord) -> bool:
+    """Verify semantic identity at repository trust boundaries.
+
+    The v1 codec remains shape-compatible with historical exchange fixtures;
+    durable repositories, however, must reject forged IDs/fingerprints.
+    """
+    if record.domain not in DOMAINS:
+        return False
+    normalized = unicodedata.normalize(
+        "NFD", (record.category + "|" + record.subject + "|" + record.content).lower()
+    )
+    normalized = "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn")
+    normalized = re.sub(r"\\s+", " ", normalized).strip()
+    expected_fingerprint = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+    expected_id = hashlib.sha256(
+        (record.domain + "|" + expected_fingerprint).encode("utf-8")
+    ).hexdigest()[:32]
+    return hmac.compare_digest(record.fingerprint, expected_fingerprint) and hmac.compare_digest(
+        record.id, expected_id
+    )
+
+
 def _valid(record: MemoryRecord) -> bool:
     return (
         bool(ID_RE.fullmatch(record.id))
@@ -218,292 +240,3 @@ class PortableMemoryRepository:
         self._safe_dir(self.staging)
         # Materialize the complete portable layout at initialization so every
         # client sees the same stable directory contract before first use.
-        for area, subdir in DOMAINS.values():
-            area_path = self.data / area
-            self._safe_dir(area_path)
-            self._safe_dir(area_path / subdir)
-        self.lock_path = self.staging / ".root.lock"
-        if self.lock_path.exists() and (self.lock_path.is_symlink() or not self.lock_path.is_file()):
-            raise ValueError("unsafe ORION root lock")
-
-    @staticmethod
-    def _safe_dir(path: Path) -> None:
-        if path.exists():
-            if path.is_symlink() or not path.is_dir():
-                raise ValueError("unsafe ORION directory")
-        else:
-            path.mkdir(mode=0o700)
-        os.chmod(path, 0o700)
-
-    def _locked(self):
-        class Lease:
-            def __init__(lease_self, owner):
-                lease_self.owner = owner
-                lease_self.fd = os.open(owner.lock_path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
-                os.fchmod(lease_self.fd, 0o600)
-                fcntl.flock(lease_self.fd, fcntl.LOCK_EX)
-            def __enter__(lease_self):
-                return lease_self
-            def __exit__(lease_self, exc_type, exc, tb):
-                try:
-                    fcntl.flock(lease_self.fd, fcntl.LOCK_UN)
-                finally:
-                    os.close(lease_self.fd)
-        return Lease(self)
-
-    def _directory(self, domain: str) -> Path:
-        if domain not in DOMAINS:
-            raise ValueError("unknown memory domain")
-        area, subdir = DOMAINS[domain]
-        area_path = self.data / area
-        self._safe_dir(area_path)
-        result = area_path / subdir
-        self._safe_dir(result)
-        return result
-
-    def _path(self, domain: str, record_id: str) -> Path:
-        if not ID_RE.fullmatch(record_id):
-            raise ValueError("invalid memory id")
-        return self._directory(domain) / (record_id + ".ormem")
-
-    def _read(self, path: Path, domain: str, record_id: str) -> MemoryRecord:
-        flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-        try:
-            fd = os.open(path, flags)
-        except OSError as exc:
-            raise ValueError("unsafe memory record") from exc
-        try:
-            metadata = os.fstat(fd)
-            import stat
-            if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > MAX_STORAGE_RECORD_BYTES:
-                raise ValueError("invalid memory record file")
-            resolved = Path(os.readlink(f"/proc/self/fd/{fd}")) if Path("/proc/self/fd").exists() else path.resolve(strict=True)
-            if not resolved.is_relative_to(self.data.resolve(strict=True)):
-                raise ValueError("memory record escapes data/")
-            chunks = []
-            total = 0
-            while True:
-                block = os.read(fd, min(8192, MAX_STORAGE_RECORD_BYTES + 1 - total))
-                if not block:
-                    break
-                chunks.append(block)
-                total += len(block)
-                if total > MAX_STORAGE_RECORD_BYTES:
-                    raise ValueError("memory record exceeds quota")
-            raw = b"".join(chunks)
-            if len(raw) != metadata.st_size:
-                raise ValueError("memory record changed during read")
-        finally:
-            os.close(fd)
-        if self._decrypt_record is not None:
-            raw = self._decrypt_record(raw)
-        record = decode_record(raw)
-        if record.domain != domain or record.id != record_id:
-            raise ValueError("memory path and record identity differ")
-        return record
-
-    def upsert(self, record: MemoryRecord) -> bool:
-        if not _valid(record):
-            return False
-        with self._locked():
-            try:
-                # IDs are global in the repository; reject a collision in another domain.
-                for domain in DOMAINS:
-                    candidate = self._path(domain, record.id)
-                    if candidate.exists():
-                        existing = self._read(candidate, domain, record.id)
-                        if domain != record.domain or existing.fingerprint != record.fingerprint:
-                            return False
-                        # A fingerprint identifies the normalized semantic record.
-                        # Do not silently overwrite an existing record with different
-                        # metadata or casing that normalizes to the same fingerprint.
-                        # Exact re-submission remains idempotent and may safely pass
-                        # through the atomic-write path.
-                        if existing != record:
-                            return False
-                for existing in self._scan_domain(record.domain):
-                    if existing.fingerprint == record.fingerprint and existing.id != record.id:
-                        return False
-                target = self._path(record.domain, record.id)
-                encoded = encode_record(record)
-                if self._encrypt_record is not None:
-                    encoded = self._encrypt_record(encoded)
-                if not isinstance(encoded, bytes) or len(encoded) > MAX_STORAGE_RECORD_BYTES:
-                    raise ValueError("encrypted memory record exceeds quota")
-                fd, temporary = tempfile.mkstemp(prefix=".orion-memory-", suffix=".tmp", dir=target.parent)
-                try:
-                    with os.fdopen(fd, "wb") as stream:
-                        stream.write(encoded)
-                        stream.flush()
-                        os.fsync(stream.fileno())
-                    os.replace(temporary, target)
-                    dir_fd = os.open(target.parent, os.O_RDONLY)
-                    try:
-                        os.fsync(dir_fd)
-                    finally:
-                        os.close(dir_fd)
-                finally:
-                    if os.path.exists(temporary):
-                        os.unlink(temporary)
-                return True
-            except (OSError, ValueError):
-                return False
-
-    def _scan_domain(self, domain: str) -> list[MemoryRecord]:
-        directory = self._directory(domain)
-        records = []
-        for path in directory.iterdir():
-            if path.name.endswith(".ormem"):
-                record_id = path.name[:-6]
-                if not ID_RE.fullmatch(record_id):
-                    raise ValueError("non-canonical memory filename")
-                records.append(self._read(path, domain, record_id))
-        return records
-
-    def get(self, record_id: str) -> Optional[MemoryRecord]:
-        if not ID_RE.fullmatch(record_id):
-            return None
-        with self._locked():
-            matches = []
-            for domain in DOMAINS:
-                path = self._path(domain, record_id)
-                if path.exists():
-                    matches.append(self._read(path, domain, record_id))
-            if len(matches) > 1:
-                raise ValueError("duplicate memory ID across domains")
-            return matches[0] if matches else None
-
-    def find_by_fingerprint(self, domain: str, fingerprint: str) -> Optional[MemoryRecord]:
-        if domain not in DOMAINS or not HASH_RE.fullmatch(fingerprint):
-            return None
-        with self._locked():
-            return next((r for r in self._scan_domain(domain) if r.fingerprint == fingerprint), None)
-
-    def iter_records(self, domains: Iterable[str] = tuple(DOMAINS)):
-        """Yield every valid record in selected domains with bounded memory use.
-
-        The repository lock remains held for the lifetime of iteration, giving
-        callers a consistent read window and preventing concurrent mutation
-        while a long-running export enumerates the store.
-        """
-        selected = tuple(domains)
-        if not selected or any(domain not in DOMAINS for domain in selected):
-            raise ValueError("invalid memory search domains")
-        with self._locked():
-            for domain in selected:
-                directory = self._directory(domain)
-                for path in directory.iterdir():
-                    if not path.name.endswith(".ormem"):
-                        continue
-                    record_id = path.name[:-6]
-                    if not ID_RE.fullmatch(record_id):
-                        raise ValueError("non-canonical memory filename")
-                    yield self._read(path, domain, record_id)
-
-    def search(self, domains: Iterable[str] = tuple(DOMAINS), limit: int = 10) -> list[MemoryRecord]:
-        if not 1 <= limit <= 10_000:
-            return []
-        selected = tuple(domains)
-        if not selected or any(d not in DOMAINS for d in selected):
-            return []
-        with self._locked():
-            records = [r for domain in selected for r in self._scan_domain(domain)]
-            return sorted(records, key=lambda r: (-r.updated_at_ms, r.id))[:limit]
-
-    def count(self, domain: Optional[str] = None) -> int:
-        with self._locked():
-            domains = (domain,) if domain else tuple(DOMAINS)
-            if any(d not in DOMAINS for d in domains):
-                return 0
-            return sum(len(self._scan_domain(d)) for d in domains)
-
-    def inspect_integrity(self) -> dict:
-        """Validate records independently so one damaged file does not hide others."""
-        issues = []
-        valid = 0
-        with self._locked():
-            for domain in DOMAINS:
-                directory = self._directory(domain)
-                for path in directory.iterdir():
-                    if not path.name.endswith(".ormem"):
-                        continue
-                    record_id = path.name[:-6]
-                    try:
-                        if not ID_RE.fullmatch(record_id):
-                            raise ValueError("non-canonical filename")
-                        self._read(path, domain, record_id)
-                        valid += 1
-                    except (OSError, ValueError) as exc:
-                        issues.append({
-                            "domain": domain,
-                            "file": path.name[:96],
-                            "reason": type(exc).__name__,
-                            "quarantinable": path.is_file() and not path.is_symlink(),
-                        })
-        return {"valid_records": valid, "corrupt_records": len(issues), "issues": issues}
-
-    def recover_corrupt_records(self) -> dict:
-        """Move damaged regular records to private quarantine; never discard their bytes."""
-        import time
-        quarantined = []
-        skipped = []
-        with self._locked():
-            security = self.data / "security"
-            self._safe_dir(security)
-            quarantine = security / "quarantine"
-            self._safe_dir(quarantine)
-            for domain in DOMAINS:
-                directory = self._directory(domain)
-                for path in directory.iterdir():
-                    if not path.name.endswith(".ormem"):
-                        continue
-                    record_id = path.name[:-6]
-                    try:
-                        if not ID_RE.fullmatch(record_id):
-                            raise ValueError("non-canonical filename")
-                        self._read(path, domain, record_id)
-                        continue
-                    except (OSError, ValueError):
-                        pass
-                    if path.is_symlink() or not path.is_file():
-                        skipped.append({"domain": domain, "file": path.name[:96]})
-                        continue
-                    destination = quarantine / (
-                        f"{int(time.time() * 1000)}-{domain.lower()}-{os.urandom(6).hex()}.corrupt"
-                    )
-                    try:
-                        os.replace(path, destination)
-                    except OSError:
-                        skipped.append({"domain": domain, "file": path.name[:96]})
-                        continue
-                    quarantined.append({"domain": domain, "file": destination.name})
-                    try:
-                        os.chmod(destination, 0o600)
-                    except OSError:
-                        # The quarantine directory itself remains private (0700).
-                        pass
-                    # Directory fsync is best-effort on Android/filesystems that
-                    # do not support it; a completed rename is still reported accurately.
-                    for directory_path in (directory, quarantine):
-                        try:
-                            dir_fd = os.open(directory_path, os.O_RDONLY)
-                            try:
-                                os.fsync(dir_fd)
-                            finally:
-                                os.close(dir_fd)
-                        except OSError:
-                            pass
-        return {"quarantined": quarantined, "skipped": skipped}
-
-    def delete(self, record_id: str) -> bool:
-        if not ID_RE.fullmatch(record_id):
-            return False
-        with self._locked():
-            matches = [self._path(d, record_id) for d in DOMAINS if self._path(d, record_id).exists()]
-            if len(matches) != 1:
-                return False
-            path = matches[0]
-            if path.is_symlink() or not path.is_file():
-                return False
-            path.unlink()
-            return True
