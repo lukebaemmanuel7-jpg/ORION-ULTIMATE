@@ -176,6 +176,56 @@ class OrionAgentCollaborationTest {
 
 
     @Test
+    fun harmoniaExplicitDependenciesAreStrictResultRecipientAllowlist() {
+        var declaredReceipt: OrionAgentMessageReceipt? = null
+        var unrelatedReceipt: OrionAgentMessageReceipt? = null
+        var receivedByHarmonia = emptyList<String>()
+        val master = OrionMasterAgent(
+            specialists = mapOf(
+                "researcher" to OrionSpecialistAgent { context ->
+                    declaredReceipt = context.collaboration!!.send(
+                        "harmonia",
+                        OrionAgentMessageKind.RESULT,
+                        "Declared synthesis dependency",
+                        "Declared research result"
+                    )
+                    OrionAgentTaskOutcome(true, "Research completed")
+                },
+                "analyst" to OrionSpecialistAgent { context ->
+                    unrelatedReceipt = context.collaboration!!.send(
+                        "harmonia",
+                        OrionAgentMessageKind.RESULT,
+                        "Undeclared synthesis dependency",
+                        "Unrelated analysis result"
+                    )
+                    OrionAgentTaskOutcome(true, "Analysis completed")
+                },
+                "harmonia" to OrionSpecialistAgent { context ->
+                    receivedByHarmonia = context.collaboration!!.receive(8).map { it.content }
+                    OrionAgentTaskOutcome(true, "Synthesis completed")
+                }
+            )
+        )
+
+        val result = master.execute(
+            "Synthesize only declared dependencies",
+            OrionAgentPlan(
+                listOf(
+                    OrionAgentTask("research", "researcher", "Research"),
+                    OrionAgentTask("analysis", "analyst", "Independent analysis"),
+                    OrionAgentTask("synthesis", "harmonia", "Synthesize", setOf("research"))
+                )
+            )
+        )
+
+        assertTrue(result.success)
+        assertTrue(declaredReceipt?.accepted == true)
+        assertFalse(unrelatedReceipt?.accepted ?: true)
+        assertEquals("recipient_not_authorized_for_task", unrelatedReceipt?.errorCode)
+        assertEquals(listOf("Declared research result"), receivedByHarmonia)
+    }
+
+    @Test
     fun failedAttemptMessagesAreDiscardedBeforeRetry() {
         var attempts = 0
         var receivedByAnalyst = emptyList<String>()
