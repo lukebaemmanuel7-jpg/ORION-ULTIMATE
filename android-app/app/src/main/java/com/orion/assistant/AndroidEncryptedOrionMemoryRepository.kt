@@ -75,14 +75,7 @@ class AndroidEncryptedOrionMemoryRepository(
             // accidental inclusion in ordinary Qwen context.
             // Legacy facts without universal metadata retain their documented
             // PERSONAL classification; malformed reserved metadata fails closed.
-            memory.search(query, limit) { fact ->
-                val hasUniversalMetadata = fact.tags.any { it.startsWith(UNIVERSAL_TAG_PREFIX) }
-                if (!hasUniversalMetadata) {
-                    true
-                } else {
-                    fact.explicitUniversalDomain() == MemoryDomain.PERSONAL
-                }
-            }.map { hit ->
+            memory.search(query, limit, ::isPersonalMemoryFact).map { hit ->
                 OrionKnowledgeItem(
                     title = "${hit.fact.subject} — ${hit.fact.predicate}",
                     content = hit.fact.content,
@@ -95,6 +88,18 @@ class AndroidEncryptedOrionMemoryRepository(
         synchronized(lock) { memory.conflicts() }
 
     fun snapshot(): List<OrionMemoryFact> = synchronized(lock) { memory.snapshot() }
+
+    /** Only personal records are exposed to the user-facing personal-memory screen. */
+    fun personalSnapshot(): List<OrionMemoryFact> = synchronized(lock) {
+        memory.snapshot().filter(::isPersonalMemoryFact)
+    }
+
+    private fun isPersonalMemoryFact(fact: OrionMemoryFact): Boolean {
+        val hasUniversalMetadata = fact.tags.any { it.startsWith(UNIVERSAL_TAG_PREFIX) }
+        // Untagged legacy facts retain their historical PERSONAL classification.
+        // Reserved but malformed metadata fails closed instead of being exposed.
+        return !hasUniversalMetadata || fact.explicitUniversalDomain() == MemoryDomain.PERSONAL
+    }
 
     /**
      * Export only explicitly universal records in sync-approved domains.
@@ -523,11 +528,30 @@ class AndroidEncryptedOrionMemoryRepository(
     private fun decodeLegacyField(value: String): String =
         String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8)
 
+    /** Clear only PERSONAL records; other domains remain intact in the shared journal. */
+    fun clearPersonal(): Boolean = synchronized(lock) {
+        val before = memory.snapshot()
+        val personalIds = before.asSequence().filter(::isPersonalMemoryFact).map { it.id }.toSet()
+        if (personalIds.isEmpty()) return@synchronized true
+        memory.restore(before.filterNot { it.id in personalIds })
+        try {
+            persist()
+            lastPersistenceFailure = null
+            true
+        } catch (failure: Exception) {
+            lastPersistenceFailure = "${failure.javaClass.simpleName}: ${failure.message.orEmpty()}"
+            memory.restore(before)
+            false
+        }
+    }
+
+    /** Full-journal clear is retained for explicit maintenance flows, not the personal UI. */
     fun clear(): Boolean = synchronized(lock) {
         val before = memory.snapshot()
         memory.restore(emptyList())
         try {
             persist()
+            lastPersistenceFailure = null
             true
         } catch (failure: Exception) {
             lastPersistenceFailure = "${failure.javaClass.simpleName}: ${failure.message.orEmpty()}"
