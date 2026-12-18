@@ -365,15 +365,31 @@ class PortableDataBackupWorker(
                 ?: error("Snapshot history is unavailable.")
             check(history.isNotEmpty())
             val signatures = keys.createSnapshotSignatureStore(root)
-            history.forEach { manifest ->
-                if (!signatures.verifySnapshot(manifest.snapshotId)) {
-                    check(keys.signSnapshot(root, manifest.snapshotId)) {
-                        "Snapshot manifest signature could not be created."
-                    }
+            val newest = history.last()
+            // Never bless an unsigned historical manifest during recovery. Only
+            // the just-created newest snapshot may be signed here; every ancestor
+            // must already carry a valid signature from an earlier trusted run.
+            history.dropLast(1).forEach { ancestor ->
+                check(signatures.verifySnapshot(ancestor.snapshotId)) {
+                    "An ancestor snapshot is unsigned or has an invalid signature."
+                }
+                check(store.verifySnapshot(ancestor.snapshotId)) {
+                    "An ancestor snapshot payload failed integrity verification."
                 }
             }
+            check(store.verifySnapshot(newest.snapshotId)) {
+                "The newest snapshot payload failed integrity verification."
+            }
+            if (!signatures.verifySnapshot(newest.snapshotId)) {
+                check(keys.signSnapshot(root, newest.snapshotId)) {
+                    "Newest snapshot manifest signature could not be created."
+                }
+            }
+            check(signatures.verifySnapshot(newest.snapshotId)) {
+                "Newest snapshot signature failed read-back verification."
+            }
             check(keys.recordVerifiedSnapshotHistory(
-                root, history.map { it.snapshotId }, history.last().generation
+                root, history.map { it.snapshotId }, newest.generation
             )) { "Protected snapshot history anchor could not be advanced." }
             true
         }.getOrDefault(false) else false
