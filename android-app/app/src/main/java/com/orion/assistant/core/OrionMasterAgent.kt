@@ -429,6 +429,14 @@ class OrionMasterAgent(
                             .map { it.agentId }
                             .toSet()
                         val harmoniaTask = tasks.firstOrNull { it.agentId == "harmonia" }
+                        // Incoming messages are scoped to the current task's declared
+                        // dependencies. HARMONIA with no explicit dependencies is the
+                        // sole exception: it receives results from every peer task.
+                        val allowedIncomingTaskIds = when {
+                            task.agentId == "harmonia" && harmoniaTask?.dependsOn?.isEmpty() == true ->
+                                tasks.filter { it.agentId != "harmonia" }.map { it.id }.toSet()
+                            else -> task.dependsOn
+                        }
                         // An explicit dependency list is an allowlist. Only when
                         // HARMONIA has no declared dependencies does CORE treat it
                         // as the final synthesis stage for all non-HARMONIA tasks.
@@ -449,6 +457,7 @@ class OrionMasterAgent(
                             dependencies,
                             collaborationSession,
                             allowedByKind,
+                            allowedIncomingTaskIds,
                             conversation.takeLast(12).map { it.copy(content = it.content.take(2_000)) },
                             initialAttempts = initialAttemptsByTask.getValue(task.id),
                             cancellationToken = cancellationToken,
@@ -600,6 +609,7 @@ class OrionMasterAgent(
         dependencyResults: Map<String, OrionAgentTaskResult>,
         collaborationSession: OrionAgentCollaborationSession,
         allowedRecipientsByKind: Map<OrionAgentMessageKind, Set<String>>,
+        allowedIncomingTaskIds: Set<String>,
         conversation: List<OrionConversationTurn>,
         initialAttempts: Int = 0,
         cancellationToken: OrionMissionCancellationToken,
@@ -615,7 +625,9 @@ class OrionMasterAgent(
                 val inboxKnowledge = runCatching {
                     knowledgeInboxReader.read(task.agentId, task.instruction, limit = 8)
                 }.getOrDefault(emptyList()).take(8)
-                val collaborationContext = collaborationSession.contextFor(task.agentId, task.id, allowedRecipientsByKind)
+                val collaborationContext = collaborationSession.contextFor(
+                    task.agentId, task.id, allowedRecipientsByKind, allowedIncomingTaskIds
+                )
                 val collaborationKnowledge = collaborationContext?.receive(limit = 8).orEmpty().map { message ->
                     OrionKnowledgeItem(
                         title = "Message ${message.kind.name} de ${message.fromAgentId} — ${message.purpose}",
@@ -696,7 +708,9 @@ class OrionMasterAgent(
                 else -> null
             }
             if (receiver != null) {
-                collaborationSession.contextFor(task.agentId, task.id, allowedRecipientsByKind)?.send(
+                collaborationSession.contextFor(
+                    task.agentId, task.id, allowedRecipientsByKind, allowedIncomingTaskIds
+                )?.send(
                     toAgentId = receiver,
                     kind = OrionAgentMessageKind.RESULT,
                     purpose = "completed-specialist-result",
