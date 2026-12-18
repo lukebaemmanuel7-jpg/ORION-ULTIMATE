@@ -31,13 +31,23 @@ class OrionMissionCancellationToken {
     val isCancellationRequested: Boolean get() = requested.get()
 }
 
+fun interface OrionUrgentKnowledgeRequester {
+    fun request(
+        query: String,
+        domain: String,
+        reason: String,
+        critical: Boolean = true,
+        maxResults: Int = 5
+    ): OrionKnowledgeAcquisitionResult?
+}
+
 data class OrionAgentTaskContext(
     val originalRequest: String,
     val task: OrionAgentTask,
     val dependencyResults: Map<String, OrionAgentTaskResult>,
     val collaboration: OrionAgentCollaborationContext? = null,
     val missionId: String = task.id,
-    val urgentKnowledgeRequestRouter: OrionUrgentKnowledgeRequestRouter? = null,
+    private val urgentKnowledgeRequester: OrionUrgentKnowledgeRequester? = null,
     val inboxKnowledge: List<OrionKnowledgeItem> = emptyList(),
     val learningProgressRepository: OrionLearningProgressRepository? = null,
     val conversation: List<OrionConversationTurn> = emptyList(),
@@ -56,13 +66,10 @@ data class OrionAgentTaskContext(
         // additional inbox recipients. Cross-agent delivery is a CORE routing
         // decision and must not be delegated to model-controlled arguments.
         if (recipients != setOf(task.agentId)) return null
-        return urgentKnowledgeRequestRouter?.request(
-            requesterAgentId = task.agentId,
-            missionId = missionId,
+        return urgentKnowledgeRequester?.request(
             query = query,
             domain = domain,
             reason = reason,
-            recipients = recipients,
             critical = critical,
             maxResults = maxResults
         )
@@ -585,7 +592,20 @@ class OrionMasterAgent(
                         dependencyResults = dependencyResults,
                         collaboration = collaborationContext,
                         missionId = collaborationSession.missionId,
-                        urgentKnowledgeRequestRouter = urgentKnowledgeRequestRouter,
+                        urgentKnowledgeRequester = urgentKnowledgeRequestRouter?.let { router ->
+                            OrionUrgentKnowledgeRequester { query, domain, reason, critical, maxResults ->
+                                router.request(
+                                    requesterAgentId = task.agentId,
+                                    missionId = collaborationSession.missionId,
+                                    query = query,
+                                    domain = domain,
+                                    reason = reason,
+                                    recipients = setOf(task.agentId),
+                                    critical = critical,
+                                    maxResults = maxResults
+                                )
+                            }
+                        },
                         inboxKnowledge = (inboxKnowledge + collaborationKnowledge).take(16),
                         learningProgressRepository = learningProgressRepository,
                         conversation = conversation,
