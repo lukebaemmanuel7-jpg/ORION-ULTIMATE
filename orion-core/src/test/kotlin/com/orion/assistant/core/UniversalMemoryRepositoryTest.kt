@@ -75,15 +75,17 @@ class UniversalMemoryRepositoryTest {
     }
 
     @Test fun personalMemoryDisabledNeverReturnsPersonalRecordsEvenWhenRequested() {
-        val (memory, _) = coordinator(false)
-        memory.remember(MemoryWriteRequest(
+        val repository = InMemoryUniversalMemoryRepository()
+        val enabledWriter = UniversalMemoryCoordinator(repository) { true }
+        enabledWriter.remember(MemoryWriteRequest(
             MemoryDomain.PERSONAL, "profile", "Private project", "Secret project",
             explicitlyRequested = true, nowEpochMillis = 1
-        ).copy(explicitlyRequested = true))
-        memory.remember(MemoryWriteRequest(
+        ))
+        enabledWriter.remember(MemoryWriteRequest(
             MemoryDomain.KNOWLEDGE, "general", "Public project", "Open project",
             nowEpochMillis = 1
         ))
+        val memory = UniversalMemoryCoordinator(repository) { false }
 
         val results = memory.search(
             MemorySearchRequest("project", domains = MemoryDomain.entries.toSet(), limit = 10)
