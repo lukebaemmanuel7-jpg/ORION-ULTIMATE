@@ -515,10 +515,8 @@ class OrionCore(
                     // Use a fresh set for the merged list: localKnowledge has
                     // already been deduplicated above and must not be filtered out
                     // a second time merely because it was seen during local search.
-                    // Reject malformed non-empty source URLs, but keep source-less
-                    // results: their stable identity is the normalized title + content.
-                    // Validate online hits before merging so an invalid duplicate can never
-                    // suppress a valid local record with the same identity.
+                    // Validate online provenance before merging so a source-less or
+                    // malformed online duplicate cannot suppress a valid local record.
                     // Online-provider hits are required to carry a valid HTTPS
                     // provenance URL. Source-less local records remain supported,
                     // but must never be mistaken for verified online knowledge.
