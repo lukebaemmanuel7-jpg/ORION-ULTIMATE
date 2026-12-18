@@ -159,6 +159,36 @@ class OrionMasterAgentTest {
     }
 
     @Test
+    fun checkpointNeverMarksMoreThanOneSpecialistTaskRunning() {
+        val maximumRunning = java.util.concurrent.atomic.AtomicInteger(0)
+        val master = OrionMasterAgent(
+            mapOf("agent" to OrionSpecialistAgent { context ->
+                OrionAgentTaskOutcome(true, context.task.id)
+            })
+        )
+
+        val result = master.execute(
+            "run sequential steps",
+            OrionAgentPlan(
+                listOf(
+                    OrionAgentTask("first", "agent", "first"),
+                    OrionAgentTask("second", "agent", "second")
+                )
+            ),
+            checkpointListener = { checkpoint ->
+                val running = checkpoint.tasks.count {
+                    it.state == OrionMissionTaskState.RUNNING
+                }
+                maximumRunning.updateAndGet { previous -> maxOf(previous, running) }
+                true
+            }
+        )
+
+        assertTrue(result.success)
+        assertEquals(1, maximumRunning.get())
+    }
+
+    @Test
     fun separateMissionsOnOneMasterAgentCannotOverlap() {
         val firstStarted = CountDownLatch(1)
         val releaseFirst = CountDownLatch(1)
