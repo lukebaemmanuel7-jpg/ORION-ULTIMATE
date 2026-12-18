@@ -2547,8 +2547,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setPositiveButton("Créer") { _, _ ->
                 runtimeExecutor.execute {
                     val outcome = runCatching {
-                        com.orion.assistant.core.PortableDataSnapshotStore(filesDir.toPath())
-                            .createSnapshot(System.currentTimeMillis())
+                        (application as OrionApplication).heavyTaskCoordinator.execute("snapshot.create") {
+                            com.orion.assistant.core.PortableDataSnapshotStore(filesDir.toPath())
+                                .createSnapshot(System.currentTimeMillis())
+                        }
                     }
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
@@ -2574,11 +2576,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun verifyPortableDataSnapshots() {
         runtimeExecutor.execute {
             val outcome = runCatching {
-                val store = com.orion.assistant.core.PortableDataSnapshotStore(filesDir.toPath())
-                val recent = store.listSnapshots()?.takeLast(5).orEmpty()
-                recent.map { snapshot ->
-                    val valid = store.verifySnapshot(snapshot.snapshotId)
-                    "${snapshot.snapshotId} — ${if (valid) "INTÉGRITÉ OK" else "ÉCHEC D'INTÉGRITÉ"}"
+                (application as OrionApplication).heavyTaskCoordinator.execute("snapshot.verify") {
+                    val store = com.orion.assistant.core.PortableDataSnapshotStore(filesDir.toPath())
+                    val recent = store.listSnapshots()?.takeLast(5).orEmpty()
+                    recent.map { snapshot ->
+                        val valid = store.verifySnapshot(snapshot.snapshotId)
+                        "${snapshot.snapshotId} — ${if (valid) "INTÉGRITÉ OK" else "ÉCHEC D'INTÉGRITÉ"}"
+                    }
                 }
             }
             runOnUiThread {
@@ -2617,48 +2621,61 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 responseExecutor.execute {
                     var dataRestored = false
                     val result = runCatching {
-                        val manager = OrionDataBackupManager()
-                        val temporary = java.io.File(cacheDir, "orion-data-backup-${System.nanoTime()}.tmp")
-                        try {
-                            if (exporting) {
-                                manager.exportEncrypted(orionDataStore.dataDirectory, temporary, passphrase)
-                                contentResolver.openOutputStream(uri, "w")?.use { output ->
-                                    temporary.inputStream().use { it.copyTo(output) }
-                                } ?: throw IllegalStateException("Impossible d'écrire le fichier sélectionné.")
-                                "Sauvegarde ORION DATA chiffrée créée."
-                            } else {
-                                contentResolver.openInputStream(uri)?.use { input ->
-                                    temporary.outputStream().use { output ->
-                                        val buffer = ByteArray(16 * 1024)
-                                        var total = 0L
-                                        while (true) {
-                                            val count = input.read(buffer)
-                                            if (count < 0) break
-                                            total += count
-                                            require(total <= 64L * 1024L * 1024L + 128L) { "Sauvegarde trop volumineuse." }
-                                            output.write(buffer, 0, count)
+                        (application as OrionApplication).heavyTaskCoordinator.execute("backup.data") {
+                            val manager = OrionDataBackupManager()
+                            val temporary = java.io.File(cacheDir, "orion-data-backup-${System.nanoTime()}.tmp")
+                            try {
+                                if (exporting) {
+                                    manager.exportEncrypted(orionDataStore.dataDirectory, temporary, passphrase)
+                                    contentResolver.openOutputStream(uri, "w")?.use { output ->
+                                        temporary.inputStream().use { it.copyTo(output) }
+                                    } ?: throw IllegalStateException("Impossible d'écrire le fichier sélectionné.")
+                                    "Sauvegarde ORION DATA chiffrée créée."
+                                } else {
+                                    contentResolver.openInputStream(uri)?.use { input ->
+                                        temporary.outputStream().use { output ->
+                                            val buffer = ByteArray(16 * 1024)
+                                            var total = 0L
+                                            while (true) {
+                                                val count = input.read(buffer)
+                                                if (count < 0) break
+                                                total += count
+                                                require(total <= 64L * 1024L * 1024L + 128L) { "Sauvegarde trop volumineuse." }
+                                                output.write(buffer, 0, count)
+                                            }
                                         }
-                                    }
-                                } ?: throw IllegalStateException("Impossible de lire le fichier sélectionné.")
-                                val restored = manager.importEncrypted(
-                                    temporary, orionDataStore.dataDirectory, passphrase,
-                                    OrionDataBackupManager.ConflictPolicy.REJECT_EXISTING
-                                )
-                                dataRestored = true
-                                "Restauration terminée : $restored fichier(s) importé(s)."
-                            }
-                        } finally { temporary.delete(); passphrase.fill(0.toChar()) }
+                                    } ?: throw IllegalStateException("Impossible de lire le fichier sélectionné.")
+                                    val restored = manager.importEncrypted(
+                                        temporary, orionDataStore.dataDirectory, passphrase,
+                                        OrionDataBackupManager.ConflictPolicy.REJECT_EXISTING
+                                    )
+                                    dataRestored = true
+                                    "Import-fusion terminé : $restored fichier(s) absent(s) ajoutés. Les fichiers existants ne sont pas remplacés."
+                                }
+                            } finally { temporary.delete(); passphrase.fill(0.toChar()) }
+                        }
                     }.getOrElse { "Échec de la sauvegarde/restauration : ${it.message ?: "erreur inconnue"}" }
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
+                            var finalResult = result
                             if (dataRestored) {
-                                encryptedDataRepository.reload()
-                                structuredMemoryRepository.reload()
-                                history.clear()
-                                history.addAll(encryptedDataRepository.loadConversationHistory(activeConversationId, 200))
-                                if (page == "MESSAGERIE") showChat()
+                                val reloadSucceeded = runCatching {
+                                    conversationHistoryEpoch += 1L
+                                    encryptedDataRepository.reload()
+                                    structuredMemoryRepository.reload()
+                                    check((application as OrionApplication)
+                                        .reconcileCompletedTaskMemoryProjections()) {
+                                        "La réconciliation des projections mémoire a échoué."
+                                    }
+                                    history.clear()
+                                    history.addAll(encryptedDataRepository.loadConversationHistory(activeConversationId, 200))
+                                    if (page == "MESSAGERIE") showChat()
+                                }.isSuccess
+                                if (!reloadSucceeded) {
+                                    finalResult += "\\nLes fichiers ont été importés, mais le rechargement/raccordement des dépôts a échoué. Redémarrez ORION avant de poursuivre."
+                                }
                             }
-                            AlertDialog.Builder(this).setMessage(result).setPositiveButton("OK", null).show()
+                            AlertDialog.Builder(this).setMessage(finalResult).setPositiveButton("OK", null).show()
                         }
                     }
                 }
