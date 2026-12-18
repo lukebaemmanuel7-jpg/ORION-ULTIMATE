@@ -314,6 +314,7 @@ class OrionMasterAgent(
         }
         val planDeadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(maxPlanDurationMillis)
         if (!emitCheckpoint(OrionMissionState.RUNNING)) {
+            collaborationSession.close()
             return rejected("mission_checkpoint_persistence_failed")
         }
 
@@ -355,7 +356,10 @@ class OrionMasterAgent(
                 break
             }
             val readyCandidates = pending.filter { task -> task.dependsOn.all { it in results } }
-            if (readyCandidates.isEmpty()) return rejected("cyclic_or_unresolvable_dependencies")
+            if (readyCandidates.isEmpty()) {
+                collaborationSession.close()
+                return rejected("cyclic_or_unresolvable_dependencies")
+            }
 
             // HARMONIA is the synthesis coordinator. When it is independently
             // ready alongside other specialists, defer it to the next layer so
@@ -385,7 +389,8 @@ class OrionMasterAgent(
                         errorCode = "dependency_failed"
                     )
                     if (!emitCheckpoint(OrionMissionState.RUNNING, "dependency_failed")) {
-                        return rejected("mission_checkpoint_persistence_failed")
+                        collaborationSession.close()
+            return rejected("mission_checkpoint_persistence_failed")
                     }
                 } else {
                     executable += task to dependencyResults
@@ -395,7 +400,8 @@ class OrionMasterAgent(
             if (executable.isEmpty()) continue
             runningTaskIds += executable.map { it.first.id }
             if (!emitCheckpoint(OrionMissionState.RUNNING)) {
-                return rejected("mission_checkpoint_persistence_failed")
+                collaborationSession.close()
+            return rejected("mission_checkpoint_persistence_failed")
             }
             val initialAttemptsByTask = executable.associate { (task, _) ->
                 task.id to (resumeFrom?.tasks?.firstOrNull { it.taskId == task.id }?.let { stored ->
@@ -525,7 +531,8 @@ class OrionMasterAgent(
                     runningTaskIds -= task.id
                     if (!emitCheckpoint(OrionMissionState.RUNNING, taskResult.errorCode)) {
                         futures.drop(index + 1).forEach { it.cancel(true) }
-                        return rejected("mission_checkpoint_persistence_failed")
+                        collaborationSession.close()
+            return rejected("mission_checkpoint_persistence_failed")
                     }
                     if (taskResult.state == OrionAgentTaskState.SUCCESS) {
                         executionOrder += task.id
@@ -562,6 +569,8 @@ class OrionMasterAgent(
             }
         )
         val missionSucceeded = allSucceeded && checkpointHealthy && !cancellationToken.isCancellationRequested
+        val collaborationAudit = collaborationSession.auditSnapshot()
+        collaborationSession.close()
         return OrionMasterAgentResult(
             success = missionSucceeded,
             taskResults = results.toMap(),
@@ -572,7 +581,7 @@ class OrionMasterAgent(
                 cancellationToken.isCancellationRequested -> "mission_cancelled"
                 else -> "one_or_more_tasks_failed"
             },
-            collaborationAudit = collaborationSession.auditSnapshot(),
+            collaborationAudit = collaborationAudit,
             missionId = collaborationSession.missionId
         )
     }
