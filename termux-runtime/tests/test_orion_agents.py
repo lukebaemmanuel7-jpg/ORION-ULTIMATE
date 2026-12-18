@@ -32,7 +32,7 @@ class FakeModel:
         self.delegated = False
     def generate(self, prompt):
         self.calls.append(prompt)
-        if "Tu es CORE-01" in prompt and not self.delegated:
+        if "Équipe: core-01" in prompt and not self.delegated:
             self.delegated = True
             return ('Analyse initiale.\nORION_DELEGATION_V1\n' +
                     json.dumps({"tasks":[{"agentId":"core.contracts","title":"Contrats","prompt":"Examiner les contrats CORE."}]}))
@@ -47,7 +47,7 @@ class ToolRequestModel:
         self.requested = False
     def generate(self, prompt):
         self.calls.append(prompt)
-        if "Tu es CORE-01" in prompt and not self.requested:
+        if "Équipe: core-01" in prompt and not self.requested:
             self.requested = True
             return ("Consultation nécessaire.\nORION_SKILL_REQUEST_V1\n" +
                     json.dumps({"skillId":"model.status","arguments":{}}))
