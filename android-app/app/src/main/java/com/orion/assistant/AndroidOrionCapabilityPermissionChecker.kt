@@ -22,7 +22,10 @@ class AndroidOrionCapabilityPermissionChecker(
 
     override fun isGranted(permission: OrionCapabilityPermission): Boolean = when (permission) {
         OrionCapabilityPermission.READ_MEMORY,
-        OrionCapabilityPermission.WRITE_MEMORY -> true // private app-owned ORION DATA only
+        OrionCapabilityPermission.WRITE_MEMORY -> true // private app-owned personal memory only
+
+        OrionCapabilityPermission.READ_KNOWLEDGE,
+        OrionCapabilityPermission.WRITE_KNOWLEDGE -> true // private ORION knowledge store only
 
         OrionCapabilityPermission.NETWORK -> {
             val internetDeclared = appContext.checkCallingOrSelfPermission(
