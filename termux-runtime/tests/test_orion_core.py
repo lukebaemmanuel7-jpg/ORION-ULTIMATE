@@ -207,5 +207,38 @@ class OrionCoreTests(unittest.TestCase):
         self.assertEqual(1, core.coordinator.status()["completed"])
 
 
+class OrionCoreFacetRoutingTests(unittest.TestCase):
+    def test_canonical_facets_are_declared_in_core(self):
+        from orion_core import FACETS
+        self.assertEqual(("athena", "seshat", "harmonia", "thoth"), tuple(FACETS))
+        self.assertEqual((), FACETS["thoth"].legacy_teams)
+        self.assertEqual("deterministic-services-first", FACETS["thoth"].execution)
+
+    def test_routes_science_to_thoth_without_model_generation(self):
+        model = FakeModel()
+        model.release.set()
+        core = OrionCore(model)
+        self.assertEqual("thoth", core.route_facet("Résoudre une équation de physique."))
+        self.assertEqual([], model.calls)
+
+    def test_routes_knowledge_and_communication_to_their_facets(self):
+        self.assertEqual("seshat", OrionCore.route_facet("Indexer une bibliothèque de documents."))
+        self.assertEqual("harmonia", OrionCore.route_facet("Traduire ce message en anglais."))
+
+    def test_multidomain_plan_is_minimal_ordered_and_bounded(self):
+        core = OrionCore(FakeModel())
+        plan = core.plan_facets("Analyser l'architecture et documenter la mémoire.")
+        self.assertEqual(("athena", "seshat"), tuple(item.id for item in plan))
+        self.assertLessEqual(len(plan), 3)
+
+    def test_empty_or_unclassified_request_uses_athena_fallback(self):
+        self.assertEqual(("athena",), OrionCore.route_facets(""))
+        self.assertEqual(("athena",), OrionCore.route_facets("Bonjour ORION."))
+
+    def test_facet_limit_is_validated(self):
+        with self.assertRaises(ValueError):
+            OrionCore.route_facets("architecture", max_facets=0)
+
+
 if __name__ == "__main__":
     unittest.main()
