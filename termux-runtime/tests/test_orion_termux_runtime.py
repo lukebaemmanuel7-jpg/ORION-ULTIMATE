@@ -176,6 +176,20 @@ class RuntimeIntegrationTests(unittest.TestCase):
             finally:
                 runtime.close()
 
+    def test_deterministic_science_route_does_not_require_unlocked_agent_journal(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})()
+            )
+            try:
+                self.assertIsNone(runtime.agent_swarm)
+                report = runtime.run_agent_mission("Calculer une équation de physique.")
+                self.assertEqual("DETERMINISTIC_SERVICE_REQUIRED", report["status"])
+                self.assertEqual(["thoth"], report["facets"])
+            finally:
+                runtime.close()
+
     def test_runtime_initializes_without_daemon_or_microphone(self):
         with tempfile.TemporaryDirectory() as root:
             model = FakeModel()
