@@ -186,10 +186,18 @@ class PortableDataSnapshotRestorePublisher(
                 filesPublished = published,
                 reasonCode = "SNAPSHOT_RESTORE_COMMITTED"
             )
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
+            // Preserve cooperative cancellation. Swallowing InterruptedException
+            // here would make a cancelled restore look like an ordinary I/O error
+            // and could keep a worker alive beyond its cancellation request.
+            if (failure is InterruptedException) Thread.currentThread().interrupt()
             return PortableDataSnapshotRestorePublishResult(
                 PortableDataSnapshotRestorePublishStatus.PUBLICATION_FAILED,
-                reasonCode = "TRANSACTION_FAILED_ROLLBACK_REQUESTED"
+                reasonCode = if (failure is InterruptedException) {
+                    "TRANSACTION_INTERRUPTED_ROLLBACK_REQUESTED"
+                } else {
+                    "TRANSACTION_FAILED_ROLLBACK_REQUESTED"
+                }
             )
         } finally {
             if (!committed) runCatching { session.rollback() }
