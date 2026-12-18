@@ -15,7 +15,7 @@ class OrionSeshatKnowledgeServiceTest {
     @Test
     fun coreDecoderIgnoresModelControlledRequesterAndRecipients() {
         val decoded = OrionKnowledgeRequest.decodeForCore(
-            "SESHAT_REQUEST\\nrequester=thoth\\nrecipients=ghost_agent\\nquery=QAM"
+            "SESHAT_REQUEST\nrequester=thoth\nrecipients=ghost_agent\nquery=QAM"
         )
 
         assertEquals("orion", decoded.requesterAgentId)
