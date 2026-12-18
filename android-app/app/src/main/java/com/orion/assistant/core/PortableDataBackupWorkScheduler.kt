@@ -57,7 +57,21 @@ class PortableDataBackupWorker(
                     }
                     val previousAnchorValid = signatures != null && runCatching {
                         val prior = history.dropLast(1)
-                        signatures.verifyHistory(prior.map { it.snapshotId }, prior.lastOrNull()?.generation ?: 0L)
+                        val priorIds = prior.map { it.snapshotId }
+                        val priorGeneration = prior.lastOrNull()?.generation ?: 0L
+                        if (prior.isEmpty()) {
+                            // First-ever backup may have committed its manifest just
+                            // before process death, before the initial anchor existed.
+                            // Bootstrap only when no anchor file exists; a present but
+                            // invalid anchor must never be silently reset.
+                            val anchorFile = java.io.File(
+                                java.io.File(context.noBackupFilesDir, "orion-trust"),
+                                "snapshot-history.v1"
+                            )
+                            !anchorFile.exists()
+                        } else {
+                            signatures.verifyHistory(priorIds, priorGeneration)
+                        }
                     }.getOrDefault(false)
                     val newestPayloadValid = store.verifySnapshot(latest.snapshotId)
                     val newestSignatureValid = signatures?.verifySnapshot(latest.snapshotId) == true ||
