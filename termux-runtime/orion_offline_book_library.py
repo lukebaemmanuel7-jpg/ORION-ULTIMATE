@@ -162,7 +162,7 @@ class OrionOfflineBookLibrary:
             raise OSError("Le domaine de la ressource est inaccessible.") from None
         return host, tuple(sorted(addresses))
 
-    def coverage(self):
+    def coverage(self, *, verify_hashes: bool = True):
         manifest = self._read_manifest()
         counts = {key: 0 for key in REQUIRED_DISCIPLINES}
         books_root = self.books_dir.resolve(strict=True)
@@ -186,9 +186,12 @@ class OrionOfflineBookLibrary:
                 resolved = local.resolve(strict=True)
                 if not resolved.is_relative_to(books_root):
                     continue
-                raw = self.library._read_regular_file(resolved, MAX_BOOK_BYTES)
-                if len(raw) != declared_size or hashlib.sha256(raw).hexdigest() != digest:
+                if resolved.stat().st_size != declared_size:
                     continue
+                if verify_hashes:
+                    raw = self.library._read_regular_file(resolved, MAX_BOOK_BYTES)
+                    if len(raw) != declared_size or hashlib.sha256(raw).hexdigest() != digest:
+                        continue
             except (OSError, ValueError, RuntimeError):
                 continue
             counts[subject] += 1
@@ -198,7 +201,9 @@ class OrionOfflineBookLibrary:
             "required_disciplines": len(counts),
             "covered_disciplines": len(counts) - len(gaps),
             "missing_disciplines": gaps,
-            "complete": not gaps,
+            "complete": verify_hashes and not gaps,
+            "integrity_verified": bool(verify_hashes),
+            "verification_scope": "sha256" if verify_hashes else "catalogue_and_file_metadata_only",
             "books_registered": len(manifest["books"]),
         }
 
