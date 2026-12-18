@@ -484,6 +484,9 @@ class OrionTermuxRuntime:
         }
 
     def status(self) -> dict:
+        return self.core.run_heavy("runtime.status", self._status)
+
+    def _status(self) -> dict:
         try:
             self.reminders.deliver_due()
         except Exception:
@@ -982,13 +985,16 @@ class OrionTermuxRuntime:
         return output
 
     def memory_integrity_report(self) -> dict:
-        return self.memory.integrity_report()
+        return self.core.run_heavy("memory.integrity", self.memory.integrity_report)
 
     def recover_memory(self) -> dict:
         """Quarantine damaged regular records without deleting their contents."""
-        return self.memory.recover_corrupt_records()
+        return self.core.run_heavy("memory.recover", self.memory.recover_corrupt_records)
 
     def conversation_history(self, limit: int = 50) -> list[dict]:
+        return self.core.run_heavy("memory.conversation_history", self._conversation_history, limit)
+
+    def _conversation_history(self, limit: int = 50) -> list[dict]:
         records = self.memory.recent_conversations(limit)
         return [{
             "role": "assistant" if "assistant" in record.tags else "user",
@@ -997,7 +1003,10 @@ class OrionTermuxRuntime:
         } for record in records]
 
     def search_web(self, query: str, *, selected_fingerprints=()):
-        return self.research.search(query, selected_fingerprints=selected_fingerprints)
+        return self.core.run_heavy(
+            "web.search", self.research.search, query,
+            selected_fingerprints=selected_fingerprints,
+        )
 
     def answer_web_research(self, query: str, *, offline_analysis=None) -> str:
         return self.core.run_heavy(
@@ -1223,9 +1232,16 @@ class OrionTermuxRuntime:
         return not archived.get("duplicate", False)
 
     def save_research_result(self, result) -> bool:
-        return self._archive_research_result(result)
+        return self.core.run_heavy(
+            "web.archive_selected_result", self._archive_research_result, result
+        )
 
     def resolve_pending_research_consent(self, approved: bool) -> str:
+        return self.core.run_heavy(
+            "web.resolve_archive_consent", self._resolve_pending_research_consent, approved
+        )
+
+    def _resolve_pending_research_consent(self, approved: bool) -> str:
         pending = self._pending_research_proposal
         if pending is None:
             return "Aucune proposition d'enregistrement n'est en attente."
@@ -1301,6 +1317,11 @@ class OrionTermuxRuntime:
             return profile
 
     def enable_private_memory(self, explicitly_requested: bool) -> bool:
+        return self.core.run_heavy(
+            "private_memory.enable", self._enable_private_memory, explicitly_requested
+        )
+
+    def _enable_private_memory(self, explicitly_requested: bool) -> bool:
         """Enable personal-memory writes only after explicit request and keyring unlock."""
         if not explicitly_requested:
             return False
@@ -1310,6 +1331,12 @@ class OrionTermuxRuntime:
         return True
 
     def save_private_fact(self, fact: str, *, explicitly_approved: bool) -> bool:
+        return self.core.run_heavy(
+            "private_memory.save_fact", self._save_private_fact,
+            fact, explicitly_approved=explicitly_approved,
+        )
+
+    def _save_private_fact(self, fact: str, *, explicitly_approved: bool) -> bool:
         if not explicitly_approved:
             return False
         if not self.memory.personal_memory_enabled:
@@ -1321,6 +1348,11 @@ class OrionTermuxRuntime:
         )
 
     def search_private_memory(self, query: str, *, limit: int = 5):
+        return self.core.run_heavy(
+            "private_memory.search", self._search_private_memory, query, limit=limit
+        )
+
+    def _search_private_memory(self, query: str, *, limit: int = 5):
         if not self.memory.personal_memory_enabled:
             raise PermissionError("La mémoire personnelle PRIVATE n'est pas activée.")
         if self.memory_cipher is None or not getattr(self.memory_cipher, "unlocked", False):
@@ -1330,6 +1362,12 @@ class OrionTermuxRuntime:
         )
 
     def save_communication_preferences(self, preferences, *, explicitly_approved: bool) -> bool:
+        return self.core.run_heavy(
+            "private_memory.save_communication_profile", self._save_communication_preferences,
+            preferences, explicitly_approved=explicitly_approved,
+        )
+
+    def _save_communication_preferences(self, preferences, *, explicitly_approved: bool) -> bool:
         """Persist only abstract communication preferences, encrypted and explicitly approved."""
         if not explicitly_approved:
             return False
@@ -1357,6 +1395,16 @@ class OrionTermuxRuntime:
                             source: str = "orion://user-approved-conversation",
                             category: str = "documents",
                             explicitly_approved: bool = False) -> bool:
+        return self.core.run_heavy(
+            "knowledge.save_approved_note", self._save_knowledge_note,
+            title, content, source=source, category=category,
+            explicitly_approved=explicitly_approved,
+        )
+
+    def _save_knowledge_note(self, title: str, content: str, *,
+                             source: str = "orion://user-approved-conversation",
+                             category: str = "documents",
+                             explicitly_approved: bool = False) -> bool:
         """Save a concise knowledge item only after explicit user approval."""
         if not explicitly_approved:
             return False
@@ -1377,6 +1425,13 @@ class OrionTermuxRuntime:
 
     def archive_private_document(self, file_path: str | os.PathLike[str], *,
                                 category: str = "Documents") -> dict:
+        return self.core.run_heavy(
+            "private_document.archive", self._archive_private_document,
+            file_path, category=category,
+        )
+
+    def _archive_private_document(self, file_path: str | os.PathLike[str], *,
+                                   category: str = "Documents") -> dict:
         """Encrypt a user-selected private file with the unlocked ORION AES-GCM keyring."""
         if self.memory_cipher is None or not getattr(self.memory_cipher, "unlocked", False):
             raise PermissionError("Déverrouillez le chiffrement privé ORION avant l'import.")
@@ -1388,6 +1443,11 @@ class OrionTermuxRuntime:
         )
 
     def read_private_document(self, encrypted_path: str | os.PathLike[str]) -> bytes:
+        return self.core.run_heavy(
+            "private_document.read", self._read_private_document, encrypted_path
+        )
+
+    def _read_private_document(self, encrypted_path: str | os.PathLike[str]) -> bytes:
         """Decrypt only an explicitly selected encrypted file inside PRIVATE."""
         if self.memory_cipher is None or not getattr(self.memory_cipher, "unlocked", False):
             raise PermissionError("Déverrouillez le chiffrement privé ORION avant la lecture.")
@@ -1400,6 +1460,11 @@ class OrionTermuxRuntime:
         return self.memory_cipher.decrypt_archive_blob(envelope)
 
     def export_private_encrypted(self, destination: str | os.PathLike[str]) -> dict:
+        return self.core.run_heavy(
+            "private_document.export_encrypted", self._export_private_encrypted, destination
+        )
+
+    def _export_private_encrypted(self, destination: str | os.PathLike[str]) -> dict:
         if self.memory_cipher is None or not getattr(self.memory_cipher, "unlocked", False):
             raise PermissionError("Déverrouillez le chiffrement privé ORION avant l'export.")
         return self.knowledge_library.export_private_encrypted(destination)
