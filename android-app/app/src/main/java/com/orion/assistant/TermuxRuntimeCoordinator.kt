@@ -32,6 +32,11 @@ class TermuxRuntimeCoordinator(
     private val appContext = context.applicationContext
     private val termuxHome = "/data/data/com.termux/files/home"
 
+    init {
+        require(isSafeLoopbackEndpoint(bridgeUrl)) { "Le bridge ORION doit rester sur 127.0.0.1." }
+        require(isSafeLoopbackEndpoint(modelUrl)) { "Le serveur modèle ORION doit rester sur 127.0.0.1." }
+    }
+
     data class Snapshot(
         val bridgeReachable: Boolean,
         val bridgeOperational: Boolean,
@@ -49,6 +54,18 @@ class TermuxRuntimeCoordinator(
         private const val MAX_AUTHORITY_BUNDLE_BYTES = 144 * 1024
         private const val MAX_AUTHORITY_ROOT_BYTES = 16 * 1024
         private const val MAX_AUTHORITY_MANIFEST_BYTES = 80 * 1024
+        private const val MAX_STATUS_RESPONSE_BYTES = 256 * 1024
+
+        internal fun isSafeLoopbackEndpoint(address: String): Boolean = runCatching {
+            val parsed = URL(address)
+            parsed.protocol == "http" &&
+                parsed.host == "127.0.0.1" &&
+                parsed.userInfo == null &&
+                parsed.port in -1..65535 &&
+                parsed.path.startsWith("/") &&
+                parsed.query == null &&
+                parsed.ref == null
+        }.getOrDefault(false)
 
         internal fun hasUsableModelPayload(data: JSONArray?): Boolean =
             data != null && (0 until data.length()).any { index ->
@@ -265,13 +282,27 @@ class TermuxRuntimeCoordinator(
                 connectTimeout = timeoutMs
                 readTimeout = timeoutMs
                 useCaches = false
+                instanceFollowRedirects = false
                 setRequestProperty("Accept", "application/json")
                 bearerToken?.let { setRequestProperty("Authorization", "Bearer " + it) }
             }
         }.getOrNull() ?: return null
         return try {
             if (connection.responseCode !in 200..299) null
-            else JSONObject(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+            else {
+                val body = connection.inputStream.use { input ->
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(4 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        if (output.size() + count > MAX_STATUS_RESPONSE_BYTES) return null
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
+                }
+                JSONObject(body.toString(Charsets.UTF_8))
+            }
         } catch (_: Exception) {
             null
         } finally {
