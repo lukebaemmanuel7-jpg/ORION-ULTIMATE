@@ -1,4 +1,6 @@
 import hashlib
+import socket
+from unittest.mock import patch
 from pathlib import Path
 import pytest
 
@@ -68,3 +70,58 @@ def test_coverage_rechecks_hash_and_rejects_paths_outside_books_root(tmp_path):
     manifest["books"][0]["local_path"] = str(outside)
     manager._write_manifest(manifest)
     assert manager.coverage()["covered_disciplines"] == 0
+
+
+def test_download_uses_the_exact_public_ip_validated_by_dns(tmp_path):
+    manager = make_library(tmp_path)
+    payload = b"%PDF-1.7\\nPinned HTTPS download"
+    instances = []
+
+    class FakeResponse:
+        status = 200
+        def __init__(self):
+            self.remaining = payload
+        def getheader(self, name):
+            return str(len(payload)) if name == "Content-Length" else None
+        def read(self, size):
+            part, self.remaining = self.remaining[:size], self.remaining[size:]
+            return part
+
+    class FakeConnection:
+        def __init__(self, hostname, address, timeout):
+            self.args = (hostname, address, timeout)
+            self.response = FakeResponse()
+            self.request_args = None
+            self.closed = False
+            instances.append(self)
+        def request(self, method, target, headers):
+            self.request_args = (method, target, headers)
+        def getresponse(self):
+            return self.response
+        def close(self):
+            self.closed = True
+
+    dns_answer = [
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
+    ]
+    with patch("orion_offline_book_library.socket.getaddrinfo", return_value=dns_answer) as resolve, \\
+         patch("orion_offline_book_library._PinnedHTTPSConnection", FakeConnection):
+        result = manager.download_book(
+            url="https://example.org/file.pdf?download=1",
+            allowed_domains=("example.org",),
+            expected_sha256=hashlib.sha256(payload).hexdigest(),
+            filename="pinned.pdf",
+            subject="physique",
+            title="Pinned PDF",
+            author="Test",
+            license_name="CC BY",
+            user_approved=True,
+        )
+
+    resolve.assert_called_once_with("example.org", 443, type=socket.SOCK_STREAM)
+    assert len(instances) == 1
+    connection = instances[0]
+    assert connection.args == ("example.org", "93.184.216.34", 20)
+    assert connection.request_args[0:2] == ("GET", "/file.pdf?download=1")
+    assert connection.closed is True
+    assert Path(result["path"]).read_bytes() == payload
