@@ -186,7 +186,7 @@ class SerializedModelTests(unittest.TestCase):
 
 
 class OrionCoreTests(unittest.TestCase):
-    def test_core_uses_one_coordinator_for_model_and_heavy_operations(self):
+    def test_model_and_shared_operation_locks_are_separate(self):
         model = FakeModel()
         model.release.set()
         core = OrionCore(model)
@@ -194,8 +194,53 @@ class OrionCoreTests(unittest.TestCase):
         self.assertIsInstance(core.model, SerializedModel)
         self.assertEqual("answer:hello", core.model.generate("hello"))
         self.assertEqual("indexed", core.run_heavy("knowledge.index", lambda: "indexed"))
-        self.assertEqual(2, core.coordinator.status()["completed"])
+        self.assertEqual(1, core.coordinator.status()["completed"])
+        self.assertEqual(1, core.operation_coordinator.status()["completed"])
         self.assertEqual("ORION CORE", core.status()["identity"])
+
+    def test_specialist_handoff_does_not_hold_qwen_or_shared_operation_lock(self):
+        model = FakeModel()
+        model.release.set()
+        core = OrionCore(model)
+        entered = threading.Event()
+        release = threading.Event()
+        errors = []
+
+        class BlockingExecutor:
+            def execute_specialist_step(self, mission_id, team_id, title, prompt, budget):
+                if not entered.is_set():
+                    entered.set()
+                    if not release.wait(timeout=2):
+                        raise TimeoutError("handoff release timed out")
+                return {"agent_id": team_id, "status": "COMPLETED", "output": "Étape terminée."}
+
+            def execute_qa_step(self, mission_id, title, prompt, budget):
+                return {
+                    "agent_id": "qa.core", "status": "COMPLETED",
+                    "output": "ORION_QA_VERDICT_V1\\n" + json.dumps({"verdict": "PASS", "findings": []}),
+                }
+
+        def run_mission():
+            try:
+                core.run_specialist_mission(
+                    "Analyser l'architecture et documenter la mémoire.", BlockingExecutor()
+                )
+            except BaseException as exc:
+                errors.append(exc)
+
+        thread = threading.Thread(target=run_mission)
+        thread.start()
+        self.assertTrue(entered.wait(timeout=1))
+        try:
+            self.assertEqual("answer:independent", core.model.generate("independent"))
+            self.assertEqual("local-index", core.run_heavy("knowledge.index", lambda: "local-index"))
+            self.assertFalse(core.coordinator.status()["active"])
+        finally:
+            release.set()
+            thread.join(timeout=2)
+
+        self.assertFalse(thread.is_alive())
+        self.assertEqual([], errors)
 
     def test_heavy_operation_can_call_model_without_deadlock(self):
         model = FakeModel()
