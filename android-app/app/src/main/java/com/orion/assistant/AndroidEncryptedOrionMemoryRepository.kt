@@ -537,14 +537,12 @@ class AndroidEncryptedOrionMemoryRepository(
                     output.write(sealed)
                     output.fd.sync()
                 }
-                try {
-                    java.nio.file.Files.move(
-                        temporary.toPath(), backup.toPath(),
-                        java.nio.file.StandardCopyOption.ATOMIC_MOVE
-                    )
-                } catch (_: Exception) {
-                    if (!backup.exists()) java.nio.file.Files.move(temporary.toPath(), backup.toPath())
-                }
+                // Recovery copies must never be published through a non-atomic
+                // fallback: an interrupted copy is not a valid migration checkpoint.
+                java.nio.file.Files.move(
+                    temporary.toPath(), backup.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE
+                )
             } finally {
                 temporary.delete()
             }
@@ -560,23 +558,22 @@ class AndroidEncryptedOrionMemoryRepository(
         val parent = encryptedJournal.parentFile ?: error("Encrypted DATA journal has no parent.")
         require(parent.mkdirs() || parent.isDirectory) { "Cannot create encrypted DATA directory." }
         val plain = encodeFacts(memory.snapshot()).toByteArray(StandardCharsets.UTF_8)
-        val sealed = encrypt(plain)
+        val sealed = try { encrypt(plain) } finally { plain.fill(0) }
         val temporary = File(parent, encryptedJournal.name + ".tmp")
         try {
             FileOutputStream(temporary).use { out -> out.write(sealed); out.fd.sync() }
-            try {
-                java.nio.file.Files.move(
-                    temporary.toPath(), encryptedJournal.toPath(),
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                    java.nio.file.StandardCopyOption.ATOMIC_MOVE
-                )
-            } catch (_: Exception) {
-                java.nio.file.Files.move(
-                    temporary.toPath(), encryptedJournal.toPath(),
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
-                )
-            }
-        } finally { temporary.delete() }
+            // The journal is the durable source of truth. If atomic replacement is
+            // unsupported, fail and let the caller restore its in-memory snapshot;
+            // never silently weaken crash consistency with a copy/move fallback.
+            java.nio.file.Files.move(
+                temporary.toPath(), encryptedJournal.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE
+            )
+        } finally {
+            sealed.fill(0)
+            temporary.delete()
+        }
     }
 
     private fun encrypt(plain: ByteArray): ByteArray {
