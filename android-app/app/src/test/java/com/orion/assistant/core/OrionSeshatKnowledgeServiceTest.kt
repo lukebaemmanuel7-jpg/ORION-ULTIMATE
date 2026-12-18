@@ -192,7 +192,7 @@ class OrionSeshatKnowledgeServiceTest {
             OrionUrgentKnowledgeRequestRouter(service)
         )
 
-        val result = registry.execute(
+        val spoofedIdentity = registry.execute(
             OrionCapabilityRequest(
                 OrionSeshatCapabilities.ACQUIRE_ID,
                 mapOf(
@@ -200,6 +200,17 @@ class OrionSeshatKnowledgeServiceTest {
                     "query" to "Électricité",
                     "domain" to "physics",
                     "recipients" to "thoth"
+                )
+            )
+        )
+        assertEquals(OrionCapabilityStatus.EXECUTION_ERROR, spoofedIdentity.status)
+
+        val result = registry.execute(
+            OrionCapabilityRequest(
+                OrionSeshatCapabilities.ACQUIRE_ID,
+                mapOf(
+                    "query" to "Électricité",
+                    "domain" to "physics"
                 )
             )
         )
