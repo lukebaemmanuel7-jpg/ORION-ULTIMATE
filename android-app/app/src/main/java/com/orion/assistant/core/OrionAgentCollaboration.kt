@@ -44,14 +44,18 @@ data class OrionAgentCollaborationAuditEntry(
 /** Agent-facing port. It exposes only the current agent's identity. */
 class OrionAgentCollaborationContext internal constructor(
     val agentId: String,
-    private val session: OrionAgentCollaborationSession
+    private val session: OrionAgentCollaborationSession,
+    private val allowedRecipientsByKind: Map<OrionAgentMessageKind, Set<String>>
 ) {
     fun send(
         toAgentId: String,
         kind: OrionAgentMessageKind,
         purpose: String,
         content: String
-    ): OrionAgentMessageReceipt = session.send(agentId, toAgentId, kind, purpose, content)
+    ): OrionAgentMessageReceipt = session.send(
+        agentId, toAgentId, kind, purpose, content,
+        allowedRecipientsByKind[kind].orEmpty()
+    )
 
     fun receive(limit: Int = 8): List<OrionAgentMessage> =
         session.receive(agentId, limit)
@@ -77,11 +81,13 @@ class OrionAgentCollaborationSession internal constructor(
         toAgentId: String,
         kind: OrionAgentMessageKind,
         purpose: String,
-        content: String
+        content: String,
+        allowedRecipients: Set<String>
     ): OrionAgentMessageReceipt {
         val error = when {
             fromAgentId !in participants || toAgentId !in participants -> "agent_not_in_mission"
             fromAgentId == toAgentId -> "self_message_not_allowed"
+            toAgentId !in allowedRecipients -> "recipient_not_authorized_for_task"
             purpose.isBlank() || purpose.length > maxPurposeCharacters -> "invalid_message_purpose"
             content.isBlank() || content.length > maxMessageCharacters -> "invalid_message_content"
             acceptedMessageCount >= maxMessages -> "mission_message_budget_exhausted"
@@ -131,8 +137,16 @@ class OrionAgentCollaborationSession internal constructor(
         return delivered
     }
 
-    fun contextFor(agentId: String): OrionAgentCollaborationContext? =
-        if (agentId in participants) OrionAgentCollaborationContext(agentId, this) else null
+    internal fun contextFor(
+        agentId: String,
+        allowedRecipientsByKind: Map<OrionAgentMessageKind, Set<String>>
+    ): OrionAgentCollaborationContext? {
+        if (agentId !in participants) return null
+        val normalized = allowedRecipientsByKind.mapValues { (_, recipients) ->
+            recipients.filterTo(linkedSetOf()) { it in participants && it != agentId }
+        }
+        return OrionAgentCollaborationContext(agentId, this, normalized)
+    }
 
     @Synchronized
     fun auditSnapshot(): List<OrionAgentCollaborationAuditEntry> = audit.toList()
