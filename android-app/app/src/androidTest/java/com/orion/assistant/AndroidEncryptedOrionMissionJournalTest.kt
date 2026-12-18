@@ -199,6 +199,42 @@ class AndroidEncryptedOrionMissionJournalTest {
         }
     }
     @Test
+    fun durableMissionSaveSucceedsWhenRecoverableIndexIsCorrupted() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "orion-mission-corrupt-index-${System.nanoTime()}")
+        try {
+            assertTrue(root.mkdirs())
+            File(root, "index.enc").writeBytes(byteArrayOf(1, 2, 3, 4))
+            val journal = AndroidEncryptedOrionMissionJournal(root)
+            val now = System.currentTimeMillis()
+            val checkpoint = OrionMissionCheckpoint(
+                missionId = "durable_without_index",
+                objective = "Persist the mission before its recoverable index",
+                state = OrionMissionState.PAUSED,
+                tasks = listOf(
+                    OrionMissionTaskCheckpoint(
+                        taskId = "completed",
+                        agentId = "athena",
+                        state = OrionMissionTaskState.SUCCESS,
+                        attempts = 1,
+                        result = "Saved",
+                        updatedAtEpochMillis = now,
+                        instruction = "Complete the bounded step"
+                    )
+                ),
+                createdAtEpochMillis = now,
+                updatedAtEpochMillis = now
+            )
+
+            assertTrue(journal.save(checkpoint))
+            assertEquals(checkpoint, journal.load(checkpoint.missionId))
+            assertEquals(listOf(checkpoint), journal.list(10))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun missionJournalRejectsCoreDecisionWithoutTaskReferences() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val root = File(context.cacheDir, "orion-mission-empty-decision-${System.nanoTime()}")
