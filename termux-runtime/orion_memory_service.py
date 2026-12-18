@@ -33,9 +33,23 @@ class OrionMemoryService:
 
     @staticmethod
     def _tokens(value: str) -> set[str]:
-        normalized = unicodedata.normalize("NFD", value.lower())
+        normalized = unicodedata.normalize("NFD", value.casefold())
         normalized = "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn")
-        return {token for token in re.split(r"[^a-z0-9]+", normalized) if len(token) >= 2}
+        tokens = set()
+        current = []
+        for character in normalized:
+            if character.isalnum():
+                current.append(character)
+            elif current:
+                token = "".join(current)
+                if 2 <= len(token) <= 64:
+                    tokens.add(token)
+                current.clear()
+        if current:
+            token = "".join(current)
+            if 2 <= len(token) <= 64:
+                tokens.add(token)
+        return tokens
 
     def remember_explicit_personal(self, fact: str, *, explicitly_requested: bool) -> bool:
         """Personal data is rejected unless both explicit intent and setting are true."""
