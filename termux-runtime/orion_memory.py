@@ -259,12 +259,15 @@ class PortableMemoryRepository:
                 lease_self.owner = owner
                 lease_self.fd = os.open(owner.lock_path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
                 os.fchmod(lease_self.fd, 0o600)
-                fcntl.flock(lease_self.fd, fcntl.LOCK_EX)
+                # Java FileChannel.lock() uses POSIX record locks (fcntl),
+                # not BSD flock(). Use lockf so Android/JVM and Termux/Python
+                # serialize access to the same .root.lock inode.
+                fcntl.lockf(lease_self.fd, fcntl.LOCK_EX)
             def __enter__(lease_self):
                 return lease_self
             def __exit__(lease_self, exc_type, exc, tb):
                 try:
-                    fcntl.flock(lease_self.fd, fcntl.LOCK_UN)
+                    fcntl.lockf(lease_self.fd, fcntl.LOCK_UN)
                 finally:
                     os.close(lease_self.fd)
         return Lease(self)
