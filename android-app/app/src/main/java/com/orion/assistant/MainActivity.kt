@@ -206,6 +206,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
         nativeGgufModelGateway = orionApplication.nativeGgufModelGateway
         val modelRouter = orionApplication.modelRouter
+        val coordinatedModelGateway = orionApplication.coordinatedModelGateway
+        val heavyTaskCoordinator = orionApplication.heavyTaskCoordinator
         agentRuntime = orionApplication.agentRuntime
         actionConfirmationAuthority = OrionActionConfirmationAuthority()
         capabilityAuditSink = AndroidEncryptedOrionCapabilityAuditSink(securePrefs)
@@ -281,7 +283,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         val builtInSpecialists = OrionBuiltInSpecialists.create(
-            modelGateway = modelRouter,
+            modelGateway = coordinatedModelGateway,
             memoryRepository = structuredMemoryRepository,
             searchProvider = orionSearchEngine,
             capabilityRegistry = capabilityRegistry,
@@ -295,7 +297,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             },
             reviewCycleFactory = { knowledge ->
                 OrionModelGatewayReviewCycleFactory.create(
-                    modelGateway = modelRouter,
+                    modelGateway = coordinatedModelGateway,
                     knowledge = knowledge,
                     maxAttempts = 2
                 )
@@ -305,10 +307,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             specialists = builtInSpecialists,
             urgentKnowledgeRequestRouter = urgentKnowledgeRequestRouter,
             knowledgeInboxReader = seshatKnowledgeInbox,
-            learningProgressRepository = learningStore
+            learningProgressRepository = learningStore,
+            maxParallelism = 1,
+            executionCoordinator = heavyTaskCoordinator
         )
         orionCore = OrionCore(
-            modelGateway = modelRouter,
+            modelGateway = coordinatedModelGateway,
             capabilityRegistry = capabilityRegistry,
             memoryRepository = structuredMemoryRepository,
             knowledgeRepository = encryptedDataRepository,
@@ -325,7 +329,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 capabilityPermissionChecker.isGranted(OrionCapabilityPermission.NETWORK)
             },
             agentOrchestrator = agentRuntime.orchestrator,
-            onAgentTaskQueued = { OrionAgentWorkScheduler.schedule(applicationContext) }
+            onAgentTaskQueued = { OrionAgentWorkScheduler.schedule(applicationContext) },
+            executionCoordinator = heavyTaskCoordinator
         )
 
         theme = securePrefs.getString("interface", "JARVIS") ?: "JARVIS"
