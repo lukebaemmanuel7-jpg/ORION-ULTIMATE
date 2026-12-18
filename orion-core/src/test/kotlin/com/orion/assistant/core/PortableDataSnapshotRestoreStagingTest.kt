@@ -37,6 +37,13 @@ class PortableDataSnapshotRestoreStagingTest {
     private fun plan(manifest: PortableDataVersionManifest) =
         PortableDataSnapshotRestorePlanner.plan(manifest, true, emptyMap())
 
+    @Test fun refusesRestoreWhenIndependentTrustVerifierIsAbsent() = withRoot { root ->
+        val manifest = snapshot(root)
+        assertFailsWith<IllegalArgumentException> {
+            PortableDataSnapshotRestoreStaging(root).stage(plan(manifest))
+        }
+    }
+
     @Test fun stagesVerifiedSnapshotBytesWithoutChangingLiveData() = withRoot { root ->
         val manifest = snapshot(root)
         Files.writeString(root.resolve("data/memory/profile.json"), "live version")
