@@ -73,3 +73,20 @@ Aucune fusion directe de `main` dans le socle natif n'est autorisée : le commit
 - Audit initial du portage React effectué sur les fichiers de cœur, de stockage, de sauvegarde, de recherche, de mémoire, de voix et de types.
 - Aucun code natif supprimé ou remplacé.
 - Aucune compilation, aucun test automatisé et aucune validation sur Infinix n'ont encore été exécutés pour cette fusion.
+
+
+## Vérification complémentaire — sauvegardes portables
+
+Le portage React et le runtime Android partagent les paramètres déclarés du conteneur ORIONBK1 : marqueur, version, PBKDF2-HMAC-SHA256, 210 000 itérations, sel 16 octets, nonce 12 octets et AES-256-GCM avec en-tête authentifié. C'est une piste utile pour la portabilité multiplateforme, mais l'interopérabilité cryptographique exacte n'est pas encore démontrée par un vecteur de test commun.
+
+Les formats ZIP internes ne sont pas identiques : le client React construit des chemins/fichiers JSON normalisés, tandis que le gestionnaire Android sauvegarde l'arborescence DATA réelle. Le gestionnaire Android apporte en outre une restauration staged/transactionnelle, des limites d'entrées et de taille, des contrôles de chemins et une stratégie de conflit au niveau fichier. Le gestionnaire d'import React ne doit donc pas remplacer le gestionnaire Android.
+
+Décision : conserver le gestionnaire natif comme autorité de sauvegarde/restauration ; ajouter ultérieurement des vecteurs d'interopérabilité Android/Web et un adaptateur de format seulement après tests croisés. Ne jamais déclarer les archives compatibles sur la seule base de paramètres semblables.
+
+## État mis à jour de l'intégration
+
+- Client Web isolé ajouté sous `web-client/` : Vite, React, TypeScript, navigation responsive, emblème, thèmes, modal et toast.
+- L'interface ne dépend d'aucun stockage navigateur métier, ne possède pas d'orchestrateur et ne lance aucune opération réseau.
+- Polices distantes supprimées : l'interface n'effectue pas de requête Google Fonts et reste cohérente avec une approche local-first.
+- L'écran indique explicitement que le CORE n'est pas connecté.
+- Les composants métier React (conversation, mémoire, recherche, import et sauvegarde) ne sont pas encore raccordés. Leur logique ne doit pas être copiée avant adaptation au contrat du CORE.
