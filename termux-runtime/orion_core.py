@@ -126,7 +126,11 @@ class OrionCore:
         "federation-01", "connect-01", "android-01", "infra-01",
     })
     def __init__(self, model: object):
+        # Qwen inference and explicitly shared heavy resources have separate locks.
+        # Specialist missions hold only the mission-admission lock between model calls.
         self.coordinator = HeavyTaskCoordinator()
+        self.operation_coordinator = HeavyTaskCoordinator()
+        self._mission_lock = RLock()
         self.model = SerializedModel(model, self.coordinator)
 
     @staticmethod
@@ -228,10 +232,10 @@ class OrionCore:
         if (not callable(getattr(executor, "execute_specialist_step", None))
                 or not callable(getattr(executor, "execute_qa_step", None))):
             raise TypeError("L'exécuteur spécialiste ne fournit pas l'interface d'étapes CORE.")
-        return self.coordinator.execute(
-            "specialist.mission", self._run_specialist_sequence,
-            task, executor, selected, plan,
-        )
+        # Keep specialist missions sequential, but never hold the Qwen lock
+        # during hand-offs, local validation, tool work or independent services.
+        with self._mission_lock:
+            return self._run_specialist_sequence(task, executor, selected, plan)
 
     def _run_specialist_sequence(self, task, executor, selected, plan):
         mission_id = str(uuid.uuid4())
@@ -297,9 +301,11 @@ class OrionCore:
         }
 
     def run_heavy(self, task_name: str, operation: Callable, *args, **kwargs):
-        return self.coordinator.execute(task_name, operation, *args, **kwargs)
+        """Serialize only operations that explicitly share a heavy mutable resource."""
+        return self.operation_coordinator.execute(task_name, operation, *args, **kwargs)
 
     def status(self) -> dict[str, Any]:
         return {"identity": "ORION CORE", "orchestration": "centralized-sequential-specialist-and-qa",
                 "facets": tuple(FACETS), "specialist_scheduler": "core-sequential-orchestration",
-                "coordination": self.coordinator.status()}
+                "coordination": self.coordinator.status(),
+                "operation_coordination": self.operation_coordinator.status()}
