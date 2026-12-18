@@ -46,7 +46,17 @@ class AndroidEncryptedOrionMissionJournalTest {
                     )
                 ),
                 createdAtEpochMillis = now,
-                updatedAtEpochMillis = now
+                updatedAtEpochMillis = now,
+                planningPolicyVersion = "core-sequential-v1",
+                decisions = listOf(
+                    OrionMissionDecisionCheckpoint(
+                        sequence = 1,
+                        decisionId = "initial_route",
+                        summary = "CORE valide le premier enchaînement",
+                        taskIds = listOf("inspect_core"),
+                        createdAtEpochMillis = now
+                    )
+                )
             )
             val other = mission.copy(
                 missionId = "mission_beta",
