@@ -47,7 +47,8 @@ class OrionAgentCollaborationContext internal constructor(
     val agentId: String,
     val taskId: String,
     private val session: OrionAgentCollaborationSession,
-    private val allowedRecipientsByKind: Map<OrionAgentMessageKind, Set<String>>
+    private val allowedRecipientsByKind: Map<OrionAgentMessageKind, Set<String>>,
+    private val allowedIncomingTaskIds: Set<String>
 ) {
     fun send(
         toAgentId: String,
@@ -60,7 +61,7 @@ class OrionAgentCollaborationContext internal constructor(
     )
 
     fun receive(limit: Int = 8): List<OrionAgentMessage> =
-        session.receive(agentId, limit)
+        session.receive(agentId, allowedIncomingTaskIds, limit)
 }
 
 /** One isolated message space for one CORE orchestration plan. */
@@ -135,11 +136,11 @@ class OrionAgentCollaborationSession internal constructor(
     }
 
     @Synchronized
-    internal fun receive(agentId: String, limit: Int): List<OrionAgentMessage> {
+    internal fun receive(agentId: String, allowedIncomingTaskIds: Set<String>, limit: Int): List<OrionAgentMessage> {
         if (closed || agentId !in participants || limit <= 0) return emptyList()
         purgeExpiredMessages()
         val delivered = messages.asSequence()
-            .filter { it.toAgentId == agentId }
+            .filter { it.toAgentId == agentId && it.taskId in allowedIncomingTaskIds }
             .take(limit.coerceAtMost(32))
             .toList()
         // Pull semantics: a delivered message is not replayed on the next read.
@@ -163,13 +164,17 @@ class OrionAgentCollaborationSession internal constructor(
     internal fun contextFor(
         agentId: String,
         taskId: String,
-        allowedRecipientsByKind: Map<OrionAgentMessageKind, Set<String>>
+        allowedRecipientsByKind: Map<OrionAgentMessageKind, Set<String>>,
+        allowedIncomingTaskIds: Set<String>
     ): OrionAgentCollaborationContext? {
         if (agentId !in participants || !taskId.matches(Regex("[a-zA-Z0-9_-]{1,64}"))) return null
         val normalized = allowedRecipientsByKind.mapValues { (_, recipients) ->
             recipients.filterTo(linkedSetOf()) { it in participants && it != agentId }
         }
-        return OrionAgentCollaborationContext(agentId, taskId, this, normalized)
+        val normalizedIncoming = allowedIncomingTaskIds.filterTo(linkedSetOf()) {
+            it.matches(Regex("[a-zA-Z0-9_-]{1,64}"))
+        }
+        return OrionAgentCollaborationContext(agentId, taskId, this, normalized, normalizedIncoming)
     }
 
     @Synchronized
