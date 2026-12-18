@@ -379,6 +379,27 @@ class PortableMemoryRepository:
         with self._locked():
             return next((r for r in self._scan_domain(domain) if r.fingerprint == fingerprint), None)
 
+    def iter_records(self, domains: Iterable[str] = tuple(DOMAINS)):
+        """Yield every valid record in selected domains with bounded memory use.
+
+        The repository lock remains held for the lifetime of iteration, giving
+        callers a consistent read window and preventing concurrent mutation
+        while a long-running export enumerates the store.
+        """
+        selected = tuple(domains)
+        if not selected or any(domain not in DOMAINS for domain in selected):
+            raise ValueError("invalid memory search domains")
+        with self._locked():
+            for domain in selected:
+                directory = self._directory(domain)
+                for path in directory.iterdir():
+                    if not path.name.endswith(".ormem"):
+                        continue
+                    record_id = path.name[:-6]
+                    if not ID_RE.fullmatch(record_id):
+                        raise ValueError("non-canonical memory filename")
+                    yield self._read(path, domain, record_id)
+
     def search(self, domains: Iterable[str] = tuple(DOMAINS), limit: int = 10) -> list[MemoryRecord]:
         if not 1 <= limit <= 10_000:
             return []
