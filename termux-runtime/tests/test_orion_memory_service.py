@@ -65,6 +65,17 @@ class OrionMemoryServiceTests(unittest.TestCase):
 
 
 
+    def test_context_search_supports_cyrillic_and_accented_tokens(self):
+        from orion_memory import make_record
+        service = OrionMemoryService(self.root)
+        service.repository.upsert(make_record(
+            "KNOWLEDGE", "telecommunications", "Télécommunications",
+            "Инженерия мобильных сетей и радиосвязи",
+            tags=("réseaux",), now_epoch_ms=20
+        ))
+        results = service.search_context("телекоммуникации")
+        self.assertEqual(["Télécommunications"], [record.subject for record in results])
+
     def test_web_knowledge_requires_selection_or_explicit_auto_save_and_keeps_provenance(self):
         import hashlib
         from types import SimpleNamespace
