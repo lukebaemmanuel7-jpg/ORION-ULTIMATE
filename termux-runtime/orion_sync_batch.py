@@ -106,11 +106,22 @@ def prepare_sync_batch(
     source_records = memory_service.repository.search(
         domains=tuple(sorted(requested_domains)), limit=10_000
     )
-    selected = sorted(source_records, key=lambda record: (record.updated_at_ms, record.id))[:DOMAIN_LIMIT]
-    if not selected:
-        raise ValueError("Aucun enregistrement admissible à synchroniser.")
-    item_ids = tuple(sorted(record.id for record in selected))
     queued = journal.load_all()
+    # An acknowledged item must not be selected again for the same peer:
+    # otherwise the oldest DOMAIN_LIMIT records permanently starve later records.
+    acknowledged_ids = {
+        item_id for existing in queued
+        if existing.peer_device_id == peer_device_id
+        and existing.state == SyncState.ACKNOWLEDGED
+        for item_id in existing.item_ids
+    }
+    selected = sorted(
+        (record for record in source_records if record.id not in acknowledged_ids),
+        key=lambda record: (record.updated_at_ms, record.id),
+    )[:DOMAIN_LIMIT]
+    if not selected:
+        raise ValueError("Aucun nouvel enregistrement admissible à synchroniser.")
+    item_ids = tuple(sorted(record.id for record in selected))
     selected_ids = set(item_ids)
     for existing in queued:
         if (existing.peer_device_id == peer_device_id
