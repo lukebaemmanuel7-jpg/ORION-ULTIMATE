@@ -38,11 +38,11 @@ Les tests associés à FIX-01..FIX-14 ont été ajoutés historiquement, mais ne
 
 | ID | Priorité | Domaine | Point à solder | État |
 |---|---:|---|---|---|
-| OPEN-01 | P0 | CORE | OrionCore.respond() crée encore un OrionMasterAgent temporaire pour certains plans au lieu de réutiliser l'orchestrateur configuré; vérifier cycle de vie et dépendances | À corriger |
+| OPEN-01 | P0 | CORE | Le pipeline conversationnel construit un Master Agent isolé par requête; c'est aussi une frontière d'isolation d'état, donc ne pas le fusionner avec le Master Agent des facettes sans preuve. Vérifier les contrats communs et confirmer si une unification est réellement nécessaire | Bloqué / à vérifier |
 | OPEN-02 | P0 | Validation CORE | Fallback SESHAT direct retiré : la réponse générale repasse par le Master Agent configuré et son contrôle de tâche; test de non-régression ajouté, exécution en attente | Relu et raccordé |
 | OPEN-03 | P0 | Autorité | Vérifier l'authenticité de l'identité appelante et l'émission des contextes scoped; viser un contexte d'exécution émis par CORE | À corriger |
-| OPEN-04 | P1 | Collaboration | Vérifier pull/consommation, TTL, nettoyage, audit, synchronisation et fin de mission; aucune donnée obsolète ne doit survivre | À corriger |
-| OPEN-05 | P1 | Collaboration | Revoir la règle HARMONIA et l'autorisation du résultat final; autorisation exclusivement dérivée du plan CORE | À corriger |
+| OPEN-04 | P1 | Collaboration | Relecture : réception one-shot retire les messages livrés; TTL purge les expirés; nettoyage par taskId existe sur retry/échec/annulation; audit et budget sont bornés. Vérifier encore les tests TTL et le comportement final de mission | Relu et raccordé |
+| OPEN-05 | P1 | Collaboration | Politique corrigée : dépendances HARMONIA explicites = allowlist stricte; sans dépendances, HARMONIA reçoit les résultats des autres tâches comme synthèse finale. Test de régression ajouté, exécution en attente | Relu et raccordé |
 | OPEN-06 | P1 | Knowledge | Le scan générique plafonné à 5000 éléments peut omettre des entrées; vérifier le contrat repository et préférer une recherche scoped à la source | À corriger |
 | OPEN-07 | P1 | Intégration | Call sites et tests des signatures collaboration récentes non compilés sur HEAD actuel; inspection statique complète requise | Bloqué / à vérifier |
 | OPEN-08 | P1 | Architecture | Ancien OrionAgentSwarm / 60 rôles / 10 équipes peut coexister avec CORE + facettes + services séquentiels; inventorier usages actifs et routes concurrentes | À corriger |
