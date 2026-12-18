@@ -48,6 +48,40 @@ class OrionHeavyTaskCoordinatorTest {
     }
 
     @Test
+    fun coordinatedModelGatewaySerializesConcurrentGenerations() {
+        val coordinator = OrionHeavyTaskCoordinator()
+        val active = AtomicInteger(0)
+        val maximumActive = AtomicInteger(0)
+        val delegate = object : OrionModelGateway {
+            override fun generate(request: OrionModelRequest): OrionModelResult? {
+                val now = active.incrementAndGet()
+                maximumActive.updateAndGet { current -> maxOf(current, now) }
+                try {
+                    Thread.sleep(20)
+                    return OrionModelResult("ok", "test")
+                } finally {
+                    active.decrementAndGet()
+                }
+            }
+        }
+        val gateway = OrionCoordinatedModelGateway(delegate, coordinator)
+        val request = OrionModelRequest(
+            userMessage = "test", conversation = emptyList(),
+            memories = emptyList(), knowledge = emptyList()
+        )
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val calls = (0 until 2).map {
+                executor.submit<OrionModelResult?> { gateway.generate(request) }
+            }
+            calls.forEach { assertEquals("ok", it.get(2, TimeUnit.SECONDS)?.answer) }
+            assertEquals(1, maximumActive.get())
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
     fun cancelledWaiterNeverRunsAfterTheCurrentTaskReleasesTheGate() {
         val coordinator = OrionHeavyTaskCoordinator()
         val entered = CountDownLatch(1)
