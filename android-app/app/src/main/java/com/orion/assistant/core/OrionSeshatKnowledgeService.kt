@@ -48,9 +48,47 @@ data class OrionKnowledgeRequest(
 
         fun decode(value: String, fallbackRequester: String = "orion"): OrionKnowledgeRequest {
             require(value.length <= 5_000) { "Requête SESHAT trop longue." }
-            if (!value.startsWith("SESHAT_REQUEST\n")) {
+            if (!value.startsWith("SESHAT_REQUEST\\n")) {
                 return OrionKnowledgeRequest(fallbackRequester, value.trim().take(4_000))
             }
+            val fields = decodeFields(value)
+            val requester = fields["requester"] ?: fallbackRequester
+            val recipients = fields["recipients"].orEmpty().split(',')
+                .map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+                .ifEmpty { setOf(requester) }
+            return OrionKnowledgeRequest(
+                requesterAgentId = requester,
+                query = fields["query"].orEmpty().trim().take(4_000),
+                domain = fields["domain"] ?: "general",
+                need = fields["need"] ?: "reliable explanation and references",
+                priority = parsePriority(fields["priority"]),
+                recipients = recipients,
+                maxResults = fields["limit"]?.toIntOrNull()?.coerceIn(1, 10) ?: 5
+            )
+        }
+
+        /**
+         * Reads retrieval parameters from a CORE-dispatched task only.
+         * Encoded requester and recipient fields are untrusted and ignored.
+         */
+        fun decodeForCore(value: String): OrionKnowledgeRequest {
+            require(value.length <= 5_000) { "Requête SESHAT trop longue." }
+            if (!value.startsWith("SESHAT_REQUEST\\n")) {
+                return OrionKnowledgeRequest("orion", value.trim().take(4_000), recipients = setOf("orion"))
+            }
+            val fields = decodeFields(value)
+            return OrionKnowledgeRequest(
+                requesterAgentId = "orion",
+                query = fields["query"].orEmpty().trim().take(4_000),
+                domain = fields["domain"] ?: "general",
+                need = fields["need"] ?: "reliable explanation and references",
+                priority = parsePriority(fields["priority"]),
+                recipients = setOf("orion"),
+                maxResults = fields["limit"]?.toIntOrNull()?.coerceIn(1, 10) ?: 5
+            )
+        }
+
+        private fun decodeFields(value: String): Map<String, String> {
             val entries = value.lineSequence().drop(1).mapNotNull { line ->
                 val split = line.indexOf('=')
                 if (split <= 0) null else line.substring(0, split) to line.substring(split + 1)
@@ -58,29 +96,17 @@ data class OrionKnowledgeRequest(
             require(entries.map { it.first }.distinct().size == entries.size) {
                 "Champs SESHAT dupliqués."
             }
-            val fields = entries.toMap()
-            val requester = fields["requester"] ?: fallbackRequester
-            val recipients = fields["recipients"].orEmpty().split(',')
-                .map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-                .ifEmpty { setOf(requester) }
-            val priority = runCatching {
-                OrionKnowledgePriority.valueOf(fields["priority"].orEmpty())
-            }.getOrDefault(OrionKnowledgePriority.NORMAL)
-            return OrionKnowledgeRequest(
-                requesterAgentId = requester,
-                query = fields["query"].orEmpty().trim().take(4_000),
-                domain = fields["domain"] ?: "general",
-                need = fields["need"] ?: "reliable explanation and references",
-                priority = priority,
-                recipients = recipients,
-                maxResults = fields["limit"]?.toIntOrNull()?.coerceIn(1, 10) ?: 5
-            )
+            return entries.toMap()
         }
+
+        private fun parsePriority(value: String?): OrionKnowledgePriority =
+            runCatching { OrionKnowledgePriority.valueOf(value.orEmpty()) }
+                .getOrDefault(OrionKnowledgePriority.NORMAL)
     }
 }
 
 enum class OrionKnowledgePriority { LOW, NORMAL, HIGH, CRITICAL }
-enum class OrionKnowledgeAcquisitionStatus { DELIVERED, PARTIAL, NOT_FOUND }
+enum class OrionKnowledgeAcquisitionStatus { ACQUIRED, DELIVERED, PARTIAL, NOT_FOUND }
 
 data class OrionKnowledgeAcquisitionResult(
     val status: OrionKnowledgeAcquisitionStatus,
@@ -142,7 +168,21 @@ class OrionSeshatKnowledgeService(
     private val deliveryPort: OrionKnowledgeDeliveryPort = NoOpOrionKnowledgeDeliveryPort,
     private val onlineSearchAllowed: () -> Boolean = { false }
 ) {
-    fun acquire(request: OrionKnowledgeRequest): OrionKnowledgeAcquisitionResult {
+    fun acquire(request: OrionKnowledgeRequest): OrionKnowledgeAcquisitionResult =
+        acquireInternal(request, request.recipients)
+
+    /**
+     * Retrieves knowledge for a CORE-dispatched specialist task without
+     * writing to any agent inbox. CORE receives the artifacts and governs
+     * any subsequent inter-facet transfer.
+     */
+    internal fun acquireForCore(request: OrionKnowledgeRequest): OrionKnowledgeAcquisitionResult =
+        acquireInternal(request, emptySet())
+
+    private fun acquireInternal(
+        request: OrionKnowledgeRequest,
+        authorizedRecipients: Set<String>
+    ): OrionKnowledgeAcquisitionResult {
         val notes = mutableListOf<String>()
         var searchedLocal = false
         val local = runCatching {
@@ -176,7 +216,7 @@ class OrionSeshatKnowledgeService(
         }
 
         val deliveryCounts = linkedMapOf<String, Int>()
-        request.recipients.sorted().forEach { recipient ->
+        authorizedRecipients.sorted().forEach { recipient ->
             var delivered = 0
             acquired.forEach { item ->
                 if (runCatching { deliveryPort.deliver(recipient, item) }.getOrDefault(false)) delivered++
@@ -185,9 +225,10 @@ class OrionSeshatKnowledgeService(
         }
 
         val deliveredCount = deliveryCounts.values.sum()
-        val expectedCount = acquired.size * request.recipients.size
+        val expectedCount = acquired.size * authorizedRecipients.size
         val status = when {
             acquired.isEmpty() -> OrionKnowledgeAcquisitionStatus.NOT_FOUND
+            authorizedRecipients.isEmpty() -> OrionKnowledgeAcquisitionStatus.ACQUIRED
             deliveredCount == expectedCount -> OrionKnowledgeAcquisitionStatus.DELIVERED
             else -> OrionKnowledgeAcquisitionStatus.PARTIAL
         }
