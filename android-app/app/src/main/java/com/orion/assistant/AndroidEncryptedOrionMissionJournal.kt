@@ -41,6 +41,25 @@ class AndroidEncryptedOrionMissionJournal(
             }.getOrDefault(false)
         }
 
+    /**
+     * Compare the caller's snapshot with the latest authenticated record and persist
+     * the decision plus new tasks under the same journal lock. A stale CORE snapshot
+     * cannot overwrite a newer mission state.
+     */
+    override fun saveCoreTransition(
+        current: OrionMissionCheckpoint,
+        decision: OrionMissionDecisionCheckpoint,
+        newTasks: List<OrionMissionTaskCheckpoint>,
+        updatedAtEpochMillis: Long
+    ): Boolean = synchronized(AndroidOrionMissionJournalLock.lock) {
+        runCatching {
+            val latest = load(current.missionId) ?: return@synchronized false
+            if (latest != current) return@synchronized false
+            val next = current.withCoreDecision(decision, newTasks, updatedAtEpochMillis)
+            save(next)
+        }.getOrDefault(false)
+    }
+
     override fun load(missionId: String): OrionMissionCheckpoint? =
         synchronized(AndroidOrionMissionJournalLock.lock) {
             if (!validId(missionId)) return@synchronized null
