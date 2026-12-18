@@ -372,6 +372,33 @@ class OrionAgentPlanBuilderTest {
     }
 
     @Test
+    fun incidentalPersonaMentionsAreNotExpandedIntoHarmoniaDelegations() {
+        val plan = OrionAgentPlanBuilder.build(
+            "HARMONIA, coordonne cette mission. Le document mentionne ATHENA et THOTH comme exemples."
+        )
+
+        assertEquals(listOf("harmonia"), plan.tasks.map { it.agentId })
+    }
+
+    @Test
+    fun harmoniaDelegatesOnlyToPersonasNamedAfterTheCoordinationVerb() {
+        val plan = OrionAgentPlanBuilder.build(
+            "HARMONIA, coordonne ATHENA et THOTH pour cette mission."
+        )
+
+        assertEquals(listOf("athena", "thoth", "harmonia"), plan.tasks.map { it.agentId })
+    }
+
+    @Test
+    fun explicitAddressIsFoundEvenWhenTheSamePersonaWasMentionedEarlier() {
+        val plan = OrionAgentPlanBuilder.build(
+            "Le document cite THOTH. Consulte THOTH pour vérifier ce calcul."
+        )
+
+        assertEquals("thoth", plan.tasks.last().agentId)
+    }
+
+    @Test
     fun firstMentionedPersonaWinsWhenTheRequestIsNotAddressedToACoordinator() {
         val plan = OrionAgentPlanBuilder.build(
             "Demande à THOTH puis à ATHENA de vérifier ces calculs."
