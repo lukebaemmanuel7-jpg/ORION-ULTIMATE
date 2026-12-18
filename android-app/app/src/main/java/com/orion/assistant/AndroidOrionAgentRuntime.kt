@@ -176,16 +176,12 @@ class AndroidOrionAgentRuntime private constructor(
             }
             val executor = registry.executor()
             val authorization = registry.authorization(authorizationPolicy)
-            val dispatcher = com.orion.assistant.core.OrionAgentHierarchyDispatcher(
-                store = store,
-                executor = executor,
-                authorization = authorization
-            )
+            // CORE submits and executes one authorized specialist step at a time.
+            // The legacy hierarchy dispatcher is deliberately not wired into runtime.
             val orchestrator = OrionAgentOrchestrator(
                 store = store,
                 executor = executor,
-                authorization = authorization,
-                delegationDispatcher = dispatcher
+                authorization = authorization
             )
             return AndroidOrionAgentRuntime(store, registry, orchestrator)
         }
