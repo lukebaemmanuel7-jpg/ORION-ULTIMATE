@@ -91,6 +91,39 @@ class OrionCoreConversationBoundsTest {
     }
 
     @Test
+    fun onlineKnowledgeRequiresValidHttpsProvenanceBeforeUseOrPersistence() {
+        val gateway = CapturingGateway()
+        val saved = mutableListOf<OrionKnowledgeItem>()
+        val repository = object : OrionKnowledgeRepository {
+            override fun search(query: String, limit: Int) = emptyList<OrionKnowledgeItem>()
+            override fun save(item: OrionKnowledgeItem): Boolean {
+                saved += item
+                return true
+            }
+        }
+        val provider = object : OrionSearchProvider {
+            override fun search(query: String, limit: Int) = listOf(
+                OrionKnowledgeItem("Sans source", "Contenu non traçable"),
+                OrionKnowledgeItem("Source HTTP", "Contenu non sécurisé", "http://example.org/page"),
+                OrionKnowledgeItem("Source HTTPS", "Contenu traçable", "https://example.org/page")
+            )
+        }
+        val core = OrionCore(
+            modelGateway = gateway,
+            knowledgeRepository = repository,
+            searchProvider = provider,
+            onlineSearchAllowed = { true }
+        )
+
+        val reply = core.respond("Explique ce sujet en détail", emptyList())
+
+        assertEquals(OrionReplyState.MODEL_ANSWER, reply.state)
+        assertEquals(listOf("Source HTTPS"), gateway.request?.knowledge?.map { it.title })
+        assertEquals(listOf("Source HTTPS"), saved.map { it.title })
+        assertEquals(listOf("Source HTTPS"), reply.references.map { it.title })
+    }
+
+    @Test
     fun modelExceptionReturnsProviderErrorWithoutCrashingCore() {
         val gateway = CapturingGateway(failure = true)
         val reply = OrionCore(gateway).respond("question utile", emptyList())
