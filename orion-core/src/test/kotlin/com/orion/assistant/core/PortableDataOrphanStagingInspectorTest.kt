@@ -15,6 +15,27 @@ class PortableDataOrphanStagingInspectorTest {
         assertFalse(Files.exists(root.resolve(".orion-staging")))
     }
 
+    @Test fun ignoresTheReservedEmptyRootLockFile() {
+        val root = Files.createTempDirectory("orion-orphan-root-lock")
+        val staging = root.resolve(".orion-staging")
+        Files.createDirectories(staging)
+        Files.createFile(staging.resolve(".root.lock"))
+        val result = PortableDataOrphanStagingInspector().inspect(root)
+        assertEquals(0, result.inspectedSessions)
+        assertTrue(result.findings.isEmpty())
+    }
+
+    @Test fun reportsAnUnsafeRootLockEntry() {
+        val root = Files.createTempDirectory("orion-orphan-unsafe-root-lock")
+        val staging = root.resolve(".orion-staging")
+        Files.createDirectories(staging)
+        Files.createDirectory(staging.resolve(".root.lock"))
+        val result = PortableDataOrphanStagingInspector().inspect(root)
+        assertEquals(1, result.inspectedSessions)
+        assertEquals(PortableDataOrphanState.UNSAFE_ENTRY, result.findings.single().state)
+        assertEquals("ROOT_LOCK_FILE_UNSAFE", result.findings.single().detailCode)
+    }
+
     @Test fun unjournaledSessionIsReportedButPreserved() {
         val root = Files.createTempDirectory("orion-orphan")
         val session = root.resolve(".orion-staging/session-a")
