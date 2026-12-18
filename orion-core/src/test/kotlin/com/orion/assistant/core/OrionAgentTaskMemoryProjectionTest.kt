@@ -45,6 +45,41 @@ class OrionAgentTaskMemoryProjectionTest {
         assertNull(OrionAgentTaskMemoryProjection.project(task(output = "x".repeat(10_001))))
     }
 
+    @Test fun reconciliationRemovesSuspendedProjectionAndRefreshesChangedMetadata() {
+        val completedTask = task()
+        val expected = assertNotNull(OrionAgentTaskMemoryProjection.project(completedTask))
+        val suspendedTask = task().copy(id = "mission-stale", status = OrionAgentTaskStatus.SUSPENDED)
+        val stale = assertNotNull(OrionAgentTaskMemoryProjection.project(task().copy(id = "mission-stale")))
+        val unrelated = MemoryRecord(
+            id = "a".repeat(32), domain = MemoryDomain.KNOWLEDGE,
+            category = "science", subject = "Physics", content = "Independent knowledge",
+            source = "orion://knowledge/physics", tags = emptySet(),
+            createdAtEpochMillis = 100, updatedAtEpochMillis = 200,
+            importance = 50, fingerprint = "b".repeat(64)
+        )
+
+        val plan = OrionAgentTaskMemoryReconciler.plan(
+            listOf(completedTask, suspendedTask),
+            listOf(expected.copy(updatedAtEpochMillis = 199), stale, unrelated)
+        )
+
+        assertEquals(listOf(stale.id), plan.removeIds)
+        assertEquals(listOf(expected), plan.upsertRecords)
+    }
+
+    @Test fun reconciliationDoesNotRemoveNonAgentTaskRecords() {
+        val unrelated = MemoryRecord(
+            id = "c".repeat(32), domain = MemoryDomain.TASK,
+            category = "user-task", subject = "My reminder", content = "Bring notebook",
+            source = "orion://user/tasks/1", tags = emptySet(),
+            createdAtEpochMillis = 100, updatedAtEpochMillis = 200,
+            importance = 50, fingerprint = "d".repeat(64)
+        )
+        val plan = OrionAgentTaskMemoryReconciler.plan(emptyList(), listOf(unrelated))
+        assertTrue(plan.removeIds.isEmpty())
+        assertTrue(plan.upsertRecords.isEmpty())
+    }
+
     @Test fun rejectsInvalidTaskTimestamps() {
         assertNull(OrionAgentTaskMemoryProjection.project(task().copy(updatedAtEpochMillis = 99)))
     }
