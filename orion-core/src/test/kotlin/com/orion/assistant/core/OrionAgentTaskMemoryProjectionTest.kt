@@ -37,6 +37,10 @@ class OrionAgentTaskMemoryProjectionTest {
         val second = assertNotNull(OrionAgentTaskMemoryProjection.project(task()))
         assertEquals(first.id, second.id)
         assertEquals(first.fingerprint, second.fingerprint)
+        val otherMission = assertNotNull(
+            OrionAgentTaskMemoryProjection.project(task().copy(id = "mission-002"))
+        )
+        assertFalse(first.id == otherMission.id)
     }
 
     @Test fun rejectsNonCompletedTasksAndOversizedOutputs() {
