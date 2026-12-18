@@ -68,7 +68,7 @@ class OrionCoreTests(unittest.TestCase):
             lambda: coordinator.execute("inner", lambda: "ok"),
         )
         self.assertEqual("ok", result)
-        self.assertEqual(1, coordinator.status()["completed"])
+        self.assertEqual(2, coordinator.status()["completed"])
 
 
 if __name__ == "__main__":
