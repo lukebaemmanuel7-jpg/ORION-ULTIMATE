@@ -18,6 +18,7 @@ import urllib.request
 from urllib.request import HTTPRedirectHandler
 from typing import Callable, Mapping
 
+from orion_core import OrionCore
 from orion_conversation import (
     Decision, OfflineConversationOrchestrator, build_prompt, reasoning_budget,
 )
@@ -229,7 +230,9 @@ class OrionTermuxRuntime:
         self.data_root.mkdir(parents=True, exist_ok=True, mode=0o700)
         if self.data_root.is_symlink() or not self.data_root.is_dir():
             raise ValueError("Le dossier data/ doit être un répertoire local sûr.")
-        self.model = model or LocalQwenClient()
+        self.model_backend = model or LocalQwenClient()
+        self.core = OrionCore(self.model_backend)
+        self.model = self.core.model
         self.voice = voice or TermuxVoiceAdapter()
         self.memory_cipher = memory_cipher
         self.agent_swarm = None
@@ -539,6 +542,7 @@ class OrionTermuxRuntime:
             "runtime_state": runtime_state,
             "ready": runtime_state == "ready",
             "model_status": {"available": model_ok is True, "provider": "local-qwen"},
+            "core": self.core.status(),
             "web_research": {
                 "provider": getattr(self.research.service.provider, "provider_id", "unknown"),
                 "max_results": self.research.service.max_results,
