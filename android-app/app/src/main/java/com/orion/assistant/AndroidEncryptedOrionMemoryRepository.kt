@@ -247,43 +247,101 @@ class AndroidEncryptedOrionMemoryRepository(
      * Existing legacy facts without metadata are exposed as PERSONAL records.
      */
     override fun upsert(record: MemoryRecord): Boolean = synchronized(lock) {
-        require(Regex("[a-f0-9]{32}").matches(record.id))
-        require(record.subject.isNotBlank() && record.subject.length <= 300)
-        require(record.content.isNotBlank() && record.content.length <= 10_000)
-        require(record.category.isNotBlank() && record.category.length <= 50)
-        require(Regex("[a-f0-9]{64}").matches(record.fingerprint))
-        require(record.fingerprint == universalFingerprint(record.category, record.subject, record.content))
-        require(record.id == universalId(record.domain, record.fingerprint))
-        require(record.importance in 0..100)
-        require(record.createdAtEpochMillis >= 0L && record.updatedAtEpochMillis >= record.createdAtEpochMillis)
-        require(record.source.length <= 1_000 && record.tags.size <= 32)
-        require(record.tags.all { it.isNotBlank() && it.length <= 48 && !it.startsWith(UNIVERSAL_TAG_PREFIX) })
+        val fact = record.toUniversalFact()
         val before = memory.snapshot()
-        val metadata = setOf(
-            universalTag("domain", record.domain.name),
-            universalTag("category", record.category),
-            universalTag("updated", record.updatedAtEpochMillis.toString()),
-            universalTag("importance", record.importance.toString()),
-            universalTag("fingerprint", record.fingerprint)
-        )
-        val userTags = record.tags.filterNot { it.startsWith(UNIVERSAL_TAG_PREFIX) }.toSet()
-        val fact = OrionMemoryFact(
-            id = record.id,
-            subject = record.subject,
-            predicate = record.category,
-            value = record.content,
-            content = record.content,
-            source = record.source,
-            createdAtMillis = record.createdAtEpochMillis,
-            confidence = 0.8,
-            tags = userTags + metadata
-        )
         memory.restore(before.filterNot { it.id == record.id } + fact)
         return@synchronized try {
             persist()
+            lastPersistenceFailure = null
             true
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
             memory.restore(before)
+            lastPersistenceFailure = "${failure.javaClass.simpleName}: ${failure.message.orEmpty()}"
+            false
+        }
+    }
+
+    private fun MemoryRecord.toUniversalFact(): OrionMemoryFact {
+        require(domain in MemoryDomain.entries)
+        require(Regex("[a-f0-9]{32}").matches(id))
+        require(subject.isNotBlank() && subject.length <= 300)
+        require(content.isNotBlank() && content.length <= 10_000)
+        require(category.isNotBlank() && category.length <= 50)
+        require(Regex("[a-f0-9]{64}").matches(fingerprint))
+        require(fingerprint == universalFingerprint(category, subject, content))
+        require(id == universalId(domain, fingerprint))
+        require(importance in 0..100)
+        require(createdAtEpochMillis >= 0L && updatedAtEpochMillis >= createdAtEpochMillis)
+        require(source.length <= 1_000 && tags.size <= 32)
+        require(tags.all { it.isNotBlank() && it.length <= 48 && !it.startsWith(UNIVERSAL_TAG_PREFIX) })
+        val metadata = setOf(
+            universalTag("domain", domain.name),
+            universalTag("category", category),
+            universalTag("updated", updatedAtEpochMillis.toString()),
+            universalTag("importance", importance.toString()),
+            universalTag("fingerprint", fingerprint)
+        )
+        return OrionMemoryFact(
+            id = id,
+            subject = subject,
+            predicate = category,
+            value = content,
+            content = content,
+            source = source,
+            createdAtMillis = createdAtEpochMillis,
+            confidence = 0.8,
+            tags = tags + metadata
+        )
+    }
+
+    /**
+     * Apply a complete projection repair with one encrypted journal write.
+     * Removal is restricted to agent-deliverable TASK records; unrelated TASK
+     * records can never be deleted by reconciliation.
+     */
+    fun applyTaskProjectionReconciliation(
+        removeIds: Collection<String>,
+        upsertRecords: Collection<MemoryRecord>
+    ): Boolean = synchronized(lock) {
+        if (removeIds.size > 2_048 || upsertRecords.size > 768) return@synchronized false
+        val prepared = try {
+            upsertRecords.map { record ->
+                require(record.domain == MemoryDomain.TASK)
+                require(record.category == "agent-deliverable")
+                require(record.source.startsWith("orion://agent-tasks/"))
+                record.id to record.toUniversalFact()
+            }.toMap()
+        } catch (failure: Exception) {
+            lastPersistenceFailure = "InvalidProjectionPlan: ${failure.javaClass.simpleName}"
+            return@synchronized false
+        }
+        if (prepared.size != upsertRecords.size) return@synchronized false
+
+        val before = memory.snapshot()
+        val afterById = before.associateByTo(linkedMapOf()) { it.id }
+        removeIds.forEach { id ->
+            val current = afterById[id] ?: return@forEach
+            if (current.explicitUniversalDomain() == MemoryDomain.TASK &&
+                current.explicitUniversalCategory() == "agent-deliverable" &&
+                current.source.startsWith("orion://agent-tasks/")
+            ) {
+                afterById.remove(id)
+            }
+        }
+        prepared.forEach { (id, fact) -> afterById[id] = fact }
+        val after = afterById.values.toList()
+        if (after == before) {
+            lastPersistenceFailure = null
+            return@synchronized true
+        }
+        memory.restore(after)
+        try {
+            persist()
+            lastPersistenceFailure = null
+            true
+        } catch (failure: Exception) {
+            memory.restore(before)
+            lastPersistenceFailure = "${failure.javaClass.simpleName}: ${failure.message.orEmpty()}"
             false
         }
     }
@@ -357,6 +415,24 @@ class AndroidEncryptedOrionMemoryRepository(
             0
         }
     }
+
+    private fun OrionMemoryFact.explicitUniversalCategory(): String? =
+        tags.asSequence()
+            .filter { it.startsWith(UNIVERSAL_TAG_PREFIX) }
+            .mapNotNull { tag ->
+                runCatching {
+                    String(
+                        Base64.getUrlDecoder().decode(tag.removePrefix(UNIVERSAL_TAG_PREFIX)),
+                        StandardCharsets.UTF_8
+                    )
+                }.getOrNull()
+            }
+            .mapNotNull { payload ->
+                val split = payload.indexOf('=')
+                if (split <= 0 || payload.substring(0, split) != "category") null
+                else payload.substring(split + 1)
+            }
+            .firstOrNull()
 
     private fun OrionMemoryFact.explicitUniversalDomain(): MemoryDomain? =
         tags.asSequence()
