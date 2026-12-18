@@ -102,6 +102,22 @@ class PortableMemoryRepositoryTests(unittest.TestCase):
         self.assertIsNone(PortableMemoryRepository(self.root).get(record.id))
         self.assertFalse(self.repository.delete(record.id))
 
+    def test_repository_rejects_forged_semantic_identity(self):
+        from dataclasses import replace
+        record = make_record("KNOWLEDGE", "science", "Plants", "Photosynthesis", now_epoch_ms=2)
+        forged = replace(record, fingerprint="a" * 64, id="b" * 32)
+        self.assertFalse(self.repository.upsert(forged))
+
+    def test_repository_detects_rechecksummed_semantic_identity_tampering(self):
+        from dataclasses import replace
+        record = make_record("KNOWLEDGE", "science", "Plants", "Photosynthesis", now_epoch_ms=2)
+        self.assertTrue(self.repository.upsert(record))
+        forged = replace(record, content="Altered content")
+        target = self.root / "data" / "knowledge" / "knowledge" / (record.id + ".ormem")
+        target.write_bytes(encode_record(forged))
+        with self.assertRaisesRegex(ValueError, "semantic identity"):
+            self.repository.get(record.id)
+
     def test_duplicate_fingerprint_is_rejected(self):
         first = make_record("KNOWLEDGE", "science", "Plants", "Photosynthesis", now_epoch_ms=2)
         second = make_record("KNOWLEDGE", "science", "plants", "photosynthesis", now_epoch_ms=3)
