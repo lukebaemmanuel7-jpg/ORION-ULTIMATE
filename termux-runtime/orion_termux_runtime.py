@@ -618,7 +618,9 @@ class OrionTermuxRuntime:
             if self.agent_swarm_error:
                 raise RuntimeError("Initialisation du système multi-agents indisponible: " + self.agent_swarm_error)
             raise PermissionError("Déverrouillez le chiffrement mémoire pour activer les missions multi-agents.")
-        return self.agent_swarm.run_mission(prompt, team_ids=team_ids)
+        return self.core.run_heavy(
+            "agents.mission", self.agent_swarm.run_mission, prompt, team_ids=team_ids
+        )
 
     def _execute_agent_skill(self, skill_id: str, arguments: Mapping[str, str]) -> dict:
         from orion_agents import OrionAgentSwarm
@@ -629,6 +631,12 @@ class OrionTermuxRuntime:
         return {"status": result.status, "message": result.message}
 
     def respond(self, text: str, *, save_conversation: bool | None = None) -> str:
+        return self.core.run_heavy(
+            "conversation.respond", self._respond,
+            text, save_conversation=save_conversation,
+        )
+
+    def _respond(self, text: str, *, save_conversation: bool | None = None) -> str:
         # Continue an explicitly started skill dialogue before general intent analysis.
         if self.skills.arguments.has_pending:
             result = self.skills.continue_arguments(text)
@@ -980,6 +988,12 @@ class OrionTermuxRuntime:
         return self.research.search(query, selected_fingerprints=selected_fingerprints)
 
     def answer_web_research(self, query: str, *, offline_analysis=None) -> str:
+        return self.core.run_heavy(
+            "web.research", self._answer_web_research,
+            query, offline_analysis=offline_analysis,
+        )
+
+    def _answer_web_research(self, query: str, *, offline_analysis=None) -> str:
         """CORE filters a small evidence set before Qwen performs the final review."""
         # A new search supersedes any unanswered save proposal from the previous one.
         self._pending_research_proposal = None
@@ -1346,6 +1360,11 @@ class OrionTermuxRuntime:
         return self.knowledge_library.export_private_encrypted(destination)
 
     def reindex_knowledge_library(self) -> dict:
+        return self.core.run_heavy(
+            "knowledge.reindex", self._reindex_knowledge_library
+        )
+
+    def _reindex_knowledge_library(self) -> dict:
         """Rebuild the local retrieval index from bounded, supported library documents."""
         indexed = 0
         processed = 0
@@ -1377,13 +1396,25 @@ class OrionTermuxRuntime:
                 "skipped_files": skipped, "index_records": self.memory.count("DOCUMENT")}
 
     def import_knowledge_export(self, bundle_path: str | os.PathLike[str]) -> dict:
+        return self.core.run_heavy(
+            "knowledge.import_export", self._import_knowledge_export, bundle_path
+        )
+
+    def _import_knowledge_export(self, bundle_path: str | os.PathLike[str]) -> dict:
         """Import a verified portable library and rebuild its searchable text index."""
         imported = self.knowledge_library.import_knowledge_export(bundle_path)
-        reindex = self.reindex_knowledge_library()
+        reindex = self._reindex_knowledge_library()
         return {**imported, "reindex": reindex}
 
     def archive_knowledge_file(self, file_path: str | os.PathLike[str], *,
                               category: str = "books", allow_ocr: bool = False) -> dict:
+        return self.core.run_heavy(
+            "knowledge.archive_file", self._archive_knowledge_file,
+            file_path, category=category, allow_ocr=allow_ocr,
+        )
+
+    def _archive_knowledge_file(self, file_path: str | os.PathLike[str], *,
+                                category: str = "books", allow_ocr: bool = False) -> dict:
         """Archive a complete selected book/document; index text when within parser bounds."""
         path = Path(file_path).expanduser()
         archived = self.knowledge_library.import_knowledge_file(
@@ -1443,6 +1474,12 @@ class OrionTermuxRuntime:
         return self.import_document_bytes(path.name, data, allow_ocr=allow_ocr)
 
     def import_document_bytes(self, file_name: str, data: bytes, *, allow_ocr: bool = False):
+        return self.core.run_heavy(
+            "document.import", self._import_document_bytes,
+            file_name, data, allow_ocr=allow_ocr,
+        )
+
+    def _import_document_bytes(self, file_name: str, data: bytes, *, allow_ocr: bool = False):
         if not isinstance(data, bytes) or not 1 <= len(data) <= 12 * 1024 * 1024:
             raise ValueError("Document vide ou supérieur à 12 Mio.")
         name = str(file_name).strip()
