@@ -8,7 +8,8 @@ package com.orion.assistant.core
  * repeated failures. A successful response resets its failure counter.
  *
  * The router does not create threads, download models, or bypass provider
- * permissions. Callers must invoke it off the Android main thread.
+ * permissions. Model generation is serialized to enforce ORION's one-heavy-task
+ * policy. Callers must invoke it off the Android main thread.
  */
 data class OrionModelCandidate(
     val id: String,
@@ -44,9 +45,11 @@ class OrionModelGatewayRouter(
     }
 
     /**
-     * Provider calls intentionally run outside health locks. A slow local model
-     * must not serialize unrelated conversations through this router.
+     * The whole selection/failover transaction is serialized. This protects
+     * low-memory devices from overlapping model inference and keeps health
+     * accounting deterministic.
      */
+    @Synchronized
     override fun generate(request: OrionModelRequest): OrionModelResult? {
         val profile = runCatching { runtimeProfileProvider() }.getOrNull()
         val orderedCandidates = OrionModelSelectionPolicy.rank(candidates, profile)
