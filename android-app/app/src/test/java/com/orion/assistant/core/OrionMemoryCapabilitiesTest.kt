@@ -43,7 +43,8 @@ class OrionMemoryCapabilitiesTest {
         store: MemoryStore,
         allow: Boolean = true,
         authority: OrionActionConfirmationAuthority = OrionActionConfirmationAuthority(),
-        personalMemoryEnabled: () -> Boolean = { true }
+        personalMemoryEnabled: () -> Boolean = { true },
+        universalCoordinator: UniversalMemoryCoordinator? = null
     ): OrionCapabilityRegistry {
         val registry = OrionCapabilityRegistry(
             auditSink = OrionCapabilityAuditSink { true },
@@ -51,7 +52,9 @@ class OrionMemoryCapabilitiesTest {
             confirmationVerifier = authority
         )
         val result = OrionMemoryCapabilities.register(
-            registry, store, store, personalMemoryEnabled = personalMemoryEnabled
+            registry, store, store,
+            universalCoordinator = universalCoordinator,
+            personalMemoryEnabled = personalMemoryEnabled
         )
         assertTrue(result.first)
         assertTrue(result.second)
@@ -186,6 +189,61 @@ class OrionMemoryCapabilitiesTest {
 
         assertEquals(OrionCapabilityStatus.EXECUTION_ERROR, result.status)
         assertTrue(store.writes.isEmpty())
+    }
+
+
+    @Test
+    fun genericMemorySearchCannotReadTaskOrKnowledgeDomains() {
+        val store = MemoryStore()
+        val universalRepository = InMemoryUniversalMemoryRepository()
+        val coordinator = UniversalMemoryCoordinator(universalRepository) { true }
+        coordinator.remember(
+            MemoryWriteRequest(
+                domain = MemoryDomain.PERSONAL,
+                category = "preference",
+                subject = "Langue",
+                content = "Préférence français",
+                explicitlyRequested = true,
+                nowEpochMillis = 10
+            )
+        )
+        coordinator.remember(
+            MemoryWriteRequest(
+                domain = MemoryDomain.TASK,
+                category = "project",
+                subject = "Projet ORION",
+                content = "Planning confidentiel",
+                nowEpochMillis = 20
+            )
+        )
+        coordinator.remember(
+            MemoryWriteRequest(
+                domain = MemoryDomain.KNOWLEDGE,
+                category = "science",
+                subject = "Physique",
+                content = "Connaissance générale",
+                nowEpochMillis = 30
+            )
+        )
+        val registry = registry(store, universalCoordinator = coordinator)
+        val result = registry.execute(
+            OrionCapabilityRequest(
+                OrionMemoryCapabilities.SEARCH_ID,
+                mapOf("query" to "ORION")
+            )
+        )
+        assertEquals(OrionCapabilityStatus.SUCCESS, result.status)
+        assertEquals("0", result.data["count"])
+
+        val personalResult = registry.execute(
+            OrionCapabilityRequest(
+                OrionMemoryCapabilities.SEARCH_ID,
+                mapOf("query" to "français")
+            )
+        )
+        assertEquals(OrionCapabilityStatus.SUCCESS, personalResult.status)
+        assertEquals("1", personalResult.data["count"])
+        assertTrue(personalResult.data["item_0_content"]!!.contains("français"))
     }
 
 }
