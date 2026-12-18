@@ -181,6 +181,36 @@ class SyncProtocolTests(unittest.TestCase):
                 trust_store=Trust(receiver), verifier=verifier, replay_guard=guard,
             )
 
+    def test_mismatched_signed_ack_does_not_consume_expected_replay_sequence(self):
+        sender, recipient, _payload = sample_payload()
+        receiver = FederatedDevice(recipient, "Receiver", b"receiver-public")
+        expected_id = "batch-" + "a" * 32
+        expected_digest = "b" * 64
+        session = "fedcba9876543210"
+        wrong = build_signed_sync_ack(
+            batch_id="batch-" + "c" * 32, batch_digest=expected_digest,
+            sender=receiver, recipient_device_id=sender.device_id,
+            session_id=session, sequence=0, signer=signer,
+        )
+        correct = build_signed_sync_ack(
+            batch_id=expected_id, batch_digest=expected_digest,
+            sender=receiver, recipient_device_id=sender.device_id,
+            session_id=session, sequence=0, signer=signer,
+        )
+        guard = ReplayGuard()
+        common = dict(
+            expected_sender=receiver,
+            expected_recipient_device_id=sender.device_id,
+            trust_store=Trust(receiver), verifier=verifier,
+            replay_guard=guard, expected_batch_id=expected_id,
+            expected_batch_digest=expected_digest,
+            expected_session_id=session, expected_sequence=0,
+        )
+        with self.assertRaises(PermissionError):
+            verify_signed_sync_ack(wrong, **common)
+        accepted = verify_signed_sync_ack(correct, **common)
+        self.assertEqual(expected_id, accepted.batch_id)
+
     def test_batch_json_requires_canonical_encoding_and_integer_version(self):
         sender, recipient, payload = sample_payload()
         self.assertTrue(validate_batch_payload(payload, recipient))
