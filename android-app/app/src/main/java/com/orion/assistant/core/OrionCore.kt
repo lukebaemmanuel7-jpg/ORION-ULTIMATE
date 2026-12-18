@@ -519,8 +519,11 @@ class OrionCore(
                     // results: their stable identity is the normalized title + content.
                     // Validate online hits before merging so an invalid duplicate can never
                     // suppress a valid local record with the same identity.
+                    // Online-provider hits are required to carry a valid HTTPS
+                    // provenance URL. Source-less local records remain supported,
+                    // but must never be mistaken for verified online knowledge.
                     val acceptedOnlineKnowledge = onlineKnowledge.filter { item ->
-                        item.source.isNullOrBlank() || isValidHttpsSource(item.source)
+                        isValidHttpsSource(item.source)
                     }
                     val onlineKeys = acceptedOnlineKnowledge.mapTo(mutableSetOf(), ::knowledgeIdentity)
                     val mergedSources = mutableSetOf<String>()
