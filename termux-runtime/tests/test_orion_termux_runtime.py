@@ -111,7 +111,7 @@ class RuntimeIntegrationTests(unittest.TestCase):
             finally:
                 runtime.close()
 
-    def test_runtime_uses_one_core_model_for_conversation_translation_and_agents(self):
+    def test_runtime_uses_one_core_model_for_conversation_and_translation(self):
         from orion_core import OrionCore, SerializedModel
 
         with tempfile.TemporaryDirectory() as root:
@@ -129,7 +129,7 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 self.assertTrue(runtime.model.health())
                 self.assertEqual("ORION CORE", runtime.status()["core"]["identity"])
                 self.assertEqual("Réponse locale de test.", runtime.respond("Bonjour ORION."))
-                self.assertEqual("Réponse locale de test.", backend.last_prompt and "Réponse locale de test.")
+                self.assertIn("Bonjour ORION.", backend.last_prompt)
             finally:
                 runtime.close()
 
