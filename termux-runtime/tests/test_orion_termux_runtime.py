@@ -194,6 +194,10 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 report = runtime.run_agent_mission("Calculer une équation de physique.")
                 self.assertEqual("DETERMINISTIC_SERVICE_REQUIRED", report["status"])
                 self.assertEqual(["thoth"], report["facets"])
+                explicit = runtime.run_agent_mission(
+                    "Calculer une équation de physique.", team_ids=["core-01"]
+                )
+                self.assertEqual("DETERMINISTIC_SERVICE_REQUIRED", explicit["status"])
             finally:
                 runtime.close()
 
