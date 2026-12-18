@@ -19,6 +19,15 @@ data class OrionMissionTaskCheckpoint(
     val retryable: Boolean = false
 )
 
+/** A durable CORE decision that changed or confirmed the mission's next steps. */
+data class OrionMissionDecisionCheckpoint(
+    val sequence: Int,
+    val decisionId: String,
+    val summary: String,
+    val taskIds: List<String>,
+    val createdAtEpochMillis: Long
+)
+
 data class OrionMissionCheckpoint(
     val missionId: String,
     val objective: String,
@@ -26,7 +35,11 @@ data class OrionMissionCheckpoint(
     val tasks: List<OrionMissionTaskCheckpoint>,
     val createdAtEpochMillis: Long,
     val updatedAtEpochMillis: Long,
-    val lastErrorCode: String? = null
+    val lastErrorCode: String? = null,
+    /** Version of the CORE policy that produced the current mission graph. */
+    val planningPolicyVersion: String = "core-sequential-v1",
+    /** Ordered CORE decisions; each snapshot stores these with the task graph atomically. */
+    val decisions: List<OrionMissionDecisionCheckpoint> = emptyList()
 )
 
 /** Storage port. Implementations must persist atomically and reject malformed/oversized records. */
