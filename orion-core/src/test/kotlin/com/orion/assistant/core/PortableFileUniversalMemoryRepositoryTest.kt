@@ -38,10 +38,11 @@ class PortableFileUniversalMemoryRepositoryTest {
         )
         val root = Files.createTempDirectory("orion-shared-memory-vector")
         val repository = PortableFileUniversalMemoryRepository(root)
-        assertTrue(repository.upsert(record))
-        val file = root.resolve("data/knowledge/knowledge").resolve(record.id + ".ormem")
-        assertContentEquals(expected, Files.readAllBytes(file))
-        assertEquals(record, repository.get(record.id))
+        // The codec fixture is intentionally shape-only historical test data;
+        // durable repositories reject IDs/fingerprints not derived from content.
+        assertEquals(false, repository.upsert(record))
+        assertContentEquals(expected, PortableMemoryRecordCodec.encode(record))
+        assertEquals(0L, repository.count())
     }
 
     @Test fun publicCodecRoundTripsPortableRecordsAndRejectsTampering() {
@@ -95,6 +96,17 @@ class PortableFileUniversalMemoryRepositoryTest {
         assertEquals(first.id, second.id)
         assertEquals(10L, second.createdAtEpochMillis)
         assertEquals(1L, repository.count())
+    }
+
+    @Test fun rechecksummedSemanticTamperingFailsClosed() {
+        val root = Files.createTempDirectory("orion-memory-semantic-tamper")
+        val repository = PortableFileUniversalMemoryRepository(root)
+        val saved = remember(repository, MemoryDomain.KNOWLEDGE, "Semantic target")
+        val file = root.resolve("data/knowledge/knowledge").resolve(saved.id + ".ormem")
+        val forged = saved.copy(content = "Altered content")
+        Files.write(file, PortableMemoryRecordCodec.encode(forged))
+        assertNull(repository.get(saved.id))
+        assertFails { repository.count(MemoryDomain.KNOWLEDGE) }
     }
 
     @Test fun checksumTamperingFailsClosed() {
