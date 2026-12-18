@@ -57,14 +57,14 @@ data class OrionAgentTaskContext(
         // decision and must not be delegated to model-controlled arguments.
         if (recipients != setOf(task.agentId)) return null
         return urgentKnowledgeRequestRouter?.request(
-        requesterAgentId = task.agentId,
-        missionId = missionId,
-        query = query,
-        domain = domain,
-        reason = reason,
-        recipients = recipients,
-        critical = critical,
-        maxResults = maxResults
+            requesterAgentId = task.agentId,
+            missionId = missionId,
+            query = query,
+            domain = domain,
+            reason = reason,
+            recipients = recipients,
+            critical = critical,
+            maxResults = maxResults
         )
     }
 }
