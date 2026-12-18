@@ -777,6 +777,11 @@ class OrionTermuxRuntime:
                         "La recherche Web n'a pas été exécutée : l'autorisation "
                         "explicite de la compétence « Rechercher sur le Web » est requise."
                     )
+                elif web_result.status == "failed":
+                    response = (
+                        "La recherche Web a échoué pendant son exécution. "
+                        "Aucun résultat n'est présenté comme vérifié."
+                    )
                 else:
                     response = str(web_result.message or "La recherche Web est indisponible.")
             except Exception as exc:
@@ -916,10 +921,17 @@ class OrionTermuxRuntime:
                 )
                 if web_result.status == "completed" and web_result.message.strip():
                     local_answer = web_result.message
-                elif web_result.status != "completed":
+                elif web_result.status == "rejected" and web_result.message in {
+                    "SKILL_PERMISSION_REQUIRED", "PERMISSION_REQUIRED"
+                }:
                     local_answer += (
                         "\n\nRecherche Web non exécutée : autorisation explicite "
                         "de la compétence « Rechercher sur le Web » requise."
+                    )
+                elif web_result.status != "completed":
+                    local_answer += (
+                        "\n\nRecherche Web indisponible : "
+                        + str(web_result.message or "échec non précisé")
                     )
             except Exception as exc:
                 _log_runtime_exception(exc, phase="web_fallback")
