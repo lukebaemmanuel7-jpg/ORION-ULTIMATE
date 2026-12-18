@@ -137,6 +137,8 @@ class OrionOfflineBookLibrary:
             addresses = {item[4][0] for item in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)}
             if not addresses or any(not ipaddress.ip_address(addr).is_global for addr in addresses):
                 raise PermissionError("Adresse réseau non publique refusée.")
+        except PermissionError:
+            raise
         except OSError:
             raise OSError("Le domaine de la ressource est inaccessible.") from None
         return host, tuple(sorted(addresses))
