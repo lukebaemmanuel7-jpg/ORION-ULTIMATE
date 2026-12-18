@@ -55,13 +55,8 @@ object OrionAgentPlanBuilder {
         // outputs instead of being asked to coordinate agents that never ran.
         if (explicitlyRequestedAgent == "harmonia") {
             val alreadyPlannedAgents = tasks.mapTo(mutableSetOf()) { it.agentId }
-            val namedPeers = PERSONA_INTENTS
-                .filter { (name, agentId) ->
-                    agentId != "harmonia" &&
-                        normalizedWords.any { it == name } &&
-                        agentId !in alreadyPlannedAgents
-                }
-                .map { it.second }
+            val namedPeers = findExplicitlyCoordinatedPeers(normalized)
+                .filter { it != "harmonia" && it !in alreadyPlannedAgents }
                 .distinct()
             namedPeers.forEach { agentId ->
                 val taskId = "coordinate-$agentId"
@@ -111,19 +106,38 @@ object OrionAgentPlanBuilder {
     private fun findExplicitlyAddressedAgent(normalized: String): String? {
         val tokens = normalized.split(' ')
         val addressVerbs = setOf("demande", "parle", "consulte", "interroge", "sollicite", "contacte")
-        val matches = PERSONA_INTENTS.mapNotNull { (name, agentId) ->
-            val position = tokens.indexOf(name)
-            if (position < 0) return@mapNotNull null
-            val opensRequest = position == 0
-            val followsAddressVerb = (position >= 1 && tokens[position - 1] in addressVerbs) ||
-                (position >= 2 && tokens[position - 1] == "a" && tokens[position - 2] in addressVerbs)
-            val followsDirectAddressPhrase = position >= 3 &&
-                tokens.subList(position - 3, position) == listOf("adresse", "toi", "a")
-            if (opensRequest || followsAddressVerb || followsDirectAddressPhrase) {
-                position to agentId
-            } else null
+        val matches = PERSONA_INTENTS.flatMap { (name, agentId) ->
+            tokens.indices.mapNotNull { position ->
+                if (tokens[position] != name) return@mapNotNull null
+                val opensRequest = position == 0
+                val followsAddressVerb = (position >= 1 && tokens[position - 1] in addressVerbs) ||
+                    (position >= 2 && tokens[position - 1] == "a" && tokens[position - 2] in addressVerbs)
+                val followsDirectAddressPhrase = position >= 3 &&
+                    tokens.subList(position - 3, position) == listOf("adresse", "toi", "a")
+                if (opensRequest || followsAddressVerb || followsDirectAddressPhrase) {
+                    position to agentId
+                } else null
+            }
         }
         return matches.minByOrNull { it.first }?.second
+    }
+
+    private fun findExplicitlyCoordinatedPeers(normalized: String): List<String> {
+        val tokens = normalized.split(' ')
+        val coordinationVerbs = setOf("coordonne", "coordonner", "coordonnez")
+        val verbPositions = tokens.indices.filter { tokens[it] in coordinationVerbs }
+        if (verbPositions.isEmpty()) return emptyList()
+
+        val peers = mutableListOf<Pair<Int, String>>()
+        PERSONA_INTENTS.forEach { (name, agentId) ->
+            if (agentId == "harmonia") return@forEach
+            tokens.indices.forEach { position ->
+                if (tokens[position] == name && verbPositions.any { it < position }) {
+                    peers += position to agentId
+                }
+            }
+        }
+        return peers.sortedBy { it.first }.map { it.second }.distinct()
     }
 
     private fun matchesIntent(normalized: String, intent: String): Boolean {
