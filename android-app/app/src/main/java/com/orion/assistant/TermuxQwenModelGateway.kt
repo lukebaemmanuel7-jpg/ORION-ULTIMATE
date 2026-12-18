@@ -109,7 +109,7 @@ class TermuxQwenModelGateway(
         val connection = open(path, "GET") ?: return null
         return try {
             if (connection.responseCode !in 200..299) null
-            else JSONObject(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+            else readBounded(connection.inputStream)?.let(::JSONObject)
         } catch (_: Exception) {
             null
         } finally {
@@ -122,14 +122,38 @@ class TermuxQwenModelGateway(
         return try {
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val payload = body.toString().toByteArray(Charsets.UTF_8)
+            if (payload.size > MAX_REQUEST_BYTES) return null
+            connection.outputStream.use { it.write(payload) }
             if (connection.responseCode !in 200..299) null
-            else JSONObject(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+            else readBounded(connection.inputStream)?.let(::JSONObject)
         } catch (_: Exception) {
             null
         } finally {
             connection.disconnect()
         }
+    }
+
+    /** Read a bounded UTF-8 JSON response; never trust a local HTTP peer's body size. */
+    private fun readBounded(input: java.io.InputStream): String? {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        var total = 0
+        input.use { stream ->
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > MAX_RESPONSE_BYTES) return null
+                output.write(buffer, 0, count)
+            }
+        }
+        return output.toString(Charsets.UTF_8.name())
+    }
+
+    private companion object {
+        const val MAX_REQUEST_BYTES = 256 * 1024
+        const val MAX_RESPONSE_BYTES = 1024 * 1024
     }
 
     private fun open(path: String, method: String): HttpURLConnection? = try {
