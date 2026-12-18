@@ -145,6 +145,60 @@ class AndroidEncryptedOrionMissionJournalTest {
     }
 
     @Test
+    fun coreTransitionRejectsStaleSnapshotAndPersistsDecisionWithNewTask() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "orion-mission-transition-${System.nanoTime()}")
+        try {
+            val journal = AndroidEncryptedOrionMissionJournal(root)
+            val now = System.currentTimeMillis()
+            val initial = OrionMissionCheckpoint(
+                missionId = "transition_mission",
+                objective = "Continue one controlled step at a time",
+                state = OrionMissionState.PAUSED,
+                tasks = listOf(
+                    OrionMissionTaskCheckpoint(
+                        taskId = "first",
+                        agentId = "athena",
+                        state = OrionMissionTaskState.SUCCESS,
+                        attempts = 1,
+                        result = "Analysis complete",
+                        updatedAtEpochMillis = now,
+                        instruction = "Analyze"
+                    )
+                ),
+                createdAtEpochMillis = now,
+                updatedAtEpochMillis = now
+            )
+            assertTrue(journal.save(initial))
+            val newer = initial.copy(updatedAtEpochMillis = now + 1, lastErrorCode = "reviewed")
+            assertTrue(journal.save(newer))
+            val decision = OrionMissionDecisionCheckpoint(
+                sequence = 1,
+                decisionId = "stale_decision",
+                summary = "Must not overwrite the newer snapshot",
+                taskIds = listOf("second"),
+                createdAtEpochMillis = now + 2
+            )
+            val nextTask = OrionMissionTaskCheckpoint(
+                taskId = "second",
+                agentId = "seshat",
+                state = OrionMissionTaskState.PENDING,
+                updatedAtEpochMillis = now + 2,
+                instruction = "Retrieve one missing source",
+                dependsOn = setOf("first")
+            )
+            assertFalse(journal.saveCoreTransition(initial, decision, listOf(nextTask), now + 2))
+            assertEquals(newer, journal.load(initial.missionId))
+            val currentDecision = decision.copy(decisionId = "current_decision")
+            assertTrue(journal.saveCoreTransition(newer, currentDecision, listOf(nextTask), now + 2))
+            val persisted = requireNotNull(journal.load(initial.missionId))
+            assertEquals(listOf("first", "second"), persisted.tasks.map { it.taskId })
+            assertEquals(listOf(currentDecision), persisted.decisions)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+    @Test
     fun missionJournalIgnoresOversizedEncryptedPreferenceFilesBeforeReadingThem() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val root = File(context.cacheDir, "orion-mission-oversized-file-${System.nanoTime()}")
