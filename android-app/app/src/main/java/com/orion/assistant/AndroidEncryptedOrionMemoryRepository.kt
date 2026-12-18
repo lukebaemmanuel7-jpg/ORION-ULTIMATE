@@ -83,6 +83,11 @@ class AndroidEncryptedOrionMemoryRepository(
 
     fun snapshot(): List<OrionMemoryFact> = synchronized(lock) { memory.snapshot() }
 
+    /** Return only records exposed in the requested universal-memory domain. */
+    fun snapshot(domain: MemoryDomain): List<OrionMemoryFact> = synchronized(lock) {
+        memory.snapshot().filter { it.toUniversalRecord()?.domain == domain }
+    }
+
     /**
      * Export only explicitly universal records in sync-approved domains.
      * Legacy/unclassified facts and PERSONAL/CONVERSATION/SYSTEM are never exported.
@@ -331,8 +336,13 @@ class AndroidEncryptedOrionMemoryRepository(
         val removed = before.size - kept.size
         if (removed == 0) return@synchronized 0
         memory.restore(kept)
-        try { persist(); removed } catch (_: Exception) {
+        try {
+            persist()
+            lastPersistenceFailure = null
+            removed
+        } catch (failure: Exception) {
             memory.restore(before)
+            lastPersistenceFailure = "${failure.javaClass.simpleName}: ${failure.message.orEmpty()}"
             0
         }
     }
