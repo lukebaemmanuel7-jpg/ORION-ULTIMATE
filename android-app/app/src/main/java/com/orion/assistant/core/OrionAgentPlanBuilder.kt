@@ -115,9 +115,8 @@ object OrionAgentPlanBuilder {
             val position = tokens.indexOf(name)
             if (position < 0) return@mapNotNull null
             val opensRequest = position == 0
-            val followsAddressVerb = position >= 2 &&
-                tokens[position - 1] == "a" &&
-                tokens[position - 2] in addressVerbs
+            val followsAddressVerb = (position >= 1 && tokens[position - 1] in addressVerbs) ||
+                (position >= 2 && tokens[position - 1] == "a" && tokens[position - 2] in addressVerbs)
             val followsDirectAddressPhrase = position >= 3 &&
                 tokens.subList(position - 3, position) == listOf("adresse", "toi", "a")
             if (opensRequest || followsAddressVerb || followsDirectAddressPhrase) {
