@@ -11,7 +11,7 @@ class OrionAgentCollaborationTest {
         session: OrionAgentCollaborationSession,
         agentId: String,
         vararg allowed: Pair<OrionAgentMessageKind, Set<String>>
-    ): OrionAgentCollaborationContext = session.contextFor(agentId, allowed.toMap())!!
+    ): OrionAgentCollaborationContext = session.contextFor(agentId, "test-task", allowed.toMap())!!
 
     @Test
     fun specialistsExchangePurposeBoundMessagesThroughMasterAgent() {
@@ -172,6 +172,56 @@ class OrionAgentCollaborationTest {
         assertEquals("recipient_not_authorized_for_task", unauthorizedQuestion.errorCode)
         assertTrue(authorizedResult.accepted)
         assertEquals(1, session.messageCount())
+    }
+
+
+    @Test
+    fun failedAttemptMessagesAreDiscardedBeforeRetry() {
+        var attempts = 0
+        var receivedByAnalyst = emptyList<String>()
+        val master = OrionMasterAgent(
+            specialists = mapOf(
+                "researcher" to OrionSpecialistAgent { context ->
+                    attempts++
+                    val content = if (attempts == 1) "STALE failed-attempt finding" else "Fresh verified finding"
+                    val receipt = context.collaboration!!.send(
+                        "analyst",
+                        OrionAgentMessageKind.KNOWLEDGE,
+                        "Attempt-scoped evidence",
+                        content
+                    )
+                    if (attempts == 1) {
+                        OrionAgentTaskOutcome(false, "Temporary failure", retryable = true)
+                    } else {
+                        OrionAgentTaskOutcome(receipt.accepted, "Research complete")
+                    }
+                },
+                "analyst" to OrionSpecialistAgent { context ->
+                    receivedByAnalyst = context.inboxKnowledge
+                        .filter { it.source?.startsWith("orion://iacs/") == true }
+                        .map { it.content }
+                    OrionAgentTaskOutcome(
+                        receivedByAnalyst.any { it.contains("Fresh verified finding") } &&
+                            receivedByAnalyst.none { it.contains("STALE") },
+                        "Analysis complete"
+                    )
+                }
+            )
+        )
+
+        val result = master.execute(
+            "Retry research safely",
+            OrionAgentPlan(
+                listOf(
+                    OrionAgentTask("research", "researcher", "Research the subject"),
+                    OrionAgentTask("analysis", "analyst", "Analyse verified findings", setOf("research"))
+                )
+            )
+        )
+
+        assertTrue(result.success)
+        assertEquals(2, attempts)
+        assertEquals(listOf("Fresh verified finding"), receivedByAnalyst)
     }
 
     @Test
