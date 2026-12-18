@@ -169,7 +169,7 @@ class AgentSwarmTests(unittest.TestCase):
             self.assertEqual(report["qa_verdict"], "PASS")
             self.assertEqual(report["teams"], ["core-01"])
             self.assertEqual(report["results"][0]["children"], [])
-            self.assertIn("l'orchestrateur central coordonne", report["results"][0]["output"])
+            self.assertIn("scheduler central ORION coordonne", report["results"][0]["output"])
             self.assertEqual(report["qa"]["agent_id"], "qa.core")
             self.assertEqual(swarm.status()["completed_tasks"], 2)
             self.assertEqual(swarm.status()["model_bindings"], 1)
