@@ -2650,7 +2650,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                         OrionDataBackupManager.ConflictPolicy.REJECT_EXISTING
                                     )
                                     dataRestored = true
-                                    "Import-fusion terminé : $restored fichier(s) absent(s) ajoutés. Les fichiers existants ne sont pas remplacés."
+                                    "Import terminé : $restored fichier(s) ajouté(s). Si un fichier existe déjà, l’import entier est refusé ; aucun fichier existant n’est remplacé."
                                 }
                             } finally { temporary.delete(); passphrase.fill(0.toChar()) }
                         }
