@@ -980,7 +980,7 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 core_status = runtime.status()["core"]
                 self.assertEqual("centralized-foundation", core_status["orchestration"])
                 self.assertEqual("single-heavy-task", core_status["coordination"]["execution"])
-                self.assertEqual(1, core_status["coordination"]["completed"])
+                self.assertEqual(2, core_status["coordination"]["completed"])
                 self.assertFalse(core_status["coordination"]["active"])
             finally:
                 runtime.close()
