@@ -356,6 +356,22 @@ class OrionAgentPlanBuilderTest {
     }
 
     @Test
+    fun neutralPersonaMentionsDoNotOverrideTheActualRequestIntent() {
+        val plan = OrionAgentPlanBuilder.build(
+            "Je lis une note qui mentionne ATHENA et THOTH. Explique-moi la différence entre un fait et une opinion."
+        )
+
+        assertEquals(OrionBuiltInSpecialists.CONVERSATION, plan.tasks.single().agentId)
+    }
+
+    @Test
+    fun explicitAddressVerbsStillRouteToTheRequestedSpecialist() {
+        assertEquals("thoth", OrionAgentPlanBuilder.build("Consulte THOTH pour ce calcul.").tasks.single().agentId)
+        assertEquals("athena", OrionAgentPlanBuilder.build("Demande à ATHENA une analyse stratégique.").tasks.single().agentId)
+        assertEquals("harmonia", OrionAgentPlanBuilder.build("Adresse-toi à HARMONIA pour coordonner cette mission.").tasks.single().agentId)
+    }
+
+    @Test
     fun firstMentionedPersonaWinsWhenTheRequestIsNotAddressedToACoordinator() {
         val plan = OrionAgentPlanBuilder.build(
             "Demande à THOTH puis à ATHENA de vérifier ces calculs."
