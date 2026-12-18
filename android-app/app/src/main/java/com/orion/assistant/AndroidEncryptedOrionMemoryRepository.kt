@@ -93,6 +93,11 @@ class AndroidEncryptedOrionMemoryRepository(
         memory.snapshot().filter { it.explicitUniversalDomain() == null }
     }
 
+    /** Read canonical universal records for reconciliation without exposing mutable state. */
+    fun snapshotRecords(domain: MemoryDomain): List<MemoryRecord> = synchronized(lock) {
+        memory.snapshot().mapNotNull { it.toUniversalRecord() }.filter { it.domain == domain }
+    }
+
     /**
      * Export only explicitly universal records in sync-approved domains.
      * Legacy/unclassified facts and PERSONAL/CONVERSATION/SYSTEM are never exported.
