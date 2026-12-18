@@ -79,10 +79,6 @@ class PortableMemorySearchIndexStore(rootDirectory: Path) {
     fun load(): PortableMemorySearchIndexSnapshot? = lock.acquire().use { readUnlocked() }
 
     /**
-     * Candidate IDs for AND-style token matching. Empty result is not proof that
-     * no memory exists unless sourceDigest has first been compared with live records.
-     */
-    /**
      * Returns null when the index is absent, corrupt or stale. An empty list
      * is returned only after the caller-provided live-record digest matches.
      */
