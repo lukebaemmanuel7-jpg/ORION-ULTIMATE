@@ -390,7 +390,7 @@ class OrionMasterAgent(
                     )
                     if (!emitCheckpoint(OrionMissionState.RUNNING, "dependency_failed")) {
                         collaborationSession.close()
-            return rejected("mission_checkpoint_persistence_failed")
+                        return rejected("mission_checkpoint_persistence_failed")
                     }
                 } else {
                     executable += task to dependencyResults
@@ -401,7 +401,7 @@ class OrionMasterAgent(
             runningTaskIds += executable.map { it.first.id }
             if (!emitCheckpoint(OrionMissionState.RUNNING)) {
                 collaborationSession.close()
-            return rejected("mission_checkpoint_persistence_failed")
+                return rejected("mission_checkpoint_persistence_failed")
             }
             val initialAttemptsByTask = executable.associate { (task, _) ->
                 task.id to (resumeFrom?.tasks?.firstOrNull { it.taskId == task.id }?.let { stored ->
@@ -532,7 +532,7 @@ class OrionMasterAgent(
                     if (!emitCheckpoint(OrionMissionState.RUNNING, taskResult.errorCode)) {
                         futures.drop(index + 1).forEach { it.cancel(true) }
                         collaborationSession.close()
-            return rejected("mission_checkpoint_persistence_failed")
+                        return rejected("mission_checkpoint_persistence_failed")
                     }
                     if (taskResult.state == OrionAgentTaskState.SUCCESS) {
                         executionOrder += task.id
