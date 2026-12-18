@@ -51,6 +51,17 @@ class CleanupResourcesTests(unittest.TestCase):
         source_text = source.read_text(encoding="utf-8")
         self.assertIn("os.environ.get('ORION_QWEN_PORT', '8080')", source_text)
 
+    def test_unconfigured_memory_keyring_never_falls_back_to_plaintext_implicitly(self):
+        source = Path(__file__).resolve().parents[1] / "start_orion_termux.py"
+        source_text = source.read_text(encoding="utf-8")
+        self.assertIn("Démarrage refusé pour empêcher ", source_text)
+        self.assertIn("--memory-encryption initialize", source_text)
+        self.assertIn("--memory-encryption off", source_text)
+        self.assertNotIn(
+            'print("AVERTISSEMENT : aucun trousseau mémoire configuré; données existantes conservées sans modification.")',
+            source_text,
+        )
+
     def test_model_endpoint_rejects_client_supervisor_port_mismatch(self):
         with self.assertRaisesRegex(ValueError, "ne correspond pas"):
             validate_model_endpoint("http://127.0.0.1:8080", 8081)
