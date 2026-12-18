@@ -12,6 +12,47 @@ class OrionSeshatKnowledgeServiceTest {
         assertEquals(original, OrionKnowledgeRequest.decode(OrionKnowledgeRequest.encode(original)))
     }
 
+    @Test
+    fun coreDecoderIgnoresModelControlledRequesterAndRecipients() {
+        val decoded = OrionKnowledgeRequest.decodeForCore(
+            "SESHAT_REQUEST\\nrequester=thoth\\nrecipients=ghost_agent\\nquery=QAM"
+        )
+
+        assertEquals("orion", decoded.requesterAgentId)
+        assertEquals(setOf("orion"), decoded.recipients)
+        assertEquals("QAM", decoded.query)
+    }
+
+    @Test
+    fun coreAcquisitionReturnsEvidenceWithoutDeliveringToAnyInbox() {
+        val deliveredTo = mutableListOf<String>()
+        val item = OrionKnowledgeItem("Cours QAM", "La QAM combine amplitude et phase.", "library://telecom/qam")
+        val repository = object : OrionKnowledgeRepository {
+            override fun search(query: String, limit: Int) = listOf(item)
+        }
+        val service = OrionSeshatKnowledgeService(
+            repository,
+            EmptyOrionSearchProvider,
+            OrionKnowledgeDeliveryPort { agentId, _ ->
+                deliveredTo += agentId
+                true
+            },
+            onlineSearchAllowed = { false }
+        )
+        val untrustedRequest = OrionKnowledgeRequest(
+            requesterAgentId = "thoth",
+            query = "QAM",
+            recipients = setOf("sophia")
+        )
+
+        val result = service.acquireForCore(untrustedRequest)
+
+        assertEquals(OrionKnowledgeAcquisitionStatus.ACQUIRED, result.status)
+        assertEquals(listOf(item), result.items)
+        assertTrue(result.deliveredTo.isEmpty())
+        assertTrue(deliveredTo.isEmpty())
+    }
+
     @Test fun requestCodecPreventsNewlineFieldInjection() {
         val request = OrionKnowledgeRequest(
             requesterAgentId = "thoth",
