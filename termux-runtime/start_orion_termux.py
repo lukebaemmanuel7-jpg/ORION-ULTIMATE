@@ -340,8 +340,12 @@ def main() -> int:
             memory_cipher = None
             print("AVERTISSEMENT : la mémoire reste non chiffrée au repos.")
         else:
-            memory_cipher = None
-            print("AVERTISSEMENT : aucun trousseau mémoire configuré; données existantes conservées sans modification.")
+            raise RuntimeError(
+                "Aucun trousseau mémoire n'est configuré. Démarrage refusé pour empêcher "
+                "l'enregistrement implicite de nouvelles mémoires en clair. Initialisez "
+                "le chiffrement avec --memory-encryption initialize, ou choisissez "
+                "explicitement --memory-encryption off si vous acceptez le stockage non chiffré."
+            )
 
         if args.import_legacy_memory:
             if memory_cipher is None:
