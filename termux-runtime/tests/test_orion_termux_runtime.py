@@ -143,15 +143,20 @@ class RuntimeIntegrationTests(unittest.TestCase):
             class Executor:
                 def __init__(self):
                     self.calls = []
-                def run_mission(self, prompt, team_ids=None):
-                    self.calls.append((prompt, team_ids))
-                    return {"status": "COMPLETED", "qa_verdict": "PASS"}
+                def execute_specialist_step(self, mission_id, team_id, title, prompt, budget):
+                    self.calls.append((prompt, team_id))
+                    return {"agent_id": team_id, "status": "COMPLETED", "output": "Étape terminée."}
+                def execute_qa_step(self, mission_id, title, prompt, budget):
+                    return {
+                        "agent_id": "qa.core", "status": "COMPLETED",
+                        "output": "ORION_QA_VERDICT_V1\\n" + json.dumps({"verdict": "PASS", "findings": []}),
+                    }
             executor = Executor()
             runtime.agent_swarm = executor
             try:
                 report = runtime.run_agent_mission("Analyser l'architecture ORION.")
                 self.assertEqual(
-                    [("Analyser l'architecture ORION.", ["core-01"])],
+                    [("Analyser l'architecture ORION.", "core-01")],
                     executor.calls,
                 )
                 self.assertEqual("orion-core", report["orchestration_owner"])
@@ -166,8 +171,10 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 search_provider=type("P", (), {"search": lambda *_: []})()
             )
             class Executor:
-                def run_mission(self, prompt, team_ids=None):
+                def execute_specialist_step(self, *args, **kwargs):
                     raise AssertionError("Aucune génération agent ne doit être lancée.")
+                def execute_qa_step(self, *args, **kwargs):
+                    raise AssertionError("Aucune QA ne doit être lancée.")
             runtime.agent_swarm = Executor()
             try:
                 report = runtime.run_agent_mission("Calculer une équation de physique.")
