@@ -408,7 +408,9 @@ class OrionAgentSwarm:
     def run_mission(self, prompt, team_ids=None):
         clean = str(prompt).strip()
         if not clean or len(clean)>5000: raise ValueError("Mission vide ou trop volumineuse.")
-        selected = list(team_ids or self._select_teams(clean))
+        if team_ids is None:
+            raise ValueError("La sélection des équipes doit être fournie et validée par ORION CORE.")
+        selected = list(team_ids)
         if not selected or len(selected)>9 or len(set(selected)) != len(selected) or any(t not in _TEAM_MISSIONS or t=="qa-01" for t in selected):
             raise ValueError("Sélection d'équipes invalide (maximum neuf équipes de développement).")
         mission_id = str(uuid.uuid4()); self.last_mission=mission_id
@@ -461,14 +463,3 @@ class OrionAgentSwarm:
                 "remaining_model_calls":budget[0]}
         self.last_mission=report
         return report
-
-    @staticmethod
-    def _select_teams(prompt):
-        value=prompt.casefold()
-        scored=[]
-        for team in TEAMS:
-            if team.id=="qa-01": continue
-            score=sum(1 for word in team.keywords if word in value)
-            if score: scored.append((score,team.id))
-        if not scored: return ["core-01","mind-01","nexus-01"]
-        return [team for _,team in sorted(scored, key=lambda x:(-x[0],x[1]))[:4]]
