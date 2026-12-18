@@ -61,6 +61,38 @@ class OrionCoreTests(unittest.TestCase):
         self.assertFalse(state["active"])
         self.assertEqual(0, state["waiting"])
 
+    def test_heavy_task_wait_queue_is_bounded(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        coordinator = HeavyTaskCoordinator()
+        entered = threading.Event()
+        release = threading.Event()
+        executor = ThreadPoolExecutor(max_workers=9)
+        try:
+            holder = executor.submit(
+                coordinator.execute, "holder",
+                lambda: (entered.set(), release.wait(timeout=3))
+            )
+            self.assertTrue(entered.wait(timeout=2))
+            waiters = [
+                executor.submit(coordinator.execute, f"waiter-{index}", lambda: None)
+                for index in range(8)
+            ]
+            deadline = time.monotonic() + 2
+            while coordinator.status()["waiting"] < 8 and time.monotonic() < deadline:
+                time.sleep(0.005)
+            self.assertEqual(8, coordinator.status()["waiting"])
+            with self.assertRaisesRegex(RuntimeError, "queue is full"):
+                coordinator.execute("overflow", lambda: None)
+            release.set()
+            holder.result(timeout=2)
+            for waiter in waiters:
+                waiter.result(timeout=3)
+            self.assertEqual(0, coordinator.status()["waiting"])
+        finally:
+            release.set()
+            executor.shutdown(wait=True, cancel_futures=True)
+
     def test_reentrant_heavy_operations_do_not_deadlock(self):
         coordinator = HeavyTaskCoordinator()
         result = coordinator.execute(
