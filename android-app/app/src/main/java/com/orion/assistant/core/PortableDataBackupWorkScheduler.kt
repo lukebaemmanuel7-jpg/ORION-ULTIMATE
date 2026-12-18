@@ -241,6 +241,19 @@ class PortableDataBackupWorker(
 ) : Worker(context, parameters) {
 
     override fun doWork(): Result {
+        val app = applicationContext as? com.orion.assistant.OrionApplication
+            ?: return Result.retry()
+        return try {
+            app.heavyTaskCoordinator.execute("backup.snapshot") { runBackupWork() }
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            Result.retry()
+        } catch (_: Exception) {
+            Result.retry()
+        }
+    }
+
+    private fun runBackupWork(): Result {
         val context = applicationContext
         val manual = inputData.getBoolean("manual_run", false)
         val configuredSchedule = PortableDataBackupWorkScheduler.readSchedule(context)
