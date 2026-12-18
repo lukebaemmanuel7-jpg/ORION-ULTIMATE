@@ -428,7 +428,7 @@ class OrionAgentSwarm:
             raise ValueError("Identifiant de mission invalide.")
         if not isinstance(title, str) or not title.strip() or len(title) > 160:
             raise ValueError("Titre QA invalide.")
-        if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 9000:
+        if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 5000:
             raise ValueError("Prompt QA vide ou trop volumineux.")
         if (not isinstance(budget, list) or len(budget) != 1
                 or not isinstance(budget[0], int) or isinstance(budget[0], bool)
