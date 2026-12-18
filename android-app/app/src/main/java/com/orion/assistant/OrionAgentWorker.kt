@@ -87,6 +87,11 @@ class OrionAgentWorker(
                     }
                 }
             }
+            // Reconcile the searchable projection after QA may have suspended a
+            // previously completed source task. The encrypted task journals remain
+            // authoritative; this operation is safe to repeat after interruption.
+            runCatching { app.reconcileCompletedTaskMemoryProjections() }
+
             // Parent QA tasks are enqueued after the first snapshot; refresh the
             // durable queue view so the final QA task cannot be stranded until an
             // unrelated future submission.
