@@ -1678,6 +1678,9 @@ class OrionTermuxRuntime:
         self.voice.set_microphone_enabled(explicitly_requested)
 
     def listen_once(self, *, language: str = "auto") -> str:
+        return self.core.run_heavy("voice.listen_once", self._listen_once, language=language)
+
+    def _listen_once(self, *, language: str = "auto") -> str:
         # Preserve compatibility with older injected adapters for automatic locale.
         if language == "auto":
             return self.voice.listen_once()
@@ -1686,9 +1689,17 @@ class OrionTermuxRuntime:
         return self.voice.listen_once(language=language)
 
     def speak(self, text: str) -> bool:
-        return self.voice.speak(str(text)[:2_000])
+        return self.core.run_heavy(
+            "voice.speak", self.voice.speak, str(text)[:2_000]
+        )
 
     def speak_as_agent(self, agent_id: str, text: str, *, language: str = "fr") -> bool:
+        return self.core.run_heavy(
+            "voice.speak_as_agent", self._speak_as_agent,
+            agent_id, text, language=language,
+        )
+
+    def _speak_as_agent(self, agent_id: str, text: str, *, language: str = "fr") -> bool:
         from orion_agents import ROLES
         if agent_id != "orion" and agent_id not in ROLES:
             raise ValueError("Agent vocal inconnu.")
