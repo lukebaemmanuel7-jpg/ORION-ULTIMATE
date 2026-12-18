@@ -269,7 +269,7 @@ class OrionCore:
             "REVUE INDÉPENDANTE QA-01. Tu ne fais pas partie des équipes de développement. "
             "Examine le livrable ci-dessous. Ne prétends pas avoir exécuté des tests ou vérifié des fichiers. "
             "Retourne un verdict PASS, NEEDS_WORK ou BLOCKED, avec constats vérifiables et limites.\n\n"
-            + summary[:8500]
+            + summary[:4500]
         )
         qa = executor.execute_qa_step(mission_id, "QA indépendante", qa_prompt, budget)
         if (not isinstance(qa, dict) or qa.get("agent_id") != "qa.core"
