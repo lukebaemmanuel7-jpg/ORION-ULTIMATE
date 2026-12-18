@@ -1,8 +1,9 @@
-"""Encrypted specialist catalogue and CORE-controlled sequential execution.
+"""Encrypted specialist catalogue with bounded sequential mission execution.
 
 Sixty role profiles share one model gateway; they are not independent agents or
-model processes. CORE selects and orders specialists. A specialist cannot spawn
-subtasks or choose another specialist; QA remains an independent final review.
+model processes. The legacy scheduler remains here during the CORE migration.
+A specialist cannot spawn subtasks or choose another specialist; QA remains an
+independent final review.
 """
 from __future__ import annotations
 
@@ -254,7 +255,7 @@ class EncryptedAgentTaskStore:
 
 
 class OrionAgentSwarm:
-    """One shared model with CORE-selected sequential specialists and independent QA."""
+    """One shared model, legacy sequential scheduler and independent QA."""
     MAX_TOTAL_CALLS = 16
     ALLOWED_READ_ONLY_SKILLS = {
         "memory.search", "web.search", "document.read_selected",
@@ -274,7 +275,7 @@ class OrionAgentSwarm:
         rows = self.store.snapshot()
         return {"teams": len(TEAMS), "declared_agents": len(ROLES), "model_bindings": 1,
                 "model_provider": "shared-local-qwen", "execution": "sequential-no-self-delegation",
-                "collaboration": "central-sequential-specialist-handoff", "persistent_journal": "encrypted-aes-gcm",
+                "collaboration": "sequential-specialist-handoff-migration-pending", "persistent_journal": "encrypted-aes-gcm",
                 "read_only_tools": sorted(self.ALLOWED_READ_ONLY_SKILLS),
                 "pending_tasks": sum(r["status"] in ("QUEUED","RUNNING") for r in rows),
                 "completed_tasks": sum(r["status"] == "COMPLETED" for r in rows),
@@ -311,7 +312,7 @@ class OrionAgentSwarm:
                "puis un JSON strict {\"skillId\":\"memory.search|web.search|document.read_selected|reminder.list|model.status|device.status\","
                "\"arguments\":{}}. Aucun autre outil n'est autorisé; l'autorisation existante doit être accordée. "
                "Après le résultat, fournis ta conclusion. Ne crée pas de sous-tâches et ne choisis "
-               "jamais un autre spécialiste : seul l'orchestrateur central décide d'un éventuel transfert séquentiel.\n")
+               "jamais un autre spécialiste : l'orchestration ORION décide seule d'un éventuel transfert séquentiel.\n")
             + (("Contexte mémoire partagé:\n"+memory_block+"\n") if memory_block else "")
             + "\nMISSION:\n" + prompt[:5000]
         )
@@ -345,9 +346,9 @@ class OrionAgentSwarm:
     def _delegation(self, output, role):
         """Compatibility boundary: specialists cannot create work.
 
-        Specialist handoffs are selected and scheduled by CORE in run_mission().
-        Keep this method temporarily so old callers fail closed without breaking
-        the encrypted task journal or the existing report shape.
+        Specialist handoffs remain owned by this legacy scheduler until CORE
+        dispatch is connected. Keep this method fail-closed for compatibility.
+        It must not permit specialist-created work or break the encrypted journal.
         """
         clean = str(output)
         if "ORION_DELEGATION_V1" not in clean:
@@ -356,7 +357,7 @@ class OrionAgentSwarm:
         return clean + "\nDemande de sous-délégation ignorée : seul le CORE coordonne les spécialistes.", []
 
     def _run_role(self, mission_id, role, title, prompt, budget):
-        """Execute one CORE-selected specialist step; never recurse or fan out."""
+        """Execute one selected specialist step; never recurse or fan out."""
         if budget[0] <= 0:
             return {"agent_id": role.id, "status": "BLOCKED", "output": "Budget d'exécution atteint."}
         budget[0] -= 1
