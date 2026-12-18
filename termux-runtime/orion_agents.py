@@ -344,11 +344,11 @@ class OrionAgentSwarm:
             return output, None
 
     def _delegation(self, output, role):
-        """Compatibility boundary: specialists cannot create work.
+        """Reject legacy model-generated delegation payloads.
 
-        Specialist handoffs remain owned by this legacy scheduler until CORE
-        dispatch is connected. Keep this method fail-closed for compatibility.
-        It must not permit specialist-created work or break the encrypted journal.
+        CORE alone chooses and dispatches the next sequential step. This
+        compatibility boundary strips specialist-created work requests and
+        preserves the encrypted task journal without creating child tasks.
         """
         clean = str(output)
         if "ORION_DELEGATION_V1" not in clean:
