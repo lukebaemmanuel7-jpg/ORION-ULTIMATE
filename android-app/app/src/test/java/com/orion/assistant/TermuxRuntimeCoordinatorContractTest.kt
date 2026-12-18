@@ -14,6 +14,21 @@ class TermuxRuntimeCoordinatorContractTest {
         apiVersion, service, runtimeState, ready, memoryHealth,
         modelAvailable, memoryAvailable, historyStatePresent
     )
+    @Test fun bearerTokenEndpointsAreRestrictedToExactIpv4Loopback() {
+        assertTrue(TermuxRuntimeCoordinator.isSafeLoopbackEndpoint(
+            "http://127.0.0.1:8002/api/status"
+        ))
+        listOf(
+            "https://127.0.0.1:8002/api/status",
+            "http://localhost:8002/api/status",
+            "http://192.168.1.2:8002/api/status",
+            "http://example.org:8002/api/status",
+            "http://user@127.0.0.1:8002/api/status",
+            "http://127.0.0.1:8002/api/status?redirect=1",
+            "http://127.0.0.1:8002/api/status#fragment"
+        ).forEach { assertFalse(TermuxRuntimeCoordinator.isSafeLoopbackEndpoint(it)) }
+    }
+
     @Test fun defaultBridgeAndModelEndpointsMatchIpv4LoopbackListeners() {
         org.junit.Assert.assertEquals(
             "http://127.0.0.1:8002/api/status",
