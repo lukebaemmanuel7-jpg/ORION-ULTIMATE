@@ -106,6 +106,28 @@ class OrionSeshatKnowledgeServiceTest {
         assertTrue(result.searchedLocal && result.searchedOnline)
     }
 
+    @Test(expected = IllegalArgumentException::class)
+    fun agentInboxRejectsUnregisteredDeliveryIdentity() {
+        val inbox = OrionRepositoryKnowledgeInbox(object : OrionKnowledgeRepository {
+            override fun search(query: String, limit: Int) = emptyList<OrionKnowledgeItem>()
+            override fun save(item: OrionKnowledgeItem) = true
+        })
+
+        inbox.deliver(
+            "ghost_agent",
+            OrionKnowledgeItem("Référence", "Contenu de test.", "library://test")
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun agentInboxRejectsUnregisteredReadIdentity() {
+        val inbox = OrionRepositoryKnowledgeInbox(object : OrionKnowledgeRepository {
+            override fun search(query: String, limit: Int) = emptyList<OrionKnowledgeItem>()
+        })
+
+        inbox.read("ghost_agent", "Référence", 5)
+    }
+
     @Test fun agentInboxStoresUpdatedContentForAnUnchangedSourceUrl() {
         val stored = mutableListOf<OrionKnowledgeItem>()
         val repository = object : OrionKnowledgeRepository {
