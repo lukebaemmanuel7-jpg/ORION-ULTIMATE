@@ -598,7 +598,7 @@ class OrionMasterAgent(
                 val inboxKnowledge = runCatching {
                     knowledgeInboxReader.read(task.agentId, task.instruction, limit = 8)
                 }.getOrDefault(emptyList()).take(8)
-                val collaborationContext = collaborationSession.contextFor(task.agentId, allowedRecipientsByKind)
+                val collaborationContext = collaborationSession.contextFor(task.agentId, task.id, allowedRecipientsByKind)
                 val collaborationKnowledge = collaborationContext?.receive(limit = 8).orEmpty().map { message ->
                     OrionKnowledgeItem(
                         title = "Message ${message.kind.name} de ${message.fromAgentId} — ${message.purpose}",
@@ -653,6 +653,8 @@ class OrionMasterAgent(
                 )
             }
             if (outcome.success || !outcome.retryable) break
+            // Messages from a failed attempt must not leak into a later retry.
+            collaborationSession.discardPendingMessagesFromTask(task.id)
         }
 
         val validOutput = outcome?.content?.takeIf {
@@ -674,7 +676,7 @@ class OrionMasterAgent(
                 else -> null
             }
             if (receiver != null) {
-                collaborationSession.contextFor(task.agentId)?.send(
+                collaborationSession.contextFor(task.agentId, task.id, allowedRecipientsByKind)?.send(
                     toAgentId = receiver,
                     kind = OrionAgentMessageKind.RESULT,
                     purpose = "completed-specialist-result",
