@@ -130,12 +130,31 @@ class OrionOfflineBookLibrary:
     def coverage(self):
         manifest = self._read_manifest()
         counts = {key: 0 for key in REQUIRED_DISCIPLINES}
+        books_root = self.books_dir.resolve(strict=True)
         for item in manifest["books"]:
+            if not isinstance(item, dict):
+                continue
             subject = item.get("subject")
-            if subject in counts and item.get("verified") is True and item.get("local_path"):
-                local = Path(item["local_path"])
-                if local.is_file() and not local.is_symlink():
-                    counts[subject] += 1
+            digest = item.get("sha256")
+            local_path = item.get("local_path")
+            if (subject not in counts or item.get("verified") is not True
+                    or not isinstance(digest, str)
+                    or not re.fullmatch(r"[a-f0-9]{64}", digest)
+                    or not isinstance(local_path, str) or not local_path):
+                continue
+            local = Path(local_path)
+            try:
+                if local.is_symlink() or not local.is_file():
+                    continue
+                resolved = local.resolve(strict=True)
+                if not resolved.is_relative_to(books_root):
+                    continue
+                raw = self.library._read_regular_file(resolved, MAX_BOOK_BYTES)
+                if hashlib.sha256(raw).hexdigest() != digest:
+                    continue
+            except (OSError, ValueError, RuntimeError):
+                continue
+            counts[subject] += 1
         gaps = [key for key, count in counts.items() if count < 1]
         return {
             "target_per_discipline": 1,
