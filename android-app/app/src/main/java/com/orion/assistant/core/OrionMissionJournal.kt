@@ -71,7 +71,8 @@ fun OrionMissionCheckpoint.withCoreDecision(
     })
     require(decision.taskIds.isNotEmpty() &&
         decision.taskIds.distinct().size == decision.taskIds.size &&
-        decision.taskIds.all { it in allIds })
+        decision.taskIds.all { it in allIds } &&
+        newIds.all { it in decision.taskIds })
     require(decision.createdAtEpochMillis in createdAtEpochMillis..updatedAtEpochMillis)
     val next = copy(
         state = OrionMissionState.RUNNING,
