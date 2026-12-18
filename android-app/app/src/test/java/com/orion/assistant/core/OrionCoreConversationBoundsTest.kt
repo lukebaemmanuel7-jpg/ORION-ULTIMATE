@@ -56,6 +56,41 @@ class OrionCoreConversationBoundsTest {
     }
 
     @Test
+    fun oversizedIncomingMessageIsRejectedBeforeRetrievalOrModelRouting() {
+        val gateway = CapturingGateway()
+        var memoryCalls = 0
+        val core = OrionCore(
+            modelGateway = gateway,
+            memoryRepository = object : OrionMemoryRepository {
+                override fun search(query: String, limit: Int): List<OrionKnowledgeItem> {
+                    memoryCalls++
+                    return emptyList()
+                }
+            },
+            maxUserMessageCharacters = 16
+        )
+
+        val reply = core.respond("Cette demande est beaucoup trop longue", emptyList())
+
+        assertEquals(OrionReplyState.INPUT_TOO_LARGE, reply.state)
+        assertFalse(gateway.called)
+        assertEquals(0, memoryCalls)
+        assertTrue(reply.text.contains("16 caractères"))
+    }
+
+    @Test
+    fun inputLimitIsConfigurableAndAcceptsExactBoundary() {
+        val gateway = CapturingGateway()
+        val core = OrionCore(modelGateway = gateway, maxUserMessageCharacters = 8)
+
+        val reply = core.respond("12345678", emptyList())
+
+        assertEquals(OrionReplyState.MODEL_ANSWER, reply.state)
+        assertTrue(gateway.called)
+        assertEquals("12345678", gateway.request?.userMessage)
+    }
+
+    @Test
     fun modelExceptionReturnsProviderErrorWithoutCrashingCore() {
         val gateway = CapturingGateway(failure = true)
         val reply = OrionCore(gateway).respond("question utile", emptyList())
