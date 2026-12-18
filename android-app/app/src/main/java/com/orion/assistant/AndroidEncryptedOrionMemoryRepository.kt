@@ -262,7 +262,6 @@ class AndroidEncryptedOrionMemoryRepository(
     }
 
     private fun MemoryRecord.toUniversalFact(): OrionMemoryFact {
-        require(domain in MemoryDomain.entries)
         require(Regex("[a-f0-9]{32}").matches(id))
         require(subject.isNotBlank() && subject.length <= 300)
         require(content.isNotBlank() && content.length <= 10_000)
