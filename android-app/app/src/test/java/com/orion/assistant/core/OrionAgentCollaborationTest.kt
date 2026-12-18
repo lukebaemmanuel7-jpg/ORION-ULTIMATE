@@ -7,6 +7,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OrionAgentCollaborationTest {
+    private fun context(
+        session: OrionAgentCollaborationSession,
+        agentId: String,
+        vararg allowed: Pair<OrionAgentMessageKind, Set<String>>
+    ): OrionAgentCollaborationContext = session.contextFor(agentId, allowed.toMap())!!
+
     @Test
     fun specialistsExchangePurposeBoundMessagesThroughMasterAgent() {
         var receivedContent: String? = null
@@ -137,10 +143,41 @@ class OrionAgentCollaborationTest {
         assertTrue(capturedPrompt.contains("orion://iacs/"))
     }
 
+
+    @Test
+    fun specialistCannotMessageMissionPeerWithoutCoreTaskAuthorization() {
+        val session = OrionAgentCollaborationHub()
+            .openMission(setOf("athena", "seshat", "harmonia"))
+        val athena = context(
+            session,
+            "athena",
+            OrionAgentMessageKind.KNOWLEDGE to setOf("seshat"),
+            OrionAgentMessageKind.RESULT to setOf("seshat", "harmonia")
+        )
+
+        val unauthorizedQuestion = athena.send(
+            "harmonia",
+            OrionAgentMessageKind.QUESTION,
+            "Bypass task dependency",
+            "Please review this before your scheduled task."
+        )
+        val authorizedResult = athena.send(
+            "harmonia",
+            OrionAgentMessageKind.RESULT,
+            "CORE-approved synthesis handoff",
+            "Research result."
+        )
+
+        assertFalse(unauthorizedQuestion.accepted)
+        assertEquals("recipient_not_authorized_for_task", unauthorizedQuestion.errorCode)
+        assertTrue(authorizedResult.accepted)
+        assertEquals(1, session.messageCount())
+    }
+
     @Test
     fun messagesCannotBeSentOutsideMissionParticipants() {
         val session = OrionAgentCollaborationHub().openMission(setOf("athena", "seshat"))
-        val athena = session.contextFor("athena")!!
+        val athena = context(session, "athena", OrionAgentMessageKind.QUESTION to setOf("seshat"))
         val receipt = athena.send(
             "unknown-agent",
             OrionAgentMessageKind.QUESTION,
@@ -158,7 +195,7 @@ class OrionAgentCollaborationTest {
     fun missionMessageBudgetIsEnforcedAndAudited() {
         val session = OrionAgentCollaborationHub(maxMessagesPerMission = 1)
             .openMission(setOf("athena", "seshat"))
-        val athena = session.contextFor("athena")!!
+        val athena = context(session, "athena", OrionAgentMessageKind.KNOWLEDGE to setOf("seshat"))
 
         val first = athena.send(
             "seshat", OrionAgentMessageKind.KNOWLEDGE, "Share finding", "Finding A"
@@ -180,7 +217,7 @@ class OrionAgentCollaborationTest {
         val firstMission = hub.openMission(setOf("athena", "seshat"))
         val secondMission = hub.openMission(setOf("athena", "seshat"))
 
-        firstMission.contextFor("athena")!!.send(
+        context(firstMission, "athena", OrionAgentMessageKind.RESULT to setOf("seshat")).send(
             "seshat", OrionAgentMessageKind.RESULT, "Mission one result", "Private result"
         )
 
@@ -196,7 +233,7 @@ class OrionAgentCollaborationTest {
     fun selfMessagesAndOversizedMessagesAreRejected() {
         val session = OrionAgentCollaborationHub(maxMessageCharacters = 32)
             .openMission(setOf("athena", "seshat"))
-        val athena = session.contextFor("athena")!!
+        val athena = context(session, "athena", OrionAgentMessageKind.PROGRESS to setOf("seshat"), OrionAgentMessageKind.KNOWLEDGE to setOf("seshat"))
 
         val self = athena.send(
             "athena", OrionAgentMessageKind.PROGRESS, "Status", "Working"
