@@ -103,6 +103,19 @@ class UniversalMemoryRepositoryTest {
         assertEquals(1L, memory.count(MemoryDomain.PERSONAL))
     }
 
+    @Test fun searchSupportsUnicodeScriptsAndAccentNormalization() {
+        val (memory, _) = coordinator()
+        memory.remember(MemoryWriteRequest(
+            MemoryDomain.KNOWLEDGE, "engineering", "Télécommunications",
+            "Инженерия мобильных сетей", nowEpochMillis = 1
+        ))
+        val results = memory.search(MemorySearchRequest("телекоммуникации", setOf(MemoryDomain.KNOWLEDGE)))
+        assertEquals(listOf("Télécommunications"), results.map { it.subject })
+        assertEquals(1, memory.search(
+            MemorySearchRequest("telecommunications", setOf(MemoryDomain.KNOWLEDGE))
+        ).size)
+    }
+
     @Test fun rejectsInvalidMetadataAndOversizedContent() {
         val (memory, _) = coordinator()
         assertIs<MemoryWriteResult.Rejected>(memory.remember(
