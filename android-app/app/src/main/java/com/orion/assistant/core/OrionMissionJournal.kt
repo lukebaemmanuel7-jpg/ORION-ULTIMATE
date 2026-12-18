@@ -41,6 +41,58 @@ data class OrionMissionCheckpoint(
     /** Ordered CORE decisions; each snapshot stores these with the task graph atomically. */
     val decisions: List<OrionMissionDecisionCheckpoint> = emptyList()
 )
+ 
+/** Build one indivisible CORE transition: decision and its newly authorized tasks share one snapshot. */
+fun OrionMissionCheckpoint.withCoreDecision(
+    decision: OrionMissionDecisionCheckpoint,
+    newTasks: List<OrionMissionTaskCheckpoint>,
+    updatedAtEpochMillis: Long
+): OrionMissionCheckpoint {
+    require(state == OrionMissionState.RUNNING || state == OrionMissionState.PAUSED)
+    require(updatedAtEpochMillis >= this.updatedAtEpochMillis)
+    require(decision.sequence == decisions.size + 1)
+    require(decision.decisionId.matches(Regex("[A-Za-z0-9_-]{1,64}")))
+    require(decisions.none { it.decisionId == decision.decisionId })
+    require(decision.summary.isNotBlank() && decision.summary.length <= 16_384)
+    require(newTasks.isNotEmpty())
+    require(tasks.size + newTasks.size <= 32)
+    val existingIds = tasks.map { it.taskId }.toSet()
+    val newIds = newTasks.map { it.taskId }
+    require(newIds.distinct().size == newIds.size && newIds.none { it in existingIds })
+    val allIds = existingIds + newIds
+    require(newTasks.all { task ->
+        task.state == OrionMissionTaskState.PENDING &&
+            task.attempts == 0 && task.result == null && task.errorCode == null &&
+            !task.retryable && task.taskId.matches(Regex("[A-Za-z0-9_-]{1,64}")) &&
+            task.agentId.matches(Regex("[A-Za-z0-9_-]{1,64}")) &&
+            task.instruction.isNotBlank() && task.instruction.length <= 16_384 &&
+            task.dependsOn.size <= 32 && task.taskId !in task.dependsOn &&
+            task.dependsOn.all { it in allIds }
+    })
+    require(decision.taskIds.isNotEmpty() &&
+        decision.taskIds.distinct().size == decision.taskIds.size &&
+        decision.taskIds.all { it in allIds })
+    require(decision.createdAtEpochMillis in createdAtEpochMillis..updatedAtEpochMillis)
+    val next = copy(
+        state = OrionMissionState.RUNNING,
+        tasks = tasks + newTasks,
+        updatedAtEpochMillis = updatedAtEpochMillis,
+        lastErrorCode = null,
+        decisions = decisions + decision
+    )
+    // Validate the full graph, including dependencies across old and newly added tasks.
+    val unresolved = next.tasks.toMutableList()
+    val resolved = mutableSetOf<String>()
+    while (unresolved.isNotEmpty()) {
+        val ready = unresolved.filter { task -> task.dependsOn.all { it in resolved } }
+        require(ready.isNotEmpty()) { "CORE decision creates a cyclic mission graph." }
+        ready.forEach { task ->
+            resolved += task.taskId
+            unresolved.remove(task)
+        }
+    }
+    return next
+}
 
 /** Storage port. Implementations must persist atomically and reject malformed/oversized records. */
 interface OrionMissionJournal {
