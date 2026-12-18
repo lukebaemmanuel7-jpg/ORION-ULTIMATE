@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import ipaddress
 import json
 import os
 import re
 import socket
+import ssl
 import tempfile
 import urllib.error
 import urllib.request
@@ -57,6 +59,26 @@ ALLOWED_BOOK_FORMATS = {".pdf", ".epub"}
 class _NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS connection pinned to a previously validated public IP.
+
+    TLS certificate validation and SNI still use the original hostname; only
+    TCP destination resolution is pinned, preventing a second DNS lookup.
+    """
+
+    def __init__(self, hostname: str, address: str, timeout: int):
+        super().__init__(hostname, port=443, timeout=timeout, context=ssl.create_default_context())
+        self._pinned_address = address
+
+    def connect(self):
+        sock = socket.create_connection((self._pinned_address, self.port), self.timeout)
+        try:
+            self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+        except BaseException:
+            sock.close()
+            raise
 
 
 class OrionOfflineBookLibrary:
@@ -125,7 +147,7 @@ class OrionOfflineBookLibrary:
                 raise PermissionError("Adresse réseau non publique refusée.")
         except OSError:
             raise OSError("Le domaine de la ressource est inaccessible.") from None
-        return host
+        return host, tuple(sorted(addresses))
 
     def coverage(self):
         manifest = self._read_manifest()
@@ -200,15 +222,25 @@ class OrionOfflineBookLibrary:
             raise PermissionError("ORION doit présenter la ressource et obtenir ton accord avant tout téléchargement.")
         if not re.fullmatch(r"[a-f0-9]{64}", str(expected_sha256)):
             raise ValueError("Une empreinte SHA-256 publiée et vérifiable est obligatoire.")
-        self._validate_public_https_url(url, allowed_domains)
+        host, addresses = self._validate_public_https_url(url, allowed_domains)
         if not 1 <= int(timeout) <= 60:
             raise ValueError("Délai de téléchargement hors limites.")
-        request = urllib.request.Request(url, headers={"User-Agent": "ORION-Offline-Library/1.0"})
-        opener = urllib.request.build_opener(_NoRedirect())
-        with opener.open(request, timeout=timeout) as response:
+        parsed = urlsplit(url)
+        target = parsed.path or "/"
+        if parsed.query:
+            target += "?" + parsed.query
+        # Use the exact address validated above. Never let urllib perform a
+        # second DNS resolution after the public-address check.
+        connection = _PinnedHTTPSConnection(host, addresses[0], int(timeout))
+        try:
+            connection.request(
+                "GET", target,
+                headers={"User-Agent": "ORION-Offline-Library/1.0", "Connection": "close"},
+            )
+            response = connection.getresponse()
             if response.status != 200:
                 raise OSError("Téléchargement refusé par le serveur.")
-            declared = response.headers.get("Content-Length")
+            declared = response.getheader("Content-Length")
             if declared and (not declared.isdigit() or int(declared) > MAX_BOOK_BYTES):
                 raise ValueError("Taille annoncée supérieure à la limite autorisée.")
             chunks, total = [], 0
@@ -220,6 +252,8 @@ class OrionOfflineBookLibrary:
                 total += len(part)
                 if total > MAX_BOOK_BYTES:
                     raise ValueError("Livre supérieur à la limite de stockage.")
+        finally:
+            connection.close()
         raw = b"".join(chunks)
         if hashlib.sha256(raw).hexdigest() != expected_sha256:
             raise ValueError("Empreinte SHA-256 incorrecte : livre rejeté.")
