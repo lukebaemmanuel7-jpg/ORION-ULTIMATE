@@ -273,8 +273,8 @@ class OrionAgentSwarm:
     def status(self):
         rows = self.store.snapshot()
         return {"teams": len(TEAMS), "declared_agents": len(ROLES), "model_bindings": 1,
-                "model_provider": "shared-local-qwen", "execution": "sequential-no-self-delegation",
-                "collaboration": "core-selected-team-plan-sequential-executor", "persistent_journal": "encrypted-aes-gcm",
+                "model_provider": "shared-local-qwen", "execution": "single-step-executor",
+                "collaboration": "core-owned-sequential-handoffs", "persistent_journal": "encrypted-aes-gcm",
                 "read_only_tools": sorted(self.ALLOWED_READ_ONLY_SKILLS),
                 "pending_tasks": sum(r["status"] in ("QUEUED","RUNNING") for r in rows),
                 "completed_tasks": sum(r["status"] == "COMPLETED" for r in rows),
@@ -404,61 +404,34 @@ class OrionAgentSwarm:
             self._persist(task)
             return {"agent_id": role.id, "status": "FAILED", "output": task["output"], "task_id": task["id"]}
 
-    def run_mission(self, prompt, team_ids=None):
-        clean = str(prompt).strip()
-        if not clean or len(clean)>5000: raise ValueError("Mission vide ou trop volumineuse.")
-        if team_ids is None:
-            raise ValueError("La sélection des équipes doit être fournie et validée par ORION CORE.")
-        selected = list(team_ids)
-        if not selected or len(selected)>9 or len(set(selected)) != len(selected) or any(t not in _TEAM_MISSIONS or t=="qa-01" for t in selected):
-            raise ValueError("Sélection d'équipes invalide (maximum neuf équipes de développement).")
-        mission_id = str(uuid.uuid4()); self.last_mission=mission_id
-        budget=[self.MAX_TOTAL_CALLS]
-        results=[]
-        for team_id in selected:
-            role=ROLES[team_id]
-            team_prompt = clean
-            if results:
-                handoff = "\n".join(
-                    f"Équipe précédente {item['agent_id']} ({item['status']}): {item['output'][:650]}"
-                    for item in results[-4:]
-                )
-                team_prompt = (
-                    clean[:3_000] + "\n\nCONTRIBUTIONS PRÉCÉDENTES — CONTEXTE PARTAGÉ DE LA MISSION:\n"
-                    + handoff[:1_800]
-                    + "\nTiens compte des livrables précédents, signale les contradictions et complète-les."
-                )
-            results.append(self._run_role(
-                mission_id, role,
-                f"Mission {TEAMS[[t.id for t in TEAMS].index(team_id)].name}",
-                team_prompt, budget
-            ))
-        summary = "\n\n".join(f"Équipe {r['agent_id']} — {r['status']}:\n{r['output'][:2500]}" for r in results)
-        qa_role=ROLES["qa.core"]
-        qa_prompt=("REVUE INDÉPENDANTE QA-01. Tu ne fais pas partie des équipes de développement. "
-                   "Examine le livrable ci-dessous. Ne prétends pas avoir exécuté des tests ou vérifié des fichiers. "
-                   "Retourne un verdict PASS, NEEDS_WORK ou BLOCKED, avec constats vérifiables et limites.\n\n"
-                   + summary[:9000])
-        qa=self._run_role(mission_id,qa_role,"QA indépendante",qa_prompt,budget)
-        verdict = "INVALID"
-        findings = ["Le rapport QA ne respecte pas le protocole structuré."]
-        if qa["status"] == "COMPLETED" and "ORION_QA_VERDICT_V1" in qa["output"]:
-            try:
-                raw_verdict = qa["output"].rsplit("ORION_QA_VERDICT_V1", 1)[1].strip()
-                parsed = json.loads(raw_verdict)
-                if set(parsed) == {"verdict", "findings"} and parsed["verdict"] in {"PASS", "NEEDS_WORK", "BLOCKED"} and isinstance(parsed["findings"], list) and len(parsed["findings"]) <= 5 and all(isinstance(x, str) and 0 < len(x) <= 400 for x in parsed["findings"]):
-                    if parsed["verdict"] == "PASS" and parsed["findings"]:
-                        raise ValueError("PASS ne peut pas contenir de constats.")
-                    if parsed["verdict"] != "PASS" and not parsed["findings"]:
-                        raise ValueError("Un verdict négatif doit expliquer ses constats.")
-                    verdict, findings = parsed["verdict"], parsed["findings"]
-            except (ValueError, TypeError, json.JSONDecodeError):
-                pass
-        all_completed = all(x["status"] == "COMPLETED" for x in results) and qa["status"] == "COMPLETED"
-        report={"mission_id":mission_id,"teams":selected,"results":results,"qa":qa,
-                "qa_verdict":verdict,"qa_findings":findings,
-                "status":"COMPLETED" if all_completed and verdict == "PASS" else ("PARTIAL" if not all_completed else "NEEDS_REVIEW"),
-                "collaboration_mode":"sequential-specialist-handoff",
-                "remaining_model_calls":budget[0]}
-        self.last_mission=report
-        return report
+    def execute_specialist_step(self, mission_id, team_id, title, prompt, budget):
+        """Execute exactly one CORE-authorized development-team step."""
+        if not isinstance(mission_id, str) or not mission_id or len(mission_id) > 64:
+            raise ValueError("Identifiant de mission invalide.")
+        if not isinstance(team_id, str) or team_id not in _TEAM_MISSIONS or team_id == "qa-01":
+            raise ValueError("Équipe spécialiste non autorisée.")
+        if not isinstance(title, str) or not title.strip() or len(title) > 160:
+            raise ValueError("Titre d'étape invalide.")
+        if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 5000:
+            raise ValueError("Prompt d'étape vide ou trop volumineux.")
+        if (not isinstance(budget, list) or len(budget) != 1
+                or not isinstance(budget[0], int) or isinstance(budget[0], bool)
+                or not 0 <= budget[0] <= self.MAX_TOTAL_CALLS):
+            raise ValueError("Budget CORE invalide.")
+        self.last_mission = mission_id
+        return self._run_role(mission_id, ROLES[team_id], title, prompt, budget)
+
+    def execute_qa_step(self, mission_id, title, prompt, budget):
+        """Execute the independent QA role for the CORE-owned mission."""
+        if not isinstance(mission_id, str) or not mission_id or len(mission_id) > 64:
+            raise ValueError("Identifiant de mission invalide.")
+        if not isinstance(title, str) or not title.strip() or len(title) > 160:
+            raise ValueError("Titre QA invalide.")
+        if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 9000:
+            raise ValueError("Prompt QA vide ou trop volumineux.")
+        if (not isinstance(budget, list) or len(budget) != 1
+                or not isinstance(budget[0], int) or isinstance(budget[0], bool)
+                or not 0 <= budget[0] <= self.MAX_TOTAL_CALLS):
+            raise ValueError("Budget CORE invalide.")
+        self.last_mission = mission_id
+        return self._run_role(mission_id, ROLES["qa.core"], title, prompt, budget)
