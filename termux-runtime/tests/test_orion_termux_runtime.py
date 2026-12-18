@@ -967,11 +967,7 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 runtime.close()
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
-    def test_runtime_uses_shared_core_for_every_model_generation(self):
+    def test_runtime_uses_shared_core_for_every_model_generation(self):    def test_runtime_uses_shared_core_for_every_model_generation(self):
         with tempfile.TemporaryDirectory() as root:
             model = FakeModel()
             runtime = OrionTermuxRuntime(
@@ -1007,3 +1003,7 @@ if __name__ == "__main__":
                 research.assert_called_once()
             finally:
                 runtime.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
