@@ -376,10 +376,6 @@ class OrionMasterAgent(
             }
 
             if (executable.isEmpty()) continue
-            runningTaskIds += executable.map { it.first.id }
-            if (!emitCheckpoint(OrionMissionState.RUNNING)) {
-                return rejected("mission_checkpoint_persistence_failed")
-            }
             val initialAttemptsByTask = executable.associate { (task, _) ->
                 task.id to (resumeFrom?.tasks?.firstOrNull { it.taskId == task.id }?.let { stored ->
                     if (stored.state == OrionMissionTaskState.RUNNING ||
@@ -387,10 +383,49 @@ class OrionMasterAgent(
                     ) maxOf(stored.attempts, 1) else stored.attempts
                 } ?: 0)
             }
-            val pool = Executors.newFixedThreadPool(minOf(maxParallelism, executable.size))
+            val pool = Executors.newSingleThreadExecutor()
             try {
-                val futures = executable.map { (task, dependencies) ->
-                    pool.submit(Callable {
+                for ((task, dependencies) in executable) {
+                    if (cancellationToken.isCancellationRequested) {
+                        results[task.id] = OrionAgentTaskResult(
+                            taskId = task.id,
+                            agentId = task.agentId,
+                            state = OrionAgentTaskState.SKIPPED,
+                            content = "",
+                            attempts = initialAttemptsByTask.getValue(task.id),
+                            errorCode = "mission_cancelled"
+                        )
+                        if (!emitCheckpoint(OrionMissionState.RUNNING, "mission_cancelled")) {
+                            return rejected("mission_checkpoint_persistence_failed")
+                        }
+                        continue
+                    }
+
+                    val initialAttempts = initialAttemptsByTask.getValue(task.id)
+                    val remainingPlanNanos = planDeadlineNanos - System.nanoTime()
+                    if (remainingPlanNanos <= 0L) {
+                        results[task.id] = OrionAgentTaskResult(
+                            taskId = task.id,
+                            agentId = task.agentId,
+                            state = OrionAgentTaskState.FAILED,
+                            content = "",
+                            attempts = (initialAttempts + 1).coerceAtMost(maxAttempts),
+                            retryable = initialAttempts + 1 < maxAttempts,
+                            errorCode = "plan_execution_timeout"
+                        )
+                        if (!emitCheckpoint(OrionMissionState.RUNNING, "plan_execution_timeout")) {
+                            return rejected("mission_checkpoint_persistence_failed")
+                        }
+                        continue
+                    }
+
+                    runningTaskIds += task.id
+                    if (!emitCheckpoint(OrionMissionState.RUNNING)) {
+                        runningTaskIds -= task.id
+                        return rejected("mission_checkpoint_persistence_failed")
+                    }
+
+                    val future = pool.submit(Callable {
                         executionCoordinator.execute("agent.${task.agentId}") {
                             executeTask(
                                 originalRequest,
@@ -398,29 +433,24 @@ class OrionMasterAgent(
                                 dependencies,
                                 collaborationSession,
                                 conversation.takeLast(12).map { it.copy(content = it.content.take(2_000)) },
-                                initialAttempts = initialAttemptsByTask.getValue(task.id),
+                                initialAttempts = initialAttempts,
                                 cancellationToken = cancellationToken,
                                 attemptLimit = if (checkpointListener != null) {
-                                    (initialAttemptsByTask.getValue(task.id) + 1).coerceAtMost(maxAttempts)
+                                    (initialAttempts + 1).coerceAtMost(maxAttempts)
                                 } else maxAttempts
                             )
                         }
                     })
-                }
-                futures.forEachIndexed { index, future ->
-                    val task = executable[index].first
-                    val remainingPlanNanos = planDeadlineNanos - System.nanoTime()
                     val taskBudgetNanos = minOf(
                         TimeUnit.MILLISECONDS.toNanos(maxTaskDurationMillis),
                         remainingPlanNanos
                     )
                     val taskResult = try {
-                        if (taskBudgetNanos <= 0L) throw TimeoutException()
                         val taskDeadline = System.nanoTime() + taskBudgetNanos
                         var completedResult: OrionAgentTaskResult? = null
                         while (completedResult == null) {
                             if (cancellationToken.isCancellationRequested) {
-                                futures.forEach { it.cancel(true) }
+                                future.cancel(true)
                                 throw CancellationException("mission_cancelled")
                             }
                             val remaining = taskDeadline - System.nanoTime()
@@ -431,7 +461,7 @@ class OrionMasterAgent(
                                     TimeUnit.NANOSECONDS
                                 )
                             } catch (_: TimeoutException) {
-                                // Poll the shared cancellation signal while specialists are active.
+                                // Poll the shared cancellation signal while the one active task runs.
                             }
                         }
                         completedResult ?: throw IllegalStateException("Specialist future completed without a result.")
@@ -441,20 +471,19 @@ class OrionMasterAgent(
                             agentId = task.agentId,
                             state = OrionAgentTaskState.FAILED,
                             content = "",
-                            attempts = (initialAttemptsByTask.getValue(task.id) + 1).coerceAtMost(maxAttempts),
-                            retryable = initialAttemptsByTask.getValue(task.id) + 1 < maxAttempts,
+                            attempts = (initialAttempts + 1).coerceAtMost(maxAttempts),
+                            retryable = initialAttempts + 1 < maxAttempts,
                             errorCode = "mission_cancelled_outcome_unknown"
                         )
                     } catch (_: TimeoutException) {
-                        // A specialist must never hold the CORE orchestration thread indefinitely.
                         future.cancel(true)
                         OrionAgentTaskResult(
                             taskId = task.id,
                             agentId = task.agentId,
                             state = OrionAgentTaskState.FAILED,
                             content = "",
-                            attempts = (initialAttemptsByTask.getValue(task.id) + 1).coerceAtMost(maxAttempts),
-                            retryable = initialAttemptsByTask.getValue(task.id) + 1 < maxAttempts,
+                            attempts = (initialAttempts + 1).coerceAtMost(maxAttempts),
+                            retryable = initialAttempts + 1 < maxAttempts,
                             errorCode = if (System.nanoTime() >= planDeadlineNanos) {
                                 "plan_execution_timeout"
                             } else {
@@ -469,25 +498,26 @@ class OrionMasterAgent(
                             agentId = task.agentId,
                             state = OrionAgentTaskState.FAILED,
                             content = "",
-                            attempts = (initialAttemptsByTask.getValue(task.id) + 1).coerceAtMost(maxAttempts),
-                            retryable = initialAttemptsByTask.getValue(task.id) + 1 < maxAttempts,
+                            attempts = (initialAttempts + 1).coerceAtMost(maxAttempts),
+                            retryable = initialAttempts + 1 < maxAttempts,
                             errorCode = "execution_interrupted"
                         )
-                    } catch (_: ExecutionException) {
+                    } catch (failure: ExecutionException) {
+                        val interrupted = failure.cause is InterruptedException
                         OrionAgentTaskResult(
                             taskId = task.id,
                             agentId = task.agentId,
                             state = OrionAgentTaskState.FAILED,
                             content = "",
-                            attempts = (initialAttemptsByTask.getValue(task.id) + 1).coerceAtMost(maxAttempts),
-                            retryable = initialAttemptsByTask.getValue(task.id) + 1 < maxAttempts,
-                            errorCode = "agent_execution_failed"
+                            attempts = (initialAttempts + 1).coerceAtMost(maxAttempts),
+                            retryable = initialAttempts + 1 < maxAttempts,
+                            errorCode = if (interrupted) "execution_interrupted" else "agent_execution_failed"
                         )
                     }
                     results[task.id] = taskResult
                     runningTaskIds -= task.id
                     if (!emitCheckpoint(OrionMissionState.RUNNING, taskResult.errorCode)) {
-                        futures.drop(index + 1).forEach { it.cancel(true) }
+                        future.cancel(true)
                         return rejected("mission_checkpoint_persistence_failed")
                     }
                     if (taskResult.state == OrionAgentTaskState.SUCCESS) {
