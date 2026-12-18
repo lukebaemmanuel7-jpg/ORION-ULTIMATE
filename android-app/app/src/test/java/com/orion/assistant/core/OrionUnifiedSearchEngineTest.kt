@@ -54,6 +54,53 @@ class OrionUnifiedSearchEngineTest {
         }
     }
 
+    @Test fun serializesProviderCallsInsteadOfRunningThemInParallel() {
+        val active = java.util.concurrent.atomic.AtomicInteger(0)
+        val peak = java.util.concurrent.atomic.AtomicInteger(0)
+        val firstEntered = java.util.concurrent.CountDownLatch(1)
+        val releaseFirst = java.util.concurrent.CountDownLatch(1)
+        fun provider(block: () -> Unit) = object : OrionSearchProvider {
+            override fun search(query: String, limit: Int): List<OrionKnowledgeItem> {
+                val current = active.incrementAndGet()
+                peak.updateAndGet { previous -> maxOf(previous, current) }
+                try {
+                    block()
+                    return listOf(OrionKnowledgeItem("Result", "Content", "https://example.org/result"))
+                } finally {
+                    active.decrementAndGet()
+                }
+            }
+        }
+        val first = provider {
+            firstEntered.countDown()
+            check(releaseFirst.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        }
+        val second = provider { }
+        OrionUnifiedSearchEngine(listOf(first, second)).use { engine ->
+            val worker = Thread { engine.search("serial query", 5) }
+            worker.start()
+            assertTrue(firstEntered.await(1, java.util.concurrent.TimeUnit.SECONDS))
+            Thread.sleep(60)
+            assertEquals(1, peak.get())
+            releaseFirst.countDown()
+            worker.join(2_000)
+            assertEquals(1, peak.get())
+        }
+    }
+
+    @Test fun rejectsCredentialBearingSourceUrls() {
+        val provider = object : OrionSearchProvider {
+            override fun search(query: String, limit: Int) = listOf(
+                OrionKnowledgeItem("Credential URL", "Should be rejected", "https://user:password@example.org/private"),
+                OrionKnowledgeItem("Safe URL", "Should remain", "https://example.org/public")
+            )
+        }
+        OrionUnifiedSearchEngine(listOf(provider)).use { engine ->
+            val result = engine.search("credential", 5)
+            assertEquals(listOf("Safe URL"), result.map { it.title })
+        }
+    }
+
     @Test fun isolatesProviderFailureAndKeepsHealthyResults() {
         val failing = object : OrionSearchProvider {
             override fun search(query: String, limit: Int): List<OrionKnowledgeItem> =
