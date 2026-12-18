@@ -125,19 +125,25 @@ object OrionAgentPlanBuilder {
     private fun findExplicitlyCoordinatedPeers(normalized: String): List<String> {
         val tokens = normalized.split(' ')
         val coordinationVerbs = setOf("coordonne", "coordonner", "coordonnez")
-        val verbPositions = tokens.indices.filter { tokens[it] in coordinationVerbs }
-        if (verbPositions.isEmpty()) return emptyList()
+        val personaByName = PERSONA_INTENTS
+            .filterNot { it.second == "harmonia" }
+            .toMap()
+        val peers = mutableListOf<String>()
 
-        val peers = mutableListOf<Pair<Int, String>>()
-        PERSONA_INTENTS.forEach { (name, agentId) ->
-            if (agentId == "harmonia") return@forEach
-            tokens.indices.forEach { position ->
-                if (tokens[position] == name && verbPositions.any { it < position }) {
-                    peers += position to agentId
+        tokens.indices
+            .filter { tokens[it] in coordinationVerbs }
+            .forEach { verbPosition ->
+                var cursor = verbPosition + 1
+                if (tokens.getOrNull(cursor) == "avec") cursor++
+                while (cursor < tokens.size) {
+                    val peer = personaByName[tokens[cursor]] ?: break
+                    peers += peer
+                    cursor++
+                    if (tokens.getOrNull(cursor) !in setOf("et", "avec")) break
+                    cursor++
                 }
             }
-        }
-        return peers.sortedBy { it.first }.map { it.second }.distinct()
+        return peers.distinct()
     }
 
     private fun matchesIntent(normalized: String, intent: String): Boolean {
