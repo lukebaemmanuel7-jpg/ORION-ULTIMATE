@@ -124,6 +124,36 @@ class OrionCoreConversationBoundsTest {
     }
 
     @Test
+    fun repositoryFailuresAreReportedAsUnavailableInsteadOfEmptyResults() {
+        val gateway = CapturingGateway()
+        val core = OrionCore(
+            modelGateway = gateway,
+            memoryRepository = object : OrionMemoryRepository {
+                override fun search(query: String, limit: Int): List<OrionKnowledgeItem> {
+                    error("simulated memory storage failure")
+                }
+            },
+            knowledgeRepository = object : OrionKnowledgeRepository {
+                override fun search(query: String, limit: Int): List<OrionKnowledgeItem> {
+                    error("simulated knowledge storage failure")
+                }
+            },
+            onlineSearchAllowed = { false }
+        )
+
+        val reply = core.respond("Explique le fonctionnement de ce système", emptyList())
+
+        assertEquals(OrionReplyState.MODEL_ANSWER, reply.state)
+        assertTrue(gateway.called)
+        assertTrue("memory_repository_unavailable" in gateway.request?.retrievalWarnings.orEmpty())
+        assertTrue("knowledge_repository_unavailable" in gateway.request?.retrievalWarnings.orEmpty())
+        assertEquals(
+            gateway.request?.retrievalWarnings?.distinct(),
+            reply.retrievalWarnings
+        )
+    }
+
+    @Test
     fun modelExceptionReturnsProviderErrorWithoutCrashingCore() {
         val gateway = CapturingGateway(failure = true)
         val reply = OrionCore(gateway).respond("question utile", emptyList())
