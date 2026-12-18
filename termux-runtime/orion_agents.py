@@ -1,8 +1,8 @@
-"""Encrypted, sequential multi-agent swarm for ORION's Termux CORE.
+"""Encrypted specialist catalogue and CORE-controlled sequential execution.
 
-Sixty role bindings share the configured local model gateway; they are role-scoped
-workers, not sixty separate model processes. Work is sequential to fit low-RAM
-Android devices. Delegation is restricted to direct reports and QA is independent.
+Sixty role profiles share one model gateway; they are not independent agents or
+model processes. CORE selects and orders specialists. A specialist cannot spawn
+subtasks or choose another specialist; QA remains an independent final review.
 """
 from __future__ import annotations
 
@@ -255,9 +255,7 @@ class EncryptedAgentTaskStore:
 
 class OrionAgentSwarm:
     """One local model, 60 role prompts, hierarchical sequential collaboration and QA."""
-    MAX_TEAM_FANOUT = 3
     MAX_TOTAL_CALLS = 16
-    MAX_DEPTH = 2
     ALLOWED_READ_ONLY_SKILLS = {
         "memory.search", "web.search", "document.read_selected",
         "reminder.list", "model.status", "device.status",
@@ -274,9 +272,9 @@ class OrionAgentSwarm:
 
     def status(self):
         rows = self.store.snapshot()
-        return {"teams": len(TEAMS), "declared_agents": len(ROLES), "model_bindings": len(ROLES),
-                "model_provider": "shared-local-qwen", "execution": "sequential-bounded",
-                "collaboration": "hierarchical-cross-team-handoff", "persistent_journal": "encrypted-aes-gcm",
+        return {"teams": len(TEAMS), "declared_agents": len(ROLES), "model_bindings": 1,
+                "model_provider": "shared-local-qwen", "execution": "core-controlled-sequential",
+                "collaboration": "core-selected-specialist-handoff", "persistent_journal": "encrypted-aes-gcm",
                 "read_only_tools": sorted(self.ALLOWED_READ_ONLY_SKILLS),
                 "pending_tasks": sum(r["status"] in ("QUEUED","RUNNING") for r in rows),
                 "completed_tasks": sum(r["status"] == "COMPLETED" for r in rows),
@@ -313,10 +311,8 @@ class OrionAgentSwarm:
                "puis un JSON strict {\"skillId\":\"memory.search|web.search|document.read_selected|reminder.list|model.status|device.status\","
                "\"arguments\":{}}. Aucun autre outil n'est autorisé; l'autorisation existante doit être accordée. "
                "Après le résultat, fournis ta conclusion.\n"
-               "Si une délégation à tes rapports directs est réellement utile, termine par le marqueur "
-               "ORION_DELEGATION_V1 puis un objet JSON strict {\"tasks\":[{\"agentId\":\"id\","
-               "\"title\":\"...\",\"prompt\":\"...\"}]}. Maximum trois tâches, uniquement "
-               "des rapports directs. Sinon termine sans marqueur.\n")
+               "Après le résultat, fournis ta conclusion. Ne crée pas de sous-tâches et ne choisis "
+               "jamais un autre spécialiste : seul le CORE décide d'un éventuel transfert séquentiel.\\n")
             + (("Contexte mémoire partagé:\n"+memory_block+"\n") if memory_block else "")
             + "\nMISSION:\n" + prompt[:5000]
         )
@@ -348,27 +344,13 @@ class OrionAgentSwarm:
             return output, None
 
     def _delegation(self, output, role):
-        if role.team_id == "qa-01":
-            return output, []
-        marker = "ORION_DELEGATION_V1"
-        if marker not in output: return output, []
-        before, tail = output.rsplit(marker, 1)
-        try:
-            obj = json.loads(tail.strip())
-            tasks = obj["tasks"]
-            if set(obj) != {"tasks"} or not isinstance(tasks, list) or len(tasks) > self.MAX_TEAM_FANOUT:
-                return output, []
-            allowed = {r.id for r in DIRECT_REPORTS[role.id]}
-            seen, clean = set(), []
-            for item in tasks:
-                if not isinstance(item, dict) or set(item) != {"agentId","title","prompt"}: return output, []
-                aid, title, prompt = item["agentId"], item["title"], item["prompt"]
-                if aid not in allowed or aid in seen or not isinstance(title,str) or not title.strip() or len(title)>160 or not isinstance(prompt,str) or not prompt.strip() or len(prompt)>3500:
-                    return output, []
-                seen.add(aid); clean.append((ROLES[aid], title, prompt))
-            return before.strip(), clean
-        except (ValueError, TypeError, KeyError):
-            return output, []
+        """Compatibility boundary: specialists cannot create work.
+
+        Specialist handoffs are selected and scheduled by CORE in run_mission().
+        Keep this method temporarily so old callers fail closed without breaking
+        the encrypted task journal or the existing report shape.
+        """
+        return str(output), []
 
     def _run_role(self, mission_id, role, title, prompt, parent_id, budget, depth):
         if budget[0] <= 0: return {"agent_id": role.id, "status":"BLOCKED", "output":"Budget d'exécution atteint."}
@@ -473,7 +455,7 @@ class OrionAgentSwarm:
         report={"mission_id":mission_id,"teams":selected,"results":results,"qa":qa,
                 "qa_verdict":verdict,"qa_findings":findings,
                 "status":"COMPLETED" if all_completed and verdict == "PASS" else ("PARTIAL" if not all_completed else "NEEDS_REVIEW"),
-                "collaboration_mode":"sequential-cross-team-handoff",
+                "collaboration_mode":"core-selected-sequential-specialist-handoff",
                 "remaining_model_calls":budget[0]}
         self.last_mission=report
         return report
