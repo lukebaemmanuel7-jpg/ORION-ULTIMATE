@@ -111,6 +111,28 @@ class RuntimeIntegrationTests(unittest.TestCase):
             finally:
                 runtime.close()
 
+    def test_runtime_uses_one_core_model_for_conversation_translation_and_agents(self):
+        from orion_core import OrionCore, SerializedModel
+
+        with tempfile.TemporaryDirectory() as root:
+            backend = FakeModel()
+            runtime = OrionTermuxRuntime(
+                root, model=backend,
+                search_provider=type("P", (), {"search": lambda *_: []})()
+            )
+            try:
+                self.assertIsInstance(runtime.core, OrionCore)
+                self.assertIsInstance(runtime.model, SerializedModel)
+                self.assertIs(runtime.model, runtime.core.model)
+                self.assertIs(runtime.translation.local_provider.model, runtime.model)
+                self.assertIs(runtime.model._model, backend)
+                self.assertTrue(runtime.model.health())
+                self.assertEqual("ORION CORE", runtime.status()["core"]["identity"])
+                self.assertEqual("Réponse locale de test.", runtime.respond("Bonjour ORION."))
+                self.assertEqual("Réponse locale de test.", backend.last_prompt and "Réponse locale de test.")
+            finally:
+                runtime.close()
+
     def test_runtime_initializes_without_daemon_or_microphone(self):
         with tempfile.TemporaryDirectory() as root:
             model = FakeModel()
