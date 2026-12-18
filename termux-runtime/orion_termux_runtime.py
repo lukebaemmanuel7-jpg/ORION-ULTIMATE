@@ -612,11 +612,11 @@ class OrionTermuxRuntime:
 
     def run_agent_mission(self, prompt: str, team_ids=None) -> dict:
         if self.agent_swarm is None:
-            if team_ids is None and any(
+            if any(
                 facet.execution == "deterministic-services-first" and not facet.legacy_teams
                 for facet in self.core.plan_facets(prompt)
             ):
-                return self.core.run_specialist_mission(prompt, None)
+                return self.core.run_specialist_mission(prompt, None, team_ids=team_ids)
             if self.agent_swarm_error:
                 raise RuntimeError("Initialisation du système multi-agents indisponible: " + self.agent_swarm_error)
             raise PermissionError("Déverrouillez le chiffrement mémoire pour activer les missions multi-agents.")
