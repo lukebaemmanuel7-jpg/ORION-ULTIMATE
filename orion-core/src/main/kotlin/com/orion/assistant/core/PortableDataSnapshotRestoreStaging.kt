@@ -25,6 +25,8 @@ data class PortableDataSnapshotStagedFile(
 class PortableDataSnapshotRestoreBatch internal constructor(
     val snapshotId: String,
     val generation: Long,
+    /** Trust domain that authenticated the complete snapshot history before staging. */
+    internal val verifiedTrustDomainId: String,
     stagedFiles: List<PortableDataSnapshotStagedFile>,
     private val sessionDirectory: Path
 ) : AutoCloseable {
@@ -88,7 +90,10 @@ class PortableDataSnapshotRestoreBatch internal constructor(
  * live compare-and-swap precondition under the shared root lock, and commits
  * through PortableDataFileSystemStore's transaction journal.
  */
-class PortableDataSnapshotRestoreStaging(rootDirectory: Path) {
+class PortableDataSnapshotRestoreStaging(
+    rootDirectory: Path,
+    private val trustVerifier: PortableDataSnapshotManifestTrustVerifier? = null
+) {
     private val root: Path
     private val stagingRoot: Path
     private val restoreStagingRoot: Path
@@ -137,6 +142,17 @@ class PortableDataSnapshotRestoreStaging(rootDirectory: Path) {
                 ?: error("Snapshot manifest is invalid.")
             require(manifest.snapshotId == plan.snapshotId && manifest.generation == plan.generation) {
                 "Restore plan no longer matches the stored snapshot."
+            }
+
+            // Hashes prove object integrity, not provenance. Restoration is refused
+            // unless independently trusted signing keys AND a protected history anchor
+            // authenticate the complete canonical chain.
+            val verifier = trustVerifier ?: error("Snapshot restore requires an independent manifest trust verifier.")
+            require(verifier.trustDomainId.matches(Regex("[a-f0-9]{64}"))) {
+                "Snapshot restore trust domain is invalid."
+            }
+            require(verifyTrustedHistory(verifier, plan.snapshotId, manifestBytes)) {
+                "Snapshot manifest signature or protected history anchor verification failed."
             }
 
             // Revalidate the complete snapshot, not only selected entries, before
@@ -199,7 +215,7 @@ class PortableDataSnapshotRestoreStaging(rootDirectory: Path) {
                     )
                 }
                 PortableDataSnapshotRestoreBatch(
-                    manifest.snapshotId, manifest.generation, staged, session
+                    manifest.snapshotId, manifest.generation, verifier.trustDomainId, staged, session
                 )
             } catch (failure: Throwable) {
                 runCatching { deleteTree(session) }
@@ -207,6 +223,39 @@ class PortableDataSnapshotRestoreStaging(rootDirectory: Path) {
             }
         }
     }
+
+    /** Verifies every signed manifest, parent link and protected history high-water mark. */
+    private fun verifyTrustedHistory(
+        verifier: PortableDataSnapshotManifestTrustVerifier,
+        requestedSnapshotId: String,
+        requestedManifestBytes: ByteArray
+    ): Boolean = runCatching {
+        val paths = Files.list(manifestsRoot).use { it.toList() }
+        if (paths.isEmpty() || paths.size > MAX_HISTORY) return false
+        val manifests = paths.map { path ->
+            if (Files.isSymbolicLink(path) || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) ||
+                !path.fileName.toString().endsWith(".manifest")) return false
+            val bytes = readBounded(path, MAX_MANIFEST_BYTES) ?: return false
+            val decoded = PortableDataVersionManifestCodec.decode(bytes) ?: return false
+            Triple(path, bytes, decoded)
+        }.sortedBy { it.third.generation }
+        if (manifests.map { it.third.snapshotId }.distinct().size != manifests.size) return false
+        var previous: PortableDataVersionManifest? = null
+        for ((path, bytes, manifest) in manifests) {
+            if (path.fileName.toString() != "${manifest.snapshotId}.manifest" ||
+                !verifier.verify(manifest.snapshotId, bytes)) return false
+            val prior = previous
+            if (prior == null) {
+                if (manifest.generation != 1L || manifest.parentSnapshotId != null) return false
+            } else if (manifest.generation != prior.generation + 1L ||
+                manifest.parentSnapshotId != prior.snapshotId) return false
+            previous = manifest
+        }
+        val requested = manifests.singleOrNull { it.third.snapshotId == requestedSnapshotId } ?: return false
+        if (!requested.second.contentEquals(requestedManifestBytes)) return false
+        val highest = previous?.generation ?: return false
+        verifier.verifyHistory(manifests.map { it.third.snapshotId }, highest)
+    }.getOrDefault(false)
 
     private fun verifyDirectories() {
         requireSafeDirectory(root, stagingRoot)
@@ -350,6 +399,7 @@ class PortableDataSnapshotRestoreStaging(rootDirectory: Path) {
     private companion object {
         const val BUFFER_SIZE = 32 * 1024
         const val MAX_MANIFEST_BYTES = 1_048_576
+        const val MAX_HISTORY = 10_000
         val ID_PATTERN = Regex("[a-f0-9]{32}")
     }
 }
