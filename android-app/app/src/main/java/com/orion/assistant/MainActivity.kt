@@ -3212,8 +3212,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 runtimeExecutor.execute {
                                     val resumed = agentRuntime.taskStore.resumeSuspended(task.id, prompt)
                                     if (resumed) {
-                                        (application as? OrionApplication)
-                                            ?.reconcileCompletedTaskMemoryProjections()
+                                        runCatching {
+                                            (application as? OrionApplication)
+                                                ?.reconcileCompletedTaskMemoryProjections()
+                                        }
                                         OrionAgentWorkScheduler.schedule(applicationContext)
                                     }
                                     runOnUiThread {
