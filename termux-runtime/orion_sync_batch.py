@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 from dataclasses import dataclass
 import hashlib
+import heapq
 import json
 import re
 import time
@@ -103,31 +104,33 @@ def prepare_sync_batch(
         consent_expires_at=consent_expires_at, now=timestamp,
     ):
         raise PermissionError("Pair non approuvé ou consentement absent/expiré.")
-    source_records = memory_service.repository.search(
-        domains=tuple(sorted(requested_domains)), limit=10_000
-    )
     queued = journal.load_all()
-    # An acknowledged item must not be selected again for the same peer:
-    # otherwise the oldest DOMAIN_LIMIT records permanently starve later records.
-    acknowledged_ids = {
+    # Acknowledged items must not be re-exported; queued/failed items already
+    # have an immutable envelope and must be retried through that envelope.
+    excluded_ids = {
         item_id for existing in queued
         if existing.peer_device_id == peer_device_id
-        and existing.state == SyncState.ACKNOWLEDGED
+        and existing.state in {
+            SyncState.ACKNOWLEDGED, SyncState.PENDING,
+            SyncState.IN_FLIGHT, SyncState.FAILED,
+        }
         for item_id in existing.item_ids
     }
-    selected = sorted(
-        (record for record in source_records if record.id not in acknowledged_ids),
+    # The old search(limit=10_000) silently hid all older records once a domain
+    # exceeded that count. Stream the complete repository and retain only the
+    # oldest bounded page; memory use stays O(DOMAIN_LIMIT), not O(store size).
+    candidates = (
+        record for record in memory_service.repository.iter_records(
+            domains=tuple(sorted(requested_domains))
+        ) if record.id not in excluded_ids
+    )
+    selected = heapq.nsmallest(
+        DOMAIN_LIMIT, candidates,
         key=lambda record: (record.updated_at_ms, record.id),
-    )[:DOMAIN_LIMIT]
+    )
     if not selected:
         raise ValueError("Aucun nouvel enregistrement admissible à synchroniser.")
     item_ids = tuple(sorted(record.id for record in selected))
-    selected_ids = set(item_ids)
-    for existing in queued:
-        if (existing.peer_device_id == peer_device_id
-            and existing.state in {SyncState.PENDING, SyncState.IN_FLIGHT, SyncState.FAILED}
-            and selected_ids.intersection(existing.item_ids)):
-            raise ValueError("Un ou plusieurs éléments sont déjà présents dans un lot non acquitté.")
     batch_id = "batch-" + uuid.uuid4().hex
     records_payload = _records_payload(memory_service, item_ids, requested_domains)
     payload = _canonical_payload(batch_id, peer_device_id, batch_index, records_payload)
