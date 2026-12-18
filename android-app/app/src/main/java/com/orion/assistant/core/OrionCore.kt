@@ -159,7 +159,11 @@ class OrionCore(
     /** Execute at most one queued specialist task; invoke from a worker thread. */
     fun executeNextAgentTask(): OrionAgentExecutionResult? = agentOrchestrator?.runNext()
 
-    /** Queue a department/project lead mission that must be delegated to direct reports. */
+    /**
+     * Queue one bounded lead step for a complex mission.
+     * CORE must inspect its result and explicitly decide whether to enqueue
+     * another step. The specialist cannot create child tasks or choose successors.
+     */
     fun enqueueDelegatedAgentTask(
         id: String,
         teamId: String,
@@ -173,7 +177,7 @@ class OrionCore(
             teamId = teamId,
             agentId = leadAgentId,
             title = title,
-            prompt = OrionAgentDelegationProtocol.wrap(objective)
+            prompt = objective
         )
     }
 
