@@ -25,6 +25,19 @@ class TermuxRuntimeCoordinatorContractTest {
         )
     }
 
+    @Test fun modelCatalogueRequiresAtLeastOneNonBlankModelId() {
+        assertFalse(TermuxRuntimeCoordinator.hasUsableModelPayload(null))
+        assertFalse(TermuxRuntimeCoordinator.hasUsableModelPayload(org.json.JSONArray()))
+        assertFalse(TermuxRuntimeCoordinator.hasUsableModelPayload(
+            org.json.JSONArray().put(org.json.JSONObject().put("name", "missing-id"))
+        ))
+        assertTrue(TermuxRuntimeCoordinator.hasUsableModelPayload(
+            org.json.JSONArray()
+                .put(org.json.JSONObject().put("id", ""))
+                .put(org.json.JSONObject().put("id", "qwen-local"))
+        ))
+    }
+
     @Test fun acceptsCompleteVersionedOperationalStatus() { assertTrue(valid()) }
     @Test fun acceptsKnownDisabledConversationHistory() { assertTrue(valid(historyStatePresent = true)) }
     @Test fun rejectsUnknownApiVersion() { assertFalse(valid(apiVersion = "2")) }
