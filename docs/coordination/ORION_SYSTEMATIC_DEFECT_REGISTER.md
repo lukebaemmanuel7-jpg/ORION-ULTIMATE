@@ -1,7 +1,7 @@
 # ORION — registre systématique des défauts
 
 **Branche :** `fix/orion-systematic-stabilization-20261218`  
-**Base vérifiée :** `e796da5d9749fb67aaf8b51573f89aa031bce6d9`
+**Base vérifiée :** `b8aa735d602f579bdaae4c2f6a2d99d44546aaa3`
 
 > Première consolidation opérationnelle, non certifiée exhaustive. Les tests/builds GitHub sont actuellement bloqués par l'épuisement du quota. Aucun test de cette branche ni validation Infinix n'est déclaré réussi sans exécution effective.
 
