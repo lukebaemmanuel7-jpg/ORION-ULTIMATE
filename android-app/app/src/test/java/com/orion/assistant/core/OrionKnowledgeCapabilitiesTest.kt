@@ -24,8 +24,8 @@ class OrionKnowledgeCapabilitiesTest {
         val registry = OrionCapabilityRegistry(
             auditSink = OrionCapabilityAuditSink { true },
             permissionChecker = OrionCapabilityPermissionChecker { permission ->
-                permission == OrionCapabilityPermission.READ_MEMORY ||
-                    permission == OrionCapabilityPermission.WRITE_MEMORY
+                permission == OrionCapabilityPermission.READ_KNOWLEDGE ||
+                    permission == OrionCapabilityPermission.WRITE_KNOWLEDGE
             },
             confirmationVerifier = confirmationVerifier
         )
@@ -57,6 +57,35 @@ class OrionKnowledgeCapabilitiesTest {
         assertEquals("1", result.data["count"])
         assertEquals("ORION CORE", result.data["item_0_title"])
         assertEquals("local:data", result.data["item_0_source"])
+    }
+
+    @Test
+    fun genericKnowledgeSearchExcludesAgentPrivateInboxEntries() {
+        val repository = MemoryKnowledgeRepository().apply {
+            items += OrionKnowledgeItem(
+                "ORION CORE privé Thoth",
+                "Contenu réservé à Thoth.",
+                "orion://inbox/thoth/private-item"
+            )
+            items += OrionKnowledgeItem(
+                "ORION CORE partagé",
+                "Documentation commune.",
+                "library://orion/core"
+            )
+        }
+        val registry = registry(repository)
+
+        val result = registry.execute(
+            OrionCapabilityRequest(
+                OrionKnowledgeCapabilities.SEARCH_ID,
+                mapOf("query" to "ORION CORE", "limit" to "1")
+            )
+        )
+
+        assertEquals(OrionCapabilityStatus.SUCCESS, result.status)
+        assertEquals("1", result.data["count"])
+        assertEquals("ORION CORE partagé", result.data["item_0_title"])
+        assertEquals("library://orion/core", result.data["item_0_source"])
     }
 
     @Test
