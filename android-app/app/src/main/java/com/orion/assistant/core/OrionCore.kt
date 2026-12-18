@@ -39,7 +39,8 @@ enum class OrionReplyState {
     MODEL_ANSWER,
     MODEL_UNAVAILABLE,
     PROVIDER_ERROR,
-    EMPTY_INPUT
+    EMPTY_INPUT,
+    INPUT_TOO_LARGE
 }
 
 data class OrionAssistantReply(
@@ -107,13 +108,15 @@ class OrionCore(
     private val missionJournal: OrionMissionJournal? = null,
     private val onlineSearchAllowed: () -> Boolean = { false },
     private val agentOrchestrator: OrionAgentOrchestrator? = null,
-    private val onAgentTaskQueued: () -> Unit = {}
+    private val onAgentTaskQueued: () -> Unit = {},
+    private val maxUserMessageCharacters: Int = 8_192
 ) {
     init {
         require(maxHistoryMessages > 0)
         require(maxCharactersPerMessage > 0)
         require(maxContextCharacters > 0)
         require(retrievalLimit > 0)
+        require(maxUserMessageCharacters > 0)
         OrionAutomationCapabilities.register(capabilityRegistry, automationEngine, automationExecutor)
         OrionSkillFactoryCapabilities.register(capabilityRegistry, skillFactory)
         watchtowerEngine?.let { OrionWatchtowerCapabilities.register(capabilityRegistry, it) }
@@ -337,6 +340,15 @@ class OrionCore(
         message: String,
         previousConversation: List<OrionConversationTurn>
     ): OrionAssistantReply {
+        // Reject oversized raw input before normalization, retrieval, planning or model routing.
+        // Silent truncation could change the user's intent and is therefore avoided.
+        if (message.length > maxUserMessageCharacters) {
+            return OrionAssistantReply(
+                text = "Votre demande dépasse la limite de ${maxUserMessageCharacters} caractères. " +
+                    "Divisez-la en plusieurs messages plus courts afin qu'ORION puisse la traiter sans perdre d'informations.",
+                state = OrionReplyState.INPUT_TOO_LARGE
+            )
+        }
         val normalized = message.trim().replace(Regex("\\s+"), " ")
         if (normalized.isEmpty()) {
             return OrionAssistantReply(
