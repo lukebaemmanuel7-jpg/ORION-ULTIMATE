@@ -114,7 +114,7 @@ class AgentSwarmTests(unittest.TestCase):
                 team_ids=["core-01", "mind-01"],
             )
             self.assertEqual(report["status"], "COMPLETED")
-            self.assertEqual(report["collaboration_mode"], "core-selected-sequential-specialist-handoff")
+            self.assertEqual(report["collaboration_mode"], "sequential-specialist-handoff")
             self.assertTrue(any(
                 "CONTRIBUTIONS PRÉCÉDENTES" in prompt and "core-01" in prompt
                 for prompt in model.calls
@@ -169,11 +169,11 @@ class AgentSwarmTests(unittest.TestCase):
             self.assertEqual(report["qa_verdict"], "PASS")
             self.assertEqual(report["teams"], ["core-01"])
             self.assertEqual(report["results"][0]["children"], [])
-            self.assertIn("seul le CORE coordonne", report["results"][0]["output"])
+            self.assertIn("l'orchestrateur central coordonne", report["results"][0]["output"])
             self.assertEqual(report["qa"]["agent_id"], "qa.core")
             self.assertEqual(swarm.status()["completed_tasks"], 2)
             self.assertEqual(swarm.status()["model_bindings"], 1)
-            self.assertEqual(swarm.status()["execution"], "core-controlled-sequential")
+            self.assertEqual(swarm.status()["execution"], "sequential-no-self-delegation")
 
 
     def test_task_journal_uses_real_aes_gcm_and_survives_lock_unlock(self):
