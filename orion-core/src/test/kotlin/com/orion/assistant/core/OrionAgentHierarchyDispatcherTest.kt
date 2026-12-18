@@ -131,22 +131,18 @@ class OrionAgentHierarchyDispatcherTest {
         assertEquals("delegation_child_schema_invalid", result.errorCode)
     }
 
-    @Test fun orchestratorRunsDepartmentLeadDelegationAndQueuesProjectLead() {
+    @Test fun orchestratorExecutesLegacyDelegationRootAsOneStepWithoutFanOut() {
         val store = Store()
-        val executor = OrionAgentExecutor { _, _ ->
-            OrionAgentDelegationProtocol.RESPONSE_HEADER +
-                """{"tasks":[{"agentId":"core.contracts","title":"Review contracts","prompt":"Inspect the CORE interfaces."}]}"""
+        val executedPrompts = mutableListOf<String>()
+        val executor = OrionAgentExecutor { _, prompt ->
+            executedPrompts += prompt
+            "lead-step-result"
         }
-        val authorization = OrionAgentAuthorization { true }
-        val dispatcher = OrionAgentHierarchyDispatcher(
-            store, executor, authorization, nowEpochMillis = { 1_800_000_000_100L }
-        )
         val orchestrator = OrionAgentOrchestrator(
             store = store,
             executor = executor,
-            authorization = authorization,
-            nowEpochMillis = { 1_800_000_000_100L },
-            delegationDispatcher = dispatcher
+            authorization = OrionAgentAuthorization { true },
+            nowEpochMillis = { 1_800_000_000_100L }
         )
         assertTrue(store.enqueue(OrionPersistedAgentTask(
             id = "task-lead", teamId = "core-01", agentId = "core-01",
@@ -154,11 +150,11 @@ class OrionAgentHierarchyDispatcherTest {
             createdAtEpochMillis = 1_800_000_000_000L
         )))
         val result = orchestrator.runNext()
-        assertEquals(OrionAgentTaskStatus.WAITING_CHILDREN, result?.status)
-        assertEquals(OrionAgentTaskStatus.WAITING_CHILDREN, store.tasks.getValue("task-lead").status)
-        val child = store.tasks.values.single { it.parentTaskId == "task-lead" }
-        assertEquals("core.contracts", child.agentId)
-        assertTrue(child.prompt.startsWith(OrionAgentDelegationProtocol.REQUEST_PREFIX))
+        assertEquals(OrionAgentTaskStatus.COMPLETED, result?.status)
+        assertEquals("lead-step-result", result?.output)
+        assertEquals(listOf("Review CORE"), executedPrompts)
+        assertEquals(1, store.tasks.size)
+        assertEquals(OrionAgentTaskStatus.COMPLETED, store.tasks.getValue("task-lead").status)
     }
 
     @Test fun organizationReturnsOnlyImmediateChildren() {
