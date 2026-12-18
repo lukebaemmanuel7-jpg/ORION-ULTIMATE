@@ -342,4 +342,56 @@ class AndroidEncryptedOrionUniversalMemoryIntegrationTest {
         }
     }
 
+    @Test
+    fun conversationMemorySearchExposesOnlyPersonalDomainBeforeApplyingLimit() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.cacheDir, "orion-memory-domain-isolation-test").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        try {
+            val repository = AndroidEncryptedOrionMemoryRepository(
+                encryptedJournal = File(directory, "facts.enc"),
+                legacyPlainJournal = null,
+                legacySimpleMemoryJournal = null
+            )
+            repository.remember(
+                subject = "Utilisateur",
+                predicate = "information privée",
+                value = "ORION secret",
+                content = "ORION secret",
+                source = "explicit-user-memory",
+                confidence = 1.0,
+                tags = setOf("private")
+            )
+            val coordinator = UniversalMemoryCoordinator(repository) { true }
+            val taskRecord = coordinator.remember(
+                com.orion.assistant.core.MemoryWriteRequest(
+                    domain = MemoryDomain.TASK,
+                    category = "project",
+                    subject = "ORION secret planning",
+                    content = "ORION secret planning",
+                    source = "task-memory",
+                    nowEpochMillis = 30
+                )
+            ) as com.orion.assistant.core.MemoryWriteResult.Stored
+
+            // TASK is the stronger lexical match, but it must not crowd the
+            // PERSONAL result out of the conversation-facing top-1 retrieval.
+            val conversationHits = repository.search("ORION secret planning", 1)
+            assertEquals(1, conversationHits.size)
+            assertEquals("ORION secret", conversationHits.single().content)
+            assertEquals(1L, coordinator.count(MemoryDomain.TASK))
+            assertEquals(taskRecord.record.id, coordinator.search(
+                MemorySearchRequest(
+                    query = "ORION secret planning",
+                    domains = setOf(MemoryDomain.TASK),
+                    limit = 1
+                )
+            ).single().id)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
 }
