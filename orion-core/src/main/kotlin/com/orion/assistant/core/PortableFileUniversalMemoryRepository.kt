@@ -168,8 +168,8 @@ class PortableFileUniversalMemoryRepository(rootDirectory: Path) : UniversalMemo
         val normalized = java.text.Normalizer.normalize(
             "${record.category}|${record.subject}|${record.content}".lowercase(java.util.Locale.ROOT),
             java.text.Normalizer.Form.NFD
-        ).replace(Regex("\\\\p{Mn}+"), "")
-            .replace(Regex("\\\\s+"), " ").trim()
+        ).replace(Regex("\\p{Mn}+"), "")
+            .replace(Regex("[ \\t\\n\\x0B\\f\\r]+"), " ").trim()
         val fingerprint = MessageDigest.getInstance("SHA-256")
             .digest(normalized.toByteArray(StandardCharsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
