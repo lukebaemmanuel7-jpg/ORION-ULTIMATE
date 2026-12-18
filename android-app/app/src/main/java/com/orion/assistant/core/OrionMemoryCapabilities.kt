@@ -43,17 +43,27 @@ object OrionMemoryCapabilities {
             }
             val limit = arguments["limit"]?.toIntOrNull() ?: 5
             require(limit in 1..maxResults) { "Limite de résultats mémoire invalide." }
+            val personalEnabled = runCatching { personalMemoryEnabled() }.getOrDefault(false)
+            val allowedDomains = if (personalEnabled) {
+                MemoryDomain.entries.toSet()
+            } else {
+                MemoryDomain.entries.toSet() - MemoryDomain.PERSONAL
+            }
             val universalHits = universalCoordinator?.search(
-                MemorySearchRequest(query = query, limit = limit)
+                MemorySearchRequest(query = query, domains = allowedDomains, limit = limit)
             )
-            val hits = if (universalHits != null) {
-                universalHits.map { OrionKnowledgeItem(
+            val hits = if (universalCoordinator != null) {
+                universalHits.orEmpty().map { OrionKnowledgeItem(
                     title = "${it.subject} — ${it.category}",
                     content = it.content,
                     source = it.source
                 ) }
-            } else {
+            } else if (personalEnabled) {
                 repository.search(query, limit)
+            } else {
+                // The legacy repository has no domain filter; fail closed rather
+                // than accidentally exposing personal facts while privacy is off.
+                emptyList()
             }.filter { it.title.isNotBlank() && it.content.isNotBlank() }.take(limit)
             buildMap {
                 put("count", hits.size.toString())
