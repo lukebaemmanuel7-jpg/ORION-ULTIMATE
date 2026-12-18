@@ -6,7 +6,7 @@ from orion_federation import FederatedDevice
 from orion_memory import make_record
 from orion_memory_service import OrionMemoryService
 from orion_sync_batch import prepare_sync_batch, reconstruct_pending_payload
-from orion_sync_journal import SQLiteSyncJournalStore
+from orion_sync_journal import SQLiteSyncJournalStore, SyncState
 
 
 def encrypt(clear, aad):
@@ -72,6 +72,43 @@ class SyncBatchTests(unittest.TestCase):
         ))
         self.assertEqual(1, self.journal.count())
 
+
+    def test_acknowledged_items_do_not_starve_later_records(self):
+        for index in range(1, 65):
+            record = make_record(
+                "KNOWLEDGE", "web_research", f"ORION sync item {index}",
+                f"Distinct knowledge payload {index}.",
+                now_epoch_ms=1000 + index,
+            )
+            self.assertTrue(self.memory.repository.upsert(record))
+
+        first = self.prepare()
+        self.assertEqual(64, len(first.entry.item_ids))
+        self.assertTrue(self.journal.transition(
+            first.entry.entry_id, expected_states=(SyncState.PENDING,),
+            new_state=SyncState.IN_FLIGHT, now=150,
+        ))
+        self.assertTrue(self.journal.transition(
+            first.entry.entry_id, expected_states=(SyncState.IN_FLIGHT,),
+            new_state=SyncState.ACKNOWLEDGED, now=151,
+        ))
+
+        second = self.prepare(batch_index=1)
+        self.assertEqual(1, len(second.entry.item_ids))
+        self.assertTrue(set(first.entry.item_ids).isdisjoint(second.entry.item_ids))
+
+    def test_all_acknowledged_records_do_not_create_duplicate_batch(self):
+        prepared = self.prepare()
+        self.assertTrue(self.journal.transition(
+            prepared.entry.entry_id, expected_states=(SyncState.PENDING,),
+            new_state=SyncState.IN_FLIGHT, now=150,
+        ))
+        self.assertTrue(self.journal.transition(
+            prepared.entry.entry_id, expected_states=(SyncState.IN_FLIGHT,),
+            new_state=SyncState.ACKNOWLEDGED, now=151,
+        ))
+        with self.assertRaisesRegex(ValueError, "Aucun nouvel"):
+            self.prepare(batch_index=1)
 
     def test_prevents_duplicate_items_in_unacknowledged_batches(self):
         self.prepare()
