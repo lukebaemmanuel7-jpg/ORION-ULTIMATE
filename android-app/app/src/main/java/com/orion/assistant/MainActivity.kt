@@ -2861,7 +2861,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             unclassifiedMemories.take(100).forEach { fact ->
                 addCard(
                     "NON CLASSIFIÉ — ${fact.subject}",
-                    fact.content + (fact.source.takeIf { it.isNotBlank() }?.let { "\\nSource : $it" } ?: "")
+                    fact.content + (fact.source.takeIf { it.isNotBlank() }?.let { "\nSource : $it" } ?: "")
                 ) {}
             }
             if (unclassifiedMemories.size > 100) {
