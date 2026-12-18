@@ -116,6 +116,7 @@ class PortableDataSnapshotObjectInspector(rootDirectory: Path) {
                     val bytes = boundedRead(path, 1_048_576)
                     val manifest = bytes?.let { PortableDataVersionManifestCodec.decode(it) }
                     if (manifest == null || name != "${manifest.snapshotId}.manifest") {
+                        invalidManifest = true
                         issues += issue(PortableDataSnapshotObjectIssueCode.INVALID_MANIFEST,
                             ".orion-snapshots/manifests/$name")
                     } else manifests += manifest
