@@ -90,3 +90,18 @@ Décision : conserver le gestionnaire natif comme autorité de sauvegarde/restau
 - Polices distantes supprimées : l'interface n'effectue pas de requête Google Fonts et reste cohérente avec une approche local-first.
 - L'écran indique explicitement que le CORE n'est pas connecté.
 - Les composants métier React (conversation, mémoire, recherche, import et sauvegarde) ne sont pas encore raccordés. Leur logique ne doit pas être copiée avant adaptation au contrat du CORE.
+
+
+## Vérification du runtime Web existant
+
+Le socle natif possède déjà `termux-runtime/orion_termux_web.py`, une console Web servie en loopback et des routes authentifiées pour l'état, le chat, l'historique, les compétences, les missions, la voix, les documents, la mémoire et les automatisations. Le serveur vérifie l'hôte et l'origine locale, exige un jeton bridge, borne les tailles de requêtes et n'expose pas de shell arbitraire.
+
+Conséquence : le client React doit devenir un autre rendu de cette API locale, et non créer son propre backend. Le serveur actuel ne sert cependant que sa page HTML embarquée et les routes API ; il ne sert pas encore le bundle Vite. En développement, le serveur valide aussi l'origine sur son propre port : un client Vite lancé sur un port distinct ne peut donc pas être raccordé en supposant que CORS fonctionnera.
+
+Étape préalable à la connexion : concevoir et tester un service de fichiers statiques même origine pour le bundle React, conserver les contrôles loopback/bridge/CSP, puis brancher un client API typé sur les routes réellement existantes. Aucun proxy permissif ni ouverture CORS générale ne doit être ajouté.
+
+## Réutilisations natives déjà présentes
+
+- Recherche Wikipédia FR : le natif possède déjà `WikipediaSearchProvider.kt`; la classe React n'est donc pas à recopier comme nouveau fournisseur.
+- Extraction DOCX/PPTX/XLSX : le natif possède déjà `OrionOfficeDocumentParser.kt`, avec limites d'archive et protections XML ; le parseur navigateur React ne doit pas devenir une voie parallèle.
+- Sauvegarde : le natif possède déjà le chiffrement ORIONBK1 et un gestionnaire de restauration transactionnel plus complet. La similarité du conteneur Web n'est pas une preuve d'interopérabilité ; les tests croisés restent obligatoires.
