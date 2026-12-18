@@ -237,6 +237,51 @@ class OrionMasterAgentTest {
     }
 
     @Test
+    fun specialistCannotRouteUrgentKnowledgeIntoAnotherAgentsInbox() {
+        val deliveredRecipients = mutableListOf<String>()
+        val service = OrionSeshatKnowledgeService(
+            EmptyOrionKnowledgeRepository,
+            object : OrionSearchProvider {
+                override fun search(query: String, limit: Int) =
+                    listOf(OrionKnowledgeItem("Référence", "Connaissance utile.", "https://example.org/knowledge"))
+            },
+            OrionKnowledgeDeliveryPort { agentId, _ ->
+                deliveredRecipients += agentId
+                true
+            },
+            onlineSearchAllowed = { true }
+        )
+        val router = OrionUrgentKnowledgeRequestRouter(service)
+        val master = OrionMasterAgent(
+            specialists = mapOf(
+                "thoth" to OrionSpecialistAgent { context ->
+                    val acquired = context.requestKnowledgeUrgently(
+                        query = "Méthode scientifique",
+                        domain = "physics",
+                        reason = "Vérification d'une information.",
+                        recipients = setOf("sophia"),
+                        critical = true
+                    )
+                    OrionAgentTaskOutcome(
+                        success = acquired == null,
+                        content = if (acquired == null) "Routage refusé." else "Routage inattendu."
+                    )
+                }
+            ),
+            urgentKnowledgeRequestRouter = router
+        )
+
+        val result = master.execute(
+            "Résoudre un problème",
+            OrionAgentPlan(listOf(OrionAgentTask("solve", "thoth", "Résoudre")))
+        )
+
+        assertTrue(result.success)
+        assertEquals("Routage refusé.", result.taskResults.getValue("solve").content)
+        assertTrue(deliveredRecipients.isEmpty())
+    }
+
+    @Test
     fun eachAgentReceivesOnlyItsOwnSeshatInboxKnowledge() {
         val delivered = OrionKnowledgeItem(
             "Référence pour THOTH",
