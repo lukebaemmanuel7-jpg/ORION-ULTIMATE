@@ -2613,6 +2613,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setNegativeButton("Annuler", null)
             .setPositiveButton("Continuer") { _, _ ->
                 val passphrase = field.text.toString().toCharArray()
+                field.text?.clear()
                 if (passphrase.size < 12) {
                     Toast.makeText(this, "La phrase secrète doit contenir au moins 12 caractères.", Toast.LENGTH_LONG).show()
                     passphrase.fill(0.toChar())
@@ -2652,9 +2653,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     dataRestored = true
                                     "Import terminé : $restored fichier(s) ajouté(s). Si un fichier existe déjà, l’import entier est refusé ; aucun fichier existant n’est remplacé."
                                 }
-                            } finally { temporary.delete(); passphrase.fill(0.toChar()) }
+                            } finally { temporary.delete() }
                         }
                     }.getOrElse { "Échec de la sauvegarde/restauration : ${it.message ?: "erreur inconnue"}" }
+                    } finally {
+                        passphrase.fill(0.toChar())
+                    }
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             var finalResult = result
@@ -2672,7 +2676,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     if (page == "MESSAGERIE") showChat()
                                 }.isSuccess
                                 if (!reloadSucceeded) {
-                                    finalResult += "\\nLes fichiers ont été importés, mais le rechargement/raccordement des dépôts a échoué. Redémarrez ORION avant de poursuivre."
+                                    finalResult += "\nLes fichiers ont été importés, mais le rechargement/raccordement des dépôts a échoué. Redémarrez ORION avant de poursuivre."
                                 }
                             }
                             AlertDialog.Builder(this).setMessage(finalResult).setPositiveButton("OK", null).show()
