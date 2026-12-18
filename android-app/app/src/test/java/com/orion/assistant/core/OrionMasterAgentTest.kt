@@ -775,6 +775,48 @@ class OrionMasterAgentTest {
     }
 
     @Test
+    fun resumeRejectsCheckpointCreatedByIncompatiblePlanningPolicy() {
+        var calls = 0
+        val master = OrionMasterAgent(
+            mapOf("agent" to OrionSpecialistAgent {
+                calls++
+                OrionAgentTaskOutcome(true, "must not execute")
+            })
+        )
+        val now = System.currentTimeMillis()
+        val checkpoint = OrionMissionCheckpoint(
+            missionId = "mission_policy_mismatch",
+            objective = "Policy compatibility",
+            state = OrionMissionState.FAILED,
+            tasks = listOf(
+                OrionMissionTaskCheckpoint(
+                    taskId = "task",
+                    agentId = "agent",
+                    state = OrionMissionTaskState.PENDING,
+                    updatedAtEpochMillis = now,
+                    instruction = "Execute only under the matching policy"
+                )
+            ),
+            createdAtEpochMillis = now,
+            updatedAtEpochMillis = now,
+            planningPolicyVersion = "legacy-static-plan-v1"
+        )
+
+        val result = master.execute(
+            originalRequest = checkpoint.objective,
+            plan = OrionAgentPlan(
+                listOf(OrionAgentTask("task", "agent", "Execute only under the matching policy"))
+            ),
+            missionId = checkpoint.missionId,
+            resumeFrom = checkpoint
+        )
+
+        assertFalse(result.success)
+        assertEquals("mission_checkpoint_mismatch", result.errorCode)
+        assertEquals(0, calls)
+    }
+
+    @Test
     fun unknownSpecialistAndDuplicateIdsAreRejected() {
         val master = OrionMasterAgent(mapOf("known" to OrionSpecialistAgent {
             OrionAgentTaskOutcome(true, "ok")
