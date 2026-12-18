@@ -64,6 +64,22 @@ class PortableDataSnapshotObjectInspectorTest {
         assertFalse(report.complete)
     }
 
+    @Test fun unreadableManifestMakesInspectionHistoryInvalid() {
+        val root = Files.createTempDirectory("orion-snapshot-invalid-manifest")
+        val store = PortableDataSnapshotStore(root)
+        Files.createDirectories(root.resolve("data/memory"))
+        Files.writeString(root.resolve("data/memory/a.json"), "hello")
+        assertTrue(store.createSnapshot(1_800_000_000_000L).created)
+        val manifest = Files.list(root.resolve(".orion-snapshots/manifests")).use { stream ->
+            stream.filter { it.fileName.toString().endsWith(".manifest") }.findFirst().orElseThrow()
+        }
+        Files.writeString(manifest, "not a valid manifest")
+        val report = PortableDataSnapshotObjectInspector(root).inspect()
+        assertEquals(PortableDataSnapshotInspectionStatus.HISTORY_INVALID, report.status)
+        assertTrue(report.issues.any { it.code == PortableDataSnapshotObjectIssueCode.INVALID_MANIFEST })
+        assertFalse(report.complete)
+    }
+
     @Test fun enforcesObjectScanLimit() {
         val root = Files.createTempDirectory("orion-snapshot-limit")
         PortableDataSnapshotStore(root)
