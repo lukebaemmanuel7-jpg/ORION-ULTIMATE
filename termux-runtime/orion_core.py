@@ -7,6 +7,7 @@ specialist execution is connected in a later migration step.
 from __future__ import annotations
 from contextlib import contextmanager
 from dataclasses import dataclass
+import re
 from threading import RLock
 from typing import Any, Callable
 
@@ -124,14 +125,21 @@ class OrionCore:
     @staticmethod
     def route_facets(task: str, *, max_facets: int = 3) -> tuple[str, ...]:
         """Return only clearly matched facets, in deterministic score order."""
+        if not isinstance(max_facets, int) or isinstance(max_facets, bool) or not 1 <= max_facets <= 4:
+            raise ValueError("La limite de facettes doit être comprise entre 1 et 4.")
         value = str(task or "").casefold().strip()
         if not value:
             return ("athena",)
-        if not isinstance(max_facets, int) or isinstance(max_facets, bool) or not 1 <= max_facets <= 4:
-            raise ValueError("La limite de facettes doit être comprise entre 1 et 4.")
+        tokens = set(re.findall(r"[^\W_]+", value, flags=re.UNICODE))
         scored = []
         for order, (facet_id, facet) in enumerate(FACETS.items()):
-            score = sum(1 for keyword in facet.keywords if keyword in value)
+            score = sum(
+                1 for keyword in facet.keywords
+                if keyword in tokens or any(
+                    token.startswith(keyword) and len(token) - len(keyword) <= 4
+                    for token in tokens
+                )
+            )
             if score:
                 scored.append((score, order, facet_id))
         if not scored:
