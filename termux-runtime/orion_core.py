@@ -120,6 +120,7 @@ class SerializedModel:
 class OrionCore:
     """Shared CORE: deterministic routing, mission selection and serialized execution."""
 
+    MAX_SPECIALIST_MODEL_CALLS = 16
     ALLOWED_SPECIALIST_TEAMS = frozenset({
         "core-01", "mind-01", "mission-01", "sentinel-01", "nexus-01",
         "federation-01", "connect-01", "android-01", "infra-01",
@@ -234,7 +235,7 @@ class OrionCore:
 
     def _run_specialist_sequence(self, task, executor, selected, plan):
         mission_id = str(uuid.uuid4())
-        budget = [16]
+        budget = [self.MAX_SPECIALIST_MODEL_CALLS]
         results = []
         team_names = {team_id: team_id for team_id in selected}
         for team_id in selected:
