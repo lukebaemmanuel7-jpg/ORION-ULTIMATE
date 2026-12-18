@@ -162,7 +162,8 @@ class UniversalMemoryCoordinator(
             .replace(Regex("\\s+"), " ").trim()
 
     private fun tokenize(value: String): List<String> =
-        normalize(value).split(Regex("[^a-z0-9]+")).filter { it.length >= 2 }.distinct()
+        normalize(value).split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { it.length >= 2 && it.length <= 64 }.distinct()
 
     private fun sha256(value: String): String =
         MessageDigest.getInstance("SHA-256")
