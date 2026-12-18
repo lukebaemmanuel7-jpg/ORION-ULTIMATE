@@ -118,7 +118,7 @@ class SerializedModel:
 
 
 class OrionCore:
-    """Shared CORE: deterministic routing, mission selection and serialized execution."""
+    """Shared CORE: routing, sequential specialist orchestration, QA and serialized execution."""
 
     MAX_SPECIALIST_MODEL_CALLS = 16
     ALLOWED_SPECIALIST_TEAMS = frozenset({
