@@ -81,6 +81,7 @@ class OrionOfflineBookLibrary:
         self.books_dir = library._category_dir("books")
         self.manifest_path = self.books_dir / "catalog.json"
         self._ensure_manifest()
+        self._read_manifest()
 
     def _ensure_manifest(self):
         if self.manifest_path.is_symlink():
@@ -101,6 +102,7 @@ class OrionOfflineBookLibrary:
             raise ValueError("Catalogue de livres invalide.")
         for item in books:
             if (not isinstance(item, dict)
+                    or not isinstance(item.get("subject"), str)
                     or item.get("subject") not in REQUIRED_DISCIPLINES
                     or not isinstance(item.get("sha256"), str)
                     or not re.fullmatch(r"[a-f0-9]{64}", item["sha256"])
@@ -112,6 +114,8 @@ class OrionOfflineBookLibrary:
 
     def _write_manifest(self, data):
         encoded = (json.dumps(data, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
+        if len(encoded) > 16 * 1024 * 1024:
+            raise ValueError("Catalogue de livres supérieur à 16 Mio.")
         fd, tmp = tempfile.mkstemp(prefix=".orion-books-", dir=self.books_dir)
         try:
             os.fchmod(fd, 0o600)
@@ -167,11 +171,13 @@ class OrionOfflineBookLibrary:
                 continue
             subject = item.get("subject")
             digest = item.get("sha256")
+            declared_size = item.get("size_bytes")
             local_path = item.get("local_path")
             if (subject not in counts or item.get("verified") is not True
                     or not isinstance(digest, str)
                     or not re.fullmatch(r"[a-f0-9]{64}", digest)
-                    or not isinstance(local_path, str) or not local_path):
+                    or not isinstance(local_path, str) or not local_path
+                    or type(declared_size) is not int or not 0 <= declared_size <= MAX_BOOK_BYTES):
                 continue
             local = Path(local_path)
             try:
@@ -181,7 +187,7 @@ class OrionOfflineBookLibrary:
                 if not resolved.is_relative_to(books_root):
                     continue
                 raw = self.library._read_regular_file(resolved, MAX_BOOK_BYTES)
-                if hashlib.sha256(raw).hexdigest() != digest:
+                if len(raw) != declared_size or hashlib.sha256(raw).hexdigest() != digest:
                     continue
             except (OSError, ValueError, RuntimeError):
                 continue
