@@ -22,6 +22,8 @@ class TermuxQwenModelGateway(
 
     companion object {
         internal const val DEFAULT_BASE_URL = "http://127.0.0.1:8080"
+        private const val MAX_REQUEST_BYTES = 256 * 1024
+        private const val MAX_RESPONSE_BYTES = 1024 * 1024
 
         internal fun normalizeLocalBaseUrl(address: String): String {
             val parsed = runCatching { URL(address) }
@@ -149,11 +151,6 @@ class TermuxQwenModelGateway(
             }
         }
         return output.toString(Charsets.UTF_8.name())
-    }
-
-    private companion object {
-        const val MAX_REQUEST_BYTES = 256 * 1024
-        const val MAX_RESPONSE_BYTES = 1024 * 1024
     }
 
     private fun open(path: String, method: String): HttpURLConnection? = try {
