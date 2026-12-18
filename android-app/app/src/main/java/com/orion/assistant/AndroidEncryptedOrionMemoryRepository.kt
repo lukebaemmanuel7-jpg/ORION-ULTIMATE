@@ -69,7 +69,20 @@ class AndroidEncryptedOrionMemoryRepository(
 
     override fun search(query: String, limit: Int): List<OrionKnowledgeItem> =
         synchronized(lock) {
-            memory.search(query, limit).map { hit ->
+            // The conversation-facing memory port exposes PERSONAL records only.
+            // Explicit TASK/KNOWLEDGE/DOCUMENT/SYSTEM records remain available
+            // through their domain-scoped UniversalMemoryRepository APIs, not by
+            // accidental inclusion in ordinary Qwen context.
+            // Legacy facts without universal metadata retain their documented
+            // PERSONAL classification; malformed reserved metadata fails closed.
+            memory.search(query, limit) { fact ->
+                val hasUniversalMetadata = fact.tags.any { it.startsWith(UNIVERSAL_TAG_PREFIX) }
+                if (!hasUniversalMetadata) {
+                    true
+                } else {
+                    fact.explicitUniversalDomain() == MemoryDomain.PERSONAL
+                }
+            }.map { hit ->
                 OrionKnowledgeItem(
                     title = "${hit.fact.subject} — ${hit.fact.predicate}",
                     content = hit.fact.content,
