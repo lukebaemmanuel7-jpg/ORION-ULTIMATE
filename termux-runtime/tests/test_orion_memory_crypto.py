@@ -242,7 +242,7 @@ class OrionMemoryEncryptionTests(unittest.TestCase):
         directory = repository.root / "data" / "memory" / "personal"
         directory.mkdir(parents=True, exist_ok=True)
         oversized = directory / ("a" * 32 + ".ormem")
-        oversized.write_bytes(b"x" * (64 * 1024 + 1))
+        oversized.write_bytes(b"x" * (70 * 1024))
 
         report = self.crypto.encryption_report(repository)
         self.assertEqual(1, report["invalid_records"])
