@@ -188,12 +188,18 @@ class OrionCore:
                     or len(set(selected)) != len(selected)
                     or any(team not in self.ALLOWED_SPECIALIST_TEAMS for team in selected)):
                 raise ValueError("Sélection d'équipes explicite invalide.")
-        if not selected:
+        plan = self.plan_facets(task)
+        deterministic_facets = [
+            facet.id for facet in plan
+            if facet.execution == "deterministic-services-first" and not facet.legacy_teams
+        ]
+        if deterministic_facets or not selected:
             return {
                 "status": "DETERMINISTIC_SERVICE_REQUIRED",
-                "facets": self.route_facets(task),
+                "facets": tuple(facet.id for facet in plan),
+                "unresolved_facets": deterministic_facets or [facet.id for facet in plan],
                 "teams": [],
-                "message": "La facette demandée relève d'un service déterministe; aucun agent linguistique n'a été lancé.",
+                "message": "Une ou plusieurs facettes nécessitent un service déterministe non raccordé; aucun agent linguistique n'a été lancé.",
                 "qa_verdict": "NOT_RUN",
             }
         if not callable(getattr(executor, "run_mission", None)):
