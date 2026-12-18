@@ -734,7 +734,17 @@ class OrionMasterAgentTest {
                 )
             ),
             createdAtEpochMillis = now,
-            updatedAtEpochMillis = now
+            updatedAtEpochMillis = now,
+            planningPolicyVersion = "core-sequential-v1",
+            decisions = listOf(
+                OrionMissionDecisionCheckpoint(
+                    sequence = 1,
+                    decisionId = "resume_route",
+                    summary = "CORE avait validé la première étape",
+                    taskIds = listOf("first"),
+                    createdAtEpochMillis = now
+                )
+            )
         )
 
         val safeResume = master.execute(
@@ -747,14 +757,18 @@ class OrionMasterAgentTest {
         assertEquals("confirmation_required", safeResume.taskResults["second"]?.errorCode)
         assertTrue(calls.isEmpty())
 
+        val resumedSnapshots = mutableListOf<OrionMissionCheckpoint>()
         val confirmedResume = master.execute(
             originalRequest = checkpoint.objective,
             plan = plan,
             missionId = checkpoint.missionId,
+            checkpointListener = { resumedSnapshots += it; true },
             resumeFrom = checkpoint,
             confirmedTaskIds = setOf("second")
         )
         assertTrue(confirmedResume.success)
+        assertEquals(checkpoint.planningPolicyVersion, resumedSnapshots.last().planningPolicyVersion)
+        assertEquals(checkpoint.decisions, resumedSnapshots.last().decisions)
         assertEquals(listOf("second"), calls)
         assertEquals(2, confirmedResume.taskResults["second"]?.attempts)
         assertEquals("result-first", confirmedResume.taskResults["first"]?.content)
