@@ -306,7 +306,9 @@ class OrionMasterAgent(
                 },
                 createdAtEpochMillis = createdAt,
                 updatedAtEpochMillis = now,
-                lastErrorCode = errorCode
+                lastErrorCode = errorCode,
+                planningPolicyVersion = resumeFrom?.planningPolicyVersion ?: "core-sequential-v1",
+                decisions = resumeFrom?.decisions.orEmpty()
             )
             val saved = runCatching { checkpointListener?.invoke(snapshot) ?: true }.getOrDefault(false)
             checkpointHealthy = checkpointHealthy && saved
