@@ -29,7 +29,9 @@ class OrionAgentWorker(
 
         return try {
             val beforeRun = app.agentRuntime.taskStore.snapshot().associateBy { it.id }
-            val result = app.agentRuntime.orchestrator.runNext()
+            val result = app.heavyTaskCoordinator.execute("agent.worker") {
+                app.agentRuntime.orchestrator.runNext()
+            }
             var qaOutcome: String? = null
             if (result?.status == OrionAgentTaskStatus.COMPLETED) {
                 val completed = app.agentRuntime.taskStore.snapshot()
