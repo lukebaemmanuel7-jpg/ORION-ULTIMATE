@@ -899,7 +899,7 @@ class OrionTermuxRuntime:
                     local_answer = web_result.message
                 elif web_result.status != "completed":
                     local_answer += (
-                        "\\n\\nRecherche Web non exécutée : autorisation explicite "
+                        "\n\nRecherche Web non exécutée : autorisation explicite "
                         "de la compétence « Rechercher sur le Web » requise."
                     )
             except Exception as exc:
