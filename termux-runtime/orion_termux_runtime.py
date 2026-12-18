@@ -762,11 +762,15 @@ class OrionTermuxRuntime:
                     response = str(web_result.message)
                 elif web_result.status == "confirmation_required":
                     response = str(web_result.message)
-                else:
+                elif web_result.status == "rejected" and web_result.message in {
+                    "SKILL_PERMISSION_REQUIRED", "PERMISSION_REQUIRED"
+                }:
                     response = (
                         "La recherche Web n'a pas été exécutée : l'autorisation "
                         "explicite de la compétence « Rechercher sur le Web » est requise."
                     )
+                else:
+                    response = str(web_result.message or "La recherche Web est indisponible.")
             except Exception as exc:
                 _log_runtime_exception(exc, phase="web_research")
                 response = "La recherche Web n'a pas pu être menée à bien. Aucune réponse non vérifiée ne sera présentée."
