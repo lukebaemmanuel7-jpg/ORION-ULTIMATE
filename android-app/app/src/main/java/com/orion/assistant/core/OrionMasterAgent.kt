@@ -415,11 +415,11 @@ class OrionMasterAgent(
                             .map { it.agentId }
                             .toSet()
                         val harmoniaTask = tasks.firstOrNull { it.agentId == "harmonia" }
+                        // An explicit dependency list is an allowlist. Only when
+                        // HARMONIA has no declared dependencies does CORE treat it
+                        // as the final synthesis stage for all non-HARMONIA tasks.
                         val harmoniaMayReceiveResults = harmoniaTask != null &&
-                            (task.id in harmoniaTask.dependsOn ||
-                                (harmoniaTask.dependsOn.none { dependencyId ->
-                                    tasks.firstOrNull { it.id == dependencyId }?.agentId == task.agentId
-                                } && tasks.any { it.agentId != "harmonia" }))
+                            (harmoniaTask.dependsOn.isEmpty() || task.id in harmoniaTask.dependsOn)
                         val allowedByKind = mapOf(
                             OrionAgentMessageKind.KNOWLEDGE to allowedRecipients,
                             OrionAgentMessageKind.QUESTION to allowedRecipients,
