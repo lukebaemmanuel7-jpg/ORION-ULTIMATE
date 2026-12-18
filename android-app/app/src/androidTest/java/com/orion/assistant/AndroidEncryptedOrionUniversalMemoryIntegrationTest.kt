@@ -176,6 +176,46 @@ class AndroidEncryptedOrionUniversalMemoryIntegrationTest {
         }
     }
     @Test
+    fun portableBatchPublicationFailureLeavesNoPartialImport() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.cacheDir, "orion-portable-memory-atomicity-test").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        try {
+            val source = AndroidEncryptedOrionMemoryRepository(File(directory, "source.enc"), null, null)
+            val coordinator = UniversalMemoryCoordinator(source) { true }
+            val first = coordinator.remember(
+                com.orion.assistant.core.MemoryWriteRequest(
+                    domain = MemoryDomain.KNOWLEDGE, category = "science",
+                    subject = "First", content = "First record", nowEpochMillis = 1
+                )
+            ) as com.orion.assistant.core.MemoryWriteResult.Stored
+            val second = coordinator.remember(
+                com.orion.assistant.core.MemoryWriteRequest(
+                    domain = MemoryDomain.KNOWLEDGE, category = "science",
+                    subject = "Second", content = "Second record", nowEpochMillis = 2
+                )
+            ) as com.orion.assistant.core.MemoryWriteResult.Stored
+            val payloads = source.exportPortableRecords(setOf(MemoryDomain.KNOWLEDGE))
+
+            // An existing directory at the journal destination makes the single
+            // publication fail deterministically after all records were staged in RAM.
+            val blockedJournal = File(directory, "blocked.enc").apply { mkdirs() }
+            val destination = AndroidEncryptedOrionMemoryRepository(blockedJournal, null, null)
+            val result = destination.importPortableRecords(
+                payloads, setOf(MemoryDomain.KNOWLEDGE), explicitlyApproved = true
+            )
+            assertEquals("FAILED", result.status)
+            assertEquals(0L, destination.count())
+            assertTrue(destination.get(first.record.id) == null)
+            assertTrue(destination.get(second.record.id) == null)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun domainDeletionDoesNotEraseUnclassifiedLegacyFacts() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = File(context.cacheDir, "orion-legacy-memory-delete-test").apply {
