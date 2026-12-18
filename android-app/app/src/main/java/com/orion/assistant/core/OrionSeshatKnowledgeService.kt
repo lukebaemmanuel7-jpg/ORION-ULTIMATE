@@ -392,6 +392,16 @@ object OrionSeshatCapabilities {
     const val ACQUIRE_ID = "seshat.acquire"
     const val URGENT_ID = "seshat.urgent"
 
+    // Generic capability calls originate from the host/CORE, not an authenticated
+    // specialist task. Agent identity and routing must never come from model arguments.
+    private const val CORE_REQUESTER_AGENT_ID = "orion"
+
+    private fun requireCoreOwnedRouting(args: Map<String, String>) {
+        require("requester_agent_id" !in args && "recipients" !in args) {
+            "L'identité du demandeur et les destinataires sont déterminés par CORE."
+        }
+    }
+
     fun register(
         registry: OrionCapabilityRegistry,
         service: OrionSeshatKnowledgeService,
@@ -413,18 +423,14 @@ object OrionSeshatCapabilities {
                     requiredPermissions = permissions
                 )
             ) { args ->
-                val requester = required(args, "requester_agent_id")
-                val recipients = args["recipients"]?.split(",")
-                    ?.map { it.trim() }
-                    ?.filter { it.isNotEmpty() }
-                    ?.toSet() ?: setOf(requester)
+                requireCoreOwnedRouting(args)
                 val request = OrionKnowledgeRequest(
-                    requesterAgentId = requester,
+                    requesterAgentId = CORE_REQUESTER_AGENT_ID,
                     query = required(args, "query"),
                     domain = args["domain"]?.take(120) ?: "general",
                     need = args["need"]?.take(500) ?: "Demande de connaissance",
                     priority = priority(args["priority"]),
-                    recipients = recipients,
+                    recipients = setOf(CORE_REQUESTER_AGENT_ID),
                     maxResults = args["max_results"]?.toIntOrNull() ?: 5
                 )
                 encodeResult(service.acquire(request))
@@ -436,18 +442,14 @@ object OrionSeshatCapabilities {
                     requiredPermissions = permissions
                 )
             ) { args ->
-                val requester = required(args, "requester_agent_id")
-                val recipients = args["recipients"]?.split(",")
-                    ?.map { it.trim() }
-                    ?.filter { it.isNotEmpty() }
-                    ?.toSet() ?: setOf(requester)
+                requireCoreOwnedRouting(args)
                 val result = urgentRouter.request(
-                    requesterAgentId = requester,
+                    requesterAgentId = CORE_REQUESTER_AGENT_ID,
                     missionId = required(args, "mission_id"),
                     query = required(args, "query"),
                     domain = args["domain"]?.take(120) ?: "general",
                     reason = required(args, "reason"),
-                    recipients = recipients,
+                    recipients = setOf(CORE_REQUESTER_AGENT_ID),
                     critical = args["critical"]?.toBooleanStrictOrNull() ?: false,
                     maxResults = args["max_results"]?.toIntOrNull() ?: 5
                 )
