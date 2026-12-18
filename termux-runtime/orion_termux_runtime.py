@@ -1243,10 +1243,10 @@ class OrionTermuxRuntime:
             dossier_failed = True
 
         if failed_results or dossier_failed:
-            # Keep only failed source items where possible. If only the dossier
-            # failed, retain the complete source set so the dossier can be retried.
-            retry_results = failed_results if failed_results else results
-            self._pending_research_proposal = (query, retry_results, synthesis)
+            # Retain the original source set so a retry rebuilds the same dossier.
+            # Content-addressed imports and memory upserts make repeating completed
+            # source writes safe.
+            self._pending_research_proposal = (query, results, synthesis)
             return (
                 f"{saved} source(s) ont été archivées, mais une partie de la proposition "
                 "n'a pas pu être finalisée. Elle reste en attente et pourra être réessayée."
