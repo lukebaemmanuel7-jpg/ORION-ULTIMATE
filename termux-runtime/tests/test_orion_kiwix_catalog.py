@@ -1,0 +1,139 @@
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+
+from orion_knowledge_library import OrionKnowledgeLibrary
+from orion_kiwix_catalog import OrionKiwixCatalog
+
+
+class FakeResponse:
+    def __init__(self, body, status=200, headers=None):
+        self.body = body
+        self.status = status
+        self.headers = headers or {}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def read(self, size=-1):
+        if size < 0:
+            size = len(self.body)
+        chunk, self.body = self.body[:size], self.body[size:]
+        return chunk
+
+
+class FakeOpener:
+    def __init__(self, response):
+        self.response = response
+
+    def open(self, _request, timeout=20):
+        return self.response
+
+
+def make_manager(tmp_path):
+    library = OrionKnowledgeLibrary(tmp_path / "orion")
+    manager = OrionKiwixCatalog(library, allowed_hosts=("example.org",))
+    manager._validate_url = lambda _url: "example.org"
+    return manager
+
+
+def test_catalogue_parses_opds_metadata_and_zim_link(tmp_path, monkeypatch):
+    manager = make_manager(tmp_path)
+    feed = b"""<?xml version="1.0"?>
+    <feed xmlns="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/terms/">
+      <entry>
+        <id>urn:uuid:test</id><title>Encyclopedia</title>
+        <author><name>Editors</name></author><dc:language>eng</dc:language>
+        <summary>Offline reference</summary>
+        <link rel="http://opds-spec.org/acquisition/open-access"
+              type="application/x-zim" href="https://example.org/books/test.zim"
+              length="123456" hash="sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"/>
+      </entry>
+    </feed>"""
+    monkeypatch.setattr("urllib.request.build_opener", lambda *_args: FakeOpener(FakeResponse(feed)))
+    result = manager.catalogue("https://example.org/catalog")
+    assert result["count"] == 1
+    entry = result["entries"][0]
+    assert entry["title"] == "Encyclopedia"
+    assert entry["language"] == "eng"
+    assert entry["size_bytes"] == 123456
+    assert entry["sha256"] == "a" * 64
+    assert entry["download_url"] == "https://example.org/books/test.zim"
+
+
+def test_download_requires_explicit_approval_and_published_hash(tmp_path):
+    manager = make_manager(tmp_path)
+    entry = {"download_url": "https://example.org/book.zim", "title": "Book"}
+    with pytest.raises(PermissionError):
+        manager.download(entry, user_approved=False)
+    with pytest.raises(ValueError, match="SHA-256"):
+        manager.download(entry, user_approved=True)
+
+
+def test_download_resumes_partial_zim_and_verifies_digest(tmp_path, monkeypatch):
+    manager = make_manager(tmp_path)
+    payload = b"ZIM\\x04" + b"ORION-KIWIX-BOOK-CONTENT"
+    digest = hashlib.sha256(payload).hexdigest()
+    title = "Test Book"
+    stem = "Test-Book-" + digest[:12]
+    part = manager.books_dir / f"{stem}.zim.part"
+    meta = manager.books_dir / f"{stem}.resume.json"
+    split = 9
+    part.write_bytes(payload[:split])
+    meta.write_text(json.dumps({
+        "url": "https://example.org/book.zim",
+        "etag": '"v1"',
+        "expected_sha256": digest,
+    }))
+    response = FakeResponse(
+        payload[split:],
+        status=206,
+        headers={"Content-Range": f"bytes {split}-{len(payload)-1}/{len(payload)}", "ETag": '"v1"'},
+    )
+    monkeypatch.setattr("urllib.request.build_opener", lambda *_args: FakeOpener(response))
+    entry = {
+        "download_url": "https://example.org/book.zim",
+        "title": title,
+        "language": "eng",
+        "sha256": digest,
+        "size_bytes": len(payload),
+    }
+    result = manager.download(entry, user_approved=True)
+    assert result["verified"] is True
+    assert result["resumed"] is True
+    assert Path(result["local_path"]).read_bytes() == payload
+    assert not part.exists()
+    assert not meta.exists()
+
+
+def test_download_rejects_invalid_zim_signature(tmp_path, monkeypatch):
+    manager = make_manager(tmp_path)
+    payload = b"NOPE" + b"not a zim archive"
+    digest = hashlib.sha256(payload).hexdigest()
+    response = FakeResponse(payload, status=200, headers={})
+    monkeypatch.setattr("urllib.request.build_opener", lambda *_args: FakeOpener(response))
+    entry = {
+        "download_url": "https://example.org/book.zim",
+        "title": "Bad file",
+        "sha256": digest,
+        "size_bytes": len(payload),
+    }
+    with pytest.raises(ValueError, match="Signature ZIM"):
+        manager.download(entry, user_approved=True)
+
+
+def test_manifest_reports_only_existing_local_books(tmp_path, monkeypatch):
+    manager = make_manager(tmp_path)
+    manager._write_manifest({"schema": "ORION-KIWIX-V1", "books": [{
+        "title": "Missing", "local_path": str(manager.books_dir / "missing.zim"),
+        "verified": True, "sha256": "b" * 64,
+    }]})
+    status = manager.status()
+    assert status["registered"] == 1
+    assert status["verified"] == 1
+    assert status["books"][0]["offline_available"] is False
