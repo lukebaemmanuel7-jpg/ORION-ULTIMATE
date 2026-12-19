@@ -138,8 +138,16 @@ class OrionCore(
     }
 
     /** All optional tools are invoked through this CORE-owned permission gate. */
-    fun executeCapability(request: OrionCapabilityRequest): OrionCapabilityResult =
-        capabilityRegistry.execute(request)
+    fun executeCapability(request: OrionCapabilityRequest): OrionCapabilityResult {
+        publishActivity("⚙️", "Traitement", "Contrôle et exécution de la capacité « ${request.capabilityId} » via CORE.")
+        val result = capabilityRegistry.execute(request)
+        if (result.status == OrionCapabilityStatus.SUCCESS) {
+            publishActivity("✓", "Terminé", "La capacité « ${request.capabilityId} » a confirmé sa réussite.")
+        } else {
+            publishActivity("⚠️", "Action limitée", "La capacité « ${request.capabilityId} » n'a pas abouti : ${result.status}.")
+        }
+        return result
+    }
 
     fun availableCapabilities(): List<OrionCapabilityDescriptor> =
         capabilityRegistry.available()
@@ -155,13 +163,28 @@ class OrionCore(
         title: String,
         prompt: String
     ): Boolean {
+        publishActivity("⚙️", "Mise en file", "Soumission de la tâche spécialiste « ${title.take(80)} » au CORE.")
         val accepted = agentOrchestrator?.submit(id, teamId, agentId, title, prompt) ?: false
-        if (accepted) runCatching { onAgentTaskQueued() }
+        if (accepted) {
+            runCatching { onAgentTaskQueued() }
+            publishActivity("✓", "Tâche acceptée", "La tâche spécialiste a été acceptée par le coordinateur.")
+        } else {
+            publishActivity("⚠️", "Tâche refusée", "La tâche spécialiste n'a pas été admise.")
+        }
         return accepted
     }
 
     /** Execute at most one queued specialist task; invoke from a worker thread. */
-    fun executeNextAgentTask(): OrionAgentExecutionResult? = agentOrchestrator?.runNext()
+    fun executeNextAgentTask(): OrionAgentExecutionResult? {
+        publishActivity("⚙️", "Traitement", "Exécution d'une tâche spécialiste en attente.")
+        val result = agentOrchestrator?.runNext()
+        if (result == null) {
+            publishActivity("⏳", "En attente", "Aucune tâche spécialiste n'était disponible.")
+        } else {
+            publishActivity("✓", "Traitement terminé", "La tâche spécialiste a rendu son résultat au CORE.")
+        }
+        return result
+    }
 
     /** Queue a department/project lead mission that must be delegated to direct reports. */
     fun enqueueDelegatedAgentTask(
@@ -185,11 +208,24 @@ class OrionCore(
     fun orchestrate(
         originalRequest: String,
         plan: OrionAgentPlan
-    ): OrionMasterAgentResult? = masterAgent?.execute(
-        originalRequest = originalRequest,
-        plan = plan,
-        checkpointListener = missionJournal?.let { ::persistMissionCheckpoint }
-    )
+    ): OrionMasterAgentResult? {
+        publishActivity("⚙️", "Mission", "Exécution du plan ORION : ${plan.tasks.size} tâche(s) déclarée(s).")
+        val result = masterAgent?.execute(
+            originalRequest = originalRequest,
+            plan = plan,
+            checkpointListener = missionJournal?.let { ::persistMissionCheckpoint }
+        )
+        if (result != null) {
+            publishActivity(
+                if (result.success) "✓" else "⚠️",
+                if (result.success) "Mission terminée" else "Mission incomplète",
+                "Le CORE a reçu le résultat de la mission."
+            )
+        } else {
+            publishActivity("⚠️", "Mission indisponible", "Aucun orchestrateur de mission n'est connecté.")
+        }
+        return result
+    }
 
     /**
      * Execute an explicitly durable mission. Unlike conversational specialist
@@ -236,6 +272,7 @@ class OrionCore(
         if (activeMissionTokens.putIfAbsent(missionId, cancellationToken) != null) {
             return OrionMasterAgentResult(false, emptyMap(), emptyList(), "mission_already_active", missionId = missionId)
         }
+        publishActivity("⚙️", "Mission", "Démarrage de la mission durable « ${missionId.take(16)} ».")
         return try {
             configuredAgent.execute(
                 originalRequest = originalRequest,
@@ -245,6 +282,11 @@ class OrionCore(
                 checkpointListener = ::persistMissionCheckpoint
             ).also { execution ->
                 if (!execution.success) recordKnowledgeGapSignals(execution)
+                publishActivity(
+                    if (execution.success) "✓" else "⚠️",
+                    if (execution.success) "Mission terminée" else "Mission incomplète",
+                    "Le CORE a reçu le résultat de la mission durable."
+                )
             }
         } finally {
             activeMissionTokens.remove(missionId, cancellationToken)
@@ -259,6 +301,7 @@ class OrionCore(
     fun orchestrateRequest(originalRequest: String): OrionMasterAgentResult? {
         val configuredAgent = masterAgent ?: return null
         val plan = OrionAgentPlanBuilder.build(originalRequest)
+        publishActivity("⚙️", "Mission", "Préparation d'un plan de traitement ORION.")
         return configuredAgent.execute(
             originalRequest = originalRequest.trim(),
             plan = plan,
