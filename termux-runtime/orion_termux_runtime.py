@@ -12,6 +12,7 @@ import re
 import secrets
 from collections import OrderedDict
 from datetime import datetime, timezone
+from functools import wraps
 from pathlib import Path
 import urllib.error
 import urllib.request
@@ -207,6 +208,17 @@ class LocalQwenClient:
         return content.strip()[:self.max_response_chars]
 
 
+def _core_route(route_name: str, *, heavy: bool = True):
+    """Register an instance method as a CORE-owned route without changing its contract."""
+    def decorate(handler):
+        @wraps(handler)
+        def routed(self, *args, **kwargs):
+            return self.core.dispatch(route_name, *args, **kwargs)
+        routed.__orion_core_route__ = (route_name, bool(heavy), handler)
+        return routed
+    return decorate
+
+
 class OrionTermuxRuntime:
     def __init__(
         self,
@@ -374,6 +386,19 @@ class OrionTermuxRuntime:
         self._federation_authority_manifest_version = None
         self._federation_authority_manifest_sha256 = None
 
+    @_core_route("federation.revocation.configure", heavy=True)
+        # Register decorated service operations only after every dependency and
+        # security store has been initialized. Each public method dispatches
+        # through its corresponding bound implementation.
+        for candidate in vars(type(self)).values():
+            route_metadata = getattr(candidate, "__orion_core_route__", None)
+            if route_metadata is None:
+                continue
+            route_name, heavy, handler = route_metadata
+            self.core.register_route(
+                route_name, handler.__get__(self, type(self)), heavy=heavy
+            )
+
     def configure_federation_revocation_handler(
         self, *, registry, verify_issuer_authority, verify_signature,
         authenticate_request, ack_signer, ack_signer_device, now_seconds=None,
@@ -398,6 +423,7 @@ class OrionTermuxRuntime:
             self.federation_revocation_handler = handler
         return handler
 
+    @_core_route("federation.revocation.configure_local", heavy=True)
     def configure_federation_revocation_handler_with_local_identity(
         self, *, registry, verify_issuer_authority, verify_signature,
         authenticate_request, display_name="ORION Termux", now_seconds=None,
@@ -428,6 +454,7 @@ class OrionTermuxRuntime:
             publish=publish,
         )
 
+    @_core_route("federation.revocation.configure_signed", heavy=True)
     def configure_federation_revocation_handler_from_signed_manifest(
         self, *, registry, signed_manifest: bytes, verify_root_signature,
         verify_signature, authenticate_request, display_name="ORION Termux",
@@ -454,6 +481,7 @@ class OrionTermuxRuntime:
             now_seconds=now_seconds,
         )
 
+    @_core_route("federation.revocation.configure_persistent", heavy=True)
     def configure_federation_revocation_handler_from_persistent_manifest(
         self, *, registry, verify_signature, authenticate_request,
         root_fingerprint_sha256: str | None = None,
@@ -534,6 +562,7 @@ class OrionTermuxRuntime:
             self._federation_authority_manifest_sha256 = None
             raise
 
+    @_core_route("federation.authority_manifest.read", heavy=False)
     def federation_authority_manifest_bundle(self) -> dict:
         """Expose only the persisted signed manifest and public root to the authenticated local bridge."""
         import base64
@@ -555,6 +584,7 @@ class OrionTermuxRuntime:
             "signed_manifest_base64": base64.b64encode(signed_manifest).decode("ascii"),
         }
 
+    @_core_route("system.status", heavy=False)
     def status(self) -> dict:
         try:
             self.reminders.deliver_due()
@@ -974,6 +1004,7 @@ class OrionTermuxRuntime:
         self.memory.save_conversation_turn("user", user_text)
         self.memory.save_conversation_turn("assistant", assistant_text)
 
+    @_core_route("skills.catalog", heavy=False)
     def skill_catalog(self) -> list[dict]:
         """Return every built-in skill, including disabled/unavailable entries."""
         output = []
@@ -1255,9 +1286,11 @@ class OrionTermuxRuntime:
         )
         return not archived.get("duplicate", False)
 
+    @_core_route("knowledge.save_research_result", heavy=True)
     def save_research_result(self, result) -> bool:
         return self._archive_research_result(result)
 
+    @_core_route("knowledge.resolve_research_consent", heavy=True)
     def resolve_pending_research_consent(self, approved: bool) -> str:
         pending = self._pending_research_proposal
         self._pending_research_proposal = None
@@ -1303,6 +1336,7 @@ class OrionTermuxRuntime:
         except Exception:
             return profile
 
+    @_core_route("memory.enable_private", heavy=True)
     def enable_private_memory(self, explicitly_requested: bool) -> bool:
         """Enable personal-memory writes only after explicit request and keyring unlock."""
         if not explicitly_requested:
@@ -1637,9 +1671,11 @@ class OrionTermuxRuntime:
             text, source, target, allow_external_provider=allow_external_provider
         )
 
+    @_core_route("voice.microphone.enable", heavy=False)
     def enable_microphone(self, explicitly_requested: bool) -> None:
         self.voice.set_microphone_enabled(explicitly_requested)
 
+    @_core_route("voice.listen_once", heavy=True)
     def listen_once(self, *, language: str = "auto") -> str:
         # Preserve compatibility with older injected adapters for automatic locale.
         if language == "auto":
@@ -1648,9 +1684,11 @@ class OrionTermuxRuntime:
             raise ValueError("Langue de reconnaissance invalide.")
         return self.voice.listen_once(language=language)
 
+    @_core_route("voice.speak", heavy=True)
     def speak(self, text: str) -> bool:
         return self.voice.speak(str(text)[:2_000])
 
+    @_core_route("voice.speak_as_agent", heavy=True)
     def speak_as_agent(self, agent_id: str, text: str, *, language: str = "fr") -> bool:
         from orion_agents import ROLES
         if agent_id != "orion" and agent_id not in ROLES:
@@ -1662,6 +1700,7 @@ class OrionTermuxRuntime:
         return self.core.dispatch("automation.run_due")
 
 
+    @_core_route("sync.journal.unlock", heavy=True)
     def unlock_sync_journal(self, passphrase: str, *, initialize_if_missing: bool = False) -> int:
         """Unlock the encrypted local outbox; no network transfer is started."""
         if self._sync_store is not None:
@@ -1690,6 +1729,7 @@ class OrionTermuxRuntime:
         return keyring.active_key_version
 
 
+    @_core_route("sync.batch.prepare", heavy=True)
     def prepare_sync_batch(
         self, *, peer_device_id: str, peer_key_id: str, local_device_id: str,
         requested_domains: set[str], approved_domains: set[str],
@@ -1712,6 +1752,7 @@ class OrionTermuxRuntime:
             consent_expires_at=consent_expires_at, now=now, batch_index=batch_index,
         )
 
+    @_core_route("sync.batch.reconstruct", heavy=False)
     def reconstruct_sync_payload(self, entry_id: str) -> bytes:
         """Return a queued batch only if current source records still match its digest."""
         if self._sync_store is None:
@@ -1720,6 +1761,7 @@ class OrionTermuxRuntime:
         return reconstruct_pending_payload(self.memory, self._sync_store, entry_id)
 
 
+    @_core_route("sync.wire.build", heavy=True)
     def build_sync_wire_message(
         self, entry_id: str, *, sender_device, recipient_device_id: str,
         session_id: str, sequence: int, signer,
@@ -1736,6 +1778,7 @@ class OrionTermuxRuntime:
             session_id=session_id, sequence=sequence, signer=signer,
         )
 
+    @_core_route("sync.wire.verify", heavy=False)
     def verify_sync_wire_message(
         self, raw: bytes, *, expected_sender, local_device_id: str,
         verifier, replay_guard,
@@ -1752,6 +1795,7 @@ class OrionTermuxRuntime:
         )
 
 
+    @_core_route("sync.delivery.recover", heavy=True)
     def recover_interrupted_sync_deliveries(
         self, *, now: int, stale_after_seconds: int = 120, limit: int = 256,
     ) -> tuple[str, ...]:
@@ -1762,12 +1806,14 @@ class OrionTermuxRuntime:
             now=now, stale_after_seconds=stale_after_seconds, limit=limit,
         )
 
+    @_core_route("sync.batch.list_retryable", heavy=False)
     def list_retryable_sync_batches(self, *, now: int, limit: int = 256):
         """List pending/retryable batches eligible at this timestamp."""
         if self._sync_store is None:
             raise RuntimeError("Déverrouillez d'abord le journal de synchronisation.")
         return self._sync_store.list_retryable(now=now, limit=limit)
 
+    @_core_route("sync.batch.mark_in_flight", heavy=True)
     def mark_sync_batch_in_flight(self, entry_id: str, *, now: int) -> bool:
         if self._sync_store is None:
             raise RuntimeError("Déverrouillez d'abord le journal de synchronisation.")
@@ -1777,6 +1823,7 @@ class OrionTermuxRuntime:
             new_state=SyncState.IN_FLIGHT, now=now,
         )
 
+    @_core_route("sync.batch.mark_failed", heavy=True)
     def mark_sync_batch_failed(self, entry_id: str, *, error_code: str, now: int) -> bool:
         if self._sync_store is None:
             raise RuntimeError("Déverrouillez d'abord le journal de synchronisation.")
@@ -1786,6 +1833,7 @@ class OrionTermuxRuntime:
             new_state=SyncState.FAILED, now=now, error_code=error_code,
         )
 
+    @_core_route("sync.ack.accept", heavy=True)
     def accept_sync_ack(
         self, entry_id: str, raw_ack: bytes, *, expected_peer,
         local_device_id: str, verifier, replay_guard, now: int,
@@ -1822,6 +1870,7 @@ class OrionTermuxRuntime:
         )
 
 
+    @_core_route("sync.message.apply", heavy=True)
     def apply_verified_sync_message(self, message, *, explicitly_approved: bool):
         """Apply one cryptographically verified batch after explicit approval.
 
@@ -1834,6 +1883,7 @@ class OrionTermuxRuntime:
             self.memory, message, explicitly_approved=explicitly_approved,
         )
 
+    @_core_route("sync.inbox.unlock", heavy=True)
     def unlock_sync_inbox(self, *, capacity: int = 256):
         """Open the encrypted receive inbox using the already-unlocked sync keyring."""
         if self._sync_keyring is None:
@@ -1860,6 +1910,7 @@ class OrionTermuxRuntime:
         self._sync_replay_guard = replay_guard
         return len(inbox.list_pending(limit=min(capacity, 256)))
 
+    @_core_route("sync.inbox.receive_for_approval", heavy=True)
     def receive_sync_wire_for_approval(
         self, raw: bytes, *, expected_sender, verifier,
         local_device_id: str, replay_guard=None,
@@ -1882,11 +1933,13 @@ class OrionTermuxRuntime:
         )
         return receiver.receive(raw, expected_sender=expected_sender)
 
+    @_core_route("sync.inbox.list_pending", heavy=False)
     def list_pending_sync_approvals(self, *, limit: int = 100):
         if getattr(self, "_sync_inbox", None) is None:
             raise RuntimeError("Déverrouillez d'abord la boîte de réception.")
         return self._sync_inbox.list_pending(limit=limit)
 
+    @_core_route("sync.inbox.approve_apply", heavy=True)
     def approve_pending_sync_and_apply(
         self, pending_id: str, *, expected_sender, verifier, local_device_id: str,
         explicitly_approved: bool,
@@ -1954,6 +2007,7 @@ class OrionTermuxRuntime:
             pass
         return result
 
+    @_core_route("sync.inbox.resolve_keep_local", heavy=True)
     def resolve_pending_sync_conflict_keep_local(
         self, pending_id: str, *, explicitly_confirmed: bool,
     ) -> bool:
@@ -1964,6 +2018,7 @@ class OrionTermuxRuntime:
             pending_id, explicitly_confirmed=explicitly_confirmed,
         )
 
+    @_core_route("sync.inbox.mark_applied", heavy=True)
     def mark_sync_inbox_applied(self, pending_id: str, *, explicitly_approved: bool):
         """Reserved for the approval orchestrator after a verified import succeeds."""
         if getattr(self, "_sync_inbox", None) is None:
@@ -1972,6 +2027,7 @@ class OrionTermuxRuntime:
             pending_id, state="APPLIED", explicitly_approved=explicitly_approved,
         )
 
+    @_core_route("sync.inbox.reject", heavy=True)
     def reject_pending_sync_approval(self, pending_id: str, *, explicitly_approved: bool):
         if explicitly_approved is not True:
             raise PermissionError("Le rejet doit être une action explicite.")
@@ -1979,6 +2035,7 @@ class OrionTermuxRuntime:
             raise RuntimeError("Déverrouillez d'abord la boîte de réception.")
         return self._sync_inbox.mark(pending_id, state="REJECTED")
 
+    @_core_route("sync.inbox.lock", heavy=True)
     def lock_sync_inbox(self) -> None:
         inbox = getattr(self, "_sync_inbox", None)
         replay_guard = getattr(self, "_sync_replay_guard", None)
@@ -1991,11 +2048,13 @@ class OrionTermuxRuntime:
             if replay_guard is not None:
                 replay_guard.close()
 
+    @_core_route("sync.key.rotate", heavy=True)
     def rotate_sync_key(self) -> int:
         if self._sync_keyring is None:
             raise RuntimeError("Déverrouillez d'abord le journal de synchronisation.")
         return self._sync_keyring.rotate()
 
+    @_core_route("sync.journal.lock", heavy=True)
     def lock_sync_journal(self) -> None:
         failure = None
         try:
@@ -2026,6 +2085,7 @@ class OrionTermuxRuntime:
         finally:
             self.skills.cancel()
 
+    @_core_route("sync.https.server.create", heavy=True)
     def create_sync_https_server(
         self, host: str, port: int, *, ssl_context, receive_handler,
         allow_lan: bool = False,
@@ -2041,6 +2101,7 @@ class OrionTermuxRuntime:
             receive_handler=receive_handler, allow_lan=allow_lan,
         )
 
+    @_core_route("sync.https.server.create_authenticated", heavy=True)
     def create_authenticated_sync_https_server(
         self, host: str, port: int, *, ssl_context,
         local_device, signer, verifier, replay_guard,
@@ -2071,6 +2132,7 @@ class OrionTermuxRuntime:
             receive_handler=handler, allow_lan=allow_lan,
         )
 
+    @_core_route("sync.https.send_wire", heavy=True)
     def send_sync_wire_https(
         self, url: str, wire_message: bytes, *, ssl_context, timeout: float = 10.0,
     ) -> bytes:
@@ -2080,6 +2142,7 @@ class OrionTermuxRuntime:
             url, wire_message, ssl_context=ssl_context, timeout=timeout,
         )
 
+    @_core_route("sync.https.deliver_batch", heavy=True)
     def deliver_sync_batch_https(
         self, entry_id: str, *, endpoint: str, ssl_context,
         sender_device, expected_peer, local_device_id: str,
