@@ -750,7 +750,7 @@ class OrionTermuxRuntime:
         if calculation is not None:
             response = f"{calculation['expression']} = {calculation['result']}."
             try:
-                self.core.dispatch("memory.remember_calculation", 
+                self.core.dispatch("memory.remember_calculation",
                     calculation["expression"], calculation["result"],
                     method=calculation["method"],
                 )
@@ -763,7 +763,7 @@ class OrionTermuxRuntime:
                     f"Méthode : {calculation['method']}\n"
                     "Statut : calcul déterministe local et vérifiable."
                 )
-                self.core.dispatch("knowledge.archive_bytes", 
+                self.core.dispatch("knowledge.archive_bytes",
                     "calcul-" + hashlib.sha256(calculation_text.encode("utf-8")).hexdigest()[:16] + ".txt",
                     calculation_text.encode("utf-8"),
                     category="calculations",
@@ -819,7 +819,7 @@ class OrionTermuxRuntime:
 
         memory_warning = ""
         try:
-            memories = self.core.dispatch("memory.search", 
+            memories = self.core.dispatch("memory.search",
                 request,
                 limit=budget["memory_items"],
                 include_personal=self.memory.personal_memory_enabled,
@@ -1036,7 +1036,7 @@ class OrionTermuxRuntime:
             # Offline compensation: consult the local KNOWLEDGE/DOCUMENT corpus
             # before asking the small local model to formulate anything.
             try:
-                local_records = self.core.dispatch("memory.search", 
+                local_records = self.core.dispatch("memory.search",
                     response.query, limit=3, allowed_domains=("KNOWLEDGE", "DOCUMENT")
                 )
             except Exception:
@@ -1164,7 +1164,7 @@ class OrionTermuxRuntime:
                 continue
             try:
                 already_in_library = self.knowledge_library.has_research_fingerprint(fingerprint)
-                already_in_memory = bool(self.core.dispatch("memory.search", 
+                already_in_memory = bool(self.core.dispatch("memory.search",
                     fingerprint, limit=1, allowed_domains=("KNOWLEDGE",)
                 ))
             except Exception:
@@ -1203,7 +1203,7 @@ class OrionTermuxRuntime:
             f"Collecté : {getattr(result, 'collected_at', 0)}\nPertinence : {getattr(result, 'relevance', 0)}\n"
             f"Empreinte : {fingerprint}"
         )
-        archived = self.core.dispatch("knowledge.archive_bytes", 
+        archived = self.core.dispatch("knowledge.archive_bytes",
             "research-" + fingerprint[:16] + ".md", note.encode("utf-8"),
             category="research", provenance="user_approved_web_research",
         )
@@ -1242,7 +1242,7 @@ class OrionTermuxRuntime:
                 str(getattr(item, "fingerprint", "")) for item in results
             )).encode("utf-8")
         ).hexdigest()
-        archived = self.core.dispatch("knowledge.archive_bytes", 
+        archived = self.core.dispatch("knowledge.archive_bytes",
             "dossier-" + digest[:16] + ".md", dossier.encode("utf-8"),
             category="research", provenance="user_approved_web_research_dossier",
         )
@@ -1329,7 +1329,7 @@ class OrionTermuxRuntime:
             raise PermissionError("La mémoire personnelle PRIVATE n'est pas activée.")
         if self.memory_cipher is None or not getattr(self.memory_cipher, "unlocked", False):
             raise PermissionError("Déverrouillez le chiffrement PRIVATE avant la consultation.")
-        return self.core.dispatch("memory.search", 
+        return self.core.dispatch("memory.search",
             query, limit=limit, allowed_domains=("PERSONAL",), include_personal=True
         )
 
@@ -1389,7 +1389,7 @@ class OrionTermuxRuntime:
             f"Titre : {str(title)[:300]}\nSource : {str(source)[:1000]}\n\n"
             + str(content)[:10_000]
         )
-        self.core.dispatch("knowledge.archive_bytes", 
+        self.core.dispatch("knowledge.archive_bytes",
             "note-" + hashlib.sha256(note.encode("utf-8")).hexdigest()[:16] + ".md",
             note.encode("utf-8"), category=category, provenance=source,
         )
@@ -1564,7 +1564,7 @@ class OrionTermuxRuntime:
         # consent to persist every extracted fragment in personal/runtime memory.
         # Extracted chunks remain available in this bounded session result; only
         # save_document_chunks() may persist fragments explicitly selected by the user.
-        self.core.dispatch("knowledge.archive_bytes", 
+        self.core.dispatch("knowledge.archive_bytes",
             name, data, category="documents", provenance="explicit_document_import"
         )
         self._last_document = result
