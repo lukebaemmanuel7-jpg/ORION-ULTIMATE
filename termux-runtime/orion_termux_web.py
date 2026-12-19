@@ -93,7 +93,7 @@ async function searchKiwix(){
   const params=new URLSearchParams();if(query)params.set('q',query);
   const r=await fetch('/api/kiwix/catalogue?'+params.toString(),{cache:'no-store'});
   const data=await r.json();if(!r.ok)throw Error(data.error||'Catalogue indisponible');
-  kiwixEntries=data.entries||[];const statusResponse=await fetch('/api/kiwix/status',{cache:'no-store'});const localStatus=await statusResponse.json();const localBooks=new Map((localStatus.books||[]).filter(item=>item.offline_available).map(item=>[item.sha256,item]));$('kiwix-status').textContent=kiwixEntries.length+' ressource(s) trouvée(s). Chaque acquisition exige une confirmation et une empreinte SHA-256 publiée.';
+  kiwixEntries=data.entries||[];const statusResponse=await fetch('/api/kiwix/status',{cache:'no-store'});const localStatus=await statusResponse.json();const localBooks=new Map((localStatus.books||[]).filter(item=>item.offline_available).map(item=>[item.sha256,item]));$('kiwix-status').textContent=kiwixEntries.length+' ressource(s) trouvée(s). Le SHA-256 est lu dans le catalogue ou les métadonnées officielles avant l’acquisition.';
   for(const entry of kiwixEntries){
    const row=document.createElement('div');row.className='skillrow';
    const title=document.createElement('div');title.className='skillname';title.textContent=entry.title||'Livre sans titre';
@@ -101,15 +101,24 @@ async function searchKiwix(){
    const size=entry.size_bytes==null?'Taille inconnue':(entry.size_bytes/1073741824).toFixed(2)+' Gio';
    meta.textContent=(entry.language||'Langue inconnue')+' · '+(entry.author||'Auteur inconnu')+' · '+size;
    const description=document.createElement('div');description.className='docstatus';description.textContent=(entry.description||'Aucune description fournie.').slice(0,360);
-   const button=document.createElement('button');button.type='button';button.textContent=entry.sha256?'TÉLÉCHARGER':'EMPREINTE ABSENTE';
-   const localBook=localBooks.get(entry.sha256);if(localBook){button.textContent='DÉJÀ ARCHIVÉ';button.disabled=true}else{button.disabled=!entry.sha256}
+   const button=document.createElement('button');button.type='button';button.textContent=entry.sha256?'TÉLÉCHARGER':'TÉLÉCHARGER · SHA À RÉCUPÉRER';
+   const localBook=localBooks.get(entry.sha256);if(localBook){button.textContent='DÉJÀ ARCHIVÉ';button.disabled=true}else{button.disabled=false}
    button.addEventListener('click',async()=>{
     const approval='Télécharger « '+(entry.title||'Livre Kiwix')+' » ?\nLangue : '+(entry.language||'inconnue')+'\nTaille : '+size+'\nLe téléchargement sera repris si possible et rejeté si le SHA-256 ou la signature ZIM ne correspondent pas.';
     if(!confirm(approval))return;
     button.disabled=true;$('kiwix-status').textContent='Téléchargement et vérification de « '+(entry.title||'Livre Kiwix')+' »…';
     try{
-     const response=await fetch('/api/kiwix/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({entry,confirm:true})});
-     const result=await response.json();if(!response.ok)throw Error(result.error||'Téléchargement refusé');
+     const downloadPayload={entry,confirm:true};if(entry.size_bytes!=null)downloadPayload.confirmed_size_bytes=entry.size_bytes;
+     let response=await fetch('/api/kiwix/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(downloadPayload)});
+     let result=await response.json();
+     if(response.status===409&&result.confirmation_required){
+      const actualSize=Number(result.size_bytes),actualLabel=(actualSize/1073741824).toFixed(2)+' Gio';
+      if(!confirm('La taille vérifiée de cette archive est de '+actualLabel+'. Confirmer le téléchargement ?'))throw Error('Téléchargement annulé après affichage de la taille exacte.');
+      downloadPayload.confirmed_size_bytes=actualSize;
+      response=await fetch('/api/kiwix/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(downloadPayload)});
+      result=await response.json();
+     }
+     if(!response.ok)throw Error(result.error||result.message||'Téléchargement refusé');
      $('kiwix-status').textContent='Archive vérifiée et enregistrée : '+result.title+' · '+result.size_bytes+' octets · SHA-256 '+result.sha256;
      button.textContent='ENREGISTRÉ · VÉRIFIÉ';
      row.append(createKiwixOpenButton(result.sha256));
