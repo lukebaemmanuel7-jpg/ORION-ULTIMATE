@@ -107,6 +107,9 @@ async function searchKiwix(){
      const result=await response.json();if(!response.ok)throw Error(result.error||'Téléchargement refusé');
      $('kiwix-status').textContent='Archive vérifiée et enregistrée : '+result.title+' · '+result.size_bytes+' octets · SHA-256 '+result.sha256;
      button.textContent='ENREGISTRÉ · VÉRIFIÉ';
+     const openButton=document.createElement('button');openButton.type='button';openButton.textContent='OUVRIR HORS LIGNE';
+     openButton.addEventListener('click',async()=>{openButton.disabled=true;$('kiwix-status').textContent='Démarrage du lecteur local Kiwix…';try{const opened=await fetch('/api/kiwix/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sha256:result.sha256,confirm:true})});const reader=await opened.json();if(!opened.ok)throw Error(reader.error||'Lecteur indisponible');window.location.assign(reader.url)}catch(error){$('kiwix-status').textContent='Lecture locale indisponible : '+String(error.message||'erreur');openButton.disabled=false}});
+     row.append(openButton);
     }catch(error){$('kiwix-status').textContent='Acquisition non terminée : '+String(error.message||'erreur');button.disabled=false}
    });
    row.append(title,meta,description,button);root.append(row);
@@ -415,7 +418,7 @@ class OrionWebConsole:
                         "format": result.format, "language": result.language.value,
                         "warnings": list(result.warnings)[:8], "chunks": chunks,
                     })
-                if self.path in ("/api/voice/enable", "/api/voice/listen", "/api/voice/speak", "/api/skills/grant", "/api/skills/revoke", "/api/skills/enable", "/api/skills/disable", "/api/automations/create", "/api/automations/enable", "/api/automations/disable", "/api/automations/delete", "/api/automations/run", "/api/memory/recover", "/api/document/save", "/api/agents/mission", "/api/kiwix/download"):
+                if self.path in ("/api/voice/enable", "/api/voice/listen", "/api/voice/speak", "/api/skills/grant", "/api/skills/revoke", "/api/skills/enable", "/api/skills/disable", "/api/automations/create", "/api/automations/enable", "/api/automations/disable", "/api/automations/delete", "/api/automations/run", "/api/memory/recover", "/api/document/save", "/api/agents/mission", "/api/kiwix/download", "/api/kiwix/open"):
                     if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
                         return self._json(415, {"error": "JSON requis."})
                     try:
@@ -445,6 +448,23 @@ class OrionWebConsole:
                             return self._json(400, {"error": str(error)[:240]})
                         except Exception:
                             return self._json(503, {"error": "Acquisition Kiwix indisponible."})
+                    if self.path == "/api/kiwix/open":
+                        if payload.get("confirm") is not True:
+                            return self._json(400, {"error": "Confirmation explicite requise pour ouvrir le lecteur local."})
+                        digest = payload.get("sha256")
+                        if not isinstance(digest, str) or len(digest) != 64:
+                            return self._json(400, {"error": "Empreinte SHA-256 invalide."})
+                        try:
+                            result = owner.runtime.core.dispatch("knowledge.kiwix.open", digest)
+                            return self._json(200, result)
+                        except FileNotFoundError as error:
+                            return self._json(503, {"error": str(error)[:240]})
+                        except PermissionError as error:
+                            return self._json(403, {"error": str(error)[:240]})
+                        except (ValueError, OSError) as error:
+                            return self._json(400, {"error": str(error)[:240]})
+                        except Exception:
+                            return self._json(503, {"error": "Lecteur Kiwix indisponible."})
                     if self.path == "/api/agents/mission":
                         mission = payload.get("mission")
                         all_teams = payload.get("all_teams", False)
