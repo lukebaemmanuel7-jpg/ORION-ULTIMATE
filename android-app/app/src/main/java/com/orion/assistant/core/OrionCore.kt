@@ -142,9 +142,9 @@ class OrionCore(
         publishActivity("⚙️", "Traitement", "Contrôle et exécution de la capacité « ${request.capabilityId.take(64)} » via CORE.")
         val result = capabilityRegistry.execute(request)
         if (result.status == OrionCapabilityStatus.SUCCESS) {
-            publishActivity("✓", "Terminé", "La capacité « ${request.capabilityId} » a confirmé sa réussite.")
+            publishActivity("✓", "Terminé", "La capacité « ${request.capabilityId.take(64)} » a confirmé sa réussite.")
         } else {
-            publishActivity("⚠️", "Action limitée", "La capacité « ${request.capabilityId} » n'a pas abouti : ${result.status}.")
+            publishActivity("⚠️", "Action limitée", "La capacité « ${request.capabilityId.take(64)} » n'a pas abouti : ${result.status}.")
         }
         return result
     }
