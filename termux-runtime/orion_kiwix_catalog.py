@@ -20,7 +20,7 @@ from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler
 
-from orion_knowledge_library import MAX_KNOWLEDGE_FILE_BYTES, OrionKnowledgeLibrary
+from orion_knowledge_library import OrionKnowledgeLibrary
 
 ATOM = "{http://www.w3.org/2005/Atom}"
 DC = "{http://purl.org/dc/terms/}"
@@ -239,7 +239,11 @@ class OrionKiwixCatalog:
                 previous = json.loads(meta_path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 previous = {}
-        offset = part_path.stat().st_size if part_path.is_file() and previous.get("url") == url else 0
+        offset = part_path.stat().st_size if (
+            part_path.is_file()
+            and previous.get("url") == url
+            and previous.get("expected_sha256") == expected
+        ) else 0
         if offset > int(max_bytes):
             part_path.unlink(missing_ok=True)
             offset = 0
@@ -284,6 +288,9 @@ class OrionKiwixCatalog:
                     os.fsync(output.fileno())
             except Exception:
                 raise
+        actual_size = part_path.stat().st_size
+        if actual_size > int(max_bytes) or (declared_size is not None and actual_size != int(declared_size)):
+            raise ValueError("Taille finale différente de la taille annoncée ou limite dépassée.")
         digest = self._file_sha256(part_path)
         if digest != expected:
             raise ValueError("Empreinte SHA-256 incorrecte : fichier conservé en .part pour diagnostic/reprise.")
