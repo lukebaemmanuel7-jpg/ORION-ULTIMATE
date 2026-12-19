@@ -497,8 +497,13 @@ class OrionKiwixCatalog:
                         if any(term.casefold() in searchable for term in terms.get(subject, (subject,)))]
             if not subjects:
                 continue
+            description = str(entry.get("description") or "").strip()
+            author = str(entry.get("author") or "").strip()
             score = 100 * len(subjects) + 5 * lang_score.get(language, 0)
             score += 12 if size <= 128 * 1024 * 1024 else (6 if size <= 512 * 1024 * 1024 else 0)
+            score += 8 if len(description) >= 120 else (3 if description else 0)
+            score += 4 if author else 0
+            score += 2 if len(title.split()) >= 3 else 0
             candidates.append((score, size, entry, subjects))
         candidates.sort(key=lambda row: (-row[0], row[1], str(row[2].get("title", "")).casefold()))
         selected, covered_now = [], set(covered)
@@ -572,9 +577,21 @@ class OrionKiwixCatalog:
                 path = Path(item.get("local_path", ""))
                 available = path.is_file() and not path.is_symlink()
                 books.append({**item, "offline_available": available})
+            used_bytes = sum(
+                int(item.get("size_bytes", 0) or 0)
+                for item in books if item.get("verified") is True
+            )
+            subjects_covered = sorted({
+                subject for item in books if item.get("verified") is True and item.get("offline_available") is True
+                for subject in item.get("subjects", []) if isinstance(subject, str)
+            })
             return {
                 "available": True, "registered": len(books),
                 "verified": sum(1 for item in books if item.get("verified")),
+                "used_bytes": used_bytes,
+                "automatic_storage_budget_bytes": AUTO_KIWIX_STORAGE_BYTES,
+                "automatic_storage_remaining_bytes": max(0, AUTO_KIWIX_STORAGE_BYTES - used_bytes),
+                "subjects_covered": subjects_covered,
                 "books": books, "reader": self.reader_status(),
             }
         except Exception:
@@ -608,6 +625,8 @@ class UnavailableKiwixCatalog:
 
     def status(self):
         return {
-            "available": False, "registered": 0, "verified": 0,
-            "books": [], "reader": self.reader_status(), "error": self.reason,
+            "available": False, "registered": 0, "verified": 0, "used_bytes": 0,
+            "automatic_storage_budget_bytes": AUTO_KIWIX_STORAGE_BYTES,
+            "automatic_storage_remaining_bytes": AUTO_KIWIX_STORAGE_BYTES,
+            "subjects_covered": [], "books": [], "reader": self.reader_status(), "error": self.reason,
         }
