@@ -73,25 +73,33 @@ class HeavyTaskCoordinator:
                     self._batch_deadline = monotonic()
                 self._condition.notify_all()
 
-                while True:
-                    if self._owner_thread is None:
-                        deadline = self._batch_deadline or monotonic()
-                        if len(self._queue) >= 2 or monotonic() >= deadline:
-                            selected = min(
-                                self._queue,
-                                key=lambda item: (item["priority"], item["sequence"]),
-                            )
-                            if selected is ticket:
-                                self._queue.remove(ticket)
-                                self._owner_thread = thread_id
-                                self._depth = 1
-                                self._active_task = name
-                                self._batch_deadline = None
-                                break
-                    timeout = None
-                    if self._owner_thread is None and self._batch_deadline is not None:
-                        timeout = max(0.0, self._batch_deadline - monotonic())
-                    self._condition.wait(timeout=timeout)
+                try:
+                    while True:
+                        if self._owner_thread is None:
+                            deadline = self._batch_deadline or monotonic()
+                            if len(self._queue) >= 2 or monotonic() >= deadline:
+                                selected = min(
+                                    self._queue,
+                                    key=lambda item: (item["priority"], item["sequence"]),
+                                )
+                                if selected is ticket:
+                                    self._queue.remove(ticket)
+                                    self._owner_thread = thread_id
+                                    self._depth = 1
+                                    self._active_task = name
+                                    self._batch_deadline = None
+                                    break
+                        timeout = None
+                        if self._owner_thread is None and self._batch_deadline is not None:
+                            timeout = max(0.0, self._batch_deadline - monotonic())
+                        self._condition.wait(timeout=timeout)
+                except BaseException:
+                    if ticket in self._queue:
+                        self._queue.remove(ticket)
+                        if not self._queue:
+                            self._batch_deadline = None
+                        self._condition.notify_all()
+                    raise
 
         try:
             yield
