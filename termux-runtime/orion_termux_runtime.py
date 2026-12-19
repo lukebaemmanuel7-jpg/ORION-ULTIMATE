@@ -268,24 +268,63 @@ class OrionTermuxRuntime:
         self.research = WebResearchOrchestrator(
             WebResearchService(provider, max_results=5), memory_service=self.memory
         )
+
+        # CORE owns the route table. Services retain domain validation,
+        # authorization, consent and persistence responsibilities.
+        self.core.register_route("calculation.evaluate", calculate_simple, heavy=False)
+        self.core.register_route("memory.search", self.memory.search_context, heavy=False)
+        self.core.register_route("memory.remember_calculation", self.memory.remember_calculation, heavy=True)
+        self.core.register_route("knowledge.archive_bytes", self.knowledge_library.import_knowledge_bytes, heavy=True)
+        self.core.register_route("web.search", self.research.search, heavy=True)
+        self.core.register_route("web.research", self._answer_web_research_impl, heavy=True)
+        self.core.register_route("translation.translate", self._translate_impl, heavy=True)
+        self.core.register_route("document.archive_private", self._archive_private_document_impl, heavy=True)
+        self.core.register_route("document.read_private", self._read_private_document_impl, heavy=True)
+        self.core.register_route("document.export_private", self._export_private_encrypted_impl, heavy=True)
+        self.core.register_route("document.reindex", self._reindex_knowledge_library_impl, heavy=True)
+        self.core.register_route("document.import_export", self._import_knowledge_export_impl, heavy=True)
+        self.core.register_route("document.archive_file", self._archive_knowledge_file_impl, heavy=True)
+        self.core.register_route("document.import_file", self._import_document_impl, heavy=True)
+        self.core.register_route("document.import_bytes", self._import_document_bytes_impl, heavy=True)
+        self.core.register_route("document.save_chunks", self._save_document_chunks_impl, heavy=True)
+        self.core.register_route("memory.save_private_fact", self._save_private_fact_impl, heavy=True)
+        self.core.register_route("memory.search_private", self._search_private_memory_impl, heavy=False)
+        self.core.register_route("memory.save_profile", self._save_communication_preferences_impl, heavy=True)
+        self.core.register_route("memory.save_knowledge_note", self._save_knowledge_note_impl, heavy=True)
+        self.core.register_route("memory.conversation.save", self._save_turns_impl, heavy=True)
+        self.core.register_route("knowledge.archive_research_result", self._archive_research_result_impl, heavy=True)
+        self.core.register_route("knowledge.archive_research_dossier", self._archive_research_dossier_impl, heavy=True)
+
         from orion_termux_skill_handlers import build_default_skill_handlers, default_skill_permission
         handlers = build_default_skill_handlers(self)
         if skill_handlers is not None:
             handlers.update(skill_handlers)
+        for capability, handler in tuple(handlers.items()):
+            route_name = "skill." + capability.value
+            self.core.register_route(route_name, handler, heavy=True)
+            handlers[capability] = (
+                lambda arguments, _route=route_name:
+                self.core.dispatch(_route, dict(arguments))
+            )
         self.skills = OrionTermuxSkillsRuntime(
             self.data_root / "data",
             handlers=handlers,
             permission_check=permission_check or (lambda capability: default_skill_permission(self, capability)),
         )
+        self.core.register_route("automation.run_due", self.skills.run_due_automations, heavy=True)
         if memory_cipher is not None and getattr(memory_cipher, "unlocked", False):
             try:
                 from orion_agents import OrionAgentSwarm
                 self.agent_swarm = OrionAgentSwarm(
                     self.model, self.data_root, memory_cipher,
-                    memory_context=lambda query: self.memory.search_context(
-                        query, limit=3, allowed_domains=("KNOWLEDGE", "DOCUMENT", "TASK")
+                    memory_context=lambda query: self.core.dispatch(
+                        "memory.search", query, limit=3,
+                        allowed_domains=("KNOWLEDGE", "DOCUMENT", "TASK")
                     ),
                     skill_executor=self._execute_agent_skill,
+                )
+                self.core.register_route(
+                    "agents.mission", self.agent_swarm.run_mission, heavy=True
                 )
             except Exception as exc:
                 self.agent_swarm_error = type(exc).__name__
@@ -608,6 +647,7 @@ class OrionTermuxRuntime:
             "reminders_active": active_reminders,
             "reminders_due": due_reminders,
             "agents": agent_status,
+            "core": self.core.status(),
         }
 
     def run_agent_mission(self, prompt: str, team_ids=None) -> dict:
@@ -615,7 +655,7 @@ class OrionTermuxRuntime:
             if self.agent_swarm_error:
                 raise RuntimeError("Initialisation du système multi-agents indisponible: " + self.agent_swarm_error)
             raise PermissionError("Déverrouillez le chiffrement mémoire pour activer les missions multi-agents.")
-        return self.agent_swarm.run_mission(prompt, team_ids=team_ids)
+        return self.core.dispatch("agents.mission", prompt, team_ids=team_ids)
 
     def _execute_agent_skill(self, skill_id: str, arguments: Mapping[str, str]) -> dict:
         from orion_agents import OrionAgentSwarm
@@ -675,11 +715,11 @@ class OrionTermuxRuntime:
         budget = reasoning_budget(analysis)
 
         # Simple arithmetic is deterministic and local; do not spend network or Qwen.
-        calculation = calculate_simple(request)
+        calculation = self.core.dispatch("calculation.evaluate", request)
         if calculation is not None:
             response = f"{calculation['expression']} = {calculation['result']}."
             try:
-                self.memory.remember_calculation(
+                self.core.dispatch("memory.remember_calculation", 
                     calculation["expression"], calculation["result"],
                     method=calculation["method"],
                 )
@@ -692,7 +732,7 @@ class OrionTermuxRuntime:
                     f"Méthode : {calculation['method']}\n"
                     "Statut : calcul déterministe local et vérifiable."
                 )
-                self.knowledge_library.import_knowledge_bytes(
+                self.core.dispatch("knowledge.archive_bytes", 
                     "calcul-" + hashlib.sha256(calculation_text.encode("utf-8")).hexdigest()[:16] + ".txt",
                     calculation_text.encode("utf-8"),
                     category="calculations",
@@ -761,7 +801,7 @@ class OrionTermuxRuntime:
 
         memory_warning = ""
         try:
-            memories = self.memory.search_context(
+            memories = self.core.dispatch("memory.search", 
                 request,
                 limit=budget["memory_items"],
                 include_personal=self.memory.personal_memory_enabled,
@@ -895,6 +935,11 @@ class OrionTermuxRuntime:
         return response
 
     def _save_turns(self, user_text: str, assistant_text: str, requested: bool | None) -> None:
+        return self.core.dispatch(
+            "memory.conversation.save", user_text, assistant_text, requested
+        )
+
+    def _save_turns_impl(self, user_text: str, assistant_text: str, requested: bool | None) -> None:
         enabled = self.conversation_history_enabled if requested is None else bool(requested)
         if not enabled:
             return
@@ -951,9 +996,16 @@ class OrionTermuxRuntime:
         } for record in records]
 
     def search_web(self, query: str, *, selected_fingerprints=()):
-        return self.research.search(query, selected_fingerprints=selected_fingerprints)
+        return self.core.dispatch(
+            "web.search", query, selected_fingerprints=selected_fingerprints
+        )
 
     def answer_web_research(self, query: str, *, offline_analysis=None) -> str:
+        return self.core.dispatch(
+            "web.research", query, offline_analysis=offline_analysis
+        )
+
+    def _answer_web_research_impl(self, query: str, *, offline_analysis=None) -> str:
         """CORE filters a small evidence set before Qwen performs the final review."""
         # A new search supersedes any unanswered save proposal from the previous one.
         self._pending_research_proposal = None
@@ -963,7 +1015,7 @@ class OrionTermuxRuntime:
             # Offline compensation: consult the local KNOWLEDGE/DOCUMENT corpus
             # before asking the small local model to formulate anything.
             try:
-                local_records = self.memory.search_context(
+                local_records = self.core.dispatch("memory.search", 
                     response.query, limit=3, allowed_domains=("KNOWLEDGE", "DOCUMENT")
                 )
             except Exception:
@@ -1091,7 +1143,7 @@ class OrionTermuxRuntime:
                 continue
             try:
                 already_in_library = self.knowledge_library.has_research_fingerprint(fingerprint)
-                already_in_memory = bool(self.memory.search_context(
+                already_in_memory = bool(self.core.dispatch("memory.search", 
                     fingerprint, limit=1, allowed_domains=("KNOWLEDGE",)
                 ))
             except Exception:
@@ -1111,6 +1163,9 @@ class OrionTermuxRuntime:
         return answer_text
 
     def _archive_research_result(self, result) -> bool:
+        return self.core.dispatch("knowledge.archive_research_result", result)
+
+    def _archive_research_result_impl(self, result) -> bool:
         fingerprint = str(getattr(result, "fingerprint", ""))
         if not re.fullmatch(r"[a-f0-9]{64}", fingerprint):
             return False
@@ -1127,7 +1182,7 @@ class OrionTermuxRuntime:
             f"Collecté : {getattr(result, 'collected_at', 0)}\nPertinence : {getattr(result, 'relevance', 0)}\n"
             f"Empreinte : {fingerprint}"
         )
-        archived = self.knowledge_library.import_knowledge_bytes(
+        archived = self.core.dispatch("knowledge.archive_bytes", 
             "research-" + fingerprint[:16] + ".md", note.encode("utf-8"),
             category="research", provenance="user_approved_web_research",
         )
@@ -1135,6 +1190,11 @@ class OrionTermuxRuntime:
         return bool(remembered or not archived.get("duplicate", False))
 
     def _archive_research_dossier(self, query: str, synthesis: str, results) -> bool:
+        return self.core.dispatch(
+            "knowledge.archive_research_dossier", query, synthesis, results
+        )
+
+    def _archive_research_dossier_impl(self, query: str, synthesis: str, results) -> bool:
         safe_query = str(query).strip()[:240]
         if not safe_query or not results:
             return False
@@ -1161,7 +1221,7 @@ class OrionTermuxRuntime:
                 str(getattr(item, "fingerprint", "")) for item in results
             )).encode("utf-8")
         ).hexdigest()
-        archived = self.knowledge_library.import_knowledge_bytes(
+        archived = self.core.dispatch("knowledge.archive_bytes", 
             "dossier-" + digest[:16] + ".md", dossier.encode("utf-8"),
             category="research", provenance="user_approved_web_research_dossier",
         )
@@ -1225,6 +1285,9 @@ class OrionTermuxRuntime:
         return True
 
     def save_private_fact(self, fact: str, *, explicitly_approved: bool) -> bool:
+        return self.core.dispatch("memory.save_private_fact", fact, explicitly_approved=explicitly_approved)
+
+    def _save_private_fact_impl(self, fact: str, *, explicitly_approved: bool) -> bool:
         if not explicitly_approved:
             return False
         if not self.memory.personal_memory_enabled:
@@ -1236,15 +1299,21 @@ class OrionTermuxRuntime:
         )
 
     def search_private_memory(self, query: str, *, limit: int = 5):
+        return self.core.dispatch("memory.search_private", query, limit=limit)
+
+    def _search_private_memory_impl(self, query: str, *, limit: int = 5):
         if not self.memory.personal_memory_enabled:
             raise PermissionError("La mémoire personnelle PRIVATE n'est pas activée.")
         if self.memory_cipher is None or not getattr(self.memory_cipher, "unlocked", False):
             raise PermissionError("Déverrouillez le chiffrement PRIVATE avant la consultation.")
-        return self.memory.search_context(
+        return self.core.dispatch("memory.search", 
             query, limit=limit, allowed_domains=("PERSONAL",), include_personal=True
         )
 
     def save_communication_preferences(self, preferences, *, explicitly_approved: bool) -> bool:
+        return self.core.dispatch("memory.save_profile", preferences, explicitly_approved=explicitly_approved)
+
+    def _save_communication_preferences_impl(self, preferences, *, explicitly_approved: bool) -> bool:
         """Persist only abstract communication preferences, encrypted and explicitly approved."""
         if not explicitly_approved:
             return False
@@ -1272,6 +1341,15 @@ class OrionTermuxRuntime:
                             source: str = "orion://user-approved-conversation",
                             category: str = "documents",
                             explicitly_approved: bool = False) -> bool:
+        return self.core.dispatch(
+            "memory.save_knowledge_note", title, content, source=source,
+            category=category, explicitly_approved=explicitly_approved
+        )
+
+    def _save_knowledge_note_impl(self, title: str, content: str, *,
+                            source: str = "orion://user-approved-conversation",
+                            category: str = "documents",
+                            explicitly_approved: bool = False) -> bool:
         """Save a concise knowledge item only after explicit user approval."""
         if not explicitly_approved:
             return False
@@ -1284,13 +1362,17 @@ class OrionTermuxRuntime:
             f"Titre : {str(title)[:300]}\nSource : {str(source)[:1000]}\n\n"
             + str(content)[:10_000]
         )
-        self.knowledge_library.import_knowledge_bytes(
+        self.core.dispatch("knowledge.archive_bytes", 
             "note-" + hashlib.sha256(note.encode("utf-8")).hexdigest()[:16] + ".md",
             note.encode("utf-8"), category=category, provenance=source,
         )
         return bool(saved)
 
     def archive_private_document(self, file_path: str | os.PathLike[str], *,
+                                category: str = "Documents") -> dict:
+        return self.core.dispatch("document.archive_private", file_path, category=category)
+
+    def _archive_private_document_impl(self, file_path: str | os.PathLike[str], *,
                                 category: str = "Documents") -> dict:
         """Encrypt a user-selected private file with the unlocked ORION AES-GCM keyring."""
         if self.memory_cipher is None or not getattr(self.memory_cipher, "unlocked", False):
@@ -1303,6 +1385,9 @@ class OrionTermuxRuntime:
         )
 
     def read_private_document(self, encrypted_path: str | os.PathLike[str]) -> bytes:
+        return self.core.dispatch("document.read_private", encrypted_path)
+
+    def _read_private_document_impl(self, encrypted_path: str | os.PathLike[str]) -> bytes:
         """Decrypt only an explicitly selected encrypted file inside PRIVATE."""
         if self.memory_cipher is None or not getattr(self.memory_cipher, "unlocked", False):
             raise PermissionError("Déverrouillez le chiffrement privé ORION avant la lecture.")
@@ -1315,11 +1400,17 @@ class OrionTermuxRuntime:
         return self.memory_cipher.decrypt_archive_blob(envelope)
 
     def export_private_encrypted(self, destination: str | os.PathLike[str]) -> dict:
+        return self.core.dispatch("document.export_private", destination)
+
+    def _export_private_encrypted_impl(self, destination: str | os.PathLike[str]) -> dict:
         if self.memory_cipher is None or not getattr(self.memory_cipher, "unlocked", False):
             raise PermissionError("Déverrouillez le chiffrement privé ORION avant l'export.")
         return self.knowledge_library.export_private_encrypted(destination)
 
     def reindex_knowledge_library(self) -> dict:
+        return self.core.dispatch("document.reindex")
+
+    def _reindex_knowledge_library_impl(self) -> dict:
         """Rebuild the local retrieval index from bounded, supported library documents."""
         indexed = 0
         processed = 0
@@ -1351,12 +1442,21 @@ class OrionTermuxRuntime:
                 "skipped_files": skipped, "index_records": self.memory.count("DOCUMENT")}
 
     def import_knowledge_export(self, bundle_path: str | os.PathLike[str]) -> dict:
+        return self.core.dispatch("document.import_export", bundle_path)
+
+    def _import_knowledge_export_impl(self, bundle_path: str | os.PathLike[str]) -> dict:
         """Import a verified portable library and rebuild its searchable text index."""
         imported = self.knowledge_library.import_knowledge_export(bundle_path)
         reindex = self.reindex_knowledge_library()
         return {**imported, "reindex": reindex}
 
     def archive_knowledge_file(self, file_path: str | os.PathLike[str], *,
+                              category: str = "books", allow_ocr: bool = False) -> dict:
+        return self.core.dispatch(
+            "document.archive_file", file_path, category=category, allow_ocr=allow_ocr
+        )
+
+    def _archive_knowledge_file_impl(self, file_path: str | os.PathLike[str], *,
                               category: str = "books", allow_ocr: bool = False) -> dict:
         """Archive a complete selected book/document; index text when within parser bounds."""
         path = Path(file_path).expanduser()
@@ -1380,6 +1480,9 @@ class OrionTermuxRuntime:
                 "warnings": list(extracted.warnings)}
 
     def import_document(self, file_path: str | os.PathLike[str], *, allow_ocr: bool = False):
+        return self.core.dispatch("document.import_file", file_path, allow_ocr=allow_ocr)
+
+    def _import_document_impl(self, file_path: str | os.PathLike[str], *, allow_ocr: bool = False):
         """Read only the explicitly selected regular file, without following a final symlink."""
         import stat
 
@@ -1417,6 +1520,11 @@ class OrionTermuxRuntime:
         return self.import_document_bytes(path.name, data, allow_ocr=allow_ocr)
 
     def import_document_bytes(self, file_name: str, data: bytes, *, allow_ocr: bool = False):
+        return self.core.dispatch(
+            "document.import_bytes", file_name, data, allow_ocr=allow_ocr
+        )
+
+    def _import_document_bytes_impl(self, file_name: str, data: bytes, *, allow_ocr: bool = False):
         if not isinstance(data, bytes) or not 1 <= len(data) <= 12 * 1024 * 1024:
             raise ValueError("Document vide ou supérieur à 12 Mio.")
         name = str(file_name).strip()
@@ -1429,7 +1537,7 @@ class OrionTermuxRuntime:
         # consent to persist every extracted fragment in personal/runtime memory.
         # Extracted chunks remain available in this bounded session result; only
         # save_document_chunks() may persist fragments explicitly selected by the user.
-        self.knowledge_library.import_knowledge_bytes(
+        self.core.dispatch("knowledge.archive_bytes", 
             name, data, category="documents", provenance="explicit_document_import"
         )
         self._last_document = result
@@ -1445,6 +1553,11 @@ class OrionTermuxRuntime:
         return self._last_document_token
 
     def save_document_chunks(self, selected_chunk_ids, *, document_token: str | None = None) -> int:
+        return self.core.dispatch(
+            "document.save_chunks", selected_chunk_ids, document_token=document_token
+        )
+
+    def _save_document_chunks_impl(self, selected_chunk_ids, *, document_token: str | None = None) -> int:
         """Persist only valid chunk IDs explicitly selected by the user."""
         document = self._imported_documents.get(document_token) if document_token else self._last_document
         if document is None or isinstance(selected_chunk_ids, (str, bytes, bytearray)):
@@ -1471,6 +1584,13 @@ class OrionTermuxRuntime:
 
     def translate(self, text: str, source: str, target: str, *,
                   allow_external_provider: bool = False):
+        return self.core.dispatch(
+            "translation.translate", text, source, target,
+            allow_external_provider=allow_external_provider,
+        )
+
+    def _translate_impl(self, text: str, source: str, target: str, *,
+                        allow_external_provider: bool = False):
         if source == "auto":
             detected = detect_language(text)
             source = detected.value if isinstance(detected, DocumentLanguage) else str(detected)
@@ -1505,7 +1625,7 @@ class OrionTermuxRuntime:
 
     def run_due_automations(self):
         # No daemon: the host/user must explicitly invoke this method.
-        return self.skills.run_due_automations()
+        return self.core.dispatch("automation.run_due")
 
 
     def unlock_sync_journal(self, passphrase: str, *, initialize_if_missing: bool = False) -> int:
