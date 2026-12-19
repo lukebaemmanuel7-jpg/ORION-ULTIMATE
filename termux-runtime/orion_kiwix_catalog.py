@@ -31,7 +31,7 @@ OPDS_ACQUISITION = "http://opds-spec.org/acquisition"
 MAX_FEED_BYTES = 8 * 1024 * 1024
 MAX_KIWIX_BYTES = 8 * 1024 * 1024 * 1024
 LARGE_DOWNLOAD_CONFIRM_BYTES = 256 * 1024 * 1024
-DEFAULT_CATALOG_URL = "https://library.kiwix.org/catalog/v2/entries"
+DEFAULT_CATALOG_URL = "https://library.kiwix.org/catalog/v2/entries?count=50"
 KIWIX_HOSTS = ("library.kiwix.org", "download.kiwix.org")
 
 
@@ -41,9 +41,14 @@ class KiwixConfirmationRequired(PermissionError):
         super().__init__(f"Confirmation supplémentaire requise pour une archive de {self.size_bytes} octets.")
 
 
-class _NoRedirect(HTTPRedirectHandler):
+class _SafeKiwixRedirect(HTTPRedirectHandler):
+    def __init__(self, validate_url):
+        super().__init__()
+        self.validate_url = validate_url
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+        self.validate_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 class OrionKiwixCatalog:
@@ -134,7 +139,7 @@ class OrionKiwixCatalog:
         request = urllib.request.Request(
             feed_url, headers={"User-Agent": "ORION-Kiwix-Catalog/1.0", "Accept": "application/atom+xml, application/xml"}
         )
-        opener = urllib.request.build_opener(_NoRedirect())
+        opener = urllib.request.build_opener(_SafeKiwixRedirect(self._validate_url))
         with opener.open(request, timeout=20) as response:
             if response.status != 200:
                 raise OSError("Catalogue OPDS indisponible.")
@@ -234,7 +239,7 @@ class OrionKiwixCatalog:
                 sidecar_url, headers={"User-Agent": "ORION-Kiwix-Checksum/1.0"}
             )
             try:
-                with urllib.request.build_opener(_NoRedirect()).open(request, timeout=timeout) as response:
+                with urllib.request.build_opener(_SafeKiwixRedirect(self._validate_url)).open(request, timeout=timeout) as response:
                     raw = response.read(512 * 1024 + 1)
             except (urllib.error.HTTPError, urllib.error.URLError, OSError):
                 continue
@@ -325,7 +330,7 @@ class OrionKiwixCatalog:
             if previous.get("etag"):
                 headers["If-Range"] = previous["etag"]
         request = urllib.request.Request(url, headers=headers)
-        opener = urllib.request.build_opener(_NoRedirect())
+        opener = urllib.request.build_opener(_SafeKiwixRedirect(self._validate_url))
         with opener.open(request, timeout=int(timeout)) as response:
             status = response.status
             append = offset > 0 and status == 206
