@@ -196,7 +196,7 @@ def test_catalogue_rejects_non_https_and_unapproved_hosts(tmp_path):
 
 def test_download_resolves_sha256_from_official_sidecar(tmp_path, monkeypatch):
     manager = make_manager(tmp_path)
-    payload = b"ZIM\\x04" + b"sidecar-checksum-fixture"
+    payload = b"ZIM\x04" + b"sidecar-checksum-fixture"
     digest = hashlib.sha256(payload).hexdigest()
     manager._fetch_checksum_metadata = lambda *_args, **_kwargs: {
         "sha256": digest, "size_bytes": len(payload)
