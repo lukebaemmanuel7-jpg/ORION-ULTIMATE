@@ -604,7 +604,7 @@ class UnavailableKiwixCatalog:
         return None
 
     def reader_status(self):
-        return {"binary_available": shutil.which("kiwix-serve") is not None, "running": False, "url": None, "sha256": None}
+        return {"binary_available": False, "running": False, "url": None, "sha256": None, "requires_kiwix_server": False}
 
     def status(self):
         return {
