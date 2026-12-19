@@ -158,7 +158,9 @@ def test_runtime_exposes_kiwix_operations_through_core(tmp_path):
         routes = runtime.core.status()["routes"]
         assert "knowledge.kiwix.catalogue" in routes
         assert "knowledge.kiwix.download" in routes
+        assert "knowledge.kiwix.open" in routes
         assert status["kiwix_catalogue"]["opds"] is True
+        assert "reader" in status["kiwix_library"]
         assert status["kiwix_catalogue"]["resumable_downloads"] is True
         assert status["kiwix_catalogue"]["sha256_required"] is True
     finally:
