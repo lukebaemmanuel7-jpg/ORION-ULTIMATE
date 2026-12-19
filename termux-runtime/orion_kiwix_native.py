@@ -96,11 +96,11 @@ class OrionKiwixNativeLibrary:
         return resolved
 
     def open_book(self, sha256: str) -> dict:
-        path = self._verified_archive_path(sha256)
         if not self.available:
             raise FileNotFoundError(
                 "Le lecteur natif libzim n'est pas installé. Installez python-libzim pour activer la lecture hors ligne."
             )
+        path = self._verified_archive_path(sha256)
         with self._archive_type(str(path)) as archive:
             return {
                 "sha256": str(sha256).lower(),
