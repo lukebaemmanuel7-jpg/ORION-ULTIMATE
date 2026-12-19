@@ -47,6 +47,8 @@ class FakeCore:
             }], "next": None}
         if route == "knowledge.kiwix.download":
             return {"title": args[0]["title"], "verified": True, "sha256": args[0]["sha256"]}
+        if route == "knowledge.kiwix.open":
+            return {"url": "http://127.0.0.1:8088/", "sha256": args[0], "running": True}
         raise KeyError(route)
 
 
@@ -230,6 +232,20 @@ class OrionWebConsoleTests(unittest.TestCase):
         self.assertTrue(payload["verified"])
         self.assertEqual(self.console.runtime.core.calls[-1][0], "knowledge.kiwix.download")
         self.assertTrue(self.console.runtime.core.calls[-1][2]["user_approved"])
+
+    def test_kiwix_open_requires_confirmation_and_routes_through_core(self):
+        entry = {"sha256": "a" * 64, "confirm": True}
+        request = Request(
+            self.url + "/api/kiwix/open",
+            data=json.dumps(entry).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.open(request) as response:
+            payload = json.loads(response.read())
+        self.assertTrue(payload["running"])
+        self.assertEqual(payload["url"], "http://127.0.0.1:8088/")
+        self.assertEqual(self.console.runtime.core.calls[-1][0], "knowledge.kiwix.open")
 
     def test_browser_open_failure_does_not_abort_console_start(self):
         runtime = FakeRuntime()
