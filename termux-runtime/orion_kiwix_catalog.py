@@ -226,6 +226,7 @@ class OrionKiwixCatalog:
 
     def _fetch_checksum_metadata(self, url: str, *, timeout: int) -> dict:
         """Read official Kiwix SHA-256 sidecars without following untrusted redirects."""
+        metadata = {}
         for suffix in (".sha256", ".meta4"):
             sidecar_url = url + suffix
             self._validate_url(sidecar_url)
