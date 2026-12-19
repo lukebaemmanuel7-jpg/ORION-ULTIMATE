@@ -81,16 +81,21 @@ class SerializedModel:
     """Model adapter routing every generation through the shared CORE."""
 
     def __init__(self, model: object, coordinator: HeavyTaskCoordinator):
-        if model is None or not callable(getattr(model, "generate", None)):
-            raise TypeError("Le moteur ORION doit fournir generate(prompt).")
+        if model is None:
+            raise TypeError("Le moteur ORION ne peut pas être None.")
 
         self._model = model
         self._coordinator = coordinator
 
     def generate(self, prompt: str, *args, **kwargs):
+        generate = getattr(self._model, "generate", None)
+        if not callable(generate):
+            raise RuntimeError(
+                "Le moteur ORION est indisponible : generate(prompt) inaccessible."
+            )
         return self._coordinator.execute(
             "qwen.generate",
-            self._model.generate,
+            generate,
             prompt,
             *args,
             **kwargs,
