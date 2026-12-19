@@ -631,7 +631,7 @@ class OrionCore(
             )
         }
 
-        publishActivity("🧾", "Finalisation", "Assemblage de la réponse et de ses références vérifiées.")
+        publishActivity("🧾", "Finalisation", "Assemblage de la réponse et des références disponibles.")
         return OrionAssistantReply(
             text = result.answer.trim().take(12_000),
             state = OrionReplyState.MODEL_ANSWER,
