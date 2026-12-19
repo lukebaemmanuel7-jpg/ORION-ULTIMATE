@@ -299,9 +299,19 @@ class OrionTermuxRuntime:
         handlers = build_default_skill_handlers(self)
         if skill_handlers is not None:
             handlers.update(skill_handlers)
+        lightweight_skill_capabilities = {
+            SkillCapability.MEMORY_SEARCH,
+            SkillCapability.DOCUMENT_READ_SELECTED,
+            SkillCapability.MODEL_STATUS,
+            SkillCapability.DEVICE_STATUS,
+            SkillCapability.REMINDER_LIST,
+        }
         for capability, handler in tuple(handlers.items()):
             route_name = "skill." + capability.value
-            self.core.register_route(route_name, handler, heavy=True)
+            self.core.register_route(
+                route_name, handler,
+                heavy=capability not in lightweight_skill_capabilities,
+            )
             handlers[capability] = (
                 lambda arguments, _route=route_name:
                 self.core.dispatch(_route, dict(arguments))
