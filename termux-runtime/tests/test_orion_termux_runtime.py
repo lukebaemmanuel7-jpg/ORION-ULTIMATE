@@ -25,6 +25,109 @@ class FakeModel:
 
 class RuntimeIntegrationTests(unittest.TestCase):
 
+    def test_status_is_read_only_and_reminder_delivery_is_explicit(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})(),
+            )
+            try:
+                with patch.object(runtime.reminders, "deliver_due") as delivery:
+                    runtime.status()
+                    delivery.assert_not_called()
+                runtime.core.dispatch("reminders.deliver_due")
+                # The explicit CORE route is the only path that delivers reminders.
+                self.assertEqual(1, runtime.core.status()["route_calls"]["reminders.deliver_due"])
+            finally:
+                runtime.close()
+
+    def test_healthy_endpoint_is_not_fully_available_until_generation_succeeds(self):
+        class HealthyButBrokenModel:
+            def health(self):
+                return True
+            def generate(self, _prompt):
+                raise RuntimeError("generation failed")
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=HealthyButBrokenModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})(),
+            )
+            try:
+                before = runtime.status()["model_status"]
+                self.assertTrue(before["endpoint_accessible"])
+                self.assertFalse(before["generation_verified"])
+                self.assertFalse(before["available"])
+                with self.assertRaises(RuntimeError):
+                    runtime.model.generate("test")
+                after = runtime.status()["model_status"]
+                self.assertTrue(after["endpoint_accessible"])
+                self.assertFalse(after["generation_verified"])
+                self.assertEqual("failed", after["generation_status"])
+                self.assertFalse(after["available"])
+            finally:
+                runtime.close()
+
+    def test_conversation_request_queue_is_bounded_and_sequential(self):
+        from orion_core import HeavyTaskCoordinator, CoordinatorQueueFull
+        coordinator = HeavyTaskCoordinator(batch_window_seconds=0)
+        entered = threading.Event()
+        release = threading.Event()
+        second_started = threading.Event()
+        results = []
+        def first():
+            with coordinator.run("request.first", priority=2):
+                entered.set()
+                release.wait(2)
+                results.append("first")
+        def second():
+            with coordinator.run("request.second", priority=0):
+                second_started.set()
+                results.append("second")
+        one = threading.Thread(target=first)
+        two = threading.Thread(target=second)
+        one.start()
+        self.assertTrue(entered.wait(1))
+        two.start()
+        deadline = time.monotonic() + 1
+        while coordinator.status()["waiting"] != 1 and time.monotonic() < deadline:
+            time.sleep(0.005)
+        self.assertEqual(1, coordinator.status()["admitted"])
+        self.assertEqual(1, coordinator.status()["waiting"])
+        with self.assertRaises(CoordinatorQueueFull):
+            with coordinator.run("request.third", priority=0):
+                self.fail("La troisième demande ne doit pas être admise.")
+        release.set()
+        one.join(2)
+        two.join(2)
+        self.assertFalse(one.is_alive())
+        self.assertFalse(two.is_alive())
+        self.assertTrue(second_started.is_set())
+        self.assertEqual(["first", "second"], results)
+        self.assertEqual(0, coordinator.status()["admitted"])
+
+    def test_priority_selects_simpler_request_when_both_arrive_together(self):
+        from orion_core import HeavyTaskCoordinator
+        coordinator = HeavyTaskCoordinator(batch_window_seconds=0.04)
+        barrier = threading.Barrier(3)
+        order = []
+        guard = threading.Lock()
+        def run(name, priority):
+            barrier.wait(timeout=2)
+            with coordinator.run(name, priority=priority):
+                with guard:
+                    order.append(name)
+        workers = [
+            threading.Thread(target=run, args=("heavy", 2)),
+            threading.Thread(target=run, args=("simple", 0)),
+        ]
+        for worker in workers:
+            worker.start()
+        barrier.wait(timeout=2)
+        for worker in workers:
+            worker.join(2)
+            self.assertFalse(worker.is_alive())
+        self.assertEqual(["simple", "heavy"], order)
+
     def test_core_serializes_concurrent_model_generations(self):
         class ConcurrentModel(FakeModel):
             def __init__(self):
@@ -172,7 +275,9 @@ class RuntimeIntegrationTests(unittest.TestCase):
             model = FakeModel()
             runtime = OrionTermuxRuntime(root, model=model, search_provider=type("P", (), {"search": lambda *_: []})())
             status = runtime.status()
-            self.assertTrue(status["runtime"] == "ready")
+            self.assertEqual("degraded", status["runtime"])
+            self.assertTrue(status["model_status"]["endpoint_accessible"])
+            self.assertFalse(status["model_status"]["generation_verified"])
             self.assertFalse(status["voice_microphone_enabled"])
             self.assertFalse(status["background_daemon"])
             runtime.close()
@@ -929,7 +1034,7 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 self.assertEqual(1, report["corrupt_records"])
                 recovery = runtime.recover_memory()
                 self.assertEqual(1, len(recovery["quarantined"]))
-                self.assertEqual("ready", runtime.status()["runtime"])
+                self.assertEqual("degraded", runtime.status()["runtime"])
                 self.assertEqual("ok", runtime.status()["memory_health"])
             finally:
                 runtime.close()
@@ -956,9 +1061,16 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 status = runtime.status()
                 self.assertEqual("1", status["api_version"])
                 self.assertEqual("ORION", status["service"])
+                self.assertEqual("degraded", status["runtime_state"])
+                self.assertTrue(status["model_status"]["endpoint_accessible"])
+                self.assertFalse(status["model_status"]["generation_verified"])
+                self.assertFalse(status["model_status"]["available"])
+                self.assertTrue(status["memory"]["available"])
+                runtime.model.generate("verification de génération locale")
+                status = runtime.status()
                 self.assertEqual("ready", status["runtime_state"])
                 self.assertTrue(status["model_status"]["available"])
-                self.assertTrue(status["memory"]["available"])
+                self.assertTrue(status["model_status"]["generation_verified"])
                 self.assertFalse(status["memory"]["encrypted"])
                 self.assertFalse(status["conversation"]["history_enabled"])
             finally:
