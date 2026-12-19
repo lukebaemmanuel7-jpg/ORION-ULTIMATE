@@ -28,6 +28,36 @@ def urlopen(request, *args, **kwargs):
     return _urlopen(request, *args, **kwargs)
 
 
+class FakeKiwixCatalog:
+    def status(self):
+        return {"registered": 0, "verified": 0, "books": []}
+
+
+class FakeLargeConfirmation(PermissionError):
+    size_bytes = 300 * 1024 * 1024
+
+
+class FakeCore:
+    def __init__(self):
+        self.calls = []
+
+    def dispatch(self, route, *args, **kwargs):
+        self.calls.append((route, args, kwargs))
+        if route == "knowledge.kiwix.catalogue":
+            return {"count": 1, "entries": [{
+                "title": "Test ZIM", "language": "fra", "author": "ORION",
+                "description": "Catalogue fixture", "size_bytes": 1024,
+                "sha256": "a" * 64, "download_url": "https://download.kiwix.org/test.zim",
+            }], "next": None}
+        if route == "knowledge.kiwix.download":
+            if kwargs.get("confirmed_size_bytes") != FakeLargeConfirmation.size_bytes:
+                raise FakeLargeConfirmation("Exact archive size confirmation required.")
+            return {"title": args[0]["title"], "verified": True, "sha256": args[0]["sha256"]}
+        if route == "knowledge.kiwix.open":
+            return {"url": "http://127.0.0.1:8088/", "sha256": args[0], "running": True}
+        raise KeyError(route)
+
+
 class FakeRuntime:
     def __init__(self):
         self._temp = tempfile.TemporaryDirectory()
@@ -39,6 +69,8 @@ class FakeRuntime:
         self.automation = self
         self.rules = []
         self.runs = []
+        self.kiwix_catalog = FakeKiwixCatalog()
+        self.core = FakeCore()
 
     def all(self):
         return tuple(self.rules)
@@ -173,6 +205,73 @@ class OrionWebConsoleTests(unittest.TestCase):
             request = Request(request, headers=headers)
         return urlopen(request, *args, **kwargs)
 
+    def test_kiwix_catalogue_is_read_through_core_and_authenticated(self):
+        with self.open(self.url + "/api/kiwix/catalogue?q=math") as response:
+            payload = json.loads(response.read())
+        self.assertEqual(payload["entries"][0]["title"], "Test ZIM")
+        self.assertEqual(self.console.runtime.core.calls[-1][0], "knowledge.kiwix.catalogue")
+
+    def test_kiwix_download_requires_explicit_confirmation_and_uses_core(self):
+        request = Request(
+            self.url + "/api/kiwix/download",
+            data=json.dumps({"entry": {"title": "Test ZIM"}, "confirm": False}).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as error:
+            self.open(request)
+        self.assertEqual(error.exception.code, 400)
+        self.assertEqual(self.console.runtime.core.calls, [])
+
+        entry = {
+            "title": "Test ZIM", "download_url": "https://download.kiwix.org/test.zim",
+            "sha256": "a" * 64,
+        }
+        request = Request(
+            self.url + "/api/kiwix/download",
+            data=json.dumps({"entry": entry, "confirm": True}).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as size_error:
+            self.open(request)
+        self.assertEqual(size_error.exception.code, 409)
+        size_payload = json.loads(size_error.exception.read())
+        self.assertTrue(size_payload["confirmation_required"])
+
+        request = Request(
+            self.url + "/api/kiwix/download",
+            data=json.dumps({
+                "entry": entry, "confirm": True,
+                "confirmed_size_bytes": FakeLargeConfirmation.size_bytes,
+            }).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.open(request) as response:
+            payload = json.loads(response.read())
+        self.assertTrue(payload["verified"])
+        self.assertEqual(self.console.runtime.core.calls[-1][0], "knowledge.kiwix.download")
+        self.assertTrue(self.console.runtime.core.calls[-1][2]["user_approved"])
+        self.assertEqual(
+            self.console.runtime.core.calls[-1][2]["confirmed_size_bytes"],
+            FakeLargeConfirmation.size_bytes,
+        )
+
+    def test_kiwix_open_requires_confirmation_and_routes_through_core(self):
+        entry = {"sha256": "a" * 64, "confirm": True}
+        request = Request(
+            self.url + "/api/kiwix/open",
+            data=json.dumps(entry).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.open(request) as response:
+            payload = json.loads(response.read())
+        self.assertTrue(payload["running"])
+        self.assertEqual(payload["url"], "http://127.0.0.1:8088/")
+        self.assertEqual(self.console.runtime.core.calls[-1][0], "knowledge.kiwix.open")
+
     def test_browser_open_failure_does_not_abort_console_start(self):
         runtime = FakeRuntime()
         console = OrionWebConsole(runtime, host="127.0.0.1", port=0)
@@ -220,7 +319,17 @@ class OrionWebConsoleTests(unittest.TestCase):
                 first = socket.create_connection(("127.0.0.1", console.port), timeout=3)
                 first.sendall(b"GET /")
                 slots = console._server.request_slots
-                self.assertFalse(slots.acquire(blocking=False))
+                # TCP connect/send may complete before the accept loop has
+                # dispatched the first handler. Wait boundedly for its slot.
+                deadline = time.monotonic() + 2.0
+                occupied = False
+                while time.monotonic() < deadline:
+                    if not slots.acquire(blocking=False):
+                        occupied = True
+                        break
+                    slots.release()
+                    time.sleep(0.005)
+                self.assertTrue(occupied, "Le premier handler n'a pas réservé son slot.")
                 with socket.create_connection(("127.0.0.1", console.port), timeout=3) as second:
                     second.sendall(
                         f"GET /health HTTP/1.1\r\nHost: 127.0.0.1:{console.port}\r\n\r\n".encode()

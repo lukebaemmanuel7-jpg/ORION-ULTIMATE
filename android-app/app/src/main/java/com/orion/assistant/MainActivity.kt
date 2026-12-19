@@ -15,6 +15,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.RecognitionListener
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.view.Gravity
 import android.view.View
 import android.widget.*
@@ -98,6 +99,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var scroll: ScrollView
     private lateinit var input: EditText
     private lateinit var voiceStatus: TextView
+    private lateinit var activityStatusView: TextView
 
     private val history = mutableListOf<String>()
     private var activeConversationId: String = AndroidEncryptedOrionDataRepository.DEFAULT_CONVERSATION_ID
@@ -322,7 +324,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 capabilityPermissionChecker.isGranted(OrionCapabilityPermission.NETWORK)
             },
             agentOrchestrator = agentRuntime.orchestrator,
-            onAgentTaskQueued = { OrionAgentWorkScheduler.schedule(applicationContext) }
+            onAgentTaskQueued = { OrionAgentWorkScheduler.schedule(applicationContext) },
+            onActivityEvent = { event ->
+                updateActivityStatus(event.symbol, event.label, event.detail)
+            }
         )
 
         theme = securePrefs.getString("interface", "JARVIS") ?: "JARVIS"
@@ -485,6 +490,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             LinearLayout.LayoutParams(-1, 1)
         )
 
+        activityStatusView = TextView(this).apply {
+            text = "⏳  EN ATTENTE  ·  ORION est prêt à recevoir une demande."
+            textSize = 12f
+            setTextColor(accent)
+            setPadding(dp(14f), dp(9f), dp(14f), dp(9f))
+            setBackgroundColor(panel)
+            contentDescription = "État de l'activité ORION"
+            maxLines = 2
+        }
+        root.addView(activityStatusView, LinearLayout.LayoutParams(-1, -2))
+
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(16, 16, 16, 16)
@@ -496,6 +512,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
 
         setContentView(root)
+    }
+
+    private fun updateActivityStatus(symbol: String, label: String, detail: String) {
+        runOnUiThread {
+            if (!::activityStatusView.isInitialized || isFinishing || isDestroyed) return@runOnUiThread
+            activityStatusView.text = "$symbol  ${label.uppercase(Locale.FRANCE)}  ·  $detail"
+            activityStatusView.contentDescription = "Activité ORION : $label. $detail"
+            activityStatusView.setTextColor(
+                if (symbol == "⚠️" || symbol == "✕") Color.rgb(255, 190, 90) else accent
+            )
+        }
     }
 
     private fun makeButton(label: String): Button {
@@ -853,6 +880,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // ------------------------------------------------
 
     private fun refreshTermuxRuntime() {
+        updateActivityStatus("🔍", "Vérification", "Contrôle de l’état du runtime Termux et du moteur local.")
         runtimeExecutor.execute {
             var snapshot = termuxRuntimeCoordinator.inspect()
             if ((!snapshot.bridgeReachable || !snapshot.modelReachable) &&
@@ -874,6 +902,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
             termuxRuntimeStatus = snapshot.detail
+            updateActivityStatus(if (snapshot.ready) "✓" else "⚠️", if (snapshot.ready) "Runtime prêt" else "Runtime limité", snapshot.detail.take(140))
             runOnUiThread {
                 if (!isFinishing && !isDestroyed && page == "ACCUEIL") showHome()
             }
@@ -920,6 +949,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setMessage("ORION demandera l'exécution du script d'arrêt configuré. L'application Android et son CORE autonome resteront disponibles.")
             .setNegativeButton("Annuler", null)
             .setPositiveButton("Arrêter") { _, _ ->
+                updateActivityStatus("⚙️", "Arrêt", "Demande d’arrêt propre des services locaux Termux.")
                 runtimeExecutor.execute {
                     val result = termuxRuntimeCoordinator.requestStop()
                     termuxRuntimeStatus = if (result.isSuccess) {
@@ -933,6 +963,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (!snapshot.bridgeReachable && result.isSuccess) {
                         termuxRuntimeStatus = "Services Termux arrêtés ou bridge indisponible. CORE Android autonome."
                     }
+                    updateActivityStatus(if (result.isSuccess && !snapshot.bridgeReachable) "✓" else "⚠️", if (result.isSuccess && !snapshot.bridgeReachable) "Arrêt confirmé" else "Arrêt à vérifier", termuxRuntimeStatus.take(140))
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             showHome()
@@ -950,6 +981,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setMessage("ORION va demander à Termux d'exécuter son script de démarrage configuré. Aucun terminal ne sera ouvert et aucun microphone ne sera activé.")
             .setNegativeButton("Annuler", null)
             .setPositiveButton("Démarrer") { _, _ ->
+                updateActivityStatus("⚙️", "Démarrage", "Demande de démarrage du runtime Termux.")
                 runtimeExecutor.execute {
                     val result = termuxRuntimeCoordinator.requestStart()
                     var snapshot = termuxRuntimeCoordinator.inspect()
@@ -966,6 +998,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         )
                     }
                     termuxRuntimeStatus = snapshot.detail
+                    updateActivityStatus(if (snapshot.ready) "✓" else "⚠️", if (snapshot.ready) "Runtime prêt" else "Démarrage incomplet", snapshot.detail.take(140))
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             showHome()
@@ -1084,6 +1117,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun processMessage(message: String, speakResponse: Boolean = false) {
         val trimmed = message.trim()
         if (trimmed.isEmpty()) return
+        updateActivityStatus("🧠", "Réflexion", "Analyse de votre demande.")
 
         history.add("MOI: $trimmed")
         addMessageView("MOI: $trimmed")
@@ -1117,6 +1151,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         if (explicitMemoryText != null) {
+            updateActivityStatus("💾", "Mémoire", "Enregistrement explicite demandé par l'utilisateur.")
             val structuredResult = runCatching {
                 structuredMemoryRepository.remember(
                     subject = "Utilisateur",
@@ -1180,7 +1215,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (sources.isEmpty()) reply.text
                     else reply.text + "\n\nSources consultées :\n" + sources.joinToString("\n")
                 }
-                finishAssistantTurn(citedAnswer, pendingView, reply.speakerAgentId, requestConversationId, speakResponse)
+                val completed = reply.state == com.orion.assistant.core.OrionReplyState.MODEL_ANSWER
+                finishAssistantTurn(
+                    citedAnswer, pendingView, reply.speakerAgentId, requestConversationId, speakResponse,
+                    activitySymbol = if (completed) "✓" else "⚠️",
+                    activityLabel = if (completed) "Terminé" else "Limitation",
+                    activityDetail = if (completed) "Réponse ORION finalisée." else "Réponse fournie avec une indisponibilité ou une limite du traitement."
+                )
             }
         }
     }
@@ -1190,9 +1231,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         pendingView: View? = null,
         speakerAgentId: String = "orion",
         conversationId: String = activeConversationId,
-        speakResponse: Boolean = false
+        speakResponse: Boolean = false,
+        activitySymbol: String = "✓",
+        activityLabel: String = "Terminé",
+        activityDetail: String = "Réponse ORION finalisée."
     ) {
         (pendingView?.parent as? android.view.ViewGroup)?.removeView(pendingView)
+        updateActivityStatus(activitySymbol, activityLabel, activityDetail)
         val speakerName = OrionAgentPersonaCatalog.find(speakerAgentId)?.displayName ?: "ORION"
         val response = "$speakerName: $answer"
         val targetHistory = if (conversationId == activeConversationId) history else
@@ -1371,9 +1416,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     Toast.makeText(this, "Indique un titre et un délai valide.", Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
+                updateActivityStatus("⏰", "Programmation", "Création du rappel local « ${title.text.toString().take(70)} ».")
                 val result = runCatching {
                     OrionReminderScheduler(this).schedule(title.text.toString(), minutes)
                 }
+                updateActivityStatus(if (result.isSuccess) "✓" else "⚠️", if (result.isSuccess) "Rappel programmé" else "Rappel refusé", result.exceptionOrNull()?.message?.take(120) ?: "Rappel local enregistré.")
                 result.onSuccess {
                     Toast.makeText(this, "Rappel programmé.", Toast.LENGTH_LONG).show()
                     showReminders()
@@ -1420,6 +1467,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
                     override fun onReadyForSpeech(params: Bundle?) {
                         updateVoiceStatus("ÉCOUTE EN COURS")
+                        updateActivityStatus("🎙️", "Écoute", "Reconnaissance vocale sur l'appareil en cours.")
                     }
 
                     override fun onBeginningOfSpeech() {}
@@ -1430,9 +1478,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
                     override fun onEndOfSpeech() {
                         updateVoiceStatus("ANALYSE")
+                        updateActivityStatus("🧠", "Analyse vocale", "Traitement de la transcription reçue.")
                     }
 
                     override fun onError(error: Int) {
+                        updateActivityStatus("⚠️", "Voix", "La reconnaissance vocale a signalé une erreur.")
                         val status = when (error) {
                             SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
                             SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
@@ -1526,24 +1576,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         runOnUiThread {
             if (::voiceStatus.isInitialized) {
                 voiceStatus.text = "ÉTAT : $status"
+                when {
+                    status.contains("ÉCOUTE", ignoreCase = true) ->
+                        updateActivityStatus("🎙️", "Écoute", "Reconnaissance vocale active.")
+                    status.contains("ANALYSE", ignoreCase = true) ->
+                        updateActivityStatus("🧠", "Analyse vocale", "Traitement de la transcription.")
+                    status.contains("INDISPONIBLE", ignoreCase = true) || status.contains("ERREUR", ignoreCase = true) ->
+                        updateActivityStatus("⚠️", "Voix", status)
+                    status.contains("EN ATTENTE", ignoreCase = true) ->
+                        updateActivityStatus("⏳", "En attente", "Aucune opération vocale en cours.")
+                }
             }
         }
     }
 
     private fun speak(message: String, speakerAgentId: String = "orion") {
 
+        updateActivityStatus("🔊", "Parole", "Préparation de la lecture vocale de la réponse.")
         if (tts?.isSpeaking == true) {
             tts?.stop()
         }
         voicePersonaRouter?.setLanguage(currentVoiceLanguage())
         voicePersonaRouter?.apply(speakerAgentId)
 
-        tts?.speak(
+        val speechResult = tts?.speak(
             message,
             TextToSpeech.QUEUE_FLUSH,
             null,
             "ORION_SPEECH"
         )
+        if (speechResult == TextToSpeech.ERROR) {
+            updateActivityStatus("⚠️", "Synthèse vocale", "Le moteur vocal Android n'a pas accepté la lecture.")
+        }
     }
 
     override fun onInit(status: Int) {
@@ -1553,6 +1617,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             voicePersonaRouter = tts?.let(::OrionAndroidVoicePersonaRouter)
             voicePersonaRouter?.setLanguage(currentVoiceLanguage())
             voicePersonaRouter?.apply("orion")
+            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {
+                    if (utteranceId == "ORION_SPEECH") {
+                        updateActivityStatus("🔊", "Parole", "ORION prononce sa réponse.")
+                    }
+                }
+
+                override fun onDone(utteranceId: String?) {
+                    if (utteranceId == "ORION_SPEECH") {
+                        updateActivityStatus("✓", "Parole terminée", "Lecture vocale achevée.")
+                    }
+                }
+
+                @Deprecated("Deprecated by Android")
+                override fun onError(utteranceId: String?) {
+                    if (utteranceId == "ORION_SPEECH") {
+                        updateActivityStatus("⚠️", "Synthèse vocale", "La lecture vocale n'a pas abouti.")
+                    }
+                }
+
+                override fun onError(utteranceId: String?, errorCode: Int) {
+                    onError(utteranceId)
+                }
+            })
         }
     }
 
@@ -2367,8 +2455,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             execute.isEnabled = false
             resultView.text = "ORION prépare le plan et exécute les tâches indépendantes…"
+            updateActivityStatus("🧠", "Orchestration", "CORE prépare le plan et coordonne les tâches autorisées.")
             responseExecutor.execute {
                 val result = runCatching { orionCore.orchestrateRequest(request) }
+                updateActivityStatus(if (result.getOrNull()?.success == true) "✓" else "⚠️", if (result.getOrNull()?.success == true) "Mission terminée" else "Mission incomplète", result.getOrNull()?.errorCode ?: result.exceptionOrNull()?.message?.take(120) ?: "Le CORE a terminé l’orchestration.")
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     execute.isEnabled = true
@@ -2474,6 +2564,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setTitle("Sauvegardes automatiques ORION")
             .setMessage(status + "\n\nActiver un snapshot quotidien à 03:00 (heure locale), uniquement sur réseau non mesuré, avec vérification des ressources avant chaque exécution ?")
             .setPositiveButton(if (current?.enabled == true) "Actualiser le planning" else "Activer") { _, _ ->
+                updateActivityStatus("⏰", "Planification", "Configuration de la sauvegarde automatique quotidienne.")
                 runtimeExecutor.execute {
                     val now = System.currentTimeMillis()
                     val schedule = com.orion.assistant.core.PortableDataBackupSchedule(
@@ -2489,6 +2580,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         maximumThermalSeverity = 2
                     )
                     val result = runCatching { scheduler.configure(schedule) }.getOrDefault(false)
+                    updateActivityStatus(if (result) "✓" else "⚠️", if (result) "Sauvegarde planifiée" else "Planification refusée", if (result) "Snapshot quotidien à 03:00, selon les contraintes locales." else "Le planning n’a pas été enregistré.")
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             AlertDialog.Builder(this)
@@ -2499,15 +2591,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
             .setNeutralButton("Sauvegarder maintenant") { _, _ ->
+                updateActivityStatus("💾", "Sauvegarde", "Demande de snapshot local immédiat.")
                 val queued = scheduler.requestBackupNow()
+                updateActivityStatus(if (queued) "✓" else "⚠️", if (queued) "Sauvegarde en file" else "Sauvegarde refusée", if (queued) "Les contrôles d’intégrité et de ressources seront exécutés." else "Impossible de mettre la sauvegarde en file.")
                 AlertDialog.Builder(this)
                     .setMessage(if (queued) "Une sauvegarde locale a été mise en file. Les contrôles d'intégrité, d'espace et de ressources seront appliqués avant capture." else "Impossible de mettre la sauvegarde en file.")
                     .setPositiveButton("OK", null).show()
             }
             .setNegativeButton(if (current?.enabled == true) "Désactiver" else "Fermer") { _, _ ->
                 if (current?.enabled == true) {
+                    updateActivityStatus("⚙️", "Désactivation", "Arrêt du planning automatique, sans supprimer les snapshots existants.")
                     runtimeExecutor.execute {
                         val disabled = runCatching { scheduler.disable() }.getOrDefault(false)
+                        updateActivityStatus(if (disabled) "✓" else "⚠️", if (disabled) "Planning désactivé" else "Désactivation refusée", if (disabled) "Les snapshots existants sont conservés." else "Le planning reste inchangé.")
                         runOnUiThread {
                             if (!isFinishing && !isDestroyed) {
                                 AlertDialog.Builder(this)
@@ -2531,11 +2627,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             )
             .setNegativeButton("Annuler", null)
             .setPositiveButton("Créer") { _, _ ->
+                updateActivityStatus("💾", "Snapshot", "Création d’un point de restauration local incrémental.")
                 runtimeExecutor.execute {
                     val outcome = runCatching {
                         com.orion.assistant.core.PortableDataSnapshotStore(filesDir.toPath())
                             .createSnapshot(System.currentTimeMillis())
                     }
+                    val snapshotResult = outcome.getOrNull()
+                    updateActivityStatus(
+                        if (snapshotResult?.created == true) "✓" else "⚠️",
+                        if (snapshotResult?.created == true) "Snapshot créé" else "Snapshot non créé",
+                        snapshotResult?.detail?.take(140) ?: outcome.exceptionOrNull()?.message?.take(140) ?: "Résultat de création indisponible."
+                    )
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             val message = outcome.fold(
@@ -2558,6 +2661,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun verifyPortableDataSnapshots() {
+        updateActivityStatus("🔐", "Vérification", "Contrôle d’intégrité des snapshots locaux.")
         runtimeExecutor.execute {
             val outcome = runCatching {
                 val store = com.orion.assistant.core.PortableDataSnapshotStore(filesDir.toPath())
@@ -2567,6 +2671,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     "${snapshot.snapshotId} — ${if (valid) "INTÉGRITÉ OK" else "ÉCHEC D'INTÉGRITÉ"}"
                 }
             }
+            val verificationRows = outcome.getOrNull()
+            val verificationPassed = outcome.isSuccess && !verificationRows.isNullOrEmpty() && verificationRows.all { it.contains("INTÉGRITÉ OK") }
+            updateActivityStatus(
+                if (verificationPassed) "✓" else "⚠️",
+                if (verificationPassed) "Intégrité vérifiée" else "Vérification limitée",
+                verificationRows?.joinToString(" ; ")?.take(140) ?: outcome.exceptionOrNull()?.message?.take(140) ?: "Aucun snapshot à vérifier."
+            )
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) {
                     val message = outcome.fold(
@@ -2600,6 +2711,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     passphrase.fill(0.toChar())
                     return@setPositiveButton
                 }
+                updateActivityStatus(if (exporting) "🔐" else "📦", if (exporting) "Chiffrement" else "Restauration", if (exporting) "Création d’une sauvegarde ORION DATA chiffrée." else "Contrôle et restauration de la sauvegarde ORION DATA.")
                 responseExecutor.execute {
                     var dataRestored = false
                     val result = runCatching {
@@ -2635,6 +2747,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             }
                         } finally { temporary.delete(); passphrase.fill(0.toChar()) }
                     }.getOrElse { "Échec de la sauvegarde/restauration : ${it.message ?: "erreur inconnue"}" }
+                    updateActivityStatus(if (result.startsWith("Sauvegarde ORION DATA chiffrée créée") || result.startsWith("Restauration terminée")) "✓" else "⚠️", if (result.startsWith("Sauvegarde ORION DATA chiffrée créée")) "Sauvegarde chiffrée" else if (result.startsWith("Restauration terminée")) "Restauration terminée" else "Opération limitée", result.take(140))
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             if (dataRestored) {
@@ -2661,6 +2774,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Document importé"
 
         Toast.makeText(this, "Import du document en cours…", Toast.LENGTH_SHORT).show()
+        updateActivityStatus("📄", "Importation", "Lecture et extraction du document « ${documentName.take(60)} ».")
         responseExecutor.execute {
             val result = runCatching {
                 val input = contentResolver.openInputStream(uri)
@@ -2711,6 +2825,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }.getOrElse { failure ->
                 failure.message ?: "Échec de l'importation du document."
             }
+            updateActivityStatus(if (result.startsWith("Document enregistré")) "✓" else "⚠️", if (result.startsWith("Document enregistré")) "Document archivé" else "Import limité", result.take(140))
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 Toast.makeText(this, result, Toast.LENGTH_LONG).show()
@@ -2801,6 +2916,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showMemory() {
 
+        updateActivityStatus("📚", "Consultation mémoire", "Lecture des mémoires privées et de la bibliothèque locale.")
         page = "MÉMOIRE"
         createBase("MÉMOIRE")
 
@@ -3063,6 +3179,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun writeAgentTaskAuditExport(uri: Uri) {
+        updateActivityStatus("📤", "Export", "Préparation de l’export de l’historique des tâches et de son empreinte SHA-256.")
         val activeTasks = agentRuntime.taskStore.snapshot()
         val archivedTasks = agentRuntime.taskStore.archivedSnapshot(512)
         val tasks = activeTasks.map { it to false } + archivedTasks.map { it to true }
@@ -3109,6 +3226,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             java.security.MessageDigest.getInstance("SHA-256")
                 .digest(bytes).joinToString("") { "%02x".format(it) }
         }
+        updateActivityStatus(if (result.isSuccess) "✓" else "⚠️", if (result.isSuccess) "Export terminé" else "Export échoué", result.getOrNull()?.let { "Empreinte SHA-256 : $it" } ?: "Le journal source est conservé.")
         result.onSuccess { checksum ->
             Toast.makeText(
                 this,
@@ -3158,8 +3276,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             .setNegativeButton("Annuler", null)
                             .setPositiveButton("Confirmer") { _, _ ->
                                 dialog.dismiss()
+                                updateActivityStatus("⚙️", "Reprise de mission", "Remise en file de la tâche ${task.id.take(32)} après confirmation.")
                                 runtimeExecutor.execute {
                                     val resumed = agentRuntime.taskStore.resumeSuspended(task.id, prompt)
+                                    updateActivityStatus(if (resumed) "✓" else "⚠️", if (resumed) "Mission remise en file" else "Reprise refusée", if (resumed) "Planification WorkManager demandée." else "L’état de la tâche ne permet plus sa reprise.")
                                     if (resumed) OrionAgentWorkScheduler.schedule(applicationContext)
                                     runOnUiThread {
                                         if (!isFinishing && !isDestroyed) {
@@ -3217,8 +3337,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             .setNegativeButton("Annuler", null)
                             .setPositiveButton("Confirmer") { _, _ ->
                                 dialog.dismiss()
+                                updateActivityStatus("⚙️", "Nouvelle tentative", "Remise en file contrôlée de la tâche ${task.id.take(32)} après confirmation.")
                                 runtimeExecutor.execute {
                                     val retried = agentRuntime.taskStore.retryFailed(task.id, prompt)
+                                    updateActivityStatus(if (retried) "✓" else "⚠️", if (retried) "Tâche remise en file" else "Nouvelle tentative refusée", if (retried) "Planification WorkManager demandée." else "L’état ou les dépendances de la tâche ont changé.")
                                     if (retried) OrionAgentWorkScheduler.schedule(applicationContext)
                                     runOnUiThread {
                                         if (!isFinishing && !isDestroyed) {
@@ -3277,8 +3399,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             .setNegativeButton("Annuler", null)
                             .setPositiveButton("Confirmer") { _, _ ->
                                 dialog.dismiss()
+                                updateActivityStatus("🔐", "Réévaluation", "Nouvel examen des autorisations pour la tâche ${task.id.take(32)}.")
                                 runtimeExecutor.execute {
                                     val requeued = agentRuntime.taskStore.retryBlocked(task.id, prompt)
+                                    updateActivityStatus(if (requeued) "✓" else "⚠️", if (requeued) "Réévaluation en file" else "Réévaluation refusée", if (requeued) "CORE contrôlera à nouveau les permissions." else "Le blocage ou les dépendances ont changé.")
                                     if (requeued) OrionAgentWorkScheduler.schedule(applicationContext)
                                     runOnUiThread {
                                         if (!isFinishing && !isDestroyed) {
@@ -3335,6 +3459,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     return@setOnClickListener
                                 }
                                 dialog.dismiss()
+                                updateActivityStatus("⚙️", "Création de mission", "Enregistrement d’une mission pour l’équipe ${team.displayName}.")
                                 runtimeExecutor.execute {
                                     val missionId = "mission-" + java.util.UUID.randomUUID().toString().lowercase()
                                     val accepted = agentRuntime.orchestrator.submitMission(
@@ -3343,6 +3468,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                         title = objective.take(150),
                                         objective = objective
                                     )
+                                    updateActivityStatus(if (accepted) "✓" else "⚠️", if (accepted) "Mission enregistrée" else "Mission refusée", if (accepted) "Planification WorkManager demandée." else "Vérifie l’équipe, l’objectif et les autorisations.")
                                     if (accepted) OrionAgentWorkScheduler.schedule(applicationContext)
                                     runOnUiThread {
                                         if (!isFinishing && !isDestroyed) {
@@ -3407,8 +3533,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun executeMissionResume(missionId: String, confirmedTaskIds: Set<String>) {
         Toast.makeText(this, "Reprise de la mission demandée…", Toast.LENGTH_SHORT).show()
+        updateActivityStatus("⚙️", "Reprise de mission", "Reprise contrôlée de la mission ${missionId.take(24)}.")
         responseExecutor.execute {
             val result = orionCore.resumeMission(missionId, confirmedTaskIds)
+            updateActivityStatus(if (result?.success == true) "✓" else "⚠️", if (result?.success == true) "Mission terminée" else "Mission à vérifier", result?.errorCode ?: if (result == null) "Aucun résultat de reprise." else "Résultat partiel ou contrôle requis.")
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 val message = when {
@@ -3710,6 +3838,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun writeCapabilityAuditExport(uri: Uri) {
+        updateActivityStatus("📤", "Export d’audit", "Préparation du journal chiffré des capacités.")
         responseExecutor.execute {
             val result = runCatching {
                 val csv = capabilityAuditSink.exportCsv()
@@ -3718,6 +3847,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     output.flush()
                 } ?: throw IllegalStateException("Impossible d’écrire dans le fichier sélectionné.")
             }
+            updateActivityStatus(if (result.isSuccess) "✓" else "⚠️", if (result.isSuccess) "Audit exporté" else "Export d’audit échoué", result.exceptionOrNull()?.message?.take(120) ?: "Journal d’audit exporté.")
             runOnUiThread {
                 val message = result.fold(
                     onSuccess = { "Export du journal d’audit terminé." },
@@ -3730,6 +3860,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
 
     private fun showFederationPeers() {
+        updateActivityStatus("🔐", "Registre fédéré", "Lecture des appareils de confiance et de leurs autorisations.")
         val peers = runCatching { federationIdentityService.peerTrustStore().listTrustedPeers() }
             .getOrElse { error ->
                 AlertDialog.Builder(this).setTitle("Registre fédéré indisponible")
@@ -3766,10 +3897,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .setMessage("ORION va écrire un tombstone chiffré, retirer les permissions et purger les éléments de synchronisation associés. Cette opération n'envoie pas à elle seule un événement de révocation à l'appareil distant.\n\n${peer.device.deviceId}")
                         .setNegativeButton("Annuler", null)
                         .setPositiveButton("Révoquer") { _, _ ->
+                            updateActivityStatus("🔐", "Révocation", "Révocation locale confirmée pour le pair ${peer.device.deviceId.take(24)}.")
                             runtimeExecutor.execute {
                                 val result = federationIdentityService.revokePeer(
                                     peer.device.deviceId, explicitlyApproved = true
                                 )
+                                updateActivityStatus("✓", "Révocation traitée", "Résultat de révocation locale : $result".take(140))
                                 runOnUiThread {
                                     if (isFinishing || isDestroyed) return@runOnUiThread
                                     Toast.makeText(

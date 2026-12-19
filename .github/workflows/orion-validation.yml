@@ -2,7 +2,7 @@ name: ORION — tests JVM et validation Android
 on:
   workflow_dispatch:
   pull_request:
-    branches: ['integration/**', 'feature/**']
+    branches: ['integration/**', 'feature/**', 'feat/**', 'fix/**']
     paths:
       - 'android-app/**'
       - '.github/workflows/orion-validation.yml'

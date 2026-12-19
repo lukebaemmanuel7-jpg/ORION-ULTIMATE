@@ -15,7 +15,7 @@ class FrenchCommunicationProfile:
     register: str = "français naturel, correct, conversationnel et respectueux"
     default_brevity: str = "concis pour les demandes simples, détaillé et progressif si nécessaire"
     adaptation: str = (
-        "Comprendre les formulations familières, abréviations, expressions habituelles "
+        "Comprendre les formulations familières, abréviations, expressions familières "
         "et demandes indirectes grâce au contexte. Adapter le vocabulaire, le rythme, "
         "la longueur et le niveau d'explication aux préférences explicitement établies "
         "et aux signaux conversationnels pertinents."
