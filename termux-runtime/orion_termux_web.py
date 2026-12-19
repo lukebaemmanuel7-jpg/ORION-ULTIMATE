@@ -81,6 +81,11 @@ async function loadAutomations(){try{const r=await fetch('/api/automations',{cac
 async function automationAction(action,ruleId){try{const r=await fetch('/api/automations/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rule_id:ruleId,confirm:true})});const data=await r.json();if(!r.ok)throw Error(data.error||'Action refusée');await loadAutomations()}catch{$('automations').textContent='Action de routine refusée.'}}
 $('automation-create').addEventListener('click',async()=>{const interval=Number($('automation-interval').value);if(!Number.isInteger(interval)||interval<15||interval>525600){$('automations').textContent='Intervalle autorisé : 15 à 525600 minutes.';return}try{const r=await fetch('/api/automations/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({skill_id:$('automation-skill').value,interval_minutes:interval,confirm:true})});const data=await r.json();if(!r.ok)throw Error(data.error||'Création refusée');await loadAutomations()}catch{$('automations').textContent='Création de routine refusée.'}});
 $('automation-run').addEventListener('click',async()=>{try{const r=await fetch('/api/automations/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:true})});const data=await r.json();if(!r.ok)throw Error();$('automation-result').textContent=(data.runs||[]).map(x=>x.id+' · '+x.status+' · '+x.message).join('\n')||'Aucune routine due.';await loadAutomations()}catch{$('automation-result').textContent='Exécution des routines indisponible.'}});
+function createKiwixOpenButton(digest){
+ const openButton=document.createElement('button');openButton.type='button';openButton.textContent='OUVRIR HORS LIGNE';
+ openButton.addEventListener('click',async()=>{openButton.disabled=true;$('kiwix-status').textContent='Démarrage du lecteur local Kiwix…';try{const opened=await fetch('/api/kiwix/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sha256:digest,confirm:true})});const reader=await opened.json();if(!opened.ok)throw Error(reader.error||'Lecteur indisponible');window.location.assign(reader.url)}catch(error){$('kiwix-status').textContent='Lecture locale indisponible : '+String(error.message||'erreur');openButton.disabled=false}});
+ return openButton;
+}
 async function searchKiwix(){
  const query=$('kiwix-query').value.trim(),root=$('kiwix-results');
  $('kiwix-status').textContent='Consultation du catalogue OPDS Kiwix…';root.replaceChildren();
@@ -88,7 +93,7 @@ async function searchKiwix(){
   const params=new URLSearchParams();if(query)params.set('q',query);
   const r=await fetch('/api/kiwix/catalogue?'+params.toString(),{cache:'no-store'});
   const data=await r.json();if(!r.ok)throw Error(data.error||'Catalogue indisponible');
-  kiwixEntries=data.entries||[];$('kiwix-status').textContent=kiwixEntries.length+' ressource(s) trouvée(s). Chaque acquisition exige une confirmation et une empreinte SHA-256 publiée.';
+  kiwixEntries=data.entries||[];const statusResponse=await fetch('/api/kiwix/status',{cache:'no-store'});const localStatus=await statusResponse.json();const localBooks=new Map((localStatus.books||[]).filter(item=>item.offline_available).map(item=>[item.sha256,item]));$('kiwix-status').textContent=kiwixEntries.length+' ressource(s) trouvée(s). Chaque acquisition exige une confirmation et une empreinte SHA-256 publiée.';
   for(const entry of kiwixEntries){
    const row=document.createElement('div');row.className='skillrow';
    const title=document.createElement('div');title.className='skillname';title.textContent=entry.title||'Livre sans titre';
@@ -97,7 +102,7 @@ async function searchKiwix(){
    meta.textContent=(entry.language||'Langue inconnue')+' · '+(entry.author||'Auteur inconnu')+' · '+size;
    const description=document.createElement('div');description.className='docstatus';description.textContent=(entry.description||'Aucune description fournie.').slice(0,360);
    const button=document.createElement('button');button.type='button';button.textContent=entry.sha256?'TÉLÉCHARGER':'EMPREINTE ABSENTE';
-   button.disabled=!entry.sha256;
+   const localBook=localBooks.get(entry.sha256);if(localBook){button.textContent='DÉJÀ ARCHIVÉ';button.disabled=true}else{button.disabled=!entry.sha256}
    button.addEventListener('click',async()=>{
     const approval='Télécharger « '+(entry.title||'Livre Kiwix')+' » ?\nLangue : '+(entry.language||'inconnue')+'\nTaille : '+size+'\nLe téléchargement sera repris si possible et rejeté si le SHA-256 ou la signature ZIM ne correspondent pas.';
     if(!confirm(approval))return;
@@ -107,12 +112,10 @@ async function searchKiwix(){
      const result=await response.json();if(!response.ok)throw Error(result.error||'Téléchargement refusé');
      $('kiwix-status').textContent='Archive vérifiée et enregistrée : '+result.title+' · '+result.size_bytes+' octets · SHA-256 '+result.sha256;
      button.textContent='ENREGISTRÉ · VÉRIFIÉ';
-     const openButton=document.createElement('button');openButton.type='button';openButton.textContent='OUVRIR HORS LIGNE';
-     openButton.addEventListener('click',async()=>{openButton.disabled=true;$('kiwix-status').textContent='Démarrage du lecteur local Kiwix…';try{const opened=await fetch('/api/kiwix/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sha256:result.sha256,confirm:true})});const reader=await opened.json();if(!opened.ok)throw Error(reader.error||'Lecteur indisponible');window.location.assign(reader.url)}catch(error){$('kiwix-status').textContent='Lecture locale indisponible : '+String(error.message||'erreur');openButton.disabled=false}});
-     row.append(openButton);
+     row.append(createKiwixOpenButton(result.sha256));
     }catch(error){$('kiwix-status').textContent='Acquisition non terminée : '+String(error.message||'erreur');button.disabled=false}
    });
-   row.append(title,meta,description,button);root.append(row);
+   row.append(title,meta,description,button);if(localBook)row.append(createKiwixOpenButton(localBook.sha256));root.append(row);
   }
   if(!kiwixEntries.length)root.textContent='Aucun résultat dans cette page du catalogue.';
  }catch(error){$('kiwix-status').textContent='Catalogue Kiwix indisponible : '+String(error.message||'erreur')}
