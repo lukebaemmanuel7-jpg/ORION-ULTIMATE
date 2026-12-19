@@ -206,7 +206,6 @@ def test_download_resolves_sha256_from_official_sidecar(tmp_path, monkeypatch):
     result = manager.download({
         "download_url": "https://example.org/sidecar.zim",
         "title": "Sidecar book",
-        "size_bytes": len(payload),
     }, user_approved=True)
     assert result["verified"] is True
     assert result["sha256"] == digest
