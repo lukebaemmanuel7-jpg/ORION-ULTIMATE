@@ -33,6 +33,10 @@ class FakeKiwixCatalog:
         return {"registered": 0, "verified": 0, "books": []}
 
 
+class FakeLargeConfirmation(PermissionError):
+    size_bytes = 300 * 1024 * 1024
+
+
 class FakeCore:
     def __init__(self):
         self.calls = []
@@ -46,6 +50,8 @@ class FakeCore:
                 "sha256": "a" * 64, "download_url": "https://download.kiwix.org/test.zim",
             }], "next": None}
         if route == "knowledge.kiwix.download":
+            if kwargs.get("confirmed_size_bytes") != FakeLargeConfirmation.size_bytes:
+                raise FakeLargeConfirmation("Exact archive size confirmation required.")
             return {"title": args[0]["title"], "verified": True, "sha256": args[0]["sha256"]}
         if route == "knowledge.kiwix.open":
             return {"url": "http://127.0.0.1:8088/", "sha256": args[0], "running": True}
@@ -227,11 +233,30 @@ class OrionWebConsoleTests(unittest.TestCase):
             headers={"Content-Type": "application/json"},
             method="POST",
         )
+        with self.assertRaises(HTTPError) as size_error:
+            self.open(request)
+        self.assertEqual(size_error.exception.code, 409)
+        size_payload = json.loads(size_error.exception.read())
+        self.assertTrue(size_payload["confirmation_required"])
+
+        request = Request(
+            self.url + "/api/kiwix/download",
+            data=json.dumps({
+                "entry": entry, "confirm": True,
+                "confirmed_size_bytes": FakeLargeConfirmation.size_bytes,
+            }).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
         with self.open(request) as response:
             payload = json.loads(response.read())
         self.assertTrue(payload["verified"])
         self.assertEqual(self.console.runtime.core.calls[-1][0], "knowledge.kiwix.download")
         self.assertTrue(self.console.runtime.core.calls[-1][2]["user_approved"])
+        self.assertEqual(
+            self.console.runtime.core.calls[-1][2]["confirmed_size_bytes"],
+            FakeLargeConfirmation.size_bytes,
+        )
 
     def test_kiwix_open_requires_confirmation_and_routes_through_core(self):
         entry = {"sha256": "a" * 64, "confirm": True}
