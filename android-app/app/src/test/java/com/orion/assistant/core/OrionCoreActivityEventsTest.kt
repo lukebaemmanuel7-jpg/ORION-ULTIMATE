@@ -65,5 +65,21 @@ class OrionCoreActivityEventsTest {
         core.respond("Recherche une information récente.", emptyList())
 
         assertTrue(events.any { it.symbol == "🔎" && it.label == "Recherche" })
+
+        val deniedEvents = mutableListOf<OrionActivityEvent>()
+        val deniedCore = OrionCore(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest) =
+                    OrionModelResult("Réponse locale.", "activity-test")
+            },
+            searchProvider = object : OrionSearchProvider {
+                override fun search(query: String, limit: Int) =
+                    error("Le fournisseur ne doit pas être appelé sans autorisation.")
+            },
+            onlineSearchAllowed = { false },
+            onActivityEvent = { event -> deniedEvents.add(event) }
+        )
+        deniedCore.respond("Recherche une information récente.", emptyList())
+        assertFalse(deniedEvents.any { it.label == "Recherche" })
     }
 }
