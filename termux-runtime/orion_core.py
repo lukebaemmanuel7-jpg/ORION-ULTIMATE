@@ -150,12 +150,17 @@ class OrionCore:
             routes = sorted(self._routes)
             calls = dict(self._route_calls)
             failures = dict(self._route_failures)
+            modes = {
+                name: ("heavy" if self._routes[name][1] else "light")
+                for name in routes
+            }
         return {
             "identity": "ORION CORE",
             "orchestration": "centralized-registered-router-v1",
             "routing_authority": "CORE",
             "route_count": len(routes),
             "routes": routes,
+            "route_modes": modes,
             "route_calls": calls,
             "route_failures": failures,
             "coordination": self.coordinator.status(),
