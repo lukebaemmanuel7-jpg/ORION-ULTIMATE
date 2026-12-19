@@ -376,7 +376,7 @@ class OrionCore(
         ) {
             publishActivity(
                 "⚙️", "Traitement spécialisé",
-                "Exécution séquentielle des compétences : ${specialistPlan.tasks.joinToString { it.agentId }}."
+                "Traitement des compétences demandées : ${specialistPlan.tasks.joinToString { it.agentId }}."
             )
             val specialistResult = runCatching {
                 // A one-turn conversational specialist dispatch is not a resumable
