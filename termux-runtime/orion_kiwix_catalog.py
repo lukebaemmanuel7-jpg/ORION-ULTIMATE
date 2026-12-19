@@ -1,0 +1,317 @@
+"""Safe OPDS discovery and resumable, checksum-verified Kiwix ZIM acquisition.
+
+This module deliberately separates catalogue discovery from acquisition:
+catalogue reads are bounded and read-only; downloads require explicit user
+approval, an approved Kiwix host, a published SHA-256 digest and a size cap.
+"""
+from __future__ import annotations
+
+import hashlib
+import ipaddress
+import json
+import os
+import re
+import socket
+import tempfile
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from urllib.parse import urljoin, urlsplit
+from urllib.request import HTTPRedirectHandler
+
+from orion_knowledge_library import MAX_KNOWLEDGE_FILE_BYTES, OrionKnowledgeLibrary
+
+ATOM = "{http://www.w3.org/2005/Atom}"
+DC = "{http://purl.org/dc/terms/}"
+OPDS_ACQUISITION = "http://opds-spec.org/acquisition"
+MAX_FEED_BYTES = 8 * 1024 * 1024
+MAX_KIWIX_BYTES = 8 * 1024 * 1024 * 1024
+DEFAULT_CATALOG_URL = "https://library.kiwix.org/catalog/v2/entries"
+KIWIX_HOSTS = ("library.kiwix.org", "download.kiwix.org")
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+class OrionKiwixCatalog:
+    """Bounded OPDS catalogue reader and resumable ZIM downloader."""
+
+    def __init__(self, library: OrionKnowledgeLibrary, *, allowed_hosts=KIWIX_HOSTS):
+        self.library = library
+        self.books_dir = library._category_dir("books") / "kiwix"
+        self.books_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if self.books_dir.is_symlink():
+            raise ValueError("Répertoire Kiwix non sûr.")
+        os.chmod(self.books_dir, 0o700)
+        self.manifest_path = self.books_dir / "catalog.json"
+        self.allowed_hosts = tuple(
+            str(host).casefold().strip(".") for host in allowed_hosts
+            if str(host).strip()
+        )
+        if not self.allowed_hosts:
+            raise ValueError("Liste des hôtes Kiwix approuvés vide.")
+        if self.manifest_path.is_symlink():
+            raise ValueError("Catalogue Kiwix non sûr.")
+        if not self.manifest_path.exists():
+            self._write_manifest({"schema": "ORION-KIWIX-V1", "books": []})
+
+    def _validate_url(self, url: str) -> str:
+        parsed = urlsplit(str(url))
+        host = (parsed.hostname or "").casefold().rstrip(".")
+        if (parsed.scheme != "https" or not host or parsed.username or parsed.password
+                or parsed.port not in (None, 443) or parsed.fragment):
+            raise ValueError("La ressource OPDS doit utiliser une URL HTTPS valide.")
+        if not any(host == item or host.endswith("." + item) for item in self.allowed_hosts):
+            raise PermissionError("Hôte non autorisé pour le catalogue ou le téléchargement Kiwix.")
+        try:
+            addresses = {item[4][0] for item in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)}
+            if not addresses or any(not ipaddress.ip_address(addr).is_global for addr in addresses):
+                raise PermissionError("Adresse réseau non publique refusée.")
+        except OSError:
+            raise OSError("Hôte Kiwix inaccessible.") from None
+        return host
+
+    @staticmethod
+    def _local_name(tag: str) -> str:
+        return tag.rsplit("}", 1)[-1].casefold()
+
+    @classmethod
+    def _text(cls, entry, names):
+        wanted = {name.casefold() for name in names}
+        for node in entry.iter():
+            if cls._local_name(node.tag) in wanted and node.text and node.text.strip():
+                return node.text.strip()
+        return ""
+
+    @staticmethod
+    def _size(entry, link) -> int | None:
+        raw = link.get("length") or ""
+        if not raw:
+            for node in entry.iter():
+                if node.tag.rsplit("}", 1)[-1].casefold() in {"extent", "size", "filesize"}:
+                    raw = (node.text or "").strip()
+                    if raw:
+                        break
+        match = re.search(r"\d+", raw)
+        return int(match.group()) if match else None
+
+    @staticmethod
+    def _sha256(entry, link) -> str | None:
+        candidates = [link.get("hash", ""), link.get("checksum", "")]
+        for node in entry.iter():
+            if node.tag.rsplit("}", 1)[-1].casefold() in {"hash", "checksum", "sha256"}:
+                candidates.append((node.text or "").strip())
+        for candidate in candidates:
+            match = re.search(r"(?:sha-?256[:=])?([a-fA-F0-9]{64})", candidate)
+            if match:
+                return match.group(1).lower()
+        return None
+
+    def catalogue(self, feed_url: str = DEFAULT_CATALOG_URL, *, query: str = "",
+                  limit: int = 50) -> dict:
+        self._validate_url(feed_url)
+        if not 1 <= int(limit) <= 100:
+            raise ValueError("Limite du catalogue hors bornes.")
+        request = urllib.request.Request(
+            feed_url, headers={"User-Agent": "ORION-Kiwix-Catalog/1.0", "Accept": "application/atom+xml, application/xml"}
+        )
+        opener = urllib.request.build_opener(_NoRedirect())
+        with opener.open(request, timeout=20) as response:
+            if response.status != 200:
+                raise OSError("Catalogue OPDS indisponible.")
+            raw = response.read(MAX_FEED_BYTES + 1)
+        if len(raw) > MAX_FEED_BYTES:
+            raise ValueError("Flux OPDS supérieur à la limite autorisée.")
+        try:
+            root = ET.fromstring(raw)
+        except ET.ParseError as exc:
+            raise ValueError("Flux OPDS XML invalide.") from exc
+        needle = str(query).strip().casefold()
+        entries = []
+        for entry in root.findall(f"{ATOM}entry"):
+            links = []
+            for link in entry.findall(f"{ATOM}link"):
+                href = link.get("href", "").strip()
+                rel = link.get("rel", "").casefold()
+                media = link.get("type", "").casefold()
+                if not href or not ("acquisition" in rel or "zim" in media or href.casefold().endswith(".zim")):
+                    continue
+                absolute = urljoin(feed_url, href)
+                try:
+                    self._validate_url(absolute)
+                except (ValueError, PermissionError):
+                    continue
+                links.append((link, absolute))
+            if not links:
+                continue
+            link, download_url = links[0]
+            title = self._text(entry, {"title"})[:240]
+            language = self._text(entry, {"language"})[:32]
+            author = self._text(entry, {"name", "creator"})[:160]
+            summary = self._text(entry, {"summary", "description", "abstract"})[:2000]
+            item = {
+                "id": self._text(entry, {"id"})[:512],
+                "title": title,
+                "author": author,
+                "language": language,
+                "description": summary,
+                "size_bytes": self._size(entry, link),
+                "format": "zim",
+                "download_url": download_url,
+                "sha256": self._sha256(entry, link),
+                "catalogue_url": feed_url,
+            }
+            searchable = " ".join((title, author, language, summary)).casefold()
+            if not needle or needle in searchable:
+                entries.append(item)
+            if len(entries) >= int(limit):
+                break
+        next_link = root.find(f"{ATOM}link[@rel='next']")
+        next_url = urljoin(feed_url, next_link.get("href", "")) if next_link is not None else None
+        if next_url:
+            try:
+                self._validate_url(next_url)
+            except (ValueError, PermissionError):
+                next_url = None
+        return {"source": feed_url, "count": len(entries), "entries": entries, "next": next_url}
+
+    def _read_manifest(self):
+        data = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+        if data.get("schema") != "ORION-KIWIX-V1" or not isinstance(data.get("books"), list):
+            raise ValueError("Manifeste Kiwix invalide.")
+        return data
+
+    def _write_manifest(self, data):
+        encoded = (json.dumps(data, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
+        fd, temporary = tempfile.mkstemp(prefix=".kiwix-manifest-", dir=self.books_dir)
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(encoded)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, self.manifest_path)
+            os.chmod(self.manifest_path, 0o600)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+
+    @staticmethod
+    def _file_sha256(path: Path) -> str:
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
+
+    def download(self, entry: dict, *, user_approved: bool = False,
+                 max_bytes: int = MAX_KIWIX_BYTES, timeout: int = 60) -> dict:
+        if not user_approved:
+            raise PermissionError("ORION doit afficher le titre, la langue et la taille, puis obtenir ton accord.")
+        if not isinstance(entry, dict):
+            raise ValueError("Entrée Kiwix invalide.")
+        url = str(entry.get("download_url", ""))
+        self._validate_url(url)
+        expected = str(entry.get("sha256") or "").lower()
+        if not re.fullmatch(r"[a-f0-9]{64}", expected):
+            raise ValueError("Aucune empreinte SHA-256 publiée : téléchargement non vérifiable refusé.")
+        if not 1 <= int(max_bytes) <= MAX_KIWIX_BYTES or not 1 <= int(timeout) <= 120:
+            raise ValueError("Limite de téléchargement hors bornes.")
+        declared_size = entry.get("size_bytes")
+        if declared_size is not None and (int(declared_size) <= 0 or int(declared_size) > int(max_bytes)):
+            raise ValueError("La taille annoncée dépasse la limite ou est invalide.")
+        title = str(entry.get("title") or "Livre Kiwix")[:180]
+        safe_stem = re.sub(r"[^A-Za-z0-9._-]+", "-", title).strip(".-")[:80] or "kiwix-book"
+        final_path = self.books_dir / f"{safe_stem}-{expected[:12]}.zim"
+        part_path = self.books_dir / f"{safe_stem}-{expected[:12]}.zim.part"
+        meta_path = self.books_dir / f"{safe_stem}-{expected[:12]}.resume.json"
+        for path in (final_path, part_path, meta_path):
+            if path.is_symlink():
+                raise ValueError("Fichier de téléchargement Kiwix non sûr.")
+        if final_path.is_file() and self._file_sha256(final_path) == expected:
+            return {"path": str(final_path), "sha256": expected, "size_bytes": final_path.stat().st_size, "verified": True, "resumed": False}
+        previous = {}
+        if meta_path.is_file():
+            try:
+                previous = json.loads(meta_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                previous = {}
+        offset = part_path.stat().st_size if part_path.is_file() and previous.get("url") == url else 0
+        if offset > int(max_bytes):
+            part_path.unlink(missing_ok=True)
+            offset = 0
+        headers = {"User-Agent": "ORION-Kiwix-Library/1.0"}
+        if offset:
+            headers["Range"] = f"bytes={offset}-"
+            if previous.get("etag"):
+                headers["If-Range"] = previous["etag"]
+        request = urllib.request.Request(url, headers=headers)
+        opener = urllib.request.build_opener(_NoRedirect())
+        with opener.open(request, timeout=int(timeout)) as response:
+            status = response.status
+            append = offset > 0 and status == 206
+            if append:
+                content_range = response.headers.get("Content-Range", "")
+                if not content_range.startswith(f"bytes {offset}-"):
+                    raise OSError("Réponse Range incohérente : reprise refusée.")
+            elif status == 200:
+                offset = 0
+            else:
+                raise OSError(f"Réponse HTTP inattendue pour le téléchargement : {status}.")
+            etag = response.headers.get("ETag", "")
+            meta = {"url": url, "etag": etag, "expected_sha256": expected}
+            meta_path.write_text(json.dumps(meta), encoding="utf-8")
+            os.chmod(meta_path, 0o600)
+            mode = "ab" if append else "wb"
+            flags = os.O_WRONLY | os.O_CREAT | (os.O_APPEND if append else os.O_TRUNC)
+            flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+            fd = os.open(part_path, flags, 0o600)
+            total = offset
+            try:
+                with os.fdopen(fd, mode) as output:
+                    while True:
+                        chunk = response.read(min(1024 * 1024, int(max_bytes) + 1 - total))
+                        if not chunk:
+                            break
+                        output.write(chunk)
+                        total += len(chunk)
+                        if total > int(max_bytes):
+                            raise ValueError("Téléchargement supérieur à la limite approuvée.")
+                    output.flush()
+                    os.fsync(output.fileno())
+            except Exception:
+                raise
+        digest = self._file_sha256(part_path)
+        if digest != expected:
+            raise ValueError("Empreinte SHA-256 incorrecte : fichier conservé en .part pour diagnostic/reprise.")
+        with part_path.open("rb") as stream:
+            if stream.read(4) != b"ZIM\x04":
+                raise ValueError("Signature ZIM invalide : fichier rejeté.")
+        os.replace(part_path, final_path)
+        meta_path.unlink(missing_ok=True)
+        manifest = self._read_manifest()
+        record = {
+            "title": title, "author": str(entry.get("author") or "")[:160],
+            "language": str(entry.get("language") or "")[:32],
+            "description": str(entry.get("description") or "")[:1000],
+            "source_url": url, "catalogue_url": str(entry.get("catalogue_url") or "")[:2048],
+            "sha256": expected, "size_bytes": final_path.stat().st_size,
+            "local_path": str(final_path), "format": "zim",
+            "verified": True, "offline_available": True,
+        }
+        manifest["books"] = [item for item in manifest["books"] if item.get("sha256") != expected]
+        manifest["books"].append(record)
+        self._write_manifest(manifest)
+        return {**record, "resumed": bool(offset)}
+    
+    def status(self) -> dict:
+        manifest = self._read_manifest()
+        books = []
+        for item in manifest["books"]:
+            path = Path(item.get("local_path", ""))
+            available = path.is_file() and not path.is_symlink()
+            books.append({**item, "offline_available": available})
+        return {"registered": len(books), "verified": sum(1 for item in books if item.get("verified")), "books": books}
