@@ -1071,6 +1071,8 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 self.assertIn("skills.confirm", status["routes"])
                 self.assertIn("identity.simple", status["routes"])
                 self.assertIn("system.status", status["routes"])
+                self.assertIn("conversation.prepare", status["routes"])
+                self.assertIn("language.prompt.build", status["routes"])
                 self.assertIn("voice.speak", status["routes"])
                 self.assertIn("sync.batch.prepare", status["routes"])
                 self.assertIn("sync.https.send_wire", status["routes"])
