@@ -162,10 +162,15 @@ def test_runtime_exposes_kiwix_operations_through_core(tmp_path):
         assert "knowledge.kiwix.catalogue" in routes
         assert "knowledge.kiwix.download" in routes
         assert "knowledge.kiwix.open" in routes
+        assert "knowledge.kiwix.search" in routes
+        assert "knowledge.kiwix.article" in routes
+        assert "knowledge.kiwix.auto_acquire" in routes
         assert status["kiwix_catalogue"]["opds"] is True
         assert "reader" in status["kiwix_library"]
         assert status["kiwix_catalogue"]["resumable_downloads"] is True
         assert status["kiwix_catalogue"]["sha256_required"] is True
+        assert status["kiwix_catalogue"]["requires_kiwix_server"] is False
+        assert status["kiwix_catalogue"]["automatic_storage_budget_bytes"] == 2 * 1024 * 1024 * 1024
     finally:
         runtime.close()
 
