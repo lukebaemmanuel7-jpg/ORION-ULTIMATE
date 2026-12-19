@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from orion_knowledge_library import OrionKnowledgeLibrary
-from orion_kiwix_catalog import OrionKiwixCatalog
+from orion_kiwix_catalog import OrionKiwixCatalog, KiwixConfirmationRequired
 
 
 class FakeResponse:
@@ -66,11 +66,14 @@ def test_catalogue_parses_opds_metadata_and_zim_link(tmp_path, monkeypatch):
     assert entry["download_url"] == "https://example.org/books/test.zim"
 
 
-def test_download_requires_explicit_approval_and_published_hash(tmp_path):
+def test_download_requires_explicit_approval_and_published_hash(tmp_path, monkeypatch):
     manager = make_manager(tmp_path)
     entry = {"download_url": "https://example.org/book.zim", "title": "Book"}
     with pytest.raises(PermissionError):
         manager.download(entry, user_approved=False)
+    manager._fetch_checksum_metadata = lambda *_args, **_kwargs: (_ for _ in ()).throw(
+        ValueError("No published checksum.")
+    )
     with pytest.raises(ValueError, match="SHA-256"):
         manager.download(entry, user_approved=True)
 
@@ -190,3 +193,33 @@ def test_catalogue_rejects_non_https_and_unapproved_hosts(tmp_path):
         manager._validate_url("http://example.org/catalog")
     with pytest.raises(PermissionError):
         manager._validate_url("https://attacker.invalid/catalog")
+
+def test_download_resolves_sha256_from_official_sidecar(tmp_path, monkeypatch):
+    manager = make_manager(tmp_path)
+    payload = b"ZIM\\x04" + b"sidecar-checksum-fixture"
+    digest = hashlib.sha256(payload).hexdigest()
+    manager._fetch_checksum_metadata = lambda *_args, **_kwargs: {
+        "sha256": digest, "size_bytes": len(payload)
+    }
+    response = FakeResponse(payload, status=200, headers={})
+    monkeypatch.setattr("urllib.request.build_opener", lambda *_args: FakeOpener(response))
+    result = manager.download({
+        "download_url": "https://example.org/sidecar.zim",
+        "title": "Sidecar book",
+        "size_bytes": len(payload),
+    }, user_approved=True)
+    assert result["verified"] is True
+    assert result["sha256"] == digest
+
+
+def test_large_archive_requires_confirmation_of_exact_verified_size(tmp_path):
+    manager = make_manager(tmp_path)
+    manager._fetch_checksum_metadata = lambda *_args, **_kwargs: {
+        "sha256": "d" * 64, "size_bytes": 300 * 1024 * 1024
+    }
+    with pytest.raises(KiwixConfirmationRequired) as error:
+        manager.download({
+            "download_url": "https://example.org/large.zim",
+            "title": "Large book",
+        }, user_approved=True)
+    assert error.value.size_bytes == 300 * 1024 * 1024
