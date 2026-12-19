@@ -222,3 +222,44 @@ def test_large_archive_requires_confirmation_of_exact_verified_size(tmp_path):
             "title": "Large book",
         }, user_approved=True)
     assert error.value.size_bytes == 300 * 1024 * 1024
+
+def test_opds_custom_kiwix_namespace_exposes_size_and_digest(tmp_path, monkeypatch):
+    manager = make_manager(tmp_path)
+    feed = b"""<?xml version="1.0"?>
+    <feed xmlns="http://www.w3.org/2005/Atom"
+          xmlns:kiwix="https://kiwix.org/namespace/opds">
+      <entry>
+        <id>urn:uuid:custom</id><title>Reference</title>
+        <kiwix:zimSize>987654</kiwix:zimSize>
+        <kiwix:zimDigest type="sha256">bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</kiwix:zimDigest>
+        <link rel="http://opds-spec.org/acquisition/open-access"
+              type="application/x-zim" href="https://example.org/reference.zim"/>
+      </entry>
+    </feed>"""
+    monkeypatch.setattr("urllib.request.build_opener", lambda *_args: FakeOpener(FakeResponse(feed)))
+    result = manager.catalogue("https://example.org/catalog")
+    assert result["entries"][0]["size_bytes"] == 987654
+    assert result["entries"][0]["sha256"] == "b" * 64
+
+
+def test_checksum_metadata_reads_sha256_and_metalink_size(tmp_path, monkeypatch):
+    manager = make_manager(tmp_path)
+    digest = "c" * 64
+    metalink = (
+        '<metalink xmlns="urn:ietf:params:xml:ns:metalink"><file name="book.zim">'
+        '<size>12345</size><hash type="sha-256">' + digest + '</hash></file></metalink>'
+    ).encode()
+    class SequenceOpener:
+        def __init__(self):
+            self.responses = [
+                FakeResponse((digest + "  book.zim\\n").encode()),
+                FakeResponse(metalink),
+            ]
+
+        def open(self, _request, timeout=20):
+            return self.responses.pop(0)
+
+    opener = SequenceOpener()
+    monkeypatch.setattr("urllib.request.build_opener", lambda *_args: opener)
+    result = manager._fetch_checksum_metadata("https://example.org/book.zim", timeout=20)
+    assert result == {"sha256": digest, "size_bytes": 12345}
