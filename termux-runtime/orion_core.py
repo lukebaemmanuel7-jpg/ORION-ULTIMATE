@@ -109,6 +109,7 @@ class OrionCore:
         self._route_lock = RLock()
         self._route_calls: dict[str, int] = {}
         self._route_failures: dict[str, int] = {}
+        self._intent_routes: dict[str, str] = {}
 
     def register_route(self, route_name: str, handler: Callable, *, heavy: bool = True) -> None:
         name = str(route_name or "")
@@ -139,6 +140,28 @@ class OrionCore:
                 self._route_failures[name] += 1
             raise
 
+    def register_intent_route(self, intent: str, route_name: str) -> None:
+        """Bind a classified intent to a registered route under CORE authority."""
+        key = str(intent or "")
+        route = str(route_name or "")
+        if not _ROUTE_NAME.fullmatch(key) or not _ROUTE_NAME.fullmatch(route):
+            raise ValueError("Routage d'intention CORE invalide.")
+        with self._route_lock:
+            if route not in self._routes:
+                raise KeyError("La route d'intention doit être enregistrée avant son association.")
+            if key in self._intent_routes:
+                raise ValueError("Route d'intention CORE déjà enregistrée : " + key)
+            self._intent_routes[key] = route
+
+    def dispatch_intent(self, intent: str, *args, **kwargs):
+        """Resolve a classified intent centrally, then dispatch its registered route."""
+        key = str(intent or "")
+        with self._route_lock:
+            route_name = self._intent_routes.get(key)
+        if route_name is None:
+            return None
+        return self.dispatch(route_name, *args, **kwargs)
+
     def run_heavy(self, task_name: str, operation: Callable, *args, **kwargs):
         """Compatibility entry point; new runtime operations should use dispatch()."""
         if not callable(operation):
@@ -154,6 +177,7 @@ class OrionCore:
                 name: ("heavy" if self._routes[name][1] else "light")
                 for name in routes
             }
+            intent_routes = dict(self._intent_routes)
         return {
             "identity": "ORION CORE",
             "orchestration": "centralized-registered-router-v1",
@@ -161,6 +185,7 @@ class OrionCore:
             "route_count": len(routes),
             "routes": routes,
             "route_modes": modes,
+            "intent_routes": intent_routes,
             "route_calls": calls,
             "route_failures": failures,
             "coordination": self.coordinator.status(),
