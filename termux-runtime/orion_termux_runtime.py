@@ -22,7 +22,7 @@ from typing import Callable, Mapping
 from orion_conversation import (
     Decision, OfflineConversationOrchestrator, build_prompt, reasoning_budget,
 )
-from orion_core import OrionCore
+from orion_core import OrionCore, CoordinatorQueueFull
 from orion_documents import DocumentProcessor, TranslationService, LocalModelTranslationProvider, detect_language, DocumentLanguage
 from orion_memory_service import OrionMemoryService
 from orion_knowledge_library import OrionKnowledgeLibrary
@@ -208,6 +208,23 @@ class LocalQwenClient:
         return content.strip()[:self.max_response_chars]
 
 
+def _request_priority(text: str, *, continuation: bool = False) -> int:
+    """Classify requests cheaply: simple first, continuation next, heavy last."""
+    if continuation:
+        return 1
+    normalized = str(text or "").casefold()
+    heavy_markers = (
+        "recherche", "analyse approfondie", "compar", "synchronis",
+        "import", "export", "index", "document", "pdf", "traduction",
+        "archive", "rapport complet", "plusieurs sources", "étude détaillée",
+    )
+    if len(normalized) > 500 or any(marker in normalized for marker in heavy_markers):
+        return 2
+    if len(normalized) <= 120 and len(normalized.split()) <= 16:
+        return 0
+    return 1
+
+
 def _core_route(route_name: str, *, heavy: bool = True):
     """Register an instance method as a CORE-owned route without changing its contract."""
     def decorate(handler):
@@ -269,6 +286,11 @@ class OrionTermuxRuntime:
             self.dialogue.session.restore_turns(restored_turns)
         from orion_termux_reminders import TermuxReminderStore
         self.reminders = TermuxReminderStore(self.data_root / "data")
+        self.core.register_route(
+            "reminders.deliver_due",
+            lambda: self.reminders.deliver_due(),
+            heavy=True,
+        )
         from orion_termux_document_adapters import TermuxDocumentAdapters
         document_adapters = TermuxDocumentAdapters()
         self.documents = DocumentProcessor(
@@ -287,6 +309,7 @@ class OrionTermuxRuntime:
         self.core.register_route("conversation.prepare", self.dialogue.prepare, heavy=False)
         self.core.register_route("conversation.complete", self.dialogue.complete, heavy=False)
         self.core.register_route("conversation.context", self.dialogue.context, heavy=False)
+        self.core.register_route("conversation.respond", self._respond_impl, heavy=True)
         self.core.register_route("language.reasoning_budget", reasoning_budget, heavy=False)
         self.core.register_route("language.prompt.build", build_prompt, heavy=False)
         self.core.register_route("web.policy.should_fallback", should_fallback_to_web, heavy=False)
@@ -592,19 +615,24 @@ class OrionTermuxRuntime:
 
     @_core_route("system.status", heavy=False)
     def status(self) -> dict:
-        try:
-            self.reminders.deliver_due()
-        except Exception:
-            pass
+        # Status is observational only: reminder delivery is a separate CORE action.
         try:
             active_reminders = len(self.reminders.list_active())
             due_reminders = len(self.reminders.due())
         except Exception:
             active_reminders = due_reminders = None
-        model_ok = False
         try:
-            model_ok = bool(self.model.health()) if callable(getattr(self.model, "health", None)) else None
+            model_report = self.model.health_report()
+            model_ok = model_report.get("available") is True
         except Exception:
+            model_report = {
+                "available": False,
+                "endpoint_accessible": False,
+                "generation_verified": False,
+                "generation_status": "unavailable",
+                "last_generation_at": None,
+                "last_generation_error": "HealthReportError",
+            }
             model_ok = False
         try:
             sync_count = self._sync_store.count() if self._sync_store is not None else 0
@@ -652,7 +680,7 @@ class OrionTermuxRuntime:
             "service": "ORION",
             "runtime_state": runtime_state,
             "ready": runtime_state == "ready",
-            "model_status": {"available": model_ok is True, "provider": "local-qwen"},
+            "model_status": {**model_report, "provider": "local-qwen"},
             "web_research": {
                 "provider": getattr(self.research.service.provider, "provider_id", "unknown"),
                 "max_results": self.research.service.max_results,
@@ -747,6 +775,26 @@ class OrionTermuxRuntime:
         return {"status": result.status, "message": result.message}
 
     def respond(self, text: str, *, save_conversation: bool | None = None) -> str:
+        continuation = bool(
+            self.skills.arguments.has_pending
+            or self.skills.gate.has_pending_confirmation
+            or self._pending_research_proposal is not None
+        )
+        priority = _request_priority(text, continuation=continuation)
+        try:
+            return self.core.dispatch_request(
+                "conversation.respond", text,
+                save_conversation=save_conversation,
+                priority=priority,
+            )
+        except CoordinatorQueueFull:
+            return (
+                "Je traite déjà deux demandes : une est en cours et une attend. "
+                "Cette nouvelle demande n'a pas été mise en file; réessaie lorsque "
+                "l'une des deux aura été livrée."
+            )
+
+    def _respond_impl(self, text: str, *, save_conversation: bool | None = None) -> str:
         # Continue an explicitly started skill dialogue before general intent analysis.
         if self.skills.arguments.has_pending:
             result = self.core.dispatch("skills.continue_arguments", text)
