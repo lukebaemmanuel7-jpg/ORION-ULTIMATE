@@ -46,6 +46,23 @@ class OrionCoreActivityEventsTest {
     }
 
     @Test
+    fun capabilityOperationsPublishTheirRealCoreOutcome() {
+        val events = mutableListOf<OrionActivityEvent>()
+        val core = OrionCore(
+            modelGateway = UnavailableOrionModelGateway,
+            capabilityRegistry = OrionCapabilityRegistry(),
+            onActivityEvent = { event -> events.add(event) }
+        )
+
+        val result = core.executeCapability(OrionCapabilityRequest("missing.capability"))
+
+        assertEquals(OrionCapabilityStatus.NOT_FOUND, result.status)
+        assertTrue(events.any { it.symbol == "⚙️" && it.label == "Traitement" })
+        assertTrue(events.any { it.symbol == "⚠️" && it.label == "Action limitée" })
+        assertTrue(events.all { it.detail.length <= 160 })
+    }
+
+    @Test
     fun onlineSearchActivityIsPublishedOnlyWhenSearchIsActuallyAuthorized() {
         val events = mutableListOf<OrionActivityEvent>()
         val core = OrionCore(
