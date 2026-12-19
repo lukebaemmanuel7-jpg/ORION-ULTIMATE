@@ -27,7 +27,7 @@ from orion_documents import DocumentProcessor, TranslationService, LocalModelTra
 from orion_memory_service import OrionMemoryService
 from orion_knowledge_library import OrionKnowledgeLibrary
 from orion_offline_book_library import OrionOfflineBookLibrary
-from orion_kiwix_catalog import OrionKiwixCatalog
+from orion_kiwix_catalog import OrionKiwixCatalog, UnavailableKiwixCatalog
 from orion_language_profile import FrenchCommunicationProfile
 from orion_calculator import calculate_simple
 from orion_skills import SkillCapability, builtin_skills
@@ -276,7 +276,11 @@ class OrionTermuxRuntime:
         )
         self.knowledge_library = OrionKnowledgeLibrary(self.data_root)
         self.offline_book_library = OrionOfflineBookLibrary(self.knowledge_library)
-        self.kiwix_catalog = OrionKiwixCatalog(self.knowledge_library)
+        try:
+            self.kiwix_catalog = OrionKiwixCatalog(self.knowledge_library)
+        except Exception as exc:
+            # Optional Kiwix storage must never prevent the existing runtime from starting.
+            self.kiwix_catalog = UnavailableKiwixCatalog(type(exc).__name__)
         self.language_profile = self._load_communication_profile()
         self.conversation_history_enabled = bool(conversation_history_enabled)
         self.dialogue = OfflineConversationOrchestrator()
@@ -698,7 +702,7 @@ class OrionTermuxRuntime:
             "offline_book_library": self.offline_book_library.coverage(),
             "kiwix_library": self.kiwix_catalog.status(),
             "kiwix_catalogue": {
-                "available": True, "default_url": "https://library.kiwix.org/catalog/v2/entries?count=50",
+                "available": self.kiwix_catalog.status().get("available", False), "default_url": "https://library.kiwix.org/catalog/v2/entries?count=50",
                 "opds": True, "resumable_downloads": True, "sha256_required": True,
                 "zim_reader": self.kiwix_catalog.reader_status(),
             },
