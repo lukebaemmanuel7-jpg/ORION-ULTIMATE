@@ -50,6 +50,7 @@ class OrionKiwixNativeLibrary:
 
     def __init__(self, catalog):
         self.catalog = catalog
+        self._verified_cache = {}
         try:
             from libzim.reader import Archive
             from libzim.search import Query, Searcher
@@ -87,12 +88,17 @@ class OrionKiwixNativeLibrary:
         resolved = path.resolve()
         if self.catalog.books_dir.resolve() not in resolved.parents:
             raise PermissionError("Archive située hors de la bibliothèque ORION.")
-        digest_actual = hashlib.sha256()
-        with resolved.open("rb") as stream:
-            for block in iter(lambda: stream.read(1024 * 1024), b""):
-                digest_actual.update(block)
-        if digest_actual.hexdigest() != digest:
-            raise ValueError("L'archive locale ne correspond plus à son empreinte SHA-256.")
+        stat_result = resolved.stat()
+        fingerprint = (stat_result.st_size, stat_result.st_mtime_ns, stat_result.st_ino)
+        if self._verified_cache.get(digest) != fingerprint:
+            digest_actual = hashlib.sha256()
+            with resolved.open("rb") as stream:
+                for block in iter(lambda: stream.read(1024 * 1024), b""):
+                    digest_actual.update(block)
+            if digest_actual.hexdigest() != digest:
+                self._verified_cache.pop(digest, None)
+                raise ValueError("L'archive locale ne correspond plus à son empreinte SHA-256.")
+            self._verified_cache[digest] = fingerprint
         return resolved
 
     def open_book(self, sha256: str) -> dict:
