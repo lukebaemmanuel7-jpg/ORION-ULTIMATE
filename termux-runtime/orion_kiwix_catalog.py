@@ -31,6 +31,8 @@ OPDS_ACQUISITION = "http://opds-spec.org/acquisition"
 MAX_FEED_BYTES = 8 * 1024 * 1024
 MAX_KIWIX_BYTES = 8 * 1024 * 1024 * 1024
 LARGE_DOWNLOAD_CONFIRM_BYTES = 256 * 1024 * 1024
+AUTO_KIWIX_STORAGE_BYTES = 2 * 1024 * 1024 * 1024
+AUTO_KIWIX_MAX_ITEMS = 6
 DEFAULT_CATALOG_URL = "https://library.kiwix.org/catalog/v2/entries?count=50"
 KIWIX_HOSTS = ("library.kiwix.org", "download.kiwix.org")
 
@@ -269,10 +271,13 @@ class OrionKiwixCatalog:
         raise ValueError("Aucun SHA-256 officiel exploitable n'a été trouvé dans les métadonnées Kiwix.")
 
     def download(self, entry: dict, *, user_approved: bool = False,
+                 policy_approved: bool = False,
                  confirmed_size_bytes: int | None = None,
-                 max_bytes: int = MAX_KIWIX_BYTES, timeout: int = 60) -> dict:
-        if not user_approved:
-            raise PermissionError("ORION doit afficher le titre, la langue et la taille, puis obtenir ton accord.")
+                 max_bytes: int = MAX_KIWIX_BYTES, timeout: int = 60,
+                 storage_budget_bytes: int | None = None,
+                 selected_subjects=()) -> dict:
+        if not user_approved and not policy_approved:
+            raise PermissionError("Une autorisation explicite ou une politique d'acquisition préapprouvée est requise.")
         if not isinstance(entry, dict):
             raise ValueError("Entrée Kiwix invalide.")
         url = str(entry.get("download_url", ""))
@@ -298,8 +303,19 @@ class OrionKiwixCatalog:
             declared_size = int(declared_size)
             if declared_size <= 0 or declared_size > int(max_bytes):
                 raise ValueError("La taille annoncée dépasse la limite ou est invalide.")
-            if declared_size > LARGE_DOWNLOAD_CONFIRM_BYTES and confirmed_size_bytes != declared_size:
+            if declared_size > LARGE_DOWNLOAD_CONFIRM_BYTES and confirmed_size_bytes != declared_size and not policy_approved:
                 raise KiwixConfirmationRequired(declared_size)
+        if policy_approved:
+            budget = int(storage_budget_bytes or AUTO_KIWIX_STORAGE_BYTES)
+            if budget < 1 or budget > AUTO_KIWIX_STORAGE_BYTES:
+                raise ValueError("Le plafond automatique Kiwix ne peut pas dépasser 2 Gio.")
+            current = self._read_manifest()
+            occupied = sum(int(item.get("size_bytes", 0) or 0) for item in current["books"] if item.get("verified") is True)
+            if declared_size is None or occupied + int(declared_size) > budget:
+                raise ValueError("Taille inconnue ou plafond cumulatif de stockage Kiwix atteint.")
+            if shutil.disk_usage(self.books_dir).free < int(declared_size) + 32 * 1024 * 1024:
+                raise OSError("Espace libre insuffisant pour télécharger et vérifier cette archive.")
+            max_bytes = min(int(max_bytes), budget - occupied)
         title = str(entry.get("title") or "Livre Kiwix")[:180]
         safe_stem = re.sub(r"[^A-Za-z0-9._-]+", "-", title).strip(".-")[:80] or "kiwix-book"
         final_path = self.books_dir / f"{safe_stem}-{expected[:12]}.zim"
@@ -384,6 +400,8 @@ class OrionKiwixCatalog:
             "source_url": url, "catalogue_url": str(entry.get("catalogue_url") or "")[:2048],
             "sha256": expected, "size_bytes": final_path.stat().st_size,
             "local_path": str(final_path), "format": "zim",
+            "subjects": sorted({str(item) for item in selected_subjects if isinstance(item, str)})[:12],
+            "selection_reason": "CORE_KIWIX_COVERAGE_SELECTOR" if policy_approved else "explicit_user_selection",
             "verified": True, "offline_available": True,
         }
         manifest["books"] = [item for item in manifest["books"] if item.get("sha256") != expected]
