@@ -174,6 +174,9 @@ class SerializedModel:
             )
             if not isinstance(result, str) or not result.strip():
                 raise RuntimeError("Le moteur n'a fourni aucune génération textuelle exploitable.")
+        except CoordinatorQueueFull:
+            # Admission pressure is not evidence that the model itself failed.
+            raise
         except BaseException as exc:
             with self._generation_lock:
                 self._last_generation_ok = False
