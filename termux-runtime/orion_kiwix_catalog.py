@@ -409,6 +409,130 @@ class OrionKiwixCatalog:
         self._write_manifest(manifest)
         return {**record, "resumed": bool(offset)}
     
+
+    def auto_acquire(self, coverage: dict, *, query: str = "",
+                     preferred_languages=("fra", "fre", "fr", "eng", "en"),
+                     max_items: int = AUTO_KIWIX_MAX_ITEMS) -> dict:
+        """Select and acquire a bounded sequential set under the preapproved 2-GiB ceiling."""
+        if not isinstance(coverage, dict) or not 1 <= int(max_items) <= AUTO_KIWIX_MAX_ITEMS:
+            raise ValueError("Paramètres du sélecteur documentaire invalides.")
+        manifest = self._read_manifest()
+        existing = manifest["books"]
+        used = sum(int(item.get("size_bytes", 0) or 0) for item in existing if item.get("verified") is True)
+        remaining = AUTO_KIWIX_STORAGE_BYTES - used
+        if remaining <= 0:
+            return {"selected": [], "downloaded": [], "skipped": ["Plafond cumulatif de 2 Gio atteint."],
+                    "used_bytes": used, "budget_bytes": AUTO_KIWIX_STORAGE_BYTES}
+        covered = {subject for item in existing if item.get("verified") is True
+                   for subject in item.get("subjects", []) if isinstance(subject, str)}
+        missing = [str(x) for x in coverage.get("missing_disciplines", []) if str(x) not in covered]
+        terms = {
+            "mathematiques": ("math", "algèbre", "algebra", "calculus"),
+            "physique": ("physics", "physique", "mechanics", "mécanique"),
+            "chimie": ("chemistry", "chimie"),
+            "biologie": ("biology", "biologie"),
+            "anatomie_physiologie": ("anatomy", "anatomie", "physiology", "physiologie"),
+            "ecologie": ("ecology", "écologie", "environment", "environnement"),
+            "astronomie": ("astronomy", "astronomie", "space", "espace"),
+            "geologie": ("geology", "géologie", "geologie"),
+            "meteorologie_climatologie": ("meteorology", "météorologie", "climatology", "climat"),
+            "geographie": ("geography", "géographie"),
+            "histoire": ("history", "histoire"),
+            "philosophie": ("philosophy", "philosophie"),
+            "sociologie": ("sociology", "sociologie"),
+            "psychologie": ("psychology", "psychologie"),
+            "economie": ("economics", "économie", "economie"),
+            "droit_education_civique": ("law", "droit", "civics"),
+            "informatique": ("computer science", "informatique", "computing"),
+            "algorithmique_programmation": ("algorithm", "algorithme", "programming", "programmation"),
+            "intelligence_artificielle": ("artificial intelligence", "intelligence artificielle", "machine learning"),
+            "electronique": ("electronics", "électronique", "electronique"),
+            "telecommunications": ("telecommunication", "télécommunication", "network", "réseau"),
+            "genie_electrique": ("electrical engineering", "génie électrique", "electricity"),
+            "genie_mecanique": ("mechanical engineering", "génie mécanique"),
+            "genie_civil": ("civil engineering", "génie civil"),
+            "francais": ("french language", "français", "francais"),
+            "anglais": ("english language", "anglais", "english grammar"),
+            "litterature": ("literature", "littérature", "litterature"),
+            "linguistique": ("linguistics", "linguistique"),
+            "arts_musique": ("arts", "music", "musique"),
+            "education_physique": ("physical education", "sport", "éducation physique"),
+        }
+        known_hashes = {str(item.get("sha256")) for item in existing if item.get("sha256")}
+        known_titles = {re.sub(r"[^a-z0-9]+", " ", str(item.get("title", "")).casefold()).strip()
+                        for item in existing}
+        catalogue = self.catalogue(query=query, limit=100)
+        candidates, skipped = [], []
+        lang_score = {str(lang).casefold(): len(preferred_languages) - i
+                      for i, lang in enumerate(preferred_languages)}
+        for entry in catalogue.get("entries", []):
+            title = str(entry.get("title") or "")
+            title_key = re.sub(r"[^a-z0-9]+", " ", title.casefold()).strip()
+            digest = str(entry.get("sha256") or "").casefold()
+            if (digest and digest in known_hashes) or (title_key and title_key in known_titles):
+                skipped.append("Doublon : " + title[:100])
+                continue
+            language = str(entry.get("language") or "").casefold()
+            if language not in lang_score:
+                continue
+            if not re.fullmatch(r"[a-f0-9]{64}", digest) or entry.get("size_bytes") is None:
+                try:
+                    meta = self._fetch_checksum_metadata(str(entry.get("download_url", "")), timeout=20)
+                    digest = digest or str(meta.get("sha256") or "").casefold()
+                    entry["sha256"] = digest
+                    if entry.get("size_bytes") is None:
+                        entry["size_bytes"] = meta.get("size_bytes")
+                except Exception:
+                    skipped.append("Métadonnées SHA/taille absentes : " + title[:100])
+                    continue
+            try:
+                size = int(entry.get("size_bytes"))
+            except (TypeError, ValueError):
+                continue
+            if size <= 0 or size > remaining or not re.fullmatch(r"[a-f0-9]{64}", digest):
+                continue
+            searchable = " ".join((title, str(entry.get("description", "")),
+                                   str(entry.get("author", "")))).casefold()
+            subjects = [subject for subject in missing
+                        if any(term.casefold() in searchable for term in terms.get(subject, (subject,)))]
+            if not subjects:
+                continue
+            score = 100 * len(subjects) + 5 * lang_score.get(language, 0)
+            score += 12 if size <= 128 * 1024 * 1024 else (6 if size <= 512 * 1024 * 1024 else 0)
+            candidates.append((score, size, entry, subjects))
+        candidates.sort(key=lambda row: (-row[0], row[1], str(row[2].get("title", "")).casefold()))
+        selected, covered_now = [], set(covered)
+        for _score, size, entry, subjects in candidates:
+            useful = [subject for subject in subjects if subject not in covered_now]
+            if not useful or len(selected) >= int(max_items) or size > remaining:
+                continue
+            selected.append({"entry": entry, "subjects": useful})
+            covered_now.update(useful)
+            remaining -= size
+        downloaded = []
+        for choice in selected:
+            entry = choice["entry"]
+            try:
+                result = self.download(
+                    entry, policy_approved=True,
+                    max_bytes=AUTO_KIWIX_STORAGE_BYTES,
+                    storage_budget_bytes=AUTO_KIWIX_STORAGE_BYTES,
+                    selected_subjects=choice["subjects"],
+                )
+                downloaded.append({**result, "selected_subjects": choice["subjects"]})
+            except Exception as exc:
+                skipped.append(str(entry.get("title", "Ressource"))[:100] + " : " + type(exc).__name__)
+        refreshed = self._read_manifest()
+        final_used = sum(int(item.get("size_bytes", 0) or 0)
+                         for item in refreshed["books"] if item.get("verified") is True)
+        return {
+            "selected": [{"title": row["entry"].get("title", ""), "subjects": row["subjects"],
+                          "size_bytes": row["entry"].get("size_bytes")} for row in selected],
+            "downloaded": downloaded, "skipped": skipped[:40],
+            "used_bytes": final_used, "budget_bytes": AUTO_KIWIX_STORAGE_BYTES,
+            "sequential": True, "automatic_selection": True,
+        }
+
     def open_book(self, sha256: str) -> dict:
         """Open a verified local ZIM through kiwix-serve bound to loopback only."""
         digest = str(sha256 or "").lower()
