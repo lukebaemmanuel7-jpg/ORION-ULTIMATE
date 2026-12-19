@@ -287,7 +287,9 @@ class OrionTermuxRuntime:
         from orion_termux_reminders import TermuxReminderStore
         self.reminders = TermuxReminderStore(self.data_root / "data")
         self.core.register_route(
-            "reminders.deliver_due", self.reminders.deliver_due, heavy=True
+            "reminders.deliver_due",
+            lambda: self.reminders.deliver_due(),
+            heavy=True,
         )
         from orion_termux_document_adapters import TermuxDocumentAdapters
         document_adapters = TermuxDocumentAdapters()
