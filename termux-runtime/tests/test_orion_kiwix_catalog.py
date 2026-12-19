@@ -77,7 +77,7 @@ def test_download_requires_explicit_approval_and_published_hash(tmp_path):
 
 def test_download_resumes_partial_zim_and_verifies_digest(tmp_path, monkeypatch):
     manager = make_manager(tmp_path)
-    payload = b"ZIM\\x04" + b"ORION-KIWIX-BOOK-CONTENT"
+    payload = b"ZIM\x04" + b"ORION-KIWIX-BOOK-CONTENT"
     digest = hashlib.sha256(payload).hexdigest()
     title = "Test Book"
     stem = "Test-Book-" + digest[:12]
