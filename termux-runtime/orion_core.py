@@ -264,7 +264,7 @@ class OrionCore:
         name, (handler, _heavy) = self._resolve_route(route_name)
         try:
             return self.coordinator.execute(
-                "core." + name, handler, *args, priority=priority, **kwargs
+                "core." + name, handler, *args, queue_priority=priority, **kwargs
             )
         except BaseException:
             self._record_failure(name)
