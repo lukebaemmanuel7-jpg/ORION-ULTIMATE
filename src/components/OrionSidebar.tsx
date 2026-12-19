@@ -1,13 +1,20 @@
 import React from 'react';
 import {
+  Bot,
   Brain,
+  CheckSquare,
   Compass,
   Database,
   Home,
   MessageSquare,
   Mic,
+  Palette,
   Puzzle,
+  RefreshCw,
   Settings,
+  Shield,
+  User,
+  Users,
   X,
 } from 'lucide-react';
 import { OrionPageId } from '../core/types';
@@ -19,15 +26,37 @@ interface NavItem {
   icon: React.FC<{ className?: string }>;
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { id: 'ACCUEIL', label: 'Centre de commande', icon: Home },
-  { id: 'MESSAGERIE', label: 'Messagerie', icon: MessageSquare },
-  { id: 'VOIX', label: 'Assistant vocal', icon: Mic },
-  { id: 'INTELLIGENCE', label: 'Intelligence', icon: Brain },
-  { id: 'MEMOIRE', label: 'Mémoire', icon: Database },
-  { id: 'MODULES', label: 'Modules', icon: Puzzle },
-  { id: 'MASTER_AGENT', label: 'Master Agent', icon: Compass },
-  { id: 'PARAMETRES', label: 'Paramètres', icon: Settings },
+const NAV_SECTIONS: Array<{ title: string; items: NavItem[] }> = [
+  {
+    title: 'Principal',
+    items: [
+      { id: 'ACCUEIL', label: 'Centre de commande', icon: Home },
+      { id: 'MESSAGERIE', label: 'Messagerie', icon: MessageSquare },
+      { id: 'ATELIER', label: 'Atelier', icon: Palette },
+      { id: 'REUNION', label: 'Think Tank', icon: Users },
+      { id: 'VOIX', label: 'Assistant vocal', icon: Mic },
+    ],
+  },
+  {
+    title: 'Cœur & Savoir',
+    items: [
+      { id: 'INTELLIGENCE', label: 'Intelligence', icon: Brain },
+      { id: 'MEMOIRE', label: 'Mémoire', icon: Database },
+      { id: 'TACHES', label: 'Tâches', icon: CheckSquare },
+      { id: 'MODULES', label: 'Modules', icon: Puzzle },
+      { id: 'MASTER_AGENT', label: 'Master Agent', icon: Compass },
+      { id: 'AGENTS', label: 'Équipe (24)', icon: Bot },
+    ],
+  },
+  {
+    title: 'Système & Sécurité',
+    items: [
+      { id: 'PROFIL', label: 'Profil', icon: User },
+      { id: 'VAULT', label: 'Vault', icon: Shield },
+      { id: 'SYNC', label: 'Synchronisation', icon: RefreshCw },
+      { id: 'PARAMETRES', label: 'Paramètres', icon: Settings },
+    ],
+  },
 ];
 
 interface OrionSidebarProps {
@@ -91,32 +120,42 @@ export const OrionSidebar: React.FC<OrionSidebarProps> = ({
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="Navigation principale">
-        <ul className="space-y-1">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = currentPage === item.id;
-            return (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSelectPage(item.id);
-                    onCloseMobile();
-                  }}
-                  className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors whitespace-nowrap"
-                  style={{
-                    backgroundColor: active ? 'var(--orion-accent-soft)' : 'transparent',
-                    color: active ? 'var(--orion-accent)' : 'var(--orion-text)',
-                  }}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span className="truncate">{item.label}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+      <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Navigation principale">
+        {NAV_SECTIONS.map((section) => (
+          <div key={section.title}>
+            <div
+              className="mb-1.5 px-3.5 font-display text-[10px] font-bold tracking-[0.16em] uppercase"
+              style={{ color: 'var(--orion-text-muted)' }}
+            >
+              {section.title}
+            </div>
+            <ul className="space-y-1">
+              {section.items.map((item) => {
+                const Icon = item.icon;
+                const active = currentPage === item.id;
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelectPage(item.id);
+                        onCloseMobile();
+                      }}
+                      className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2 text-sm font-medium transition-colors whitespace-nowrap"
+                      style={{
+                        backgroundColor: active ? 'var(--orion-accent-soft)' : 'transparent',
+                        color: active ? 'var(--orion-accent-bright)' : 'var(--orion-text)',
+                      }}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
       </nav>
 
       <div

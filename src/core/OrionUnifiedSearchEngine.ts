@@ -47,12 +47,18 @@ export class WikipediaSearchProvider implements OrionSearchProvider {
   readonly id = 'wikipedia-fr';
   readonly label = 'Wikipédia FR';
 
-  async search(query: string, limit: number): Promise<OrionKnowledgeItem[]> {
-    if (!query.trim() || limit <= 0) return [];
+  async search(
+    query: string,
+    limit: number,
+    signal?: AbortSignal
+  ): Promise<OrionKnowledgeItem[]> {
+    if (!query.trim() || limit <= 0 || signal?.aborted) return [];
     const safeLimit = Math.min(5, limit);
     const encoded = encodeURIComponent(query.trim().slice(0, 240));
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 5000);
+    const onCallerAbort = () => controller.abort();
+    if (signal) signal.addEventListener('abort', onCallerAbort, { once: true });
+    const timer = globalThis.setTimeout(() => controller.abort(), 5000);
 
     try {
       const response = await fetch(
@@ -94,7 +100,8 @@ export class WikipediaSearchProvider implements OrionSearchProvider {
     } catch {
       return [];
     } finally {
-      window.clearTimeout(timer);
+      globalThis.clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onCallerAbort);
     }
   }
 }
@@ -134,9 +141,13 @@ export class OrionUnifiedSearchEngine implements OrionSearchProvider {
     this.maxCacheEntries = options?.maxCacheEntries ?? 256;
   }
 
-  async search(query: string, limit: number): Promise<OrionKnowledgeItem[]> {
+  async search(
+    query: string,
+    limit: number,
+    signal?: AbortSignal
+  ): Promise<OrionKnowledgeItem[]> {
     const normalized = query.trim().replace(/\s+/g, ' ');
-    if (!normalized || limit <= 0 || this.providers.length === 0) return [];
+    if (!normalized || limit <= 0 || this.providers.length === 0 || signal?.aborted) return [];
     const boundedLimit = Math.min(limit, this.maxResults);
     const cacheKey = normalized.toLowerCase();
 
@@ -144,19 +155,26 @@ export class OrionUnifiedSearchEngine implements OrionSearchProvider {
     if (cached) return cached.slice(0, boundedLimit);
 
     const settled = await Promise.all(
-      this.providers.map((provider) =>
-        Promise.race([
-          provider.search(normalized, boundedLimit).catch(() => [] as OrionKnowledgeItem[]),
-          new Promise<OrionKnowledgeItem[]>((resolve) =>
-            window.setTimeout(() => resolve([]), this.timeoutMillis)
-          ),
-        ])
-      )
+      this.providers.map((provider) => {
+        let timer: ReturnType<typeof globalThis.setTimeout> | undefined;
+        const timeoutPromise = new Promise<OrionKnowledgeItem[]>((resolve) => {
+          timer = globalThis.setTimeout(() => resolve([]), this.timeoutMillis);
+        });
+        const providerPromise = provider
+          .search(normalized, boundedLimit, signal)
+          .catch(() => [] as OrionKnowledgeItem[])
+          .finally(() => {
+            if (timer !== undefined) globalThis.clearTimeout(timer);
+          });
+        return Promise.race([providerPromise, timeoutPromise]);
+      })
     );
 
     const collected = settled.flat();
     const ranked = this.rankAndDeduplicate(normalized, collected, boundedLimit);
-    this.storeCache(cacheKey, ranked);
+    if (!signal?.aborted) {
+      this.storeCache(cacheKey, ranked);
+    }
     return ranked;
   }
 

@@ -1,17 +1,32 @@
-import React, { useMemo, useState } from 'react';
-import { Play } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Play, Square, Trash2 } from 'lucide-react';
 import { buildAgentPlan } from '../core/OrionMasterAgent';
-import { OrionAgentTaskState, OrionMasterAgentResult } from '../core/types';
+import {
+  OrionAgentTaskState,
+  OrionMasterAgentResult,
+  OrionMissionHistoryEntry,
+} from '../core/types';
+import { toSafeExternalUrl } from '../core/OrionApiAdapter';
 
 interface MasterAgentViewProps {
-  onExecute: (request: string) => Promise<OrionMasterAgentResult>;
+  history: OrionMissionHistoryEntry[];
+  onExecute: (
+    request: string,
+    options?: { signal?: AbortSignal }
+  ) => Promise<OrionMasterAgentResult>;
+  onClearHistory: () => void;
 }
 
-export const MasterAgentView: React.FC<MasterAgentViewProps> = ({ onExecute }) => {
+export const MasterAgentView: React.FC<MasterAgentViewProps> = ({
+  history,
+  onExecute,
+  onClearHistory,
+}) => {
   const [request, setRequest] = useState('');
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<OrionMasterAgentResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   const previewPlan = useMemo(() => {
     const trimmed = request.trim();
@@ -27,17 +42,24 @@ export const MasterAgentView: React.FC<MasterAgentViewProps> = ({ onExecute }) =
     event.preventDefault();
     const trimmed = request.trim();
     if (!trimmed || running) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
     setRunning(true);
     setError(null);
     setResult(null);
     try {
-      const output = await onExecute(trimmed);
+      const output = await onExecute(trimmed, { signal: controller.signal });
       setResult(output);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur inconnue.');
     } finally {
+      abortRef.current = null;
       setRunning(false);
     }
+  };
+
+  const handleCancel = () => {
+    abortRef.current?.abort();
   };
 
   return (
@@ -49,10 +71,11 @@ export const MasterAgentView: React.FC<MasterAgentViewProps> = ({ onExecute }) =
           borderColor: 'var(--orion-border)',
         }}
       >
-        <h2 className="font-display text-xl font-bold">Orchestration des compétences</h2>
+        <h2 className="font-display text-xl font-bold">Orchestration séquentielle des compétences</h2>
         <p className="mt-1.5 text-sm" style={{ color: 'var(--orion-text-muted)' }}>
-          Le Master Agent décompose la demande selon l’intention détectée, exécute les spécialistes
-          mémoire et recherche Web en parallèle, puis transmet les résultats à la synthèse.
+          Sous l’autorité unique de CORE, le Master Agent décompose la demande selon l’intention
+          détectée et exécute les spécialistes <strong>séquentiellement par défaut</strong> afin de
+          préserver la mémoire et le processeur de l’appareil.
         </p>
 
         <form onSubmit={handleRun} className="mt-5 space-y-4">
@@ -90,18 +113,34 @@ export const MasterAgentView: React.FC<MasterAgentViewProps> = ({ onExecute }) =
               ))}
             </div>
 
-            <button
-              type="submit"
-              disabled={!request.trim() || running}
-              className="flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition-opacity disabled:opacity-40 whitespace-nowrap"
-              style={{
-                backgroundColor: 'var(--orion-accent)',
-                color: 'var(--orion-accent-ink)',
-              }}
-            >
-              <Play className="h-4 w-4" />
-              {running ? 'Exécution en cours…' : 'Analyser et exécuter'}
-            </button>
+            <div className="flex items-center gap-2">
+              {running && (
+                <button
+                  type="button"
+                  onClick={handleCancel}
+                  className="flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold whitespace-nowrap"
+                  style={{
+                    borderColor: 'var(--orion-danger)',
+                    color: 'var(--orion-danger)',
+                  }}
+                >
+                  <Square className="h-3.5 w-3.5" />
+                  Annuler
+                </button>
+              )}
+              <button
+                type="submit"
+                disabled={!request.trim() || running}
+                className="flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition-opacity disabled:opacity-40 whitespace-nowrap"
+                style={{
+                  backgroundColor: 'var(--orion-accent)',
+                  color: 'var(--orion-accent-ink)',
+                }}
+              >
+                <Play className="h-4 w-4" />
+                {running ? 'Exécution en cours…' : 'Analyser et exécuter'}
+              </button>
+            </div>
           </div>
         </form>
       </section>
@@ -167,7 +206,11 @@ export const MasterAgentView: React.FC<MasterAgentViewProps> = ({ onExecute }) =
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-display text-lg font-semibold">
-              {result.success ? 'Exécution terminée' : 'Exécution incomplète'}
+              {result.success
+                ? 'Exécution terminée'
+                : result.errorCode === 'cancelled'
+                  ? 'Exécution annulée'
+                  : 'Exécution incomplète'}
             </h3>
             {result.errorCode && (
               <span className="font-mono-data text-xs" style={{ color: 'var(--orion-warning)' }}>
@@ -216,7 +259,7 @@ export const MasterAgentView: React.FC<MasterAgentViewProps> = ({ onExecute }) =
                   </div>
                   {task.errorCode && (
                     <p className="mt-2 font-mono-data text-xs" style={{ color: stateColor }}>
-                      Erreur : {task.errorCode}
+                      Code : {task.errorCode}
                     </p>
                   )}
                   {task.content && (
@@ -227,20 +270,25 @@ export const MasterAgentView: React.FC<MasterAgentViewProps> = ({ onExecute }) =
                       {task.artifacts.map((art, idx) => (
                         <li key={idx}>
                           <span className="font-medium">{art.title}</span>
-                          {art.source && (
-                            <>
-                              {' — '}
-                              <a
-                                href={art.source}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="underline break-all"
-                                style={{ color: 'var(--orion-accent)' }}
-                              >
-                                {art.source}
-                              </a>
-                            </>
-                          )}
+                          {art.source && (() => {
+                            const safeHref = toSafeExternalUrl(art.source);
+                            return safeHref ? (
+                              <>
+                                {' — '}
+                                <a
+                                  href={safeHref}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="underline break-all"
+                                  style={{ color: 'var(--orion-accent)' }}
+                                >
+                                  {art.source}
+                                </a>
+                              </>
+                            ) : (
+                              <span className="break-all opacity-75">{` — ${art.source}`}</span>
+                            );
+                          })()}
                         </li>
                       ))}
                     </ul>
@@ -248,6 +296,67 @@ export const MasterAgentView: React.FC<MasterAgentViewProps> = ({ onExecute }) =
                 </div>
               );
             })}
+          </div>
+        </section>
+      )}
+
+      {/* Mission Execution History */}
+      {history.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3
+              className="font-display text-xs font-bold tracking-[0.16em] uppercase"
+              style={{ color: 'var(--orion-cyan)' }}
+            >
+              Historique des missions ({history.length})
+            </h3>
+            <button
+              type="button"
+              onClick={onClearHistory}
+              className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs"
+              style={{
+                borderColor: 'var(--orion-border)',
+                color: 'var(--orion-text-muted)',
+              }}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Effacer
+            </button>
+          </div>
+          <div
+            className="divide-y rounded-2xl border text-xs"
+            style={{
+              backgroundColor: 'var(--orion-panel)',
+              borderColor: 'var(--orion-border)',
+            }}
+          >
+            {[...history].reverse().slice(0, 15).map((entry) => (
+              <div
+                key={entry.id}
+                className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5"
+                style={{ borderColor: 'var(--orion-border)' }}
+              >
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="truncate text-sm font-medium">{entry.request}</div>
+                  <div className="font-mono-data text-[11px] tabular-nums" style={{ color: 'var(--orion-text-muted)' }}>
+                    {new Date(entry.timestampMillis).toLocaleString('fr-FR')}
+                    {entry.executionOrder.length > 0 && ` · ${entry.executionOrder.join(' → ')}`}
+                  </div>
+                </div>
+                <span
+                  className="font-mono-data shrink-0 font-semibold uppercase"
+                  style={{
+                    color: entry.success
+                      ? 'var(--orion-success)'
+                      : entry.cancelled
+                        ? 'var(--orion-warning)'
+                        : 'var(--orion-danger)',
+                  }}
+                >
+                  {entry.success ? 'Succès' : entry.cancelled ? 'Annulée' : entry.errorCode ?? 'Échec'}
+                </span>
+              </div>
+            ))}
           </div>
         </section>
       )}

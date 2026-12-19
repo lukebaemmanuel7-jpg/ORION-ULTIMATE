@@ -15,6 +15,7 @@ import {
   OrionPageId,
 } from '../core/types';
 import { OrionModal } from '../components/OrionModal';
+import { toSafeExternalUrl } from '../core/OrionApiAdapter';
 
 interface ModulesViewProps {
   capabilities: OrionCapabilityDescriptor[];
@@ -220,17 +221,27 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
                     {item.title}
                   </div>
                   <p className="mt-1 text-xs leading-relaxed">{item.content}</p>
-                  {item.source && (
-                    <a
-                      href={item.source}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-1.5 inline-block text-xs underline break-all"
-                      style={{ color: 'var(--orion-accent)' }}
-                    >
-                      {item.source}
-                    </a>
-                  )}
+                  {item.source && (() => {
+                    const safeHref = toSafeExternalUrl(item.source);
+                    return safeHref ? (
+                      <a
+                        href={safeHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-1.5 inline-block text-xs underline break-all"
+                        style={{ color: 'var(--orion-accent)' }}
+                      >
+                        {item.source}
+                      </a>
+                    ) : (
+                      <span
+                        className="mt-1.5 inline-block text-xs break-all"
+                        style={{ color: 'var(--orion-text-muted)' }}
+                      >
+                        {item.source}
+                      </span>
+                    );
+                  })()}
                 </div>
               ))
             )}

@@ -31,10 +31,10 @@ function collectText(node: Node): string {
   return values.join('').replace(/\s+/g, ' ').trim();
 }
 
-async function extractDocx(zip: JSZip): Promise<string> {
-  const entry = zip.file('word/document.xml');
-  if (!entry) throw new Error('Document DOCX sans word/document.xml.');
-  const xml = parseXmlDocument(await entry.async('string'));
+async function extractDocx(xmlMap: Map<string, string>): Promise<string> {
+  const raw = xmlMap.get('word/document.xml');
+  if (!raw) throw new Error('Document DOCX sans word/document.xml.');
+  const xml = parseXmlDocument(raw);
   const paragraphs = xml.getElementsByTagNameNS('*', 'p');
   const lines: string[] = [];
   for (let i = 0; i < paragraphs.length; i++) {
@@ -44,8 +44,8 @@ async function extractDocx(zip: JSZip): Promise<string> {
   return lines.join('\n');
 }
 
-async function extractPptx(zip: JSZip): Promise<string> {
-  const slideNames = Object.keys(zip.files)
+async function extractPptx(xmlMap: Map<string, string>): Promise<string> {
+  const slideNames = Array.from(xmlMap.keys())
     .filter((name) => /^ppt\/slides\/slide[0-9]+\.xml$/.test(name))
     .sort((a, b) => {
       const na = parseInt(a.match(/slide([0-9]+)\.xml$/)?.[1] ?? '0', 10);
@@ -55,8 +55,7 @@ async function extractPptx(zip: JSZip): Promise<string> {
   if (slideNames.length === 0) throw new Error('Présentation PPTX sans diapositives.');
   const slides: string[] = [];
   for (const name of slideNames) {
-    const content = await zip.files[name].async('string');
-    const xml = parseXmlDocument(content);
+    const xml = parseXmlDocument(xmlMap.get(name)!);
     const paragraphs = xml.getElementsByTagNameNS('*', 'p');
     const lines: string[] = [];
     for (let i = 0; i < paragraphs.length; i++) {
@@ -68,18 +67,18 @@ async function extractPptx(zip: JSZip): Promise<string> {
   return slides.join('\n\n');
 }
 
-async function extractXlsx(zip: JSZip): Promise<string> {
-  const sharedStringsFile = zip.file('xl/sharedStrings.xml');
+async function extractXlsx(xmlMap: Map<string, string>): Promise<string> {
+  const sharedStringsRaw = xmlMap.get('xl/sharedStrings.xml');
   const sharedStrings: string[] = [];
-  if (sharedStringsFile) {
-    const xml = parseXmlDocument(await sharedStringsFile.async('string'));
+  if (sharedStringsRaw) {
+    const xml = parseXmlDocument(sharedStringsRaw);
     const items = xml.getElementsByTagNameNS('*', 'si');
     for (let i = 0; i < items.length; i++) {
       sharedStrings.push(collectText(items[i]));
     }
   }
 
-  const sheetNames = Object.keys(zip.files)
+  const sheetNames = Array.from(xmlMap.keys())
     .filter((name) => /^xl\/worksheets\/sheet[0-9]+\.xml$/.test(name))
     .sort((a, b) => {
       const na = parseInt(a.match(/sheet([0-9]+)\.xml$/)?.[1] ?? '0', 10);
@@ -90,7 +89,7 @@ async function extractXlsx(zip: JSZip): Promise<string> {
 
   const lines: string[] = [];
   for (let sIdx = 0; sIdx < sheetNames.length; sIdx++) {
-    const xml = parseXmlDocument(await zip.files[sheetNames[sIdx]].async('string'));
+    const xml = parseXmlDocument(xmlMap.get(sheetNames[sIdx])!);
     const rows = xml.getElementsByTagNameNS('*', 'row');
     for (let rIdx = 0; rIdx < rows.length; rIdx++) {
       const row = rows[rIdx];
@@ -180,10 +179,37 @@ export async function parseImportedDocument(file: File): Promise<{
     if (entryNames.length > OFFICE_MAX_ENTRIES) {
       throw new Error("Trop d'entrées dans l'archive Office.");
     }
+    let totalExpanded = 0;
+    const xmlMap = new Map<string, string>();
+    const readXmlSafely = async (key: string, entry: JSZip.JSZipObject): Promise<void> => {
+      const content = await entry.async('uint8array');
+      totalExpanded += content.byteLength;
+      if (totalExpanded > OFFICE_MAX_EXPANDED_BYTES) {
+        throw new Error('Archive Office décompressée trop volumineuse.');
+      }
+      xmlMap.set(key, new TextDecoder('utf-8', { fatal: false }).decode(content));
+    };
     let extracted = '';
-    if (ext === 'docx') extracted = await extractDocx(zip);
-    if (ext === 'xlsx') extracted = await extractXlsx(zip);
-    if (ext === 'pptx') extracted = await extractPptx(zip);
+    if (ext === 'docx') {
+      const docEntry = zip.file('word/document.xml');
+      if (!docEntry) throw new Error('Document DOCX sans word/document.xml.');
+      await readXmlSafely('word/document.xml', docEntry);
+      extracted = await extractDocx(xmlMap);
+    }
+    if (ext === 'xlsx') {
+      const ss = zip.file('xl/sharedStrings.xml');
+      if (ss) await readXmlSafely('xl/sharedStrings.xml', ss);
+      for (const name of entryNames.filter((n) => /^xl\/worksheets\/sheet[0-9]+\.xml$/.test(n))) {
+        await readXmlSafely(name, zip.files[name]);
+      }
+      extracted = await extractXlsx(xmlMap);
+    }
+    if (ext === 'pptx') {
+      for (const name of entryNames.filter((n) => /^ppt\/slides\/slide[0-9]+\.xml$/.test(n))) {
+        await readXmlSafely(name, zip.files[name]);
+      }
+      extracted = await extractPptx(xmlMap);
+    }
     const clean = extracted.trim();
     if (!clean) {
       throw new Error('Aucun texte exploitable trouvé dans le document.');

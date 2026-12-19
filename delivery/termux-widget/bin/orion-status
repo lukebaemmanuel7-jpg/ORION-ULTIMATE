@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# ORION-ULTIMATE — Diagnostic et état réel des services Termux
+set -euo pipefail 2>/dev/null || set -eu
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=../lib/orion_common.sh
+source "$SCRIPT_DIR/../lib/orion_common.sh"
+
+printf '%s\n' "$ORION_IDENTITY"
+printf 'Version : %s\n' "$ORION_VERSION"
+printf 'Devise  : %s\n\n' "$ORION_MOTTO"
+
+printf 'Répertoire état : %s\n' "$ORION_HOME"
+printf 'Interface Web   : %s (%s)\n' "$ORION_WEB_DIR" "$([ -f "$ORION_WEB_DIR/index.html" ] && echo "présente" || echo "absente")"
+printf 'Jeton (0600)    : %s\n' "$([ -f "$ORION_TOKEN_FILE" ] && echo "présent (masqué)" || echo "absent")"
+printf 'RAM libre       : %s Mio\n' "$(orion_get_available_ram_mb)"
+printf 'Stockage libre  : %s Mio\n' "$(orion_get_available_disk_mb)"
+
+if orion_pid_alive "$ORION_BRIDGE_PID_FILE"; then
+  printf 'Passerelle      : ACTIVE (PID %s) sur http://%s:%s\n' "$(orion_read_pid "$ORION_BRIDGE_PID_FILE")" "$ORION_HOST" "$ORION_PORT"
+  if status_json="$(python3 - "$ORION_HOST" "$ORION_PORT" "$([ -f "$ORION_TOKEN_FILE" ] && tr -d '[:space:]' < "$ORION_TOKEN_FILE" || true)" <<'PY'
+import sys, urllib.request
+host, port, token = sys.argv[1], sys.argv[2], sys.argv[3]
+req = urllib.request.Request(f"http://{host}:{port}/v1/status", method="GET")
+if token:
+    req.add_header("Authorization", f"Bearer {token}")
+with urllib.request.urlopen(req, timeout=2.0) as resp:
+    print(resp.read().decode("utf-8", errors="replace"))
+PY
+  )"; then
+    printf 'API /v1/status  : %s\n' "$status_json"
+  else
+    printf 'API /v1/status  : INJOIGNABLE\n'
+  fi
+else
+  printf 'Passerelle      : ARRÊTÉE\n'
+fi
+
+if orion_pid_alive "$ORION_LLM_PID_FILE"; then
+  printf 'Moteur Qwen     : ACTIF (PID %s)\n' "$(orion_read_pid "$ORION_LLM_PID_FILE")"
+else
+  printf 'Moteur Qwen     : INACTIF (mode CORE autonome)\n'
+fi

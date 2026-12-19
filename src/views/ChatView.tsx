@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Mic, Send } from 'lucide-react';
 import { OrionEmblem } from '../components/OrionEmblem';
+import { toSafeExternalUrl } from '../core/OrionApiAdapter';
 
 interface ChatViewProps {
   history: string[];
@@ -184,11 +185,12 @@ function renderMessageWithLinks(text: string, isUser: boolean): React.ReactNode 
   const urlRegex = /(https:\/\/[^\s]+)/g;
   const parts = text.split(urlRegex);
   return parts.map((part, i) => {
-    if (/^https:\/\/[^\s]+$/.test(part)) {
+    const safeHref = /^https:\/\/[^\s]+$/.test(part) ? toSafeExternalUrl(part) : null;
+    if (safeHref) {
       return (
         <a
           key={i}
-          href={part}
+          href={safeHref}
           target="_blank"
           rel="noopener noreferrer"
           className="underline break-all"

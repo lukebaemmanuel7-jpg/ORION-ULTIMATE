@@ -2,6 +2,7 @@ import {
   OrionMemoryFact,
   OrionMemoryHit,
   OrionMemoryRelation,
+  OrionMemoryScope,
   OrionMemoryWriteResult,
 } from './types';
 
@@ -72,6 +73,7 @@ export class OrionIntelligentMemory {
     source: string;
     confidence?: number;
     tags?: string[];
+    scope?: OrionMemoryScope;
   }): OrionMemoryWriteResult {
     const subject = params.subject.trim();
     const predicate = params.predicate.trim();
@@ -82,6 +84,7 @@ export class OrionIntelligentMemory {
     const tags = Array.from(
       new Set((params.tags ?? []).map((t) => t.trim()).filter(Boolean))
     );
+    const scope: OrionMemoryScope = params.scope === 'mission' ? 'mission' : 'personal';
 
     if (!subject || !predicate || !value || !content || !source) {
       throw new Error('Tous les champs de la mémoire structurée sont requis.');
@@ -92,7 +95,9 @@ export class OrionIntelligentMemory {
     const normValue = normalizeText(value);
 
     for (const existing of this.facts.values()) {
+      const existingScope: OrionMemoryScope = existing.scope === 'mission' ? 'mission' : 'personal';
       if (
+        existingScope === scope &&
         normalizeText(existing.subject) === normSubject &&
         normalizeText(existing.predicate) === normPredicate &&
         normalizeText(existing.value) === normValue
@@ -107,7 +112,9 @@ export class OrionIntelligentMemory {
 
     const opposites: OrionMemoryFact[] = [];
     for (const existing of this.facts.values()) {
+      const existingScope: OrionMemoryScope = existing.scope === 'mission' ? 'mission' : 'personal';
       if (
+        existingScope === scope &&
         normalizeText(existing.subject) === normSubject &&
         normalizeText(existing.predicate) === normPredicate &&
         isOpposite(normalizeText(existing.value), normValue)
@@ -126,6 +133,7 @@ export class OrionIntelligentMemory {
       createdAtMillis: Date.now(),
       confidence,
       tags,
+      scope,
     };
 
     this.facts.set(fact.id, fact);
@@ -140,13 +148,20 @@ export class OrionIntelligentMemory {
     };
   }
 
-  search(query: string, limit = 10): OrionMemoryHit[] {
+  search(
+    query: string,
+    limit = 10,
+    options?: { scopes?: OrionMemoryScope[] }
+  ): OrionMemoryHit[] {
     if (limit <= 0 || !query.trim()) return [];
+    const allowedScopes = options?.scopes ? new Set<OrionMemoryScope>(options.scopes) : null;
     const hits: OrionMemoryHit[] = [];
     const qTokens = tokenize(query);
     if (qTokens.size === 0) return [];
 
     for (const fact of this.facts.values()) {
+      const factScope: OrionMemoryScope = fact.scope === 'mission' ? 'mission' : 'personal';
+      if (allowedScopes && !allowedScopes.has(factScope)) continue;
       const titleTokens = tokenize(`${fact.subject} ${fact.predicate}`);
       const bodyTokens = tokenize(`${fact.value} ${fact.content} ${fact.tags.join(' ')}`);
       let matched = 0;
@@ -171,14 +186,21 @@ export class OrionIntelligentMemory {
       .slice(0, limit);
   }
 
-  conflicts(): Array<[OrionMemoryFact, OrionMemoryFact]> {
-    const all = Array.from(this.facts.values());
+  conflicts(options?: { scopes?: OrionMemoryScope[] }): Array<[OrionMemoryFact, OrionMemoryFact]> {
+    const allowedScopes = options?.scopes ? new Set<OrionMemoryScope>(options.scopes) : null;
+    const all = Array.from(this.facts.values()).filter((fact) => {
+      const s: OrionMemoryScope = fact.scope === 'mission' ? 'mission' : 'personal';
+      return !allowedScopes || allowedScopes.has(s);
+    });
     const result: Array<[OrionMemoryFact, OrionMemoryFact]> = [];
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) {
         const a = all[i];
         const b = all[j];
+        const scopeA: OrionMemoryScope = a.scope === 'mission' ? 'mission' : 'personal';
+        const scopeB: OrionMemoryScope = b.scope === 'mission' ? 'mission' : 'personal';
         if (
+          scopeA === scopeB &&
           normalizeText(a.subject) === normalizeText(b.subject) &&
           normalizeText(a.predicate) === normalizeText(b.predicate) &&
           isOpposite(normalizeText(a.value), normalizeText(b.value))
@@ -205,8 +227,40 @@ export class OrionIntelligentMemory {
   restore(items: OrionMemoryFact[]): void {
     this.facts.clear();
     for (const item of items) {
-      if (item && item.id && item.subject && item.predicate && item.content) {
-        this.facts.set(item.id, item);
+      if (
+        item &&
+        typeof item.id === 'string' &&
+        item.id.trim() &&
+        typeof item.subject === 'string' &&
+        item.subject.trim() &&
+        typeof item.predicate === 'string' &&
+        item.predicate.trim() &&
+        typeof item.content === 'string' &&
+        item.content.trim()
+      ) {
+        const restored: OrionMemoryFact = {
+          id: item.id,
+          subject: item.subject.trim(),
+          predicate: item.predicate.trim(),
+          value: typeof item.value === 'string' && item.value.trim() ? item.value.trim() : item.content.trim(),
+          content: item.content.trim(),
+          source: typeof item.source === 'string' && item.source.trim() ? item.source.trim() : 'restored',
+          createdAtMillis:
+            typeof item.createdAtMillis === 'number' && Number.isFinite(item.createdAtMillis)
+              ? item.createdAtMillis
+              : Date.now(),
+          confidence:
+            typeof item.confidence === 'number' && Number.isFinite(item.confidence)
+              ? Math.max(0, Math.min(1, item.confidence))
+              : 0.5,
+          tags: Array.isArray(item.tags)
+            ? item.tags.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+            : [],
+        };
+        if (item.scope === 'mission' || item.scope === 'personal') {
+          restored.scope = item.scope;
+        }
+        this.facts.set(item.id, restored);
       }
     }
   }

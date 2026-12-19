@@ -3,12 +3,44 @@ export type OrionThemeId = 'JARVIS' | 'FUTURISTE' | 'MINIMALISTE' | 'PERSONNALIS
 export type OrionPageId =
   | 'ACCUEIL'
   | 'MESSAGERIE'
+  | 'ATELIER'
+  | 'REUNION'
   | 'VOIX'
   | 'INTELLIGENCE'
   | 'MEMOIRE'
+  | 'TACHES'
   | 'MODULES'
   | 'MASTER_AGENT'
+  | 'AGENTS'
+  | 'PROFIL'
+  | 'VAULT'
+  | 'SYNC'
   | 'PARAMETRES';
+
+export type OrionTaskPriority = 'low' | 'medium' | 'high';
+export type OrionTaskStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled';
+
+export interface OrionPersonalTask {
+  id: string;
+  title: string;
+  notes: string;
+  priority: OrionTaskPriority;
+  status: OrionTaskStatus;
+  dueAtMillis: number | null;
+  reminderLabel: string | null;
+  createdAtMillis: number;
+  updatedAtMillis: number;
+}
+
+export interface OrionMissionHistoryEntry {
+  id: string;
+  request: string;
+  success: boolean;
+  cancelled: boolean;
+  errorCode: string | null;
+  executionOrder: string[];
+  timestampMillis: number;
+}
 
 export interface OrionThemeMeta {
   id: OrionThemeId;
@@ -24,9 +56,9 @@ export const ORION_THEMES: OrionThemeMeta[] = [
   {
     id: 'JARVIS',
     label: 'JARVIS',
-    description: 'Bleu tactique profond',
+    description: 'Obsidienne & cyan tactique',
     accent: '#00BEFF',
-    background: '#050C19',
+    background: '#050505',
     panel: '#0C1B30',
     isLight: false,
   },
@@ -114,8 +146,10 @@ export interface OrionModelGateway {
 export interface OrionSearchProvider {
   id: string;
   label: string;
-  search(query: string, limit: number): Promise<OrionKnowledgeItem[]>;
+  search(query: string, limit: number, signal?: AbortSignal): Promise<OrionKnowledgeItem[]>;
 }
+
+export type OrionMemoryScope = 'personal' | 'mission';
 
 export interface OrionMemoryFact {
   id: string;
@@ -127,6 +161,7 @@ export interface OrionMemoryFact {
   createdAtMillis: number;
   confidence: number;
   tags: string[];
+  scope?: OrionMemoryScope;
 }
 
 export enum OrionMemoryRelation {
@@ -162,6 +197,7 @@ export interface OrionAgentTaskContext {
   originalRequest: string;
   task: OrionAgentTask;
   dependencyResults: Record<string, OrionAgentTaskResult>;
+  signal?: AbortSignal;
 }
 
 export interface OrionAgentTaskOutcome {
@@ -276,6 +312,7 @@ export interface OrionPreferences {
   theme: OrionThemeId;
   termuxAutoStart: boolean;
   personalMemoryEnabled: boolean;
+  externalSearchEnabled: boolean;
   termuxBridgeToken: string;
   termuxRuntimeId: string;
   authorityAnchor: AuthorityAnchorSnapshot | null;

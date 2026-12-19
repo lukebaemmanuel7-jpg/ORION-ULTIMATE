@@ -1,14 +1,21 @@
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Plus, Search, Trash2 } from 'lucide-react';
-import { OrionKnowledgeItem, OrionMemoryFact } from '../core/types';
+import { OrionKnowledgeItem, OrionMemoryFact, OrionMemoryScope } from '../core/types';
 import { OrionModal } from '../components/OrionModal';
+import { toSafeExternalUrl } from '../core/OrionApiAdapter';
 
 interface MemoryViewProps {
   memories: OrionMemoryFact[];
   conflicts: Array<[OrionMemoryFact, OrionMemoryFact]>;
   knowledge: OrionKnowledgeItem[];
   history: string[];
-  onAddMemory: (subject: string, predicate: string, value: string, content: string) => void;
+  onAddMemory: (
+    subject: string,
+    predicate: string,
+    value: string,
+    content: string,
+    scope: OrionMemoryScope
+  ) => void;
   onRemoveMemory: (id: string) => void;
   onClearMemories: () => void;
   onRemoveKnowledge: (index: number) => void;
@@ -31,23 +38,27 @@ export const MemoryView: React.FC<MemoryViewProps> = ({
   onClearHistory,
 }) => {
   const [filter, setFilter] = useState('');
+  const [scopeFilter, setScopeFilter] = useState<'ALL' | OrionMemoryScope>('ALL');
   const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [subject, setSubject] = useState('Utilisateur');
   const [predicate, setPredicate] = useState('information déclarée');
   const [value, setValue] = useState('');
   const [content, setContent] = useState('');
+  const [scope, setScope] = useState<OrionMemoryScope>('personal');
 
   const normalizedFilter = filter.trim().toLowerCase();
 
   const filteredMemories = useMemo(() => {
-    if (!normalizedFilter) return memories;
-    return memories.filter((m) =>
-      `${m.subject} ${m.predicate} ${m.value} ${m.content} ${m.source}`
+    return memories.filter((m) => {
+      const factScope: OrionMemoryScope = m.scope ?? 'personal';
+      if (scopeFilter !== 'ALL' && factScope !== scopeFilter) return false;
+      if (!normalizedFilter) return true;
+      return `${m.subject} ${m.predicate} ${m.value} ${m.content} ${m.source}`
         .toLowerCase()
-        .includes(normalizedFilter)
-    );
-  }, [memories, normalizedFilter]);
+        .includes(normalizedFilter);
+    });
+  }, [memories, normalizedFilter, scopeFilter]);
 
   const filteredKnowledge = useMemo(() => {
     if (!normalizedFilter) return knowledge;
@@ -68,7 +79,8 @@ export const MemoryView: React.FC<MemoryViewProps> = ({
       subject.trim(),
       predicate.trim(),
       value.trim(),
-      content.trim() || value.trim()
+      content.trim() || value.trim(),
+      scope
     );
     setValue('');
     setContent('');
@@ -139,13 +151,50 @@ export const MemoryView: React.FC<MemoryViewProps> = ({
 
       {/* Structured User Memory */}
       <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-display text-xl font-bold">
-            Mémoire utilisateur{' '}
-            <span className="font-mono-data text-sm font-normal opacity-60 tabular-nums">
-              ({filteredMemories.length})
-            </span>
-          </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="font-display text-xl font-bold">
+              Mémoire structurée{' '}
+              <span className="font-mono-data text-sm font-normal opacity-60 tabular-nums">
+                ({filteredMemories.length})
+              </span>
+            </h2>
+            <div
+              role="tablist"
+              aria-label="Filtrer par portée mémoire"
+              className="flex items-center gap-1 rounded-xl border p-1"
+              style={{
+                backgroundColor: 'var(--orion-panel)',
+                borderColor: 'var(--orion-border)',
+              }}
+            >
+              {(
+                [
+                  ['ALL', 'Toutes'],
+                  ['personal', 'Personnelle'],
+                  ['mission', 'Mission'],
+                ] as Array<['ALL' | OrionMemoryScope, string]>
+              ).map(([id, label]) => {
+                const active = scopeFilter === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setScopeFilter(id)}
+                    className="rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors"
+                    style={{
+                      backgroundColor: active ? 'var(--orion-accent)' : 'transparent',
+                      color: active ? 'var(--orion-accent-ink)' : 'var(--orion-text-muted)',
+                    }}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           {memories.length > 0 && (
             <button
               type="button"
@@ -197,6 +246,8 @@ export const MemoryView: React.FC<MemoryViewProps> = ({
                     className="text-xs tabular-nums"
                     style={{ color: 'var(--orion-text-muted)' }}
                   >
+                    {(fact.scope ?? 'personal') === 'mission' ? 'Mission' : 'Personnelle'}
+                    <span aria-hidden="true"> · </span>
                     Source : {fact.source}
                     <span aria-hidden="true"> · </span>
                     Confiance : {Math.round(fact.confidence * 100)} %
@@ -279,24 +330,27 @@ export const MemoryView: React.FC<MemoryViewProps> = ({
                       ? `${item.content.slice(0, 420)}…`
                       : item.content}
                   </p>
-                  {item.source && (
-                    <div className="text-xs break-all" style={{ color: 'var(--orion-text-muted)' }}>
-                      Source :{' '}
-                      {item.source.startsWith('https://') ? (
-                        <a
-                          href={item.source}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="underline"
-                          style={{ color: 'var(--orion-accent)' }}
-                        >
-                          {item.source}
-                        </a>
-                      ) : (
-                        item.source
-                      )}
-                    </div>
-                  )}
+                  {item.source && (() => {
+                    const safeHref = toSafeExternalUrl(item.source);
+                    return (
+                      <div className="text-xs break-all" style={{ color: 'var(--orion-text-muted)' }}>
+                        Source :{' '}
+                        {safeHref ? (
+                          <a
+                            href={safeHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="underline"
+                            style={{ color: 'var(--orion-accent)' }}
+                          >
+                            {item.source}
+                          </a>
+                        ) : (
+                          item.source
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
                 <button
                   type="button"
@@ -470,6 +524,22 @@ export const MemoryView: React.FC<MemoryViewProps> = ({
                 color: 'var(--orion-text)',
               }}
             />
+          </label>
+          <label className="block space-y-1 text-xs">
+            <span style={{ color: 'var(--orion-text-muted)' }}>Portée mémoire</span>
+            <select
+              value={scope}
+              onChange={(e) => setScope(e.target.value as OrionMemoryScope)}
+              className="h-10 w-full rounded-lg border px-3 text-sm"
+              style={{
+                backgroundColor: 'var(--orion-bg)',
+                borderColor: 'var(--orion-border)',
+                color: 'var(--orion-text)',
+              }}
+            >
+              <option value="personal">Mémoire personnelle</option>
+              <option value="mission">Mémoire de mission</option>
+            </select>
           </label>
           <label className="block space-y-1 text-xs">
             <span style={{ color: 'var(--orion-text-muted)' }}>Détail (optionnel)</span>

@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# ORION-ULTIMATE — Récupération propre après panne ou blocage
+set -euo pipefail 2>/dev/null || set -eu
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=../lib/orion_common.sh
+source "$SCRIPT_DIR/../lib/orion_common.sh"
+
+orion_log "INFO" "Lancement de la procédure de récupération ORION..."
+orion_ensure_dirs
+
+# 1. Arrêt et nettoyage des PID bloqués ou obsolètes
+orion_stop_pidfile "$ORION_BRIDGE_PID_FILE" "Passerelle ORION"
+orion_stop_pidfile "$ORION_LLM_PID_FILE" "Moteur Qwen"
+rm -f "$ORION_BRIDGE_PID_FILE" "$ORION_LLM_PID_FILE"
+
+# 2. Restauration des permissions strictes sur l'état et le jeton
+chmod 700 "$ORION_HOME" "$ORION_STATE_DIR" "$ORION_LOG_DIR" "$ORION_BACKUP_DIR" 2>/dev/null || true
+orion_ensure_token
+orion_ensure_runtime_id
+
+# 3. Rotation des journaux si trop volumineux
+orion_rotate_log "$ORION_BRIDGE_LOG"
+orion_rotate_log "$ORION_LLM_LOG"
+orion_rotate_log "$ORION_EVENTS_LOG"
+
+# 4. Vérification de l'interface Web
+if [ ! -f "$ORION_WEB_DIR/index.html" ]; then
+  orion_log "WARN" "dist/index.html manquant dans $ORION_WEB_DIR (seule l'API sera relancée)."
+fi
+
+# 5. Redémarrage propre
+exec "$SCRIPT_DIR/orion-start"

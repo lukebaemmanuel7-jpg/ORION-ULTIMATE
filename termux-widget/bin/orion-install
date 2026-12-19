@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# ORION-ULTIMATE — Installation idempotente des raccourcis Termux:Widget
+# Ne détruit jamais les données, la mémoire ni le jeton existants.
+set -euo pipefail 2>/dev/null || set -eu
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=../lib/orion_common.sh
+source "$SCRIPT_DIR/../lib/orion_common.sh"
+
+orion_ensure_dirs
+orion_ensure_token
+orion_ensure_runtime_id
+
+SHORTCUTS_DIR="${ORION_SHORTCUTS_DIR:-$HOME/.shortcuts}"
+mkdir -p "$SHORTCUTS_DIR"
+chmod 700 "$SHORTCUTS_DIR"
+
+for sc in ORION-Start.sh ORION-Stop.sh ORION-Status.sh ORION-Recover.sh; do
+  src="$ORION_WIDGET_ROOT/shortcuts/$sc"
+  dst="$SHORTCUTS_DIR/$sc"
+  if [ -f "$src" ]; then
+    sed "s|__ORION_WIDGET_ROOT__|$ORION_WIDGET_ROOT|g" "$src" > "$dst"
+    chmod 700 "$dst"
+    orion_log "INFO" "Raccourci installé : $dst"
+  fi
+done
+
+# Copie non destructive de l'interface Web compilée si disponible dans le dépôt parent
+if [ -f "$ORION_WIDGET_ROOT/../dist/index.html" ] && [ "${ORION_COPY_WEB:-0}" = "1" ]; then
+  mkdir -p "$ORION_HOME/web"
+  cp -rf "$ORION_WIDGET_ROOT/../dist/." "$ORION_HOME/web/"
+  orion_log "INFO" "Interface Web copiée dans $ORION_HOME/web"
+fi
+
+orion_log "INFO" "Installation Termux:Widget terminée. Ajoutez le widget Termux sur votre écran d'accueil Android."

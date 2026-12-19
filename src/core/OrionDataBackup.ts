@@ -3,6 +3,7 @@ import {
   BackupConflictPolicy,
   OrionKnowledgeItem,
   OrionMemoryFact,
+  OrionPersonalTask,
   OrionPreferences,
 } from './types';
 
@@ -63,8 +64,8 @@ export async function encryptOrionBackup(
   if (plain.byteLength > MAX_PLAINTEXT_BYTES) {
     throw new Error('La sauvegarde dépasse la taille maximale autorisée.');
   }
-  if (passphrase.length < MIN_BACKUP_PASSPHRASE_LENGTH) {
-    throw new Error('La phrase secrète doit contenir au moins 12 caractères.');
+  if (passphrase.length < MIN_BACKUP_PASSPHRASE_LENGTH || !passphrase.trim()) {
+    throw new Error('La phrase secrète doit contenir au moins 12 caractères non vides.');
   }
 
   const salt = crypto.getRandomValues(new Uint8Array(SALT_BYTES));
@@ -101,8 +102,8 @@ export async function decryptOrionBackup(
   envelope: Uint8Array,
   passphrase: string
 ): Promise<Uint8Array> {
-  if (passphrase.length < MIN_BACKUP_PASSPHRASE_LENGTH) {
-    throw new Error('La phrase secrète doit contenir au moins 12 caractères.');
+  if (passphrase.length < MIN_BACKUP_PASSPHRASE_LENGTH || !passphrase.trim()) {
+    throw new Error('La phrase secrète doit contenir au moins 12 caractères non vides.');
   }
   if (envelope.byteLength < HEADER_BYTES + GCM_TAG_BYTES) {
     throw new Error('Archive de sauvegarde tronquée ou invalide.');
@@ -161,6 +162,7 @@ export interface OrionBackupPayload {
   memories: OrionMemoryFact[];
   knowledge: OrionKnowledgeItem[];
   history: string[];
+  tasks?: OrionPersonalTask[];
   preferences?: Partial<OrionPreferences>;
 }
 
@@ -175,6 +177,9 @@ export async function exportEncryptedDataArchive(
   zip.file('data/memory/facts.json', JSON.stringify(payload.memories, null, 2));
   zip.file('data/knowledge/knowledge.json', JSON.stringify(payload.knowledge, null, 2));
   zip.file('data/conversations/history.json', JSON.stringify(payload.history, null, 2));
+  if (payload.tasks) {
+    zip.file('data/tasks/tasks.json', JSON.stringify(payload.tasks, null, 2));
+  }
   if (payload.preferences) {
     zip.file(
       'data/preferences/settings.json',
@@ -183,6 +188,7 @@ export async function exportEncryptedDataArchive(
           theme: payload.preferences.theme,
           termuxAutoStart: payload.preferences.termuxAutoStart,
           personalMemoryEnabled: payload.preferences.personalMemoryEnabled,
+          externalSearchEnabled: payload.preferences.externalSearchEnabled,
         },
         null,
         2
@@ -209,9 +215,22 @@ export async function importEncryptedDataArchive(
   if (fileKeys.length === 0) {
     throw new Error('La sauvegarde ne contient aucun fichier ORION DATA.');
   }
+  if (fileKeys.length > 4096) {
+    throw new Error('La sauvegarde contient trop de fichiers.');
+  }
 
   for (const name of fileKeys) {
-    if (!name.startsWith('data/') || name.includes('..') || name.includes('\\')) {
+    const entry = zip.files[name];
+    const unixMode = typeof entry.unixPermissions === 'number' ? entry.unixPermissions : 0;
+    const isSymlink = (unixMode & 0o170000) === 0o120000;
+    if (
+      isSymlink ||
+      !name.startsWith('data/') ||
+      name.includes('..') ||
+      name.includes('\\') ||
+      name.includes('//') ||
+      /[\u0000-\u001f\u007f]/.test(name)
+    ) {
       throw new Error(`Chemin d'entrée invalide dans la sauvegarde : ${name}`);
     }
   }
@@ -220,6 +239,7 @@ export async function importEncryptedDataArchive(
     memories: [...current.memories],
     knowledge: [...current.knowledge],
     history: [...current.history],
+    tasks: current.tasks ? [...current.tasks] : undefined,
     preferences: current.preferences ? { ...current.preferences } : undefined,
   };
 
@@ -236,37 +256,160 @@ export async function importEncryptedDataArchive(
     return true;
   };
 
+  let totalExpandedBytes = 0;
+  const readEntrySafely = async (entry: JSZip.JSZipObject): Promise<string> => {
+    const raw = await entry.async('uint8array');
+    totalExpandedBytes += raw.byteLength;
+    if (totalExpandedBytes > MAX_PLAINTEXT_BYTES) {
+      throw new Error('La sauvegarde décompressée dépasse la taille maximale autorisée.');
+    }
+    return new TextDecoder('utf-8', { fatal: false }).decode(raw);
+  };
+
+  const VALID_PRIORITIES = new Set(['low', 'medium', 'high']);
+  const VALID_STATUSES = new Set(['pending', 'in_progress', 'completed', 'cancelled']);
+
   const memoryFile = zip.file('data/memory/facts.json');
   if (memoryFile && checkConflict('data/memory/facts.json', current.memories.length > 0)) {
-    const parsed = JSON.parse(await memoryFile.async('string')) as OrionMemoryFact[];
-    if (Array.isArray(parsed)) {
-      next.memories = parsed;
-      importedFiles++;
+    const parsed: unknown = JSON.parse(await readEntrySafely(memoryFile));
+    if (!Array.isArray(parsed)) {
+      throw new Error('Format invalide pour data/memory/facts.json.');
     }
+    next.memories = parsed
+      .filter(
+        (f): f is Record<string, unknown> =>
+          Boolean(f) &&
+          typeof f === 'object' &&
+          typeof (f as Record<string, unknown>).id === 'string' &&
+          typeof (f as Record<string, unknown>).subject === 'string' &&
+          typeof (f as Record<string, unknown>).predicate === 'string' &&
+          typeof (f as Record<string, unknown>).content === 'string'
+      )
+      .map((f) => {
+        const fact: OrionMemoryFact = {
+          id: f.id as string,
+          subject: (f.subject as string).trim(),
+          predicate: (f.predicate as string).trim(),
+          value: typeof f.value === 'string' && f.value.trim() ? f.value.trim() : (f.content as string).trim(),
+          content: (f.content as string).trim(),
+          source: typeof f.source === 'string' && f.source.trim() ? f.source.trim() : 'backup:import',
+          createdAtMillis:
+            typeof f.createdAtMillis === 'number' && Number.isFinite(f.createdAtMillis)
+              ? f.createdAtMillis
+              : Date.now(),
+          confidence:
+            typeof f.confidence === 'number' && Number.isFinite(f.confidence)
+              ? Math.max(0, Math.min(1, f.confidence))
+              : 0.5,
+          tags: Array.isArray(f.tags)
+            ? f.tags.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+            : [],
+        };
+        if (f.scope === 'mission' || f.scope === 'personal') {
+          fact.scope = f.scope;
+        }
+        return fact;
+      });
+    importedFiles++;
   }
 
   const knowledgeFile = zip.file('data/knowledge/knowledge.json');
   if (knowledgeFile && checkConflict('data/knowledge/knowledge.json', current.knowledge.length > 0)) {
-    const parsed = JSON.parse(await knowledgeFile.async('string')) as OrionKnowledgeItem[];
-    if (Array.isArray(parsed)) {
-      next.knowledge = parsed;
-      importedFiles++;
+    const parsed: unknown = JSON.parse(await readEntrySafely(knowledgeFile));
+    if (!Array.isArray(parsed)) {
+      throw new Error('Format invalide pour data/knowledge/knowledge.json.');
     }
+    next.knowledge = parsed
+      .filter(
+        (k): k is Record<string, unknown> =>
+          Boolean(k) &&
+          typeof k === 'object' &&
+          typeof (k as Record<string, unknown>).title === 'string' &&
+          typeof (k as Record<string, unknown>).content === 'string'
+      )
+      .map((k) => {
+        const item: OrionKnowledgeItem = {
+          title: (k.title as string).trim(),
+          content: (k.content as string).trim(),
+          source: typeof k.source === 'string' ? k.source : null,
+        };
+        if (typeof k.createdAtMillis === 'number' && Number.isFinite(k.createdAtMillis)) {
+          item.createdAtMillis = k.createdAtMillis;
+        }
+        return item;
+      });
+    importedFiles++;
   }
 
   const historyFile = zip.file('data/conversations/history.json');
   if (historyFile && checkConflict('data/conversations/history.json', current.history.length > 0)) {
-    const parsed = JSON.parse(await historyFile.async('string')) as string[];
-    if (Array.isArray(parsed)) {
-      next.history = parsed.slice(-200);
-      importedFiles++;
+    const parsed: unknown = JSON.parse(await readEntrySafely(historyFile));
+    if (!Array.isArray(parsed)) {
+      throw new Error('Format invalide pour data/conversations/history.json.');
     }
+    next.history = parsed.filter((h): h is string => typeof h === 'string').slice(-200);
+    importedFiles++;
+  }
+
+  const tasksFile = zip.file('data/tasks/tasks.json');
+  if (tasksFile && checkConflict('data/tasks/tasks.json', (current.tasks?.length ?? 0) > 0)) {
+    const parsed: unknown = JSON.parse(await readEntrySafely(tasksFile));
+    if (!Array.isArray(parsed)) {
+      throw new Error('Format invalide pour data/tasks/tasks.json.');
+    }
+    next.tasks = parsed
+      .filter(
+        (t): t is Record<string, unknown> =>
+          Boolean(t) &&
+          typeof t === 'object' &&
+          typeof (t as Record<string, unknown>).id === 'string' &&
+          typeof (t as Record<string, unknown>).title === 'string' &&
+          ((t as Record<string, unknown>).title as string).trim().length > 0
+      )
+      .map((t) => ({
+        id: t.id as string,
+        title: (t.title as string).trim(),
+        notes: typeof t.notes === 'string' ? t.notes : '',
+        priority: (typeof t.priority === 'string' && VALID_PRIORITIES.has(t.priority)
+          ? t.priority
+          : 'medium') as OrionPersonalTask['priority'],
+        status: (typeof t.status === 'string' && VALID_STATUSES.has(t.status)
+          ? t.status
+          : 'pending') as OrionPersonalTask['status'],
+        dueAtMillis:
+          typeof t.dueAtMillis === 'number' && Number.isFinite(t.dueAtMillis)
+            ? t.dueAtMillis
+            : null,
+        reminderLabel: typeof t.reminderLabel === 'string' ? t.reminderLabel : null,
+        createdAtMillis:
+          typeof t.createdAtMillis === 'number' && Number.isFinite(t.createdAtMillis)
+            ? t.createdAtMillis
+            : Date.now(),
+        updatedAtMillis:
+          typeof t.updatedAtMillis === 'number' && Number.isFinite(t.updatedAtMillis)
+            ? t.updatedAtMillis
+            : Date.now(),
+      }));
+    importedFiles++;
   }
 
   const prefsFile = zip.file('data/preferences/settings.json');
   if (prefsFile) {
-    const parsed = JSON.parse(await prefsFile.async('string')) as Partial<OrionPreferences>;
-    next.preferences = { ...(next.preferences ?? {}), ...parsed };
+    const parsed: unknown = JSON.parse(await readEntrySafely(prefsFile));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('Format invalide pour data/preferences/settings.json.');
+    }
+    const rawPrefs = parsed as Partial<OrionPreferences>;
+    const sanitized: Partial<OrionPreferences> = {};
+    if (typeof rawPrefs.theme === 'string') sanitized.theme = rawPrefs.theme;
+    if (typeof rawPrefs.termuxAutoStart === 'boolean') sanitized.termuxAutoStart = rawPrefs.termuxAutoStart;
+    if (typeof rawPrefs.personalMemoryEnabled === 'boolean') {
+      sanitized.personalMemoryEnabled = rawPrefs.personalMemoryEnabled;
+    }
+    if (typeof rawPrefs.externalSearchEnabled === 'boolean') {
+      sanitized.externalSearchEnabled = rawPrefs.externalSearchEnabled;
+    }
+    next.preferences = { ...(next.preferences ?? {}), ...sanitized };
     importedFiles++;
   }
 

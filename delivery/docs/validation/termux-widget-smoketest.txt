@@ -1,0 +1,50 @@
+=== 1. orion-install ===
+[ORION:INFO] Nouveau jeton d'appairage généré (mode 0600, empreinte masquée).
+[ORION:INFO] Raccourci installé : /tmp/tmp.a8xFF1i7JT/shortcuts/ORION-Start.sh
+[ORION:INFO] Raccourci installé : /tmp/tmp.a8xFF1i7JT/shortcuts/ORION-Stop.sh
+[ORION:INFO] Raccourci installé : /tmp/tmp.a8xFF1i7JT/shortcuts/ORION-Status.sh
+[ORION:INFO] Raccourci installé : /tmp/tmp.a8xFF1i7JT/shortcuts/ORION-Recover.sh
+[ORION:INFO] Installation Termux:Widget terminée. Ajoutez le widget Termux sur votre écran d'accueil Android.
+total 2
+drwx------ 1 root root 120 Dec 19 01:01 .
+drwx------ 1 root root 140 Dec 19 01:01 ..
+-rwx------ 1 root root 132 Dec 19 01:01 ORION-Recover.sh
+-rwx------ 1 root root 201 Dec 19 01:01 ORION-Start.sh
+-rwx------ 1 root root 190 Dec 19 01:01 ORION-Status.sh
+-rwx------ 1 root root 124 Dec 19 01:01 ORION-Stop.sh
+=== 2. orion-start ===
+[ORION:INFO] Contrôle matériel : RAM libre=3358 Mio, stockage libre=1025968 Mio.
+[ORION:INFO] llama-server absent ou désactivé : mode CORE autonome.
+[ORION:INFO] ORION opérationnel sur http://127.0.0.1:18080 (PID=6875, Qwen=no).
+[ORION:INFO] Jeton d'appairage stocké (mode 0600) dans : /tmp/tmp.a8xFF1i7JT/state/bridge.token
+=== 3. Token permissions ===
+bridge.token mode=600
+=== 4. Duplicate start guard ===
+[ORION:INFO] ORION est déjà actif (PID 6875) sur http://127.0.0.1:18080.
+=== 5. Live static PWA + auth check ===
+index=200 health_unauth=401 health_auth=200
+=== 6. orion-status ===
+ORION — Omniscient Responsive Information & Operations Network
+Version : 0.4.0-termux-widget
+Devise  : Comprendre. Anticiper. Analyser. Agir.
+
+Répertoire état : /tmp/tmp.a8xFF1i7JT
+Interface Web   : /app/applet/dist (présente)
+Jeton (0600)    : présent (masqué)
+RAM libre       : 3299 Mio
+Stockage libre  : 1025968 Mio
+Passerelle      : ACTIVE (PID 6875) sur http://127.0.0.1:18080
+API /v1/status  : {"status": "ok", "runtimeId": "termux-d67499e8dbab", "coreAuthority": "ORION-CORE", "modelReady": false, "sequentialLock": true, "sequentialBusy": false, "memory": {"totalMb": 4096, "availableMb": 3287}, "storage": {"totalMb": 1025973, "freeMb": 1025968}, "cpuCores": 4}
+Moteur Qwen     : INACTIF (mode CORE autonome)
+=== 7. orion-recover (with stale PID test) ===
+[ORION:INFO] Lancement de la procédure de récupération ORION...
+[ORION:INFO] Passerelle ORION arrêté proprement (PID 6875).
+[ORION:INFO] Moteur Qwen : fichier PID obsolète supprimé.
+[ORION:INFO] Contrôle matériel : RAM libre=3174 Mio, stockage libre=1025968 Mio.
+[ORION:INFO] llama-server absent ou désactivé : mode CORE autonome.
+[ORION:INFO] ORION opérationnel sur http://127.0.0.1:18080 (PID=7149, Qwen=no).
+[ORION:INFO] Jeton d'appairage stocké (mode 0600) dans : /tmp/tmp.a8xFF1i7JT/state/bridge.token
+stale_pid_cleaned=ok
+=== 8. orion-stop ===
+[ORION:INFO] Passerelle ORION arrêté proprement (PID 7149).
+SMOKE_TEST_PASSED

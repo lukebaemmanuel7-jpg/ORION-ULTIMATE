@@ -1,12 +1,15 @@
+import { OrionApiAdapter } from './OrionApiAdapter';
 import {
   AuthorityStorageStatus,
   OrionCapabilityDescriptor,
   OrionCapabilityPermission,
   OrionKnowledgeItem,
   OrionMemoryFact,
+  OrionMissionHistoryEntry,
   OrionModelGateway,
   OrionModelRequest,
   OrionModelResult,
+  OrionPersonalTask,
   OrionPreferences,
   OrionRuntimeProfile,
   OrionRuntimeSnapshot,
@@ -17,29 +20,81 @@ const KEYS = {
   memories: 'orion.memory.facts.v1',
   knowledge: 'orion.knowledge.items.v1',
   history: 'orion.conversations.history.v1',
+  tasks: 'orion.tasks.v1',
+  missions: 'orion.missions.history.v1',
 };
 
 export const DEFAULT_PREFERENCES: OrionPreferences = {
   theme: 'JARVIS',
   termuxAutoStart: false,
-  personalMemoryEnabled: false,
+  personalMemoryEnabled: true,
+  externalSearchEnabled: true,
   termuxBridgeToken: '',
   termuxRuntimeId: '',
   authorityAnchor: null,
   authorityAnchorStatus: AuthorityStorageStatus.NOT_PROVISIONED,
 };
 
+const VALID_THEMES = new Set(['JARVIS', 'FUTURISTE', 'MINIMALISTE', 'PERSONNALISE']);
+
 export function loadPreferences(): OrionPreferences {
   try {
     const raw = localStorage.getItem(KEYS.preferences);
     if (!raw) return { ...DEFAULT_PREFERENCES };
-    const parsed = JSON.parse(raw) as Partial<OrionPreferences>;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ...DEFAULT_PREFERENCES };
+    }
+    const obj = parsed as Record<string, unknown>;
+    const theme =
+      typeof obj.theme === 'string' && VALID_THEMES.has(obj.theme)
+        ? (obj.theme as OrionPreferences['theme'])
+        : DEFAULT_PREFERENCES.theme;
+    const rawAnchor = obj.authorityAnchor;
+    let authorityAnchor: OrionPreferences['authorityAnchor'] = null;
+    if (rawAnchor && typeof rawAnchor === 'object' && !Array.isArray(rawAnchor)) {
+      const a = rawAnchor as Record<string, unknown>;
+      if (
+        typeof a.rootFingerprintSha256 === 'string' &&
+        isValidSha256Hex(a.rootFingerprintSha256)
+      ) {
+        authorityAnchor = {
+          rootFingerprintSha256: a.rootFingerprintSha256.trim().toLowerCase(),
+          manifestVersion:
+            typeof a.manifestVersion === 'number' && Number.isFinite(a.manifestVersion)
+              ? a.manifestVersion
+              : 0,
+          manifestDigestSha256:
+            typeof a.manifestDigestSha256 === 'string' ? a.manifestDigestSha256 : '',
+          approvedAtMillis:
+            typeof a.approvedAtMillis === 'number' && Number.isFinite(a.approvedAtMillis)
+              ? a.approvedAtMillis
+              : Date.now(),
+        };
+      }
+    }
     return {
-      ...DEFAULT_PREFERENCES,
-      ...parsed,
-      authorityAnchorStatus: parsed.authorityAnchor
+      theme,
+      termuxAutoStart:
+        typeof obj.termuxAutoStart === 'boolean'
+          ? obj.termuxAutoStart
+          : DEFAULT_PREFERENCES.termuxAutoStart,
+      externalSearchEnabled:
+        typeof obj.externalSearchEnabled === 'boolean'
+          ? obj.externalSearchEnabled
+          : DEFAULT_PREFERENCES.externalSearchEnabled,
+      personalMemoryEnabled:
+        typeof obj.personalMemoryEnabled === 'boolean'
+          ? obj.personalMemoryEnabled
+          : DEFAULT_PREFERENCES.personalMemoryEnabled,
+      termuxBridgeToken:
+        typeof obj.termuxBridgeToken === 'string' ? obj.termuxBridgeToken.trim() : '',
+      termuxRuntimeId:
+        typeof obj.termuxRuntimeId === 'string' ? obj.termuxRuntimeId.trim() : '',
+      authorityAnchor,
+      authorityAnchorStatus: authorityAnchor
         ? AuthorityStorageStatus.VALID
-        : parsed.authorityAnchorStatus ?? AuthorityStorageStatus.NOT_PROVISIONED,
+        : AuthorityStorageStatus.NOT_PROVISIONED,
     };
   } catch {
     return { ...DEFAULT_PREFERENCES };
@@ -93,6 +148,36 @@ export function loadConversationHistory(maxItems = 200): string[] {
 
 export function saveConversationHistory(history: string[], maxItems = 200): void {
   localStorage.setItem(KEYS.history, JSON.stringify(history.slice(-maxItems)));
+}
+
+export function loadPersonalTasks(): OrionPersonalTask[] {
+  try {
+    const raw = localStorage.getItem(KEYS.tasks);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function savePersonalTasks(tasks: OrionPersonalTask[]): void {
+  localStorage.setItem(KEYS.tasks, JSON.stringify(tasks));
+}
+
+export function loadMissionHistory(maxItems = 30): OrionMissionHistoryEntry[] {
+  try {
+    const raw = localStorage.getItem(KEYS.missions);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.slice(-maxItems) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveMissionHistory(entries: OrionMissionHistoryEntry[], maxItems = 30): void {
+  localStorage.setItem(KEYS.missions, JSON.stringify(entries.slice(-maxItems)));
 }
 
 export function isValidTermuxBridgeToken(token: string): boolean {
@@ -158,120 +243,69 @@ export async function probeRuntimeProfile(): Promise<OrionRuntimeProfile> {
 }
 
 /**
- * Probes the optional local Qwen / Termux bridge on localhost:8080.
+ * Probes the optional local Qwen / Termux bridge on localhost:8080 through the typed OrionApiAdapter.
  */
 export async function inspectLocalRuntime(bridgeToken: string): Promise<OrionRuntimeSnapshot> {
   const checkedAtMillis = Date.now();
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 1600);
+  const adapter = new OrionApiAdapter({ tokenProvider: () => bridgeToken });
+  const result = await adapter.checkHealth(1600);
 
-  try {
-    const headers: Record<string, string> = {};
-    if (bridgeToken) {
-      headers['Authorization'] = `Bearer ${bridgeToken}`;
-    }
-    const response = await fetch('http://localhost:8080/health', {
-      method: 'GET',
-      headers,
-      signal: controller.signal,
-    });
-    if (response.ok) {
-      return {
-        bridgeReachable: true,
-        modelReachable: true,
-        ready: true,
-        detail: 'Passerelle locale Qwen / Termux accessible sur localhost:8080.',
-        checkedAtMillis,
-      };
-    }
+  if (result.ok) {
+    return {
+      bridgeReachable: true,
+      modelReachable: result.data.modelReady,
+      ready: result.data.modelReady,
+      detail: result.data.modelReady
+        ? 'Passerelle locale Qwen / Termux accessible sur localhost:8080.'
+        : 'Passerelle détectée mais le modèle Qwen ne répond pas. CORE Web autonome.',
+      checkedAtMillis,
+    };
+  }
+
+  if (
+    result.errorCode === 'HTTP_ERROR' ||
+    result.errorCode === 'UNAUTHORIZED' ||
+    result.errorCode === 'FORBIDDEN'
+  ) {
     return {
       bridgeReachable: true,
       modelReachable: false,
       ready: false,
-      detail: 'Passerelle détectée mais le modèle Qwen ne répond pas. CORE Web autonome.',
+      detail: `${result.message} CORE Web autonome.`,
       checkedAtMillis,
     };
-  } catch {
-    return {
-      bridgeReachable: false,
-      modelReachable: false,
-      ready: false,
-      detail:
-        'Passerelle locale localhost:8080 non détectée. CORE ORION autonome actif dans le navigateur.',
-      checkedAtMillis,
-    };
-  } finally {
-    window.clearTimeout(timer);
   }
+
+  return {
+    bridgeReachable: false,
+    modelReachable: false,
+    ready: false,
+    detail:
+      'Passerelle locale localhost:8080 non détectée. CORE ORION autonome actif dans le navigateur.',
+    checkedAtMillis,
+  };
 }
 
 /**
  * Real gateway adapter for an optional local Qwen / llama.cpp OpenAI-compatible server on localhost:8080.
  */
 export class TermuxQwenModelGateway implements OrionModelGateway {
-  private readonly bridgeTokenProvider: () => string;
+  private readonly adapter: OrionApiAdapter;
 
   constructor(bridgeTokenProvider: () => string) {
-    this.bridgeTokenProvider = bridgeTokenProvider;
+    this.adapter = new OrionApiAdapter({ tokenProvider: bridgeTokenProvider });
   }
 
   async generate(request: OrionModelRequest): Promise<OrionModelResult | null> {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 8000);
-    const token = this.bridgeTokenProvider();
-
-    try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
-      const messages: Array<{ role: string; content: string }> = [
-        {
-          role: 'system',
-          content:
-            "Tu es ORION, un assistant personnel francophone local-first. Réponds de façon claire et concise en t'appuyant sur le contexte fourni.",
-        },
-        ...request.conversation.map((turn) => ({
-          role: turn.role === 'USER' ? 'user' : 'assistant',
-          content: turn.content,
-        })),
-        {
-          role: 'user',
-          content: request.userMessage,
-        },
-      ];
-
-      const response = await fetch('http://localhost:8080/v1/chat/completions', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          model: 'qwen-local',
-          messages,
-          max_tokens: 1024,
-        }),
-        signal: controller.signal,
-      });
-
-      if (!response.ok) return null;
-      const data = (await response.json()) as {
-        choices?: Array<{ message?: { content?: string } }>;
-        model?: string;
-      };
-      const answer = data.choices?.[0]?.message?.content?.trim();
-      if (!answer) return null;
-      return {
-        answer,
-        provider: 'termux-qwen-local',
-        model: data.model ?? 'qwen-local',
-      };
-    } catch {
-      return null;
-    } finally {
-      window.clearTimeout(timer);
-    }
+    const result = await this.adapter.generateChat(request, 8000);
+    return result.ok ? result.data : null;
   }
 }
 
-export function getRegisteredCapabilities(hasMicrophone: boolean): OrionCapabilityDescriptor[] {
+export function getRegisteredCapabilities(
+  hasMicrophone: boolean,
+  externalSearchEnabled = true
+): OrionCapabilityDescriptor[] {
   return [
     {
       id: 'runtime.profile',
@@ -327,7 +361,23 @@ export function getRegisteredCapabilities(hasMicrophone: boolean): OrionCapabili
       description: "Interroge l'API publique de Wikipédia en français avec mise en cache locale.",
       requiredPermissions: [OrionCapabilityPermission.NETWORK],
       destructive: false,
-      granted: navigator.onLine,
+      granted: navigator.onLine && externalSearchEnabled,
+    },
+    {
+      id: 'tasks.manage',
+      title: 'Tâches personnelles et échéances',
+      description: 'Gère les tâches locales avec priorités, rappels et statistiques séparées des missions.',
+      requiredPermissions: [OrionCapabilityPermission.WRITE_MEMORY],
+      destructive: false,
+      granted: true,
+    },
+    {
+      id: 'science.deterministic',
+      title: 'Calcul scientifique déterministe (Thoth)',
+      description: 'Arithmétique sûre, statistiques descriptives et conversions sans LLM ni réseau.',
+      requiredPermissions: [],
+      destructive: false,
+      granted: true,
     },
     {
       id: 'voice.speech',

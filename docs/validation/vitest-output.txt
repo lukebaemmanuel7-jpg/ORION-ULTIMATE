@@ -1,0 +1,25 @@
+
+> orion-ultimate-web@0.4.0 test
+> vitest run
+
+
+ RUN  v2.1.8 /app/applet
+
+ ✓ src/test/OrionCoreAndRouter.test.ts (8 tests) 28ms
+ ✓ src/test/OrionConsolidation.test.ts (12 tests) 108ms
+ ✓ src/test/OrionMission1Audit.test.ts (6 tests) 235ms
+ ✓ src/test/OrionMasterAgent.test.ts (8 tests) 16ms
+ ✓ src/test/OrionSearchAndTermux.test.ts (5 tests) 107ms
+ ✓ src/test/OrionSecurityAudit.test.ts (5 tests) 533ms
+   ✓ MISSION 2 — Defensive Security Audit & Verification Suite > rejects whitespace-only passphrases and unsafe archive paths/symlinks in ORIONBK1 516ms
+ ✓ src/test/OrionDocumentAndStorage.test.ts (8 tests) 56ms
+ ✓ src/test/OrionMissionAbsolue.test.ts (7 tests) 140ms
+ ✓ src/test/OrionIntegration.test.ts (1 test) 159ms
+ ✓ src/test/OrionIntelligentMemory.test.ts (5 tests) 15ms
+ ✓ src/test/OrionDataBackup.test.ts (6 tests) 706ms
+
+ Test Files  11 passed (11)
+      Tests  71 passed (71)
+   Start at  01:01:18
+   Duration  9.99s (transform 436ms, setup 0ms, collect 1.37s, tests 2.10s, environment 18.46s, prepare 1.63s)
+

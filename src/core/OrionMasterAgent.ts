@@ -135,9 +135,9 @@ export function createBuiltInSpecialists(params: {
   };
 
   const researchAgent: OrionSpecialistAgent = async (context) => {
-    const hits = (await params.searchProvider.search(context.task.instruction, retrievalLimit)).filter(
-      (item) => item.title.trim() && item.content.trim()
-    );
+    const hits = (
+      await params.searchProvider.search(context.task.instruction, retrievalLimit, context.signal)
+    ).filter((item) => item.title.trim() && item.content.trim());
 
     const output =
       hits.length === 0
@@ -201,12 +201,13 @@ export function createBuiltInSpecialists(params: {
 
 /**
  * Port of OrionMasterAgent.kt:
- * Dependency-aware DAG task execution engine with cycle detection and parallel execution.
+ * Dependency-aware DAG task execution engine with cycle detection and sequential execution by default.
  */
 export class OrionMasterAgent {
   private readonly specialists: Record<string, OrionSpecialistAgent>;
   private readonly maxTasks: number;
   private readonly maxAttempts: number;
+  private readonly maxParallelism: number;
   private readonly maxInstructionCharacters: number;
   private readonly maxResultCharacters: number;
 
@@ -215,6 +216,7 @@ export class OrionMasterAgent {
     options?: {
       maxTasks?: number;
       maxAttempts?: number;
+      maxParallelism?: number;
       maxInstructionCharacters?: number;
       maxResultCharacters?: number;
     }
@@ -222,11 +224,20 @@ export class OrionMasterAgent {
     this.specialists = { ...specialists };
     this.maxTasks = options?.maxTasks ?? 32;
     this.maxAttempts = Math.max(1, Math.min(5, options?.maxAttempts ?? 2));
+    // Canonical ORION rule: heavy tasks run sequentially by default to preserve device memory/CPU.
+    this.maxParallelism = Math.max(1, Math.min(8, options?.maxParallelism ?? 1));
     this.maxInstructionCharacters = options?.maxInstructionCharacters ?? 8192;
     this.maxResultCharacters = options?.maxResultCharacters ?? 16384;
   }
 
-  async execute(originalRequest: string, plan: OrionAgentPlan): Promise<OrionMasterAgentResult> {
+  async execute(
+    originalRequest: string,
+    plan: OrionAgentPlan,
+    options?: { signal?: AbortSignal }
+  ): Promise<OrionMasterAgentResult> {
+    if (options?.signal?.aborted) {
+      return this.rejected('cancelled');
+    }
     if (!originalRequest.trim() || originalRequest.length > this.maxInstructionCharacters) {
       return this.rejected('invalid_original_request');
     }
@@ -310,14 +321,47 @@ export class OrionMasterAgent {
 
       if (executable.length === 0) continue;
 
-      const settled = await Promise.all(
-        executable.map(({ task, deps }) => this.executeTask(originalRequest, task, deps))
-      );
+      for (let offset = 0; offset < executable.length; offset += this.maxParallelism) {
+        if (options?.signal?.aborted) {
+          for (const rem of executable.slice(offset)) {
+            results[rem.task.id] = {
+              taskId: rem.task.id,
+              agentId: rem.task.agentId,
+              state: OrionAgentTaskState.SKIPPED,
+              content: '',
+              attempts: 0,
+              errorCode: 'cancelled',
+              artifacts: [],
+            };
+          }
+          for (const rem of pending) {
+            results[rem.id] = {
+              taskId: rem.id,
+              agentId: rem.agentId,
+              state: OrionAgentTaskState.SKIPPED,
+              content: '',
+              attempts: 0,
+              errorCode: 'cancelled',
+              artifacts: [],
+            };
+          }
+          return {
+            success: false,
+            taskResults: results,
+            executionOrder,
+            errorCode: 'cancelled',
+          };
+        }
+        const batch = executable.slice(offset, offset + this.maxParallelism);
+        const settled = await Promise.all(
+          batch.map(({ task, deps }) => this.executeTask(originalRequest, task, deps, options?.signal))
+        );
 
-      for (const taskResult of settled) {
-        results[taskResult.taskId] = taskResult;
-        if (taskResult.state === OrionAgentTaskState.SUCCESS) {
-          executionOrder.push(taskResult.taskId);
+        for (const taskResult of settled) {
+          results[taskResult.taskId] = taskResult;
+          if (taskResult.state === OrionAgentTaskState.SUCCESS) {
+            executionOrder.push(taskResult.taskId);
+          }
         }
       }
     }
@@ -337,20 +381,32 @@ export class OrionMasterAgent {
   private async executeTask(
     originalRequest: string,
     task: OrionAgentTask,
-    dependencyResults: Record<string, OrionAgentTaskResult>
+    dependencyResults: Record<string, OrionAgentTaskResult>,
+    signal?: AbortSignal
   ): Promise<OrionAgentTaskResult> {
     const agent = this.specialists[task.agentId];
     let attempts = 0;
     let outcome: OrionAgentTaskOutcome | null = null;
 
     while (attempts < this.maxAttempts) {
+      if (signal?.aborted) {
+        return {
+          taskId: task.id,
+          agentId: task.agentId,
+          state: OrionAgentTaskState.SKIPPED,
+          content: '',
+          attempts,
+          errorCode: 'cancelled',
+          artifacts: [],
+        };
+      }
       attempts++;
       try {
-        outcome = await agent({ originalRequest, task, dependencyResults });
+        outcome = await agent({ originalRequest, task, dependencyResults, signal });
       } catch {
-        outcome = { success: false, content: '', retryable: true };
+        outcome = { success: false, content: '', retryable: !signal?.aborted };
       }
-      if (outcome.success || !outcome.retryable) break;
+      if (outcome.success || !outcome.retryable || signal?.aborted) break;
     }
 
     const content = outcome?.content?.trim() ?? '';

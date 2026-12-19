@@ -1,4 +1,5 @@
 import { OrionMasterAgent, buildAgentPlan } from './OrionMasterAgent';
+import { trySolveDeterministically } from './OrionScienceEngine';
 import {
   OrionAgentTaskState,
   OrionAssistantReply,
@@ -14,6 +15,9 @@ import {
   OrionRuntimeProfile,
   OrionSearchProvider,
 } from './types';
+
+export const ORION_IDENTITY = 'Omniscient Responsive Information & Operations Network';
+export const ORION_MOTTO = 'Comprendre. Anticiper. Analyser. Agir.';
 
 export interface OrionModelCandidate {
   id: string;
@@ -237,6 +241,7 @@ export class OrionCore {
   private readonly saveKnowledge: (item: OrionKnowledgeItem) => boolean;
   private readonly searchProvider: OrionSearchProvider;
   private readonly masterAgent: OrionMasterAgent;
+  private readonly externalSearchEnabled: () => boolean;
   private readonly maxHistoryMessages = 24;
   private readonly maxCharactersPerMessage = 1600;
   private readonly maxContextCharacters = 8000;
@@ -249,6 +254,7 @@ export class OrionCore {
     saveKnowledge: (item: OrionKnowledgeItem) => boolean;
     searchProvider: OrionSearchProvider;
     masterAgent: OrionMasterAgent;
+    externalSearchEnabled?: () => boolean;
   }) {
     this.modelGateway = params.modelGateway;
     this.searchMemory = params.searchMemory;
@@ -256,11 +262,15 @@ export class OrionCore {
     this.saveKnowledge = params.saveKnowledge;
     this.searchProvider = params.searchProvider;
     this.masterAgent = params.masterAgent;
+    this.externalSearchEnabled = params.externalSearchEnabled ?? (() => true);
   }
 
-  async orchestrateRequest(originalRequest: string): Promise<OrionMasterAgentResult> {
+  async orchestrateRequest(
+    originalRequest: string,
+    options?: { signal?: AbortSignal }
+  ): Promise<OrionMasterAgentResult> {
     const plan = buildAgentPlan(originalRequest);
-    return this.masterAgent.execute(originalRequest.trim(), plan);
+    return this.masterAgent.execute(originalRequest.trim(), plan, options);
   }
 
   async respond(
@@ -272,6 +282,18 @@ export class OrionCore {
       return {
         text: 'Votre message est vide.',
         state: OrionReplyState.EMPTY_INPUT,
+        references: [],
+      };
+    }
+
+    // Deterministic zero-LLM scientific/math fast path under CORE authority (Thoth).
+    const deterministic = trySolveDeterministically(normalized);
+    if (deterministic) {
+      return {
+        text: deterministic.answer,
+        state: OrionReplyState.MODEL_ANSWER,
+        provider: 'orion-thoth-deterministic',
+        model: deterministic.kind,
         references: [],
       };
     }
@@ -314,7 +336,11 @@ export class OrionCore {
           }
 
           let onlineKnowledge: OrionKnowledgeItem[] = [];
-          if (localKnowledge.length < this.retrievalLimit && shouldSearchOnline(normalized)) {
+          if (
+            this.externalSearchEnabled() &&
+            localKnowledge.length < this.retrievalLimit &&
+            shouldSearchOnline(normalized)
+          ) {
             try {
               onlineKnowledge = await this.searchProvider.search(
                 normalized,
@@ -456,7 +482,7 @@ export class OrionCore {
     knowledge: OrionKnowledgeItem[]
   ): string {
     if (/bonjour|bonsoir/i.test(message)) {
-      return "Bonjour. Je suis ORION. Mon orchestrateur conversationnel est actif, mais aucun modèle d'intelligence n'est actuellement connecté.";
+      return `Bonjour. Je suis ORION (${ORION_IDENTITY}). ${ORION_MOTTO} Mon orchestrateur central CORE est actif, mais aucun modèle linguistique local n'est actuellement connecté.`;
     }
     const base =
       "J'ai reçu votre demande. Le CORE ORION peut préparer le contexte et consulter ses dépôts, mais aucun modèle d'intelligence n'est actuellement connecté pour produire une réponse complète.";

@@ -1,16 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Menu, Settings } from 'lucide-react';
+import { Menu, Settings, WifiOff } from 'lucide-react';
 import {
   AuthorityStorageStatus,
   BackupConflictPolicy,
+  ORION_THEMES,
   OrionConversationTurn,
   OrionKnowledgeItem,
   OrionMemoryFact,
   OrionMemoryRelation,
+  OrionMemoryScope,
+  OrionMissionHistoryEntry,
   OrionPageId,
+  OrionPersonalTask,
   OrionPreferences,
   OrionRuntimeProfile,
   OrionRuntimeSnapshot,
+  OrionSearchProvider,
   OrionThemeId,
   OrionTurnRole,
 } from './core/types';
@@ -22,6 +27,7 @@ import {
 } from './core/OrionCore';
 import { OrionIntelligentMemory } from './core/OrionIntelligentMemory';
 import { OrionMasterAgent, createBuiltInSpecialists } from './core/OrionMasterAgent';
+import { OrionTaskManager } from './core/OrionTaskManager';
 import {
   OrionUnifiedSearchEngine,
   WikipediaSearchProvider,
@@ -31,6 +37,7 @@ import {
   importEncryptedDataArchive,
 } from './core/OrionDataBackup';
 import { parseImportedDocument } from './core/OrionDocumentParser';
+import { searchDocumentPassages } from './core/OrionRagIndex';
 import {
   TermuxQwenModelGateway,
   getRegisteredCapabilities,
@@ -38,16 +45,21 @@ import {
   loadConversationHistory,
   loadKnowledgeItems,
   loadMemoryFacts,
+  loadMissionHistory,
+  loadPersonalTasks,
   loadPreferences,
   probeRuntimeProfile,
   saveConversationHistory,
   saveKnowledgeItems,
   saveMemoryFacts,
+  saveMissionHistory,
+  savePersonalTasks,
   savePreferences,
 } from './core/OrionStorage';
 import { OrionSidebar } from './components/OrionSidebar';
 import { OrionModal, OrionToast } from './components/OrionModal';
 import { useOrionVoice } from './hooks/useOrionVoice';
+import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { HomeView } from './views/HomeView';
 import { ChatView } from './views/ChatView';
 import { VoiceView } from './views/VoiceView';
@@ -56,15 +68,29 @@ import { MemoryView } from './views/MemoryView';
 import { ModulesView } from './views/ModulesView';
 import { MasterAgentView } from './views/MasterAgentView';
 import { SettingsView } from './views/SettingsView';
+import { WorkbenchView } from './views/WorkbenchView';
+import { MeetingView } from './views/MeetingView';
+import { ProfileView } from './views/ProfileView';
+import { VaultView } from './views/VaultView';
+import { AgentsView } from './views/AgentsView';
+import { SyncView } from './views/SyncView';
+import { TasksView } from './views/TasksView';
 
 const PAGE_TITLES: Record<OrionPageId, string> = {
   ACCUEIL: 'CENTRE DE COMMANDE',
   MESSAGERIE: 'MESSAGERIE',
+  ATELIER: 'ATELIER',
+  REUNION: 'THINK TANK',
   VOIX: 'ASSISTANT VOCAL',
   INTELLIGENCE: 'INTELLIGENCE',
   MEMOIRE: 'MÉMOIRE',
+  TACHES: 'TÂCHES PERSONNELLES',
   MODULES: 'MODULES',
   MASTER_AGENT: 'MASTER AGENT',
+  AGENTS: 'ÉQUIPE AGENTS',
+  PROFIL: 'PROFIL',
+  VAULT: 'VAULT',
+  SYNC: 'SYNCHRONISATION',
   PARAMETRES: 'PARAMÈTRES',
 };
 
@@ -78,14 +104,26 @@ export const App: React.FC = () => {
   const [preferences, setPreferences] = useState<OrionPreferences>(() => loadPreferences());
   const [page, setPage] = useState<OrionPageId>('ACCUEIL');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const isOnline = useOnlineStatus();
 
   const memoryStoreRef = useRef<OrionIntelligentMemory | null>(null);
   if (!memoryStoreRef.current) {
     memoryStoreRef.current = new OrionIntelligentMemory(loadMemoryFacts());
   }
 
+  const taskManagerRef = useRef<OrionTaskManager | null>(null);
+  if (!taskManagerRef.current) {
+    taskManagerRef.current = new OrionTaskManager(loadPersonalTasks());
+  }
+
   const [memories, setMemories] = useState<OrionMemoryFact[]>(() =>
     memoryStoreRef.current!.snapshot()
+  );
+  const [tasks, setTasks] = useState<OrionPersonalTask[]>(() =>
+    taskManagerRef.current!.snapshot()
+  );
+  const [missionHistory, setMissionHistory] = useState<OrionMissionHistoryEntry[]>(() =>
+    loadMissionHistory(30)
   );
   const [knowledge, setKnowledge] = useState<OrionKnowledgeItem[]>(() => loadKnowledgeItems());
   const [history, setHistory] = useState<string[]>(() => loadConversationHistory(200));
@@ -94,6 +132,8 @@ export const App: React.FC = () => {
   knowledgeRef.current = knowledge;
   const historyRef = useRef(history);
   historyRef.current = history;
+  const missionHistoryRef = useRef(missionHistory);
+  missionHistoryRef.current = missionHistory;
   const prefsRef = useRef(preferences);
   prefsRef.current = preferences;
   const pageRef = useRef(page);
@@ -140,25 +180,14 @@ export const App: React.FC = () => {
   }, []);
 
   const searchLocalKnowledge = useCallback((query: string, limit: number): OrionKnowledgeItem[] => {
-    const terms = query
-      .toLowerCase()
-      .split(/[^\p{L}\p{N}]+/u)
-      .filter((t) => t.length >= 2);
-    if (terms.length === 0) return [];
-    return knowledgeRef.current
-      .map((item) => {
-        const hay = `${item.title} ${item.content}`.toLowerCase();
-        const score = terms.reduce((acc, t) => acc + (hay.includes(t) ? 1 : 0), 0);
-        return { item, score };
-      })
-      .filter((entry) => entry.score > 0)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, limit)
-      .map((entry) => entry.item);
+    return searchDocumentPassages(knowledgeRef.current, query, limit);
   }, []);
 
   const searchMemoryItems = useCallback((query: string, limit: number): OrionKnowledgeItem[] => {
-    return memoryStoreRef.current!.search(query, limit).map((hit) => ({
+    const allowedScopes: OrionMemoryScope[] = prefsRef.current.personalMemoryEnabled
+      ? ['personal', 'mission']
+      : ['mission'];
+    return memoryStoreRef.current!.search(query, limit, { scopes: allowedScopes }).map((hit) => ({
       title: `${hit.fact.subject} — ${hit.fact.predicate}`,
       content: hit.fact.content,
       source: hit.fact.source,
@@ -167,6 +196,14 @@ export const App: React.FC = () => {
 
   const engine = useMemo(() => {
     const searchEngine = new OrionUnifiedSearchEngine([new WikipediaSearchProvider()]);
+    const consentGatedSearchProvider: OrionSearchProvider = {
+      id: searchEngine.id,
+      label: searchEngine.label,
+      search: (query, limit, signal) => {
+        if (!prefsRef.current.externalSearchEnabled) return Promise.resolve([]);
+        return searchEngine.search(query, limit, signal);
+      },
+    };
     const localGateway = new TermuxQwenModelGateway(() => prefsRef.current.termuxBridgeToken);
     const candidates: OrionModelCandidate[] = [
       {
@@ -190,7 +227,7 @@ export const App: React.FC = () => {
     const specialists = createBuiltInSpecialists({
       modelGateway: router,
       searchMemory: searchMemoryItems,
-      searchProvider: searchEngine,
+      searchProvider: consentGatedSearchProvider,
     });
     const masterAgent = new OrionMasterAgent(specialists);
     const core = new OrionCore({
@@ -198,8 +235,9 @@ export const App: React.FC = () => {
       searchMemory: searchMemoryItems,
       searchLocalKnowledge,
       saveKnowledge: persistKnowledgeItem,
-      searchProvider: searchEngine,
+      searchProvider: consentGatedSearchProvider,
       masterAgent,
+      externalSearchEnabled: () => prefsRef.current.externalSearchEnabled,
     });
 
     return { searchEngine, router, core, candidates };
@@ -277,15 +315,29 @@ export const App: React.FC = () => {
   );
 
   const handleAddMemory = useCallback(
-    (subject: string, predicate: string, value: string, content: string, source = 'manual:user') => {
+    (
+      subject: string,
+      predicate: string,
+      value: string,
+      content: string,
+      source = 'manual:user',
+      scope: OrionMemoryScope = 'personal'
+    ) => {
+      if (scope === 'personal' && !prefsRef.current.personalMemoryEnabled) {
+        notify(
+          'La mémoire personnelle est désactivée. Utilisez la portée Mission ou réactivez le consentement dans les paramètres.'
+        );
+        return null;
+      }
       const result = memoryStoreRef.current!.remember({
         subject,
         predicate,
         value,
         content,
         source,
+        scope,
         confidence: 0.95,
-        tags: ['utilisateur', 'explicite'],
+        tags: scope === 'mission' ? ['mission', 'explicite'] : ['utilisateur', 'explicite'],
       });
       const snapshot = memoryStoreRef.current!.snapshot();
       saveMemoryFacts(snapshot);
@@ -296,7 +348,11 @@ export const App: React.FC = () => {
       } else if (result.relation === OrionMemoryRelation.CONTRADICTION) {
         notify('Mémoire enregistrée — une contradiction avec un fait existant a été détectée.');
       } else {
-        notify('Information enregistrée dans la mémoire locale ORION.');
+        notify(
+          scope === 'mission'
+            ? 'Information enregistrée dans la mémoire de mission.'
+            : 'Information enregistrée dans la mémoire personnelle ORION.'
+        );
       }
       return result;
     },
@@ -318,8 +374,15 @@ export const App: React.FC = () => {
           'information déclarée',
           explicitMemoryText,
           explicitMemoryText,
-          'conversation:user-explicit'
+          'conversation:user-explicit',
+          'personal'
         );
+        if (result === null) {
+          finishAssistantTurn(
+            'La mémoire personnelle est actuellement désactivée dans les paramètres. Réactivez-la pour mémoriser cette information.'
+          );
+          return;
+        }
         const saved = result.relation !== OrionMemoryRelation.DUPLICATE;
         finishAssistantTurn(
           saved
@@ -329,17 +392,21 @@ export const App: React.FC = () => {
         return;
       }
 
-      if (trimmed.toLowerCase().includes('paramètre')) {
+      const normalizedCmd = trimmed
+        .toLowerCase()
+        .replace(/[.!?]+$/g, '')
+        .trim();
+      if (/^(ouvre|ouvrir|affiche|va dans|aller dans)?\s*(les |le |la )?param[eè]tres?$/.test(normalizedCmd)) {
         finishAssistantTurn('Ouverture des paramètres.');
         setPage('PARAMETRES');
         return;
       }
-      if (trimmed.toLowerCase().includes('module')) {
+      if (/^(ouvre|ouvrir|affiche|va dans|aller dans)?\s*(les |le )?modules?$/.test(normalizedCmd)) {
         finishAssistantTurn('Ouverture des modules.');
         setPage('MODULES');
         return;
       }
-      if (trimmed.toLowerCase().includes('mémoire')) {
+      if (/^(ouvre|ouvrir|affiche|va dans|aller dans)?\s*(la )?m[eé]moire$/.test(normalizedCmd)) {
         finishAssistantTurn('Ouverture de la mémoire locale.');
         setPage('MEMOIRE');
         return;
@@ -411,6 +478,7 @@ export const App: React.FC = () => {
             memories: memoryStoreRef.current!.snapshot(),
             knowledge: knowledgeRef.current,
             history: historyRef.current,
+            tasks: taskManagerRef.current!.snapshot(),
             preferences,
           },
           passphrase
@@ -425,7 +493,7 @@ export const App: React.FC = () => {
         document.body.appendChild(anchor);
         anchor.click();
         anchor.remove();
-        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        globalThis.setTimeout(() => URL.revokeObjectURL(url), 1000);
         notify('Sauvegarde ORION DATA chiffrée créée et téléchargée.');
       } catch (err) {
         notify(err instanceof Error ? err.message : 'Échec de la sauvegarde.');
@@ -445,6 +513,7 @@ export const App: React.FC = () => {
             memories: memoryStoreRef.current!.snapshot(),
             knowledge: knowledgeRef.current,
             history: historyRef.current,
+            tasks: taskManagerRef.current!.snapshot(),
             preferences,
           },
           policy
@@ -463,8 +532,31 @@ export const App: React.FC = () => {
         saveConversationHistory(result.payload.history, 200);
         setHistory(result.payload.history);
 
-        if (result.payload.preferences?.theme) {
-          updatePreferences({ theme: result.payload.preferences.theme });
+        if (result.payload.tasks) {
+          taskManagerRef.current!.restore(result.payload.tasks);
+          const nextTasks = taskManagerRef.current!.snapshot();
+          savePersonalTasks(nextTasks);
+          setTasks(nextTasks);
+        }
+
+        const restoredPrefs = result.payload.preferences;
+        if (restoredPrefs) {
+          const patch: Partial<OrionPreferences> = {};
+          if (restoredPrefs.theme && ORION_THEMES.some((t) => t.id === restoredPrefs.theme)) {
+            patch.theme = restoredPrefs.theme;
+          }
+          if (typeof restoredPrefs.termuxAutoStart === 'boolean') {
+            patch.termuxAutoStart = restoredPrefs.termuxAutoStart;
+          }
+          if (typeof restoredPrefs.personalMemoryEnabled === 'boolean') {
+            patch.personalMemoryEnabled = restoredPrefs.personalMemoryEnabled;
+          }
+          if (typeof restoredPrefs.externalSearchEnabled === 'boolean') {
+            patch.externalSearchEnabled = restoredPrefs.externalSearchEnabled;
+          }
+          if (Object.keys(patch).length > 0) {
+            updatePreferences(patch);
+          }
         }
 
         notify(`Restauration terminée : ${result.importedFiles} fichier(s) importé(s).`);
@@ -476,9 +568,34 @@ export const App: React.FC = () => {
   );
 
   const conflicts = useMemo(() => memoryStoreRef.current!.conflicts(), [memories]);
+  const taskStats = useMemo(() => taskManagerRef.current!.stats(), [tasks]);
   const capabilities = useMemo(
-    () => getRegisteredCapabilities(voice.recognitionSupported),
-    [voice.recognitionSupported]
+    () => getRegisteredCapabilities(voice.recognitionSupported, preferences.externalSearchEnabled),
+    [voice.recognitionSupported, preferences.externalSearchEnabled, isOnline]
+  );
+
+  const runOrchestratedMission = useCallback(
+    async (request: string, options?: { signal?: AbortSignal }) => {
+      const outcome = await engine.core.orchestrateRequest(request, options);
+      const entry: OrionMissionHistoryEntry = {
+        id:
+          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `mission-${Date.now()}`,
+        request: request.trim().slice(0, 200),
+        success: outcome.success,
+        cancelled: outcome.errorCode === 'cancelled',
+        errorCode: outcome.errorCode ?? null,
+        executionOrder: outcome.executionOrder,
+        timestampMillis: Date.now(),
+      };
+      const next = [...missionHistoryRef.current, entry].slice(-30);
+      missionHistoryRef.current = next;
+      saveMissionHistory(next, 30);
+      setMissionHistory(next);
+      return outcome;
+    },
+    [engine.core]
   );
 
   const handleChangeTheme = useCallback(
@@ -559,11 +676,30 @@ export const App: React.FC = () => {
           </button>
         </header>
 
+        {!isOnline && (
+          <div
+            role="status"
+            className="flex items-center gap-2.5 border-b px-4 py-2 text-xs sm:px-6"
+            style={{
+              backgroundColor: 'var(--orion-panel)',
+              borderColor: 'var(--orion-warning)',
+              color: 'var(--orion-warning)',
+            }}
+          >
+            <WifiOff className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              Mode hors ligne actif — la mémoire locale, les documents et les sauvegardes restent
+              disponibles.
+            </span>
+          </div>
+        )}
+
         {/* Main Viewport */}
         <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 sm:py-8">
           {page === 'ACCUEIL' && (
             <HomeView
               runtimeSnapshot={runtimeSnapshot}
+              runtimeProfile={runtimeProfile}
               onNavigate={setPage}
               onOpenRuntimeControls={() => setRuntimeModalOpen(true)}
               onSpeakGreeting={handleSpeakGreeting}
@@ -572,6 +708,51 @@ export const App: React.FC = () => {
               historyCount={history.length}
             />
           )}
+
+          {page === 'ATELIER' && (
+            <WorkbenchView knowledge={knowledge} onNotify={notify} />
+          )}
+
+          {page === 'REUNION' && (
+            <MeetingView onExecute={(request) => runOrchestratedMission(request)} />
+          )}
+
+          {page === 'AGENTS' && <AgentsView />}
+
+          {page === 'PROFIL' && (
+            <ProfileView
+              preferences={preferences}
+              runtimeProfile={runtimeProfile}
+              runtimeSnapshot={runtimeSnapshot}
+              memoryCount={memories.length}
+              knowledgeCount={knowledge.length}
+              historyCount={history.length}
+              taskCount={taskStats.total}
+              completedTaskCount={taskStats.completed}
+              grantedCapabilities={capabilities.filter((c) => c.granted).length}
+              totalCapabilities={capabilities.length}
+            />
+          )}
+
+          {page === 'VAULT' && (
+            <VaultView
+              preferences={preferences}
+              onClearBridgeToken={() => {
+                updatePreferences({ termuxBridgeToken: '', termuxRuntimeId: '' });
+                notify('Jeton passerelle Termux effacé.');
+                void refreshRuntime();
+              }}
+              onClearAuthorityAnchor={() => {
+                updatePreferences({
+                  authorityAnchor: null,
+                  authorityAnchorStatus: AuthorityStorageStatus.NOT_PROVISIONED,
+                });
+                notify('Racine d’autorité locale effacée.');
+              }}
+            />
+          )}
+
+          {page === 'SYNC' && <SyncView onNotify={notify} />}
 
           {page === 'MESSAGERIE' && (
             <ChatView
@@ -623,8 +804,8 @@ export const App: React.FC = () => {
               conflicts={conflicts}
               knowledge={knowledge}
               history={history}
-              onAddMemory={(subject, predicate, value, content) => {
-                handleAddMemory(subject, predicate, value, content, 'manual:user');
+              onAddMemory={(subject, predicate, value, content, scope) => {
+                handleAddMemory(subject, predicate, value, content, 'manual:user', scope);
               }}
               onRemoveMemory={(id) => {
                 memoryStoreRef.current!.remove(id);
@@ -665,12 +846,61 @@ export const App: React.FC = () => {
               importingDocument={importingDocument}
               onNavigate={setPage}
               onImportDocument={(file) => void handleImportDocument(file)}
-              onTestSearch={(query) => engine.searchEngine.search(query, 5)}
+              onTestSearch={async (query) => {
+                if (!prefsRef.current.externalSearchEnabled) {
+                  notify(
+                    'La recherche externe Wikipédia FR est désactivée dans les paramètres de confidentialité.'
+                  );
+                  return [];
+                }
+                return engine.searchEngine.search(query, 5);
+              }}
+            />
+          )}
+
+          {page === 'TACHES' && (
+            <TasksView
+              tasks={tasks}
+              stats={taskStats}
+              onAddTask={(params) => {
+                taskManagerRef.current!.add(params);
+                const next = taskManagerRef.current!.snapshot();
+                savePersonalTasks(next);
+                setTasks(next);
+                notify('Tâche personnelle ajoutée.');
+              }}
+              onSetStatus={(id, status) => {
+                taskManagerRef.current!.setStatus(id, status);
+                const next = taskManagerRef.current!.snapshot();
+                savePersonalTasks(next);
+                setTasks(next);
+              }}
+              onRemoveTask={(id) => {
+                taskManagerRef.current!.remove(id);
+                const next = taskManagerRef.current!.snapshot();
+                savePersonalTasks(next);
+                setTasks(next);
+              }}
+              onClearTasks={() => {
+                taskManagerRef.current!.clear();
+                savePersonalTasks([]);
+                setTasks([]);
+                notify('Tâches personnelles effacées.');
+              }}
             />
           )}
 
           {page === 'MASTER_AGENT' && (
-            <MasterAgentView onExecute={(request) => engine.core.orchestrateRequest(request)} />
+            <MasterAgentView
+              history={missionHistory}
+              onExecute={runOrchestratedMission}
+              onClearHistory={() => {
+                missionHistoryRef.current = [];
+                saveMissionHistory([], 30);
+                setMissionHistory([]);
+                notify('Historique des missions effacé.');
+              }}
+            />
           )}
 
           {page === 'PARAMETRES' && (
@@ -703,6 +933,25 @@ export const App: React.FC = () => {
               }}
               onExportBackup={handleExportBackup}
               onImportBackup={handleImportBackup}
+              onTogglePersonalMemory={(enabled) => {
+                updatePreferences({ personalMemoryEnabled: enabled });
+                notify(
+                  enabled
+                    ? 'Mémoire personnelle réactivée.'
+                    : 'Mémoire personnelle mise en pause (la mémoire de mission reste active).'
+                );
+              }}
+              onToggleExternalSearch={(enabled) => {
+                updatePreferences({ externalSearchEnabled: enabled });
+                if (!enabled) {
+                  engine.searchEngine.clearCache();
+                }
+                notify(
+                  enabled
+                    ? 'Recherche externe Wikipédia FR autorisée.'
+                    : 'Recherche externe désactivée et cache purgé — fonctionnement 100 % local.'
+                );
+              }}
               onNavigate={setPage}
               onNotify={notify}
             />

@@ -11,6 +11,7 @@ import {
 import { isValidSha256Hex, isValidTermuxBridgeToken } from '../core/OrionStorage';
 import { MIN_BACKUP_PASSPHRASE_LENGTH } from '../core/OrionDataBackup';
 import { OrionModal } from '../components/OrionModal';
+import { PWAInstallButton } from '../components/PWAInstallButton';
 
 interface SettingsViewProps {
   preferences: OrionPreferences;
@@ -24,6 +25,8 @@ interface SettingsViewProps {
     passphrase: string,
     policy: BackupConflictPolicy
   ) => Promise<void>;
+  onTogglePersonalMemory: (enabled: boolean) => void;
+  onToggleExternalSearch: (enabled: boolean) => void;
   onNavigate: (page: OrionPageId) => void;
   onNotify: (message: string) => void;
 }
@@ -36,6 +39,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onApproveAuthorityAnchor,
   onExportBackup,
   onImportBackup,
+  onTogglePersonalMemory,
+  onToggleExternalSearch,
   onNavigate,
   onNotify,
 }) => {
@@ -157,6 +162,99 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </button>
             );
           })}
+        </div>
+      </section>
+
+      {/* Privacy & Explicit Consent */}
+      <section className="space-y-4">
+        <h2 className="font-display text-xl font-bold">Confidentialité et consentement</h2>
+        <div
+          className="divide-y rounded-2xl border"
+          style={{
+            backgroundColor: 'var(--orion-panel)',
+            borderColor: 'var(--orion-border)',
+          }}
+        >
+          <div className="flex items-center justify-between gap-4 p-5">
+            <div className="min-w-0 space-y-1">
+              <div className="font-display text-sm font-semibold">Mémoire personnelle</div>
+              <p className="text-xs leading-relaxed" style={{ color: 'var(--orion-text-muted)' }}>
+                Autorise l’enregistrement de faits personnels (« mémorise que… »). La mémoire de
+                mission reste disponible séparément.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={preferences.personalMemoryEnabled}
+              aria-label="Activer la mémoire personnelle"
+              onClick={() => onTogglePersonalMemory(!preferences.personalMemoryEnabled)}
+              className="relative h-7 w-12 shrink-0 rounded-full border transition-colors"
+              style={{
+                backgroundColor: preferences.personalMemoryEnabled
+                  ? 'var(--orion-accent)'
+                  : 'var(--orion-bg)',
+                borderColor: preferences.personalMemoryEnabled
+                  ? 'var(--orion-accent)'
+                  : 'var(--orion-border)',
+              }}
+            >
+              <span
+                className="block h-5 w-5 rounded-full transition-transform"
+                style={{
+                  backgroundColor: preferences.personalMemoryEnabled
+                    ? 'var(--orion-accent-ink)'
+                    : 'var(--orion-text-muted)',
+                  transform: preferences.personalMemoryEnabled
+                    ? 'translateX(22px)'
+                    : 'translateX(3px)',
+                }}
+              />
+            </button>
+          </div>
+
+          <div
+            className="flex items-center justify-between gap-4 p-5"
+            style={{ borderColor: 'var(--orion-border)' }}
+          >
+            <div className="min-w-0 space-y-1">
+              <div className="font-display text-sm font-semibold">
+                Recherche externe Wikipédia FR
+              </div>
+              <p className="text-xs leading-relaxed" style={{ color: 'var(--orion-text-muted)' }}>
+                Autorise ORION à interroger l’API publique fr.wikipedia.org lorsque la mémoire et
+                les documents locaux ne suffisent pas.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={preferences.externalSearchEnabled}
+              aria-label="Activer la recherche externe Wikipédia FR"
+              onClick={() => onToggleExternalSearch(!preferences.externalSearchEnabled)}
+              className="relative h-7 w-12 shrink-0 rounded-full border transition-colors"
+              style={{
+                backgroundColor: preferences.externalSearchEnabled
+                  ? 'var(--orion-accent)'
+                  : 'var(--orion-bg)',
+                borderColor: preferences.externalSearchEnabled
+                  ? 'var(--orion-accent)'
+                  : 'var(--orion-border)',
+              }}
+            >
+              <span
+                className="block h-5 w-5 rounded-full transition-transform"
+                style={{
+                  backgroundColor: preferences.externalSearchEnabled
+                    ? 'var(--orion-accent-ink)'
+                    : 'var(--orion-text-muted)',
+                  transform: preferences.externalSearchEnabled
+                    ? 'translateX(22px)'
+                    : 'translateX(3px)',
+                }}
+              />
+            </button>
+          </div>
         </div>
       </section>
 
@@ -313,9 +411,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Shortcuts & Info */}
       <section className="space-y-4">
         <h2 className="font-display text-xl font-bold">Système</h2>
+        <PWAInstallButton onNotify={onNotify} />
         <div className="flex flex-wrap gap-3">
           {(
             [
+              ['Vault', 'VAULT'],
+              ['Équipe agents', 'AGENTS'],
+              ['Synchronisation', 'SYNC'],
+              ['Profil', 'PROFIL'],
+              ['Atelier', 'ATELIER'],
+              ['Think Tank', 'REUNION'],
               ['Système vocal', 'VOIX'],
               ['Messagerie', 'MESSAGERIE'],
               ['Mémoire', 'MEMOIRE'],

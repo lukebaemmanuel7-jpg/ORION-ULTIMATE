@@ -1,0 +1,537 @@
+#!/usr/bin/env python3
+"""ORION-ULTIMATE — Passerelle locale Termux / Termux:Widget (stdlib Python 3).
+
+Respecte strictement l'architecture canonique :
+- ORION est l'identité unique.
+- CORE (Web/Termux) reste la seule autorité centrale.
+- Qwen (llama-server local optionnel) est uniquement un moteur linguistique.
+- Exécution séquentielle stricte : un seul verrou d'inférence lourde actif à la fois.
+
+Sécurité :
+- Écoute strictement sur loopback (127.0.0.1 / ::1) par défaut.
+- Authentification Bearer à temps constant (hmac.compare_digest) sur les endpoints API.
+- Zéro CORS wildcard (*) : seuls les origines loopback explicitement autorisées passent.
+- Confinement des fichiers statiques via os.path.realpath() contre toute traversée de chemin.
+- Aucune journalisation de jeton d'appairage.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hmac
+import http.server
+import ipaddress
+import json
+import mimetypes
+import os
+import re
+import shutil
+import signal
+import sys
+import threading
+import urllib.error
+import urllib.request
+from typing import Any, Dict, Optional, Tuple
+from urllib.parse import unquote, urlparse
+
+MAX_BODY_BYTES = 262_144  # 256 Kio max pour les requêtes de chat
+MAX_LLM_RESPONSE_BYTES = 1_048_576  # 1 Mio max depuis llama-server
+DEFAULT_HOST = "127.0.0.1"
+DEFAULT_PORT = 8080
+DEFAULT_LLM_HOST = "127.0.0.1"
+DEFAULT_LLM_PORT = 8081
+CORE_AUTHORITY = "ORION-CORE"
+TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
+
+
+def is_loopback_host(host: str) -> bool:
+    normalized = host.strip().lower().strip("[]")
+    if normalized == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(normalized).is_loopback
+    except ValueError:
+        return False
+
+
+def read_memory_mb() -> Dict[str, Optional[int]]:
+    total_mb: Optional[int] = None
+    available_mb: Optional[int] = None
+    meminfo = "/proc/meminfo"
+    if os.path.isfile(meminfo):
+        try:
+            free_kb = 0
+            cached_kb = 0
+            with open(meminfo, "r", encoding="utf-8", errors="ignore") as fh:
+                for line in fh:
+                    if line.startswith("MemTotal:"):
+                        total_mb = int(line.split()[1]) // 1024
+                    elif line.startswith("MemAvailable:"):
+                        available_mb = int(line.split()[1]) // 1024
+                    elif line.startswith("MemFree:"):
+                        free_kb = int(line.split()[1])
+                    elif line.startswith("Cached:"):
+                        cached_kb = int(line.split()[1])
+            if available_mb is None and (free_kb or cached_kb):
+                available_mb = (free_kb + cached_kb) // 1024
+        except (OSError, ValueError, IndexError):
+            pass
+    return {"totalMb": total_mb, "availableMb": available_mb}
+
+
+def read_disk_mb(path: str) -> Dict[str, Optional[int]]:
+    target = path if os.path.isdir(path) else os.path.expanduser("~")
+    try:
+        usage = shutil.disk_usage(target)
+        return {
+            "totalMb": usage.total // (1024 * 1024),
+            "freeMb": usage.free // (1024 * 1024),
+        }
+    except OSError:
+        return {"totalMb": None, "freeMb": None}
+
+
+def check_llm_reachable(llm_url: str, timeout: float = 0.8) -> bool:
+    for probe_path in ("/health", "/v1/models"):
+        req = urllib.request.Request(f"{llm_url.rstrip('/')}{probe_path}", method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                if 200 <= resp.status < 300:
+                    return True
+        except Exception:
+            continue
+    return False
+
+
+class BridgeConfig:
+    def __init__(
+        self,
+        *,
+        host: str,
+        port: int,
+        token: str,
+        runtime_id: str,
+        web_dir: Optional[str],
+        llm_base_url: str,
+        orion_home: str,
+        llm_timeout_s: float = 60.0,
+    ) -> None:
+        self.host = host
+        self.port = port
+        self.token = token.strip()
+        self.runtime_id = runtime_id.strip() or "termux-local"
+        self.web_dir = os.path.realpath(web_dir) if web_dir else None
+        self.llm_base_url = llm_base_url.rstrip("/")
+        self.orion_home = orion_home
+        self.llm_timeout_s = llm_timeout_s
+        self.inference_lock = threading.Lock()
+        self.allowed_origins = {
+            f"http://127.0.0.1:{port}",
+            f"http://localhost:{port}",
+            f"http://[::1]:{port}",
+        }
+
+    def is_origin_allowed(self, origin: Optional[str]) -> bool:
+        if not origin:
+            return True
+        return origin.rstrip("/") in self.allowed_origins
+
+    def is_authorized(self, auth_header: Optional[str]) -> bool:
+        if not self.token:
+            return False
+        if not auth_header:
+            return False
+        parts = auth_header.split(" ", 1)
+        if len(parts) != 2 or parts[0].lower() != "bearer":
+            return False
+        provided = parts[1].strip()
+        if not provided:
+            return False
+        return hmac.compare_digest(provided.encode("utf-8"), self.token.encode("utf-8"))
+
+
+def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHandler]:
+    class OrionBridgeHandler(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+        server_version = "ORION-TermuxBridge/0.4"
+
+        def log_message(self, fmt: str, *args: Any) -> None:
+            # Ne jamais journaliser les en-têtes Authorization ou les corps de requêtes.
+            sys.stderr.write(f"[ORION-BRIDGE] {self.address_string()} - {fmt % args}\n")
+
+        def _apply_common_headers(self, origin: Optional[str] = None) -> None:
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Cache-Control", "no-store")
+            if origin and config.is_origin_allowed(origin):
+                self.send_header("Access-Control-Allow-Origin", origin.rstrip("/"))
+                self.send_header("Vary", "Origin")
+                self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+
+        def _send_json(self, status: int, payload: Dict[str, Any], origin: Optional[str] = None) -> None:
+            body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self._apply_common_headers(origin)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _send_bytes(
+            self,
+            status: int,
+            data: bytes,
+            content_type: str,
+            *,
+            cache_control: str = "no-cache",
+        ) -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Cache-Control", cache_control)
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _check_origin_or_reject(self, origin: Optional[str]) -> bool:
+            if origin and not config.is_origin_allowed(origin):
+                self._send_json(
+                    403,
+                    {"error": "FORBIDDEN_ORIGIN", "message": "Origine HTTP non autorisée."},
+                )
+                return False
+            return True
+
+        def _require_auth(self, origin: Optional[str]) -> bool:
+            if not config.is_authorized(self.headers.get("Authorization")):
+                self._send_json(
+                    401,
+                    {
+                        "error": "UNAUTHORIZED",
+                        "message": "Jeton d'appairage Bearer manquant ou invalide.",
+                    },
+                    origin,
+                )
+                return False
+            return True
+
+        def _parse_path(self) -> str:
+            return urlparse(self.path).path
+
+        def do_OPTIONS(self) -> None:
+            origin = self.headers.get("Origin")
+            if not self._check_origin_or_reject(origin):
+                return
+            self.send_response(204)
+            self._apply_common_headers(origin)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def do_GET(self) -> None:
+            path = self._parse_path()
+            origin = self.headers.get("Origin")
+
+            if path in ("/health", "/v1/status"):
+                if not self._check_origin_or_reject(origin):
+                    return
+                if not self._require_auth(origin):
+                    return
+                model_ready = check_llm_reachable(config.llm_base_url)
+                if path == "/health":
+                    self._send_json(
+                        200,
+                        {
+                            "status": "ok",
+                            "modelReady": model_ready,
+                            "runtimeId": config.runtime_id,
+                            "coreAuthority": CORE_AUTHORITY,
+                            "sequentialLock": True,
+                            "mode": "qwen-local" if model_ready else "core-autonomous",
+                        },
+                        origin,
+                    )
+                    return
+
+                self._send_json(
+                    200,
+                    {
+                        "status": "ok",
+                        "runtimeId": config.runtime_id,
+                        "coreAuthority": CORE_AUTHORITY,
+                        "modelReady": model_ready,
+                        "sequentialLock": True,
+                        "sequentialBusy": config.inference_lock.locked(),
+                        "memory": read_memory_mb(),
+                        "storage": read_disk_mb(config.orion_home),
+                        "cpuCores": os.cpu_count() or 1,
+                    },
+                    origin,
+                )
+                return
+
+            if path.startswith("/v1/"):
+                self._send_json(404, {"error": "NOT_FOUND", "message": "Endpoint API inconnu."}, origin)
+                return
+
+            self._serve_static(path)
+
+        def do_POST(self) -> None:
+            path = self._parse_path()
+            origin = self.headers.get("Origin")
+
+            if path != "/v1/chat/completions":
+                self._send_json(404, {"error": "NOT_FOUND", "message": "Endpoint API inconnu."}, origin)
+                return
+
+            if not self._check_origin_or_reject(origin):
+                return
+            if not self._require_auth(origin):
+                return
+
+            raw_length = self.headers.get("Content-Length", "0")
+            try:
+                content_length = int(raw_length)
+            except ValueError:
+                self._send_json(400, {"error": "BAD_LENGTH", "message": "Content-Length invalide."}, origin)
+                return
+            if content_length < 0 or content_length > MAX_BODY_BYTES:
+                self._send_json(
+                    413,
+                    {"error": "PAYLOAD_TOO_LARGE", "message": "Requête trop volumineuse (max 256 Kio)."},
+                    origin,
+                )
+                return
+
+            raw_body = self.rfile.read(content_length)
+            try:
+                payload = json.loads(raw_body.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                self._send_json(400, {"error": "INVALID_JSON", "message": "Corps JSON invalide."}, origin)
+                return
+
+            if not isinstance(payload, dict) or not isinstance(payload.get("messages"), list):
+                self._send_json(
+                    400,
+                    {"error": "INVALID_CONTRACT", "message": "Champ 'messages' (liste) requis."},
+                    origin,
+                )
+                return
+
+            # Exécution séquentielle stricte : refuse une seconde inférence simultanée.
+            acquired = config.inference_lock.acquire(blocking=False)
+            if not acquired:
+                self._send_json(
+                    429,
+                    {
+                        "error": "SEQUENTIAL_BUSY",
+                        "message": "Une inférence locale Qwen est déjà en cours. Réessayez après sa fin.",
+                    },
+                    origin,
+                )
+                return
+
+            try:
+                upstream_url = f"{config.llm_base_url}/v1/chat/completions"
+                req = urllib.request.Request(
+                    upstream_url,
+                    data=json.dumps(payload).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                try:
+                    with urllib.request.urlopen(req, timeout=config.llm_timeout_s) as resp:
+                        upstream_data = resp.read(MAX_LLM_RESPONSE_BYTES + 1)
+                        if len(upstream_data) > MAX_LLM_RESPONSE_BYTES:
+                            self._send_json(
+                                502,
+                                {"error": "UPSTREAM_TOO_LARGE", "message": "Réponse du moteur local trop grande."},
+                                origin,
+                            )
+                            return
+                        parsed = json.loads(upstream_data.decode("utf-8"))
+                        if not isinstance(parsed, dict):
+                            self._send_json(
+                                502,
+                                {"error": "UPSTREAM_INVALID", "message": "Réponse du moteur local invalide."},
+                                origin,
+                            )
+                            return
+                        self._send_json(200, parsed, origin)
+                except urllib.error.HTTPError as err:
+                    self._send_json(
+                        502 if err.code >= 500 else err.code,
+                        {
+                            "error": "LLM_UPSTREAM_ERROR",
+                            "message": f"Moteur local Qwen en erreur (HTTP {err.code}).",
+                        },
+                        origin,
+                    )
+                except Exception:
+                    self._send_json(
+                        503,
+                        {
+                            "error": "LLM_UNAVAILABLE",
+                            "message": "Moteur local Qwen indisponible. CORE ORION autonome actif.",
+                        },
+                        origin,
+                    )
+            finally:
+                config.inference_lock.release()
+
+        def _serve_static(self, raw_path: str) -> None:
+            if not config.web_dir or not os.path.isdir(config.web_dir):
+                self._send_json(
+                    404,
+                    {
+                        "error": "WEB_DIST_MISSING",
+                        "message": "Interface Web (dist/) absente. Exécutez npm run build puis copiez dist/.",
+                    },
+                )
+                return
+
+            if "\x00" in raw_path or "\\" in raw_path:
+                self._send_json(403, {"error": "FORBIDDEN_PATH", "message": "Chemin interdit."})
+                return
+
+            decoded = unquote(raw_path)
+            if "\x00" in decoded or "\\" in decoded:
+                self._send_json(403, {"error": "FORBIDDEN_PATH", "message": "Chemin interdit."})
+                return
+
+            rel = decoded.lstrip("/")
+            if rel == "":
+                rel = "index.html"
+
+            root = config.web_dir
+            candidate = os.path.realpath(os.path.join(root, rel))
+            if candidate != root and not candidate.startswith(root + os.sep):
+                self._send_json(403, {"error": "PATH_TRAVERSAL_BLOCKED", "message": "Accès hors répertoire interdit."})
+                return
+
+            if not os.path.isfile(candidate):
+                # Repli SPA uniquement pour les routes sans extension explicite
+                if "." not in os.path.basename(rel):
+                    fallback = os.path.realpath(os.path.join(root, "index.html"))
+                    if fallback.startswith(root + os.sep) and os.path.isfile(fallback):
+                        candidate = fallback
+                    else:
+                        self._send_json(404, {"error": "NOT_FOUND", "message": "Ressource introuvable."})
+                        return
+                else:
+                    self._send_json(404, {"error": "NOT_FOUND", "message": "Ressource introuvable."})
+                    return
+
+            try:
+                with open(candidate, "rb") as fh:
+                    content = fh.read()
+            except OSError:
+                self._send_json(500, {"error": "READ_ERROR", "message": "Impossible de lire la ressource."})
+                return
+
+            mime_type, _ = mimetypes.guess_type(candidate)
+            if candidate.endswith(".webmanifest"):
+                mime_type = "application/manifest+json"
+            content_type = mime_type or "application/octet-stream"
+            if content_type.startswith("text/") or content_type in ("application/javascript", "application/json"):
+                content_type = f"{content_type}; charset=utf-8"
+
+            cache = "public, max-age=3600" if "/assets/" in raw_path else "no-cache"
+            self._send_bytes(200, content, content_type, cache_control=cache)
+
+    return OrionBridgeHandler
+
+
+def build_server(config: BridgeConfig, allow_non_loopback: bool = False) -> Tuple[http.server.ThreadingHTTPServer, str]:
+    if not allow_non_loopback and not is_loopback_host(config.host):
+        raise ValueError(
+            f"Hôte non-loopback refusé par sécurité ({config.host}). Utilisez 127.0.0.1, localhost ou ::1."
+        )
+    handler_cls = create_handler(config)
+    server = http.server.ThreadingHTTPServer((config.host, config.port), handler_cls)
+    server.daemon_threads = True
+    return server, f"http://{config.host}:{config.port}"
+
+
+def _read_text_file(path: Optional[str]) -> str:
+    if not path:
+        return ""
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            return fh.read().strip()
+    except OSError:
+        return ""
+
+
+def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Passerelle locale ORION-ULTIMATE pour Termux:Widget")
+    parser.add_argument("--host", default=os.environ.get("ORION_HOST", DEFAULT_HOST))
+    parser.add_argument("--port", type=int, default=int(os.environ.get("ORION_PORT", DEFAULT_PORT)))
+    parser.add_argument("--token-file", default=os.environ.get("ORION_TOKEN_FILE"))
+    parser.add_argument("--runtime-id-file", default=os.environ.get("ORION_RUNTIME_ID_FILE"))
+    parser.add_argument("--web-dir", default=os.environ.get("ORION_WEB_DIR"))
+    parser.add_argument(
+        "--llm-url",
+        default=os.environ.get(
+            "ORION_LLM_URL",
+            f"http://{os.environ.get('ORION_LLM_HOST', DEFAULT_LLM_HOST)}:{os.environ.get('ORION_LLM_PORT', DEFAULT_LLM_PORT)}",
+        ),
+    )
+    parser.add_argument("--orion-home", default=os.environ.get("ORION_HOME", os.path.expanduser("~/.orion")))
+    parser.add_argument("--allow-non-loopback", action="store_true")
+    return parser.parse_args(argv)
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    args = parse_args(argv)
+    token = os.environ.get("ORION_BRIDGE_TOKEN", "").strip() or _read_text_file(args.token_file)
+    if not TOKEN_RE.match(token):
+        sys.stderr.write(
+            "[ORION-BRIDGE] ERREUR : jeton d'appairage absent ou invalide (attendu : 43 caractères base64url).\n"
+        )
+        return 2
+
+    runtime_id = _read_text_file(args.runtime_id_file) or os.environ.get("ORION_RUNTIME_ID", "termux-local")
+    config = BridgeConfig(
+        host=args.host,
+        port=args.port,
+        token=token,
+        runtime_id=runtime_id,
+        web_dir=args.web_dir,
+        llm_base_url=args.llm_url,
+        orion_home=args.orion_home,
+    )
+
+    try:
+        server, bind_url = build_server(config, allow_non_loopback=args.allow_non_loopback)
+    except ValueError as err:
+        sys.stderr.write(f"[ORION-BRIDGE] ERREUR : {err}\n")
+        return 2
+    except OSError as err:
+        sys.stderr.write(f"[ORION-BRIDGE] ERREUR de liaison réseau ({args.host}:{args.port}) : {err}\n")
+        return 3
+
+    stop_event = threading.Event()
+
+    def _handle_signal(_signum: int, _frame: Any) -> None:
+        if not stop_event.is_set():
+            stop_event.set()
+            threading.Thread(target=server.shutdown, daemon=True).start()
+
+    signal.signal(signal.SIGTERM, _handle_signal)
+    signal.signal(signal.SIGINT, _handle_signal)
+
+    sys.stderr.write(f"[ORION-BRIDGE] Prêt sur {bind_url} (CORE={CORE_AUTHORITY}, verrou séquentiel actif).\n")
+    try:
+        server.serve_forever()
+    finally:
+        server.server_close()
+        sys.stderr.write("[ORION-BRIDGE] Arrêt propre effectué.\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
