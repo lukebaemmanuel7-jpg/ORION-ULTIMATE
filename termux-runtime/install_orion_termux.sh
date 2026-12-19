@@ -8,13 +8,15 @@ INSTALL=0
 ENABLE_PDF=0
 ENABLE_OCR=0
 ENABLE_VOICE=0
+ENABLE_KIWIX=0
 for arg in "$@"; do
   case "$arg" in
     --install) INSTALL=1 ;;
     --pdf) ENABLE_PDF=1 ;;
     --ocr) ENABLE_OCR=1 ;;
     --voice) ENABLE_VOICE=1 ;;
-    -h|--help) echo "Usage: bash install_orion_termux.sh [--install] [--pdf] [--ocr] [--voice]"; exit 0 ;;
+    --kiwix) ENABLE_KIWIX=1 ;;
+    -h|--help) echo "Usage: bash install_orion_termux.sh [--install] [--pdf] [--ocr] [--voice] [--kiwix]"; exit 0 ;;
     *) echo "Option inconnue: $arg" >&2; exit 2 ;;
   esac
 done
@@ -28,6 +30,10 @@ missing=()
 if ! command -v python >/dev/null 2>&1; then missing+=(python); fi
 if ! command -v sha256sum >/dev/null 2>&1; then missing+=(coreutils); fi
 if ! python -c 'import cryptography' >/dev/null 2>&1; then missing+=(python-cryptography); fi
+if [[ "$ENABLE_KIWIX" -eq 1 ]] && ! python -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 13) else 1)" 2>/dev/null; then
+  echo "python-libzim sur Android exige Python 3.13 ou supérieur." >&2
+  exit 19
+fi
 if [[ "$ENABLE_VOICE" -eq 1 ]] && { ! command -v termux-speech-to-text >/dev/null 2>&1 || ! command -v termux-tts-speak >/dev/null 2>&1 || ! command -v termux-notification >/dev/null 2>&1; }; then missing+=(termux-api); fi
 if [[ "$ENABLE_OCR" -eq 1 ]]; then
   command -v pdftoppm >/dev/null 2>&1 || missing+=(poppler)
@@ -56,6 +62,7 @@ fi
 if [[ "$INSTALL" -eq 1 ]]; then
   python -m pip install -r "$ROOT/requirements-sync.txt"
   if [[ "$ENABLE_PDF" -eq 1 ]]; then python -m pip install pypdf; fi
+  if [[ "$ENABLE_KIWIX" -eq 1 ]]; then python -m pip install -r "$ROOT/requirements-kiwix.txt"; fi
 fi
 
 echo "== Vérification des dépendances ORION =="
@@ -69,6 +76,10 @@ fi
 if [[ "$ENABLE_PDF" -eq 1 ]]; then
   python -c 'import pypdf' || { echo "pypdf indisponible." >&2; exit 14; }
   echo "PDF pypdf : OK"
+fi
+if [[ "$ENABLE_KIWIX" -eq 1 ]]; then
+  python -c "from libzim.reader import Archive" || { echo "Lecteur natif libzim indisponible." >&2; exit 20; }
+  echo "Lecteur ZIM natif libzim : OK (sans kiwix-serve)"
 fi
 if [[ "$ENABLE_OCR" -eq 1 ]]; then
   command -v pdftoppm >/dev/null || { echo "pdftoppm indisponible." >&2; exit 15; }
