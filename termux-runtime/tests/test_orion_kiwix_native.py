@@ -133,9 +133,10 @@ def test_native_reader_refuses_modified_archive(tmp_path, monkeypatch):
 
 
 def test_native_reader_degrades_cleanly_without_libzim(tmp_path, monkeypatch):
+    package = types.ModuleType("libzim")
+    monkeypatch.setitem(sys.modules, "libzim", package)
     monkeypatch.delitem(sys.modules, "libzim.reader", raising=False)
     monkeypatch.delitem(sys.modules, "libzim.search", raising=False)
-    monkeypatch.delitem(sys.modules, "libzim", raising=False)
     library = OrionKnowledgeLibrary(tmp_path / "orion")
     catalog = OrionKiwixCatalog(library, allowed_hosts=("example.org",))
     native = OrionKiwixNativeLibrary(catalog)
