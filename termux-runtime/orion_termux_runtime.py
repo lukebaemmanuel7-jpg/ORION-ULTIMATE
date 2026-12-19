@@ -698,7 +698,7 @@ class OrionTermuxRuntime:
             "offline_book_library": self.offline_book_library.coverage(),
             "kiwix_library": self.kiwix_catalog.status(),
             "kiwix_catalogue": {
-                "available": True, "default_url": "https://library.kiwix.org/catalog/v2/entries",
+                "available": True, "default_url": "https://library.kiwix.org/catalog/v2/entries?count=50",
                 "opds": True, "resumable_downloads": True, "sha256_required": True,
                 "zim_reader": self.kiwix_catalog.reader_status(),
             },
