@@ -19,10 +19,10 @@ L'option est facultative. Sans libzim, le runtime ORION démarre normalement, ma
 ## Sélection et acquisition automatiques
 - Le sélecteur CORE compare les 30 disciplines du référentiel de couverture aux sujets déjà enregistrés.
 - Il classe les ressources selon les disciplines manquantes, la langue (français prioritaire, anglais en second), les métadonnées et la taille.
-- Il écarte les doublons, les langues hors priorité, les tailles inconnues/non vérifiables et les archives sans SHA-256 officiel.
+- Il écarte les doublons, les langues hors priorité, les tailles inconnues/non vérifiables, les archives sans SHA-256 officiel et les ressources refusées par la politique de sécurité.
 - Les téléchargements sont strictement séquentiels et reprenables.
 - Une confirmation globale est demandée au lancement depuis l'interface. Aucun accord individuel n'est demandé pour chaque archive sélectionnée.
-- Le plafond cumulatif des archives vérifiées est de 2 Gio. L'espace libre local est aussi vérifié avant chaque acquisition.
+- Le plafond cumulatif de 2 Gio s'applique à toutes les acquisitions Kiwix, automatiques comme manuelles. L'espace libre local est aussi vérifié avant chaque acquisition.
 - Chaque archive est vérifiée par SHA-256 et par sa signature ZIM avant d'être enregistrée dans le manifeste ORION.
 
 Le sélecteur ne télécharge pas en tâche de fond. Une nouvelle acquisition exige une action explicite dans l'interface.
