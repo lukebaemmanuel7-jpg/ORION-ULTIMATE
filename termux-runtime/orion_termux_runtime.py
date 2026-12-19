@@ -289,6 +289,7 @@ class OrionTermuxRuntime:
         self.core.register_route("conversation.context", self.dialogue.context, heavy=False)
         self.core.register_route("language.reasoning_budget", reasoning_budget, heavy=False)
         self.core.register_route("language.prompt.build", build_prompt, heavy=False)
+        self.core.register_route("web.policy.should_fallback", should_fallback_to_web, heavy=False)
         self.core.register_route("memory.search", self.memory.search_context, heavy=False)
         self.core.register_route("memory.integrity", self.memory.integrity_report, heavy=False)
         self.core.register_route("memory.recover", self.memory.recover_corrupt_records, heavy=True)
@@ -849,7 +850,7 @@ class OrionTermuxRuntime:
 
         # Explicit research/freshness requests go online first; do not spend a
         # local Qwen turn before invoking the bounded search pipeline.
-        if should_fallback_to_web(analysis, ""):
+        if self.core.dispatch("web.policy.should_fallback", analysis, ""):
             try:
                 response = self.answer_web_research(request, offline_analysis=analysis)
             except Exception as exc:
@@ -982,7 +983,7 @@ class OrionTermuxRuntime:
                 "Mon moteur IA local est momentanément indisponible. "
                 "Je peux encore effectuer une recherche Web explicite si elle est demandée."
             )
-        if should_fallback_to_web(analysis, local_answer):
+        if self.core.dispatch("web.policy.should_fallback", analysis, local_answer):
             try:
                 fallback = self.answer_web_research(analysis.resolved_text)
                 if fallback:
