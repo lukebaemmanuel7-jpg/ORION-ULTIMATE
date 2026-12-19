@@ -165,3 +165,28 @@ def test_runtime_exposes_kiwix_operations_through_core(tmp_path):
         assert status["kiwix_catalogue"]["sha256_required"] is True
     finally:
         runtime.close()
+
+def test_reader_refuses_unverified_or_missing_archive_and_requires_local_binary(tmp_path, monkeypatch):
+    manager = make_manager(tmp_path)
+    with pytest.raises(PermissionError):
+        manager.open_book("c" * 64)
+
+    payload = b"ZIM\\x04" + b"offline-reader-fixture"
+    digest = hashlib.sha256(payload).hexdigest()
+    path = manager.books_dir / "reader-fixture.zim"
+    path.write_bytes(payload)
+    manager._write_manifest({"schema": "ORION-KIWIX-V1", "books": [{
+        "title": "Reader fixture", "local_path": str(path), "sha256": digest,
+        "verified": True, "format": "zim",
+    }]})
+    monkeypatch.setattr("shutil.which", lambda _name: None)
+    with pytest.raises(FileNotFoundError, match="lecteur local Kiwix"):
+        manager.open_book(digest)
+
+
+def test_catalogue_rejects_non_https_and_unapproved_hosts(tmp_path):
+    manager = make_manager(tmp_path)
+    with pytest.raises(ValueError):
+        manager._validate_url("http://example.org/catalog")
+    with pytest.raises(PermissionError):
+        manager._validate_url("https://attacker.invalid/catalog")
