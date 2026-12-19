@@ -875,7 +875,7 @@ class OrionTermuxRuntime:
         architecture_facts = [
             "Architecture vérifiée de cette distribution Termux :",
             "- ORION est l'identité du système et le majordome numérique personnel.",
-            "- Le runtime Termux est le point d'orchestration vérifié des composants.",
+            "- Le CORE central route les intentions et les opérations enregistrées; les services spécialisés conservent leurs contrôles métier.",
             "- Qwen est le moteur de langage local utilisé par ORION, pas son identité.",
             "- La mémoire est un service distinct de conservation et de recherche.",
             "- Les compétences sont enregistrées dans un catalogue et exécutées "
@@ -940,7 +940,7 @@ class OrionTermuxRuntime:
 
         architecture_context = "\n".join(architecture_facts)
 
-        prompt = self.core.dispatch("language.prompt.build", 
+        prompt = self.core.dispatch("language.prompt.build",
             "Tu es O.R.I.O.N., le majordome numérique personnel. "
             "Qwen est ton moteur de langage local, pas ton identité. "
             "Le CORE orchestre les composants disponibles. "
@@ -952,7 +952,7 @@ class OrionTermuxRuntime:
             + self.language_profile.for_request(request) + " "
             + budget["system_instruction"],
             analysis,
-            context=self.core.dispatch("conversation.context", 
+            context=self.core.dispatch("conversation.context",
                 budget["conversation_chars"],
                 exclude_current_user=True,
             ),
