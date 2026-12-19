@@ -242,26 +242,24 @@ class OrionKiwixCatalog:
             if suffix == ".sha256":
                 match = re.search(rb"(?<![a-fA-F0-9])([a-fA-F0-9]{64})(?![a-fA-F0-9])", raw)
                 if match:
-                    return {"sha256": match.group(1).decode("ascii").lower(), "size_bytes": None}
+                    metadata["sha256"] = match.group(1).decode("ascii").lower()
             else:
                 try:
                     root = ET.fromstring(raw)
                 except ET.ParseError:
                     continue
-                digest = None
-                size = None
                 for node in root.iter():
                     local = self._local_name(node.tag)
                     if local == "hash" and str(node.get("type", "")).casefold().replace("-", "") == "sha256":
                         value = (node.text or "").strip()
                         if re.fullmatch(r"[a-fA-F0-9]{64}", value):
-                            digest = value.lower()
+                            metadata["sha256"] = value.lower()
                     elif local == "size":
                         value = (node.text or "").strip()
                         if value.isdigit():
-                            size = int(value)
-                if digest:
-                    return {"sha256": digest, "size_bytes": size}
+                            metadata["size_bytes"] = int(value)
+        if metadata.get("sha256"):
+            return metadata
         raise ValueError("Aucun SHA-256 officiel exploitable n'a été trouvé dans les métadonnées Kiwix.")
 
     def download(self, entry: dict, *, user_approved: bool = False,
@@ -277,9 +275,15 @@ class OrionKiwixCatalog:
         if not 1 <= int(max_bytes) <= MAX_KIWIX_BYTES or not 1 <= int(timeout) <= 120:
             raise ValueError("Limite de téléchargement hors bornes.")
         declared_size = entry.get("size_bytes")
-        if not re.fullmatch(r"[a-f0-9]{64}", expected):
-            metadata = self._fetch_checksum_metadata(url, timeout=int(timeout))
-            expected = str(metadata.get("sha256") or "").lower()
+        if not re.fullmatch(r"[a-f0-9]{64}", expected) or declared_size is None:
+            try:
+                metadata = self._fetch_checksum_metadata(url, timeout=int(timeout))
+            except ValueError:
+                if not re.fullmatch(r"[a-f0-9]{64}", expected):
+                    raise
+                metadata = {}
+            if not re.fullmatch(r"[a-f0-9]{64}", expected):
+                expected = str(metadata.get("sha256") or "").lower()
             if declared_size is None:
                 declared_size = metadata.get("size_bytes")
         if not re.fullmatch(r"[a-f0-9]{64}", expected):
