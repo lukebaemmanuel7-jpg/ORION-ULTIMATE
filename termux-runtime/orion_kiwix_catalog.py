@@ -325,7 +325,24 @@ class OrionKiwixCatalog:
             if path.is_symlink():
                 raise ValueError("Fichier de téléchargement Kiwix non sûr.")
         if final_path.is_file() and self._file_sha256(final_path) == expected:
-            return {"path": str(final_path), "sha256": expected, "size_bytes": final_path.stat().st_size, "verified": True, "resumed": False}
+            recovered = {
+                "title": title, "author": str(entry.get("author") or "")[:160],
+                "language": str(entry.get("language") or "")[:32],
+                "description": str(entry.get("description") or "")[:1000],
+                "source_url": url, "catalogue_url": str(entry.get("catalogue_url") or "")[:2048],
+                "sha256": expected, "size_bytes": final_path.stat().st_size,
+                "local_path": str(final_path), "format": "zim",
+                "subjects": sorted({str(item) for item in selected_subjects if isinstance(item, str)})[:12],
+                "selection_reason": "CORE_KIWIX_COVERAGE_SELECTOR" if policy_approved else "explicit_user_selection",
+                "verified": True, "offline_available": True,
+            }
+            recovered_manifest = self._read_manifest()
+            recovered_manifest["books"] = [
+                item for item in recovered_manifest["books"] if item.get("sha256") != expected
+            ]
+            recovered_manifest["books"].append(recovered)
+            self._write_manifest(recovered_manifest)
+            return {**recovered, "path": str(final_path), "resumed": False}
         previous = {}
         if meta_path.is_file():
             try:
