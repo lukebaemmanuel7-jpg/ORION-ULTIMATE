@@ -12,6 +12,7 @@ import re
 import secrets
 from collections import OrderedDict
 from datetime import datetime, timezone
+from functools import wraps
 from pathlib import Path
 import urllib.error
 import urllib.request
@@ -207,6 +208,17 @@ class LocalQwenClient:
         return content.strip()[:self.max_response_chars]
 
 
+def _core_route(route_name: str, *, heavy: bool = True):
+    """Register an instance method as a CORE-owned route without changing its contract."""
+    def decorate(handler):
+        @wraps(handler)
+        def routed(self, *args, **kwargs):
+            return self.core.dispatch(route_name, *args, **kwargs)
+        routed.__orion_core_route__ = (route_name, bool(heavy), handler)
+        return routed
+    return decorate
+
+
 class OrionTermuxRuntime:
     def __init__(
         self,
@@ -268,24 +280,104 @@ class OrionTermuxRuntime:
         self.research = WebResearchOrchestrator(
             WebResearchService(provider, max_results=5), memory_service=self.memory
         )
+
+        # CORE owns the route table. Services retain domain validation,
+        # authorization, consent and persistence responsibilities.
+        self.core.register_route("calculation.evaluate", calculate_simple, heavy=False)
+        self.core.register_route("conversation.prepare", self.dialogue.prepare, heavy=False)
+        self.core.register_route("conversation.complete", self.dialogue.complete, heavy=False)
+        self.core.register_route("conversation.context", self.dialogue.context, heavy=False)
+        self.core.register_route("language.reasoning_budget", reasoning_budget, heavy=False)
+        self.core.register_route("language.prompt.build", build_prompt, heavy=False)
+        self.core.register_route("web.policy.should_fallback", should_fallback_to_web, heavy=False)
+        self.core.register_route("memory.search", self.memory.search_context, heavy=False)
+        self.core.register_route("memory.integrity", self.memory.integrity_report, heavy=False)
+        self.core.register_route("memory.recover", self.memory.recover_corrupt_records, heavy=True)
+        self.core.register_route("memory.conversation.history", self.memory.recent_conversations, heavy=False)
+        self.core.register_route("memory.remember_calculation", self.memory.remember_calculation, heavy=True)
+        self.core.register_route("knowledge.archive_bytes", self.knowledge_library.import_knowledge_bytes, heavy=True)
+        self.core.register_route("web.search", self.research.search, heavy=True)
+        self.core.register_route("web.research", self._answer_web_research_impl, heavy=True)
+        self.core.register_route("translation.translate", self._translate_impl, heavy=True)
+        self.core.register_route("document.archive_private", self._archive_private_document_impl, heavy=True)
+        self.core.register_route("document.read_private", self._read_private_document_impl, heavy=True)
+        self.core.register_route("document.export_private", self._export_private_encrypted_impl, heavy=True)
+        self.core.register_route("document.reindex", self._reindex_knowledge_library_impl, heavy=True)
+        self.core.register_route("document.import_export", self._import_knowledge_export_impl, heavy=True)
+        self.core.register_route("document.archive_file", self._archive_knowledge_file_impl, heavy=True)
+        self.core.register_route("document.import_file", self._import_document_impl, heavy=True)
+        self.core.register_route("document.import_bytes", self._import_document_bytes_impl, heavy=True)
+        self.core.register_route("document.save_chunks", self._save_document_chunks_impl, heavy=True)
+        self.core.register_route("memory.save_private_fact", self._save_private_fact_impl, heavy=True)
+        self.core.register_route("memory.search_private", self._search_private_memory_impl, heavy=False)
+        self.core.register_route("memory.save_profile", self._save_communication_preferences_impl, heavy=True)
+        self.core.register_route("memory.save_knowledge_note", self._save_knowledge_note_impl, heavy=True)
+        self.core.register_route("memory.conversation.save", self._save_turns_impl, heavy=True)
+        self.core.register_route("knowledge.archive_research_result", self._archive_research_result_impl, heavy=True)
+        self.core.register_route("knowledge.archive_research_dossier", self._archive_research_dossier_impl, heavy=True)
+
         from orion_termux_skill_handlers import build_default_skill_handlers, default_skill_permission
         handlers = build_default_skill_handlers(self)
         if skill_handlers is not None:
             handlers.update(skill_handlers)
+        lightweight_skill_capabilities = {
+            SkillCapability.MEMORY_SEARCH,
+            SkillCapability.DOCUMENT_READ_SELECTED,
+            SkillCapability.MODEL_STATUS,
+            SkillCapability.DEVICE_STATUS,
+            SkillCapability.REMINDER_LIST,
+        }
+        for capability, handler in tuple(handlers.items()):
+            route_name = "skill." + capability.value
+            self.core.register_route(
+                route_name, handler,
+                heavy=capability not in lightweight_skill_capabilities,
+            )
+            handlers[capability] = (
+                lambda arguments, _route=route_name:
+                self.core.dispatch(_route, dict(arguments))
+            )
         self.skills = OrionTermuxSkillsRuntime(
             self.data_root / "data",
             handlers=handlers,
             permission_check=permission_check or (lambda capability: default_skill_permission(self, capability)),
         )
+        self.core.register_route("skills.request", self.skills.request, heavy=False)
+        self.core.register_route("skills.confirm", self.skills.confirm, heavy=False)
+        self.core.register_route("skills.continue_arguments", self.skills.continue_arguments, heavy=False)
+        self.core.register_route("automation.run_due", self.skills.run_due_automations, heavy=True)
+        self.core.register_route("identity.simple", self._identity_simple_response, heavy=False)
+
+        # Runtime supplies language/intent analysis; CORE alone resolves each
+        # analyzed intent to a registered route. SkillExecutionGate still authorizes it.
+        intent_skill_routes = {
+            "memory_recall": ("memory.search", True),
+            "web_research": ("web.search", True),
+            "document_query": ("document.read_selected", False),
+            "status": ("device.status", False),
+            "memory_write": ("memory.save_explicit", False),
+        }
+        for intent_name, (skill_id, needs_query) in intent_skill_routes.items():
+            def _intent_handler(request, _skill_id=skill_id, _needs_query=needs_query):
+                arguments = {"query": str(request)} if _needs_query else None
+                return self.core.dispatch("skills.request", _skill_id, arguments)
+            route_name = "intent." + intent_name
+            self.core.register_route(route_name, _intent_handler, heavy=False)
+            self.core.register_intent_route(intent_name, route_name)
+
         if memory_cipher is not None and getattr(memory_cipher, "unlocked", False):
             try:
                 from orion_agents import OrionAgentSwarm
                 self.agent_swarm = OrionAgentSwarm(
                     self.model, self.data_root, memory_cipher,
-                    memory_context=lambda query: self.memory.search_context(
-                        query, limit=3, allowed_domains=("KNOWLEDGE", "DOCUMENT", "TASK")
+                    memory_context=lambda query: self.core.dispatch(
+                        "memory.search", query, limit=3,
+                        allowed_domains=("KNOWLEDGE", "DOCUMENT", "TASK")
                     ),
                     skill_executor=self._execute_agent_skill,
+                )
+                self.core.register_route(
+                    "agents.mission", self.agent_swarm.run_mission, heavy=True
                 )
             except Exception as exc:
                 self.agent_swarm_error = type(exc).__name__
@@ -300,6 +392,19 @@ class OrionTermuxRuntime:
         self._federation_authority_manifest_version = None
         self._federation_authority_manifest_sha256 = None
 
+        # Register decorated service operations only after every dependency and
+        # security store has been initialized. Each public method dispatches
+        # through its corresponding bound implementation.
+        for candidate in vars(type(self)).values():
+            route_metadata = getattr(candidate, "__orion_core_route__", None)
+            if route_metadata is None:
+                continue
+            route_name, heavy, handler = route_metadata
+            self.core.register_route(
+                route_name, handler.__get__(self, type(self)), heavy=heavy
+            )
+
+    @_core_route("federation.revocation.configure", heavy=True)
     def configure_federation_revocation_handler(
         self, *, registry, verify_issuer_authority, verify_signature,
         authenticate_request, ack_signer, ack_signer_device, now_seconds=None,
@@ -324,6 +429,7 @@ class OrionTermuxRuntime:
             self.federation_revocation_handler = handler
         return handler
 
+    @_core_route("federation.revocation.configure_local", heavy=True)
     def configure_federation_revocation_handler_with_local_identity(
         self, *, registry, verify_issuer_authority, verify_signature,
         authenticate_request, display_name="ORION Termux", now_seconds=None,
@@ -354,6 +460,7 @@ class OrionTermuxRuntime:
             publish=publish,
         )
 
+    @_core_route("federation.revocation.configure_signed", heavy=True)
     def configure_federation_revocation_handler_from_signed_manifest(
         self, *, registry, signed_manifest: bytes, verify_root_signature,
         verify_signature, authenticate_request, display_name="ORION Termux",
@@ -380,6 +487,7 @@ class OrionTermuxRuntime:
             now_seconds=now_seconds,
         )
 
+    @_core_route("federation.revocation.configure_persistent", heavy=True)
     def configure_federation_revocation_handler_from_persistent_manifest(
         self, *, registry, verify_signature, authenticate_request,
         root_fingerprint_sha256: str | None = None,
@@ -460,6 +568,7 @@ class OrionTermuxRuntime:
             self._federation_authority_manifest_sha256 = None
             raise
 
+    @_core_route("federation.authority_manifest.read", heavy=False)
     def federation_authority_manifest_bundle(self) -> dict:
         """Expose only the persisted signed manifest and public root to the authenticated local bridge."""
         import base64
@@ -481,6 +590,7 @@ class OrionTermuxRuntime:
             "signed_manifest_base64": base64.b64encode(signed_manifest).decode("ascii"),
         }
 
+    @_core_route("system.status", heavy=False)
     def status(self) -> dict:
         try:
             self.reminders.deliver_due()
@@ -608,6 +718,7 @@ class OrionTermuxRuntime:
             "reminders_active": active_reminders,
             "reminders_due": due_reminders,
             "agents": agent_status,
+            "core": self.core.status(),
         }
 
     def run_agent_mission(self, prompt: str, team_ids=None) -> dict:
@@ -615,40 +726,50 @@ class OrionTermuxRuntime:
             if self.agent_swarm_error:
                 raise RuntimeError("Initialisation du système multi-agents indisponible: " + self.agent_swarm_error)
             raise PermissionError("Déverrouillez le chiffrement mémoire pour activer les missions multi-agents.")
-        return self.agent_swarm.run_mission(prompt, team_ids=team_ids)
+        return self.core.dispatch("agents.mission", prompt, team_ids=team_ids)
+
+    def _identity_simple_response(self) -> str:
+        return (
+            "Je suis ORION, le majordome numérique personnel de l'utilisateur. "
+            "Mon identité est distincte de mon moteur de langage : "
+            "Qwen est le moteur local qui m'aide à comprendre et formuler "
+            "les réponses. Mon CORE orchestre les composants disponibles, "
+            "applique les contrôles et coordonne les services, notamment "
+            "la mémoire et les compétences."
+        )
 
     def _execute_agent_skill(self, skill_id: str, arguments: Mapping[str, str]) -> dict:
         from orion_agents import OrionAgentSwarm
         if skill_id not in OrionAgentSwarm.ALLOWED_READ_ONLY_SKILLS:
             return {"status": "rejected", "message": "Compétence hors liste de lecture seule."}
         request_id = "agent-" + secrets.token_hex(16)
-        result = self.skills.request(skill_id, arguments, request_id=request_id)
+        result = self.core.dispatch("skills.request", skill_id, arguments, request_id=request_id)
         return {"status": result.status, "message": result.message}
 
     def respond(self, text: str, *, save_conversation: bool | None = None) -> str:
         # Continue an explicitly started skill dialogue before general intent analysis.
         if self.skills.arguments.has_pending:
-            result = self.skills.continue_arguments(text)
+            result = self.core.dispatch("skills.continue_arguments", text)
             response = str(result.message or result.status)
-            self.dialogue.complete(response)
+            self.core.dispatch("conversation.complete", response)
             self._save_turns(text, response, save_conversation)
             return response
         if self.skills.gate.has_pending_confirmation:
-            result = self.skills.confirm(text)
+            result = self.core.dispatch("skills.confirm", text)
             response = str(result.message or result.status)
-            self.dialogue.complete(response)
+            self.core.dispatch("conversation.complete", response)
             self._save_turns(text, response, save_conversation)
             return response
         if self._pending_research_proposal is not None:
             consent = str(text).strip().casefold().strip(" .!?;,:")
             if consent in {"oui", "oui enregistre", "enregistre", "enregistre-les", "vas-y", "d'accord", "yes"}:
                 response = self.resolve_pending_research_consent(True)
-                self.dialogue.complete(response)
+                self.core.dispatch("conversation.complete", response)
                 self._save_turns(text, response, save_conversation)
                 return response
             if consent in {"non", "non merci", "pas maintenant", "ne pas enregistrer", "no"}:
                 response = self.resolve_pending_research_consent(False)
-                self.dialogue.complete(response)
+                self.core.dispatch("conversation.complete", response)
                 self._save_turns(text, response, save_conversation)
                 return response
             # A different request cancels the old proposal; consent is never inferred.
@@ -656,12 +777,12 @@ class OrionTermuxRuntime:
         # Dispatch only exact registered triggers; all other language remains chat.
         matches = self.skills.registry.match(text)
         if len(matches) == 1:
-            result = self.skills.request(matches[0].skill_id)
+            result = self.core.dispatch("skills.request", matches[0].skill_id)
             response = str(result.message or result.status)
-            self.dialogue.complete(response)
+            self.core.dispatch("conversation.complete", response)
             self._save_turns(text, response, save_conversation)
             return response
-        prepared = self.dialogue.prepare(text)
+        prepared = self.core.dispatch("conversation.prepare", text)
         if prepared.response is not None:
             response = str(prepared.response)
             self._save_turns(text, response, save_conversation)
@@ -672,14 +793,14 @@ class OrionTermuxRuntime:
             return response
         request = prepared.resolved_request or text
         analysis = prepared.analysis
-        budget = reasoning_budget(analysis)
+        budget = self.core.dispatch("language.reasoning_budget", analysis)
 
         # Simple arithmetic is deterministic and local; do not spend network or Qwen.
-        calculation = calculate_simple(request)
+        calculation = self.core.dispatch("calculation.evaluate", request)
         if calculation is not None:
             response = f"{calculation['expression']} = {calculation['result']}."
             try:
-                self.memory.remember_calculation(
+                self.core.dispatch("memory.remember_calculation",
                     calculation["expression"], calculation["result"],
                     method=calculation["method"],
                 )
@@ -692,7 +813,7 @@ class OrionTermuxRuntime:
                     f"Méthode : {calculation['method']}\n"
                     "Statut : calcul déterministe local et vérifiable."
                 )
-                self.knowledge_library.import_knowledge_bytes(
+                self.core.dispatch("knowledge.archive_bytes",
                     "calcul-" + hashlib.sha256(calculation_text.encode("utf-8")).hexdigest()[:16] + ".txt",
                     calculation_text.encode("utf-8"),
                     category="calculations",
@@ -700,29 +821,16 @@ class OrionTermuxRuntime:
                 )
             except Exception:
                 pass
-            self.dialogue.complete(response)
+            self.core.dispatch("conversation.complete", response)
             self._save_turns(text, response, save_conversation)
             return response
 
-        # Natural-language routing through the existing CORE and skill gate.
-        natural_skill_routes = {
-            "memory_recall": "memory.search",
-            "web_research": "web.search",
-            "document_query": "document.read_selected",
-            "status": "device.status",
-            "memory_write": "memory.save_explicit",
-        }
-
-        skill_id = natural_skill_routes.get(analysis.intent.value)
-        if skill_id and self.skills.registry.get(skill_id) is not None:
-            skill_arguments = (
-                {"query": request}
-                if skill_id in {"memory.search", "web.search"}
-                else None
-            )
-            result = self.skills.request(skill_id, skill_arguments)
-            response = str(result.message or result.status)
-            self.dialogue.complete(response)
+        # CORE resolves the analyzed intent to a registered route. The selected
+        # skill still passes through its persistent grant and confirmation gate.
+        routed_result = self.core.dispatch_intent(analysis.intent.value, request)
+        if routed_result is not None:
+            response = str(routed_result.message or routed_result.status)
+            self.core.dispatch("conversation.complete", response)
             self._save_turns(text, response, save_conversation)
             return response
 
@@ -735,33 +843,26 @@ class OrionTermuxRuntime:
             analysis.intent.value == "identity"
             and not any(marker in analysis.normalized for marker in identity_details)
         ):
-            response = (
-                "Je suis ORION, le majordome numérique personnel de l'utilisateur. "
-                "Mon identité est distincte de mon moteur de langage : "
-                "Qwen est le moteur local qui m'aide à comprendre et formuler "
-                "les réponses. Mon CORE orchestre les composants disponibles, "
-                "applique les contrôles et coordonne les services, notamment "
-                "la mémoire et les compétences."
-            )
-            self.dialogue.complete(response)
+            response = self.core.dispatch("identity.simple")
+            self.core.dispatch("conversation.complete", response)
             self._save_turns(text, response, save_conversation)
             return response
 
         # Explicit research/freshness requests go online first; do not spend a
         # local Qwen turn before invoking the bounded search pipeline.
-        if should_fallback_to_web(analysis, ""):
+        if self.core.dispatch("web.policy.should_fallback", analysis, ""):
             try:
                 response = self.answer_web_research(request, offline_analysis=analysis)
             except Exception as exc:
                 _log_runtime_exception(exc, phase="web_research")
                 response = "La recherche Web n'a pas pu être menée à bien. Aucune réponse non vérifiée ne sera présentée."
-            self.dialogue.complete(response)
+            self.core.dispatch("conversation.complete", response)
             self._save_turns(text, response, save_conversation)
             return response
 
         memory_warning = ""
         try:
-            memories = self.memory.search_context(
+            memories = self.core.dispatch("memory.search",
                 request,
                 limit=budget["memory_items"],
                 include_personal=self.memory.personal_memory_enabled,
@@ -775,7 +876,7 @@ class OrionTermuxRuntime:
         architecture_facts = [
             "Architecture vérifiée de cette distribution Termux :",
             "- ORION est l'identité du système et le majordome numérique personnel.",
-            "- Le runtime Termux est le point d'orchestration vérifié des composants.",
+            "- Le CORE central route les intentions et les opérations enregistrées; les services spécialisés conservent leurs contrôles métier.",
             "- Qwen est le moteur de langage local utilisé par ORION, pas son identité.",
             "- La mémoire est un service distinct de conservation et de recherche.",
             "- Les compétences sont enregistrées dans un catalogue et exécutées "
@@ -840,7 +941,7 @@ class OrionTermuxRuntime:
 
         architecture_context = "\n".join(architecture_facts)
 
-        prompt = build_prompt(
+        prompt = self.core.dispatch("language.prompt.build",
             "Tu es O.R.I.O.N., le majordome numérique personnel. "
             "Qwen est ton moteur de langage local, pas ton identité. "
             "Le CORE orchestre les composants disponibles. "
@@ -852,7 +953,7 @@ class OrionTermuxRuntime:
             + self.language_profile.for_request(request) + " "
             + budget["system_instruction"],
             analysis,
-            context=self.dialogue.context(
+            context=self.core.dispatch("conversation.context",
                 budget["conversation_chars"],
                 exclude_current_user=True,
             ),
@@ -882,7 +983,7 @@ class OrionTermuxRuntime:
                 "Mon moteur IA local est momentanément indisponible. "
                 "Je peux encore effectuer une recherche Web explicite si elle est demandée."
             )
-        if should_fallback_to_web(analysis, local_answer):
+        if self.core.dispatch("web.policy.should_fallback", analysis, local_answer):
             try:
                 fallback = self.answer_web_research(analysis.resolved_text)
                 if fallback:
@@ -890,7 +991,7 @@ class OrionTermuxRuntime:
             except Exception:
                 pass
         response = (str(local_answer).strip()[:8_000] or "Je n'ai pas obtenu de réponse exploitable.") + memory_warning
-        self.dialogue.complete(response)
+        self.core.dispatch("conversation.complete", response)
         self._save_turns(text, response, save_conversation)
         return response
 
@@ -898,9 +999,18 @@ class OrionTermuxRuntime:
         enabled = self.conversation_history_enabled if requested is None else bool(requested)
         if not enabled:
             return
+        return self.core.dispatch(
+            "memory.conversation.save", user_text, assistant_text, requested
+        )
+
+    def _save_turns_impl(self, user_text: str, assistant_text: str, requested: bool | None) -> None:
+        enabled = self.conversation_history_enabled if requested is None else bool(requested)
+        if not enabled:
+            return
         self.memory.save_conversation_turn("user", user_text)
         self.memory.save_conversation_turn("assistant", assistant_text)
 
+    @_core_route("skills.catalog", heavy=False)
     def skill_catalog(self) -> list[dict]:
         """Return every built-in skill, including disabled/unavailable entries."""
         output = []
@@ -936,14 +1046,14 @@ class OrionTermuxRuntime:
         return output
 
     def memory_integrity_report(self) -> dict:
-        return self.memory.integrity_report()
+        return self.core.dispatch("memory.integrity")
 
     def recover_memory(self) -> dict:
         """Quarantine damaged regular records without deleting their contents."""
-        return self.memory.recover_corrupt_records()
+        return self.core.dispatch("memory.recover")
 
     def conversation_history(self, limit: int = 50) -> list[dict]:
-        records = self.memory.recent_conversations(limit)
+        records = self.core.dispatch("memory.conversation.history", limit)
         return [{
             "role": "assistant" if "assistant" in record.tags else "user",
             "text": record.content,
@@ -951,9 +1061,16 @@ class OrionTermuxRuntime:
         } for record in records]
 
     def search_web(self, query: str, *, selected_fingerprints=()):
-        return self.research.search(query, selected_fingerprints=selected_fingerprints)
+        return self.core.dispatch(
+            "web.search", query, selected_fingerprints=selected_fingerprints
+        )
 
     def answer_web_research(self, query: str, *, offline_analysis=None) -> str:
+        return self.core.dispatch(
+            "web.research", query, offline_analysis=offline_analysis
+        )
+
+    def _answer_web_research_impl(self, query: str, *, offline_analysis=None) -> str:
         """CORE filters a small evidence set before Qwen performs the final review."""
         # A new search supersedes any unanswered save proposal from the previous one.
         self._pending_research_proposal = None
@@ -963,7 +1080,7 @@ class OrionTermuxRuntime:
             # Offline compensation: consult the local KNOWLEDGE/DOCUMENT corpus
             # before asking the small local model to formulate anything.
             try:
-                local_records = self.memory.search_context(
+                local_records = self.core.dispatch("memory.search",
                     response.query, limit=3, allowed_domains=("KNOWLEDGE", "DOCUMENT")
                 )
             except Exception:
@@ -1091,7 +1208,7 @@ class OrionTermuxRuntime:
                 continue
             try:
                 already_in_library = self.knowledge_library.has_research_fingerprint(fingerprint)
-                already_in_memory = bool(self.memory.search_context(
+                already_in_memory = bool(self.core.dispatch("memory.search",
                     fingerprint, limit=1, allowed_domains=("KNOWLEDGE",)
                 ))
             except Exception:
@@ -1111,6 +1228,9 @@ class OrionTermuxRuntime:
         return answer_text
 
     def _archive_research_result(self, result) -> bool:
+        return self.core.dispatch("knowledge.archive_research_result", result)
+
+    def _archive_research_result_impl(self, result) -> bool:
         fingerprint = str(getattr(result, "fingerprint", ""))
         if not re.fullmatch(r"[a-f0-9]{64}", fingerprint):
             return False
@@ -1127,7 +1247,7 @@ class OrionTermuxRuntime:
             f"Collecté : {getattr(result, 'collected_at', 0)}\nPertinence : {getattr(result, 'relevance', 0)}\n"
             f"Empreinte : {fingerprint}"
         )
-        archived = self.knowledge_library.import_knowledge_bytes(
+        archived = self.core.dispatch("knowledge.archive_bytes",
             "research-" + fingerprint[:16] + ".md", note.encode("utf-8"),
             category="research", provenance="user_approved_web_research",
         )
@@ -1135,6 +1255,11 @@ class OrionTermuxRuntime:
         return bool(remembered or not archived.get("duplicate", False))
 
     def _archive_research_dossier(self, query: str, synthesis: str, results) -> bool:
+        return self.core.dispatch(
+            "knowledge.archive_research_dossier", query, synthesis, results
+        )
+
+    def _archive_research_dossier_impl(self, query: str, synthesis: str, results) -> bool:
         safe_query = str(query).strip()[:240]
         if not safe_query or not results:
             return False
@@ -1161,15 +1286,17 @@ class OrionTermuxRuntime:
                 str(getattr(item, "fingerprint", "")) for item in results
             )).encode("utf-8")
         ).hexdigest()
-        archived = self.knowledge_library.import_knowledge_bytes(
+        archived = self.core.dispatch("knowledge.archive_bytes",
             "dossier-" + digest[:16] + ".md", dossier.encode("utf-8"),
             category="research", provenance="user_approved_web_research_dossier",
         )
         return not archived.get("duplicate", False)
 
+    @_core_route("knowledge.save_research_result", heavy=True)
     def save_research_result(self, result) -> bool:
         return self._archive_research_result(result)
 
+    @_core_route("knowledge.resolve_research_consent", heavy=True)
     def resolve_pending_research_consent(self, approved: bool) -> str:
         pending = self._pending_research_proposal
         self._pending_research_proposal = None
@@ -1215,6 +1342,7 @@ class OrionTermuxRuntime:
         except Exception:
             return profile
 
+    @_core_route("memory.enable_private", heavy=True)
     def enable_private_memory(self, explicitly_requested: bool) -> bool:
         """Enable personal-memory writes only after explicit request and keyring unlock."""
         if not explicitly_requested:
@@ -1227,6 +1355,11 @@ class OrionTermuxRuntime:
     def save_private_fact(self, fact: str, *, explicitly_approved: bool) -> bool:
         if not explicitly_approved:
             return False
+        return self.core.dispatch("memory.save_private_fact", fact, explicitly_approved=True)
+
+    def _save_private_fact_impl(self, fact: str, *, explicitly_approved: bool) -> bool:
+        if not explicitly_approved:
+            return False
         if not self.memory.personal_memory_enabled:
             raise PermissionError("Activez d'abord la mémoire personnelle PRIVATE.")
         if self.memory_cipher is None or not getattr(self.memory_cipher, "unlocked", False):
@@ -1236,15 +1369,23 @@ class OrionTermuxRuntime:
         )
 
     def search_private_memory(self, query: str, *, limit: int = 5):
+        return self.core.dispatch("memory.search_private", query, limit=limit)
+
+    def _search_private_memory_impl(self, query: str, *, limit: int = 5):
         if not self.memory.personal_memory_enabled:
             raise PermissionError("La mémoire personnelle PRIVATE n'est pas activée.")
         if self.memory_cipher is None or not getattr(self.memory_cipher, "unlocked", False):
             raise PermissionError("Déverrouillez le chiffrement PRIVATE avant la consultation.")
-        return self.memory.search_context(
+        return self.core.dispatch("memory.search",
             query, limit=limit, allowed_domains=("PERSONAL",), include_personal=True
         )
 
     def save_communication_preferences(self, preferences, *, explicitly_approved: bool) -> bool:
+        if not explicitly_approved:
+            return False
+        return self.core.dispatch("memory.save_profile", preferences, explicitly_approved=True)
+
+    def _save_communication_preferences_impl(self, preferences, *, explicitly_approved: bool) -> bool:
         """Persist only abstract communication preferences, encrypted and explicitly approved."""
         if not explicitly_approved:
             return False
@@ -1272,6 +1413,17 @@ class OrionTermuxRuntime:
                             source: str = "orion://user-approved-conversation",
                             category: str = "documents",
                             explicitly_approved: bool = False) -> bool:
+        if not explicitly_approved:
+            return False
+        return self.core.dispatch(
+            "memory.save_knowledge_note", title, content, source=source,
+            category=category, explicitly_approved=True
+        )
+
+    def _save_knowledge_note_impl(self, title: str, content: str, *,
+                            source: str = "orion://user-approved-conversation",
+                            category: str = "documents",
+                            explicitly_approved: bool = False) -> bool:
         """Save a concise knowledge item only after explicit user approval."""
         if not explicitly_approved:
             return False
@@ -1284,13 +1436,17 @@ class OrionTermuxRuntime:
             f"Titre : {str(title)[:300]}\nSource : {str(source)[:1000]}\n\n"
             + str(content)[:10_000]
         )
-        self.knowledge_library.import_knowledge_bytes(
+        self.core.dispatch("knowledge.archive_bytes",
             "note-" + hashlib.sha256(note.encode("utf-8")).hexdigest()[:16] + ".md",
             note.encode("utf-8"), category=category, provenance=source,
         )
         return bool(saved)
 
     def archive_private_document(self, file_path: str | os.PathLike[str], *,
+                                category: str = "Documents") -> dict:
+        return self.core.dispatch("document.archive_private", file_path, category=category)
+
+    def _archive_private_document_impl(self, file_path: str | os.PathLike[str], *,
                                 category: str = "Documents") -> dict:
         """Encrypt a user-selected private file with the unlocked ORION AES-GCM keyring."""
         if self.memory_cipher is None or not getattr(self.memory_cipher, "unlocked", False):
@@ -1303,6 +1459,9 @@ class OrionTermuxRuntime:
         )
 
     def read_private_document(self, encrypted_path: str | os.PathLike[str]) -> bytes:
+        return self.core.dispatch("document.read_private", encrypted_path)
+
+    def _read_private_document_impl(self, encrypted_path: str | os.PathLike[str]) -> bytes:
         """Decrypt only an explicitly selected encrypted file inside PRIVATE."""
         if self.memory_cipher is None or not getattr(self.memory_cipher, "unlocked", False):
             raise PermissionError("Déverrouillez le chiffrement privé ORION avant la lecture.")
@@ -1315,11 +1474,17 @@ class OrionTermuxRuntime:
         return self.memory_cipher.decrypt_archive_blob(envelope)
 
     def export_private_encrypted(self, destination: str | os.PathLike[str]) -> dict:
+        return self.core.dispatch("document.export_private", destination)
+
+    def _export_private_encrypted_impl(self, destination: str | os.PathLike[str]) -> dict:
         if self.memory_cipher is None or not getattr(self.memory_cipher, "unlocked", False):
             raise PermissionError("Déverrouillez le chiffrement privé ORION avant l'export.")
         return self.knowledge_library.export_private_encrypted(destination)
 
     def reindex_knowledge_library(self) -> dict:
+        return self.core.dispatch("document.reindex")
+
+    def _reindex_knowledge_library_impl(self) -> dict:
         """Rebuild the local retrieval index from bounded, supported library documents."""
         indexed = 0
         processed = 0
@@ -1351,12 +1516,21 @@ class OrionTermuxRuntime:
                 "skipped_files": skipped, "index_records": self.memory.count("DOCUMENT")}
 
     def import_knowledge_export(self, bundle_path: str | os.PathLike[str]) -> dict:
+        return self.core.dispatch("document.import_export", bundle_path)
+
+    def _import_knowledge_export_impl(self, bundle_path: str | os.PathLike[str]) -> dict:
         """Import a verified portable library and rebuild its searchable text index."""
         imported = self.knowledge_library.import_knowledge_export(bundle_path)
         reindex = self.reindex_knowledge_library()
         return {**imported, "reindex": reindex}
 
     def archive_knowledge_file(self, file_path: str | os.PathLike[str], *,
+                              category: str = "books", allow_ocr: bool = False) -> dict:
+        return self.core.dispatch(
+            "document.archive_file", file_path, category=category, allow_ocr=allow_ocr
+        )
+
+    def _archive_knowledge_file_impl(self, file_path: str | os.PathLike[str], *,
                               category: str = "books", allow_ocr: bool = False) -> dict:
         """Archive a complete selected book/document; index text when within parser bounds."""
         path = Path(file_path).expanduser()
@@ -1380,6 +1554,9 @@ class OrionTermuxRuntime:
                 "warnings": list(extracted.warnings)}
 
     def import_document(self, file_path: str | os.PathLike[str], *, allow_ocr: bool = False):
+        return self.core.dispatch("document.import_file", file_path, allow_ocr=allow_ocr)
+
+    def _import_document_impl(self, file_path: str | os.PathLike[str], *, allow_ocr: bool = False):
         """Read only the explicitly selected regular file, without following a final symlink."""
         import stat
 
@@ -1417,6 +1594,11 @@ class OrionTermuxRuntime:
         return self.import_document_bytes(path.name, data, allow_ocr=allow_ocr)
 
     def import_document_bytes(self, file_name: str, data: bytes, *, allow_ocr: bool = False):
+        return self.core.dispatch(
+            "document.import_bytes", file_name, data, allow_ocr=allow_ocr
+        )
+
+    def _import_document_bytes_impl(self, file_name: str, data: bytes, *, allow_ocr: bool = False):
         if not isinstance(data, bytes) or not 1 <= len(data) <= 12 * 1024 * 1024:
             raise ValueError("Document vide ou supérieur à 12 Mio.")
         name = str(file_name).strip()
@@ -1429,7 +1611,7 @@ class OrionTermuxRuntime:
         # consent to persist every extracted fragment in personal/runtime memory.
         # Extracted chunks remain available in this bounded session result; only
         # save_document_chunks() may persist fragments explicitly selected by the user.
-        self.knowledge_library.import_knowledge_bytes(
+        self.core.dispatch("knowledge.archive_bytes",
             name, data, category="documents", provenance="explicit_document_import"
         )
         self._last_document = result
@@ -1445,6 +1627,11 @@ class OrionTermuxRuntime:
         return self._last_document_token
 
     def save_document_chunks(self, selected_chunk_ids, *, document_token: str | None = None) -> int:
+        return self.core.dispatch(
+            "document.save_chunks", selected_chunk_ids, document_token=document_token
+        )
+
+    def _save_document_chunks_impl(self, selected_chunk_ids, *, document_token: str | None = None) -> int:
         """Persist only valid chunk IDs explicitly selected by the user."""
         document = self._imported_documents.get(document_token) if document_token else self._last_document
         if document is None or isinstance(selected_chunk_ids, (str, bytes, bytearray)):
@@ -1471,6 +1658,13 @@ class OrionTermuxRuntime:
 
     def translate(self, text: str, source: str, target: str, *,
                   allow_external_provider: bool = False):
+        return self.core.dispatch(
+            "translation.translate", text, source, target,
+            allow_external_provider=allow_external_provider,
+        )
+
+    def _translate_impl(self, text: str, source: str, target: str, *,
+                        allow_external_provider: bool = False):
         if source == "auto":
             detected = detect_language(text)
             source = detected.value if isinstance(detected, DocumentLanguage) else str(detected)
@@ -1483,9 +1677,11 @@ class OrionTermuxRuntime:
             text, source, target, allow_external_provider=allow_external_provider
         )
 
+    @_core_route("voice.microphone.enable", heavy=False)
     def enable_microphone(self, explicitly_requested: bool) -> None:
         self.voice.set_microphone_enabled(explicitly_requested)
 
+    @_core_route("voice.listen_once", heavy=True)
     def listen_once(self, *, language: str = "auto") -> str:
         # Preserve compatibility with older injected adapters for automatic locale.
         if language == "auto":
@@ -1494,9 +1690,11 @@ class OrionTermuxRuntime:
             raise ValueError("Langue de reconnaissance invalide.")
         return self.voice.listen_once(language=language)
 
+    @_core_route("voice.speak", heavy=True)
     def speak(self, text: str) -> bool:
         return self.voice.speak(str(text)[:2_000])
 
+    @_core_route("voice.speak_as_agent", heavy=True)
     def speak_as_agent(self, agent_id: str, text: str, *, language: str = "fr") -> bool:
         from orion_agents import ROLES
         if agent_id != "orion" and agent_id not in ROLES:
@@ -1505,9 +1703,10 @@ class OrionTermuxRuntime:
 
     def run_due_automations(self):
         # No daemon: the host/user must explicitly invoke this method.
-        return self.skills.run_due_automations()
+        return self.core.dispatch("automation.run_due")
 
 
+    @_core_route("sync.journal.unlock", heavy=True)
     def unlock_sync_journal(self, passphrase: str, *, initialize_if_missing: bool = False) -> int:
         """Unlock the encrypted local outbox; no network transfer is started."""
         if self._sync_store is not None:
@@ -1536,6 +1735,7 @@ class OrionTermuxRuntime:
         return keyring.active_key_version
 
 
+    @_core_route("sync.batch.prepare", heavy=True)
     def prepare_sync_batch(
         self, *, peer_device_id: str, peer_key_id: str, local_device_id: str,
         requested_domains: set[str], approved_domains: set[str],
@@ -1558,6 +1758,7 @@ class OrionTermuxRuntime:
             consent_expires_at=consent_expires_at, now=now, batch_index=batch_index,
         )
 
+    @_core_route("sync.batch.reconstruct", heavy=True)
     def reconstruct_sync_payload(self, entry_id: str) -> bytes:
         """Return a queued batch only if current source records still match its digest."""
         if self._sync_store is None:
@@ -1566,6 +1767,7 @@ class OrionTermuxRuntime:
         return reconstruct_pending_payload(self.memory, self._sync_store, entry_id)
 
 
+    @_core_route("sync.wire.build", heavy=True)
     def build_sync_wire_message(
         self, entry_id: str, *, sender_device, recipient_device_id: str,
         session_id: str, sequence: int, signer,
@@ -1582,6 +1784,7 @@ class OrionTermuxRuntime:
             session_id=session_id, sequence=sequence, signer=signer,
         )
 
+    @_core_route("sync.wire.verify", heavy=True)
     def verify_sync_wire_message(
         self, raw: bytes, *, expected_sender, local_device_id: str,
         verifier, replay_guard,
@@ -1598,6 +1801,7 @@ class OrionTermuxRuntime:
         )
 
 
+    @_core_route("sync.delivery.recover", heavy=True)
     def recover_interrupted_sync_deliveries(
         self, *, now: int, stale_after_seconds: int = 120, limit: int = 256,
     ) -> tuple[str, ...]:
@@ -1608,12 +1812,14 @@ class OrionTermuxRuntime:
             now=now, stale_after_seconds=stale_after_seconds, limit=limit,
         )
 
+    @_core_route("sync.batch.list_retryable", heavy=False)
     def list_retryable_sync_batches(self, *, now: int, limit: int = 256):
         """List pending/retryable batches eligible at this timestamp."""
         if self._sync_store is None:
             raise RuntimeError("Déverrouillez d'abord le journal de synchronisation.")
         return self._sync_store.list_retryable(now=now, limit=limit)
 
+    @_core_route("sync.batch.mark_in_flight", heavy=True)
     def mark_sync_batch_in_flight(self, entry_id: str, *, now: int) -> bool:
         if self._sync_store is None:
             raise RuntimeError("Déverrouillez d'abord le journal de synchronisation.")
@@ -1623,6 +1829,7 @@ class OrionTermuxRuntime:
             new_state=SyncState.IN_FLIGHT, now=now,
         )
 
+    @_core_route("sync.batch.mark_failed", heavy=True)
     def mark_sync_batch_failed(self, entry_id: str, *, error_code: str, now: int) -> bool:
         if self._sync_store is None:
             raise RuntimeError("Déverrouillez d'abord le journal de synchronisation.")
@@ -1632,6 +1839,7 @@ class OrionTermuxRuntime:
             new_state=SyncState.FAILED, now=now, error_code=error_code,
         )
 
+    @_core_route("sync.ack.accept", heavy=True)
     def accept_sync_ack(
         self, entry_id: str, raw_ack: bytes, *, expected_peer,
         local_device_id: str, verifier, replay_guard, now: int,
@@ -1668,6 +1876,7 @@ class OrionTermuxRuntime:
         )
 
 
+    @_core_route("sync.message.apply", heavy=True)
     def apply_verified_sync_message(self, message, *, explicitly_approved: bool):
         """Apply one cryptographically verified batch after explicit approval.
 
@@ -1680,6 +1889,7 @@ class OrionTermuxRuntime:
             self.memory, message, explicitly_approved=explicitly_approved,
         )
 
+    @_core_route("sync.inbox.unlock", heavy=True)
     def unlock_sync_inbox(self, *, capacity: int = 256):
         """Open the encrypted receive inbox using the already-unlocked sync keyring."""
         if self._sync_keyring is None:
@@ -1706,6 +1916,7 @@ class OrionTermuxRuntime:
         self._sync_replay_guard = replay_guard
         return len(inbox.list_pending(limit=min(capacity, 256)))
 
+    @_core_route("sync.inbox.receive_for_approval", heavy=True)
     def receive_sync_wire_for_approval(
         self, raw: bytes, *, expected_sender, verifier,
         local_device_id: str, replay_guard=None,
@@ -1728,11 +1939,13 @@ class OrionTermuxRuntime:
         )
         return receiver.receive(raw, expected_sender=expected_sender)
 
+    @_core_route("sync.inbox.list_pending", heavy=False)
     def list_pending_sync_approvals(self, *, limit: int = 100):
         if getattr(self, "_sync_inbox", None) is None:
             raise RuntimeError("Déverrouillez d'abord la boîte de réception.")
         return self._sync_inbox.list_pending(limit=limit)
 
+    @_core_route("sync.inbox.approve_apply", heavy=True)
     def approve_pending_sync_and_apply(
         self, pending_id: str, *, expected_sender, verifier, local_device_id: str,
         explicitly_approved: bool,
@@ -1800,6 +2013,7 @@ class OrionTermuxRuntime:
             pass
         return result
 
+    @_core_route("sync.inbox.resolve_keep_local", heavy=True)
     def resolve_pending_sync_conflict_keep_local(
         self, pending_id: str, *, explicitly_confirmed: bool,
     ) -> bool:
@@ -1810,6 +2024,7 @@ class OrionTermuxRuntime:
             pending_id, explicitly_confirmed=explicitly_confirmed,
         )
 
+    @_core_route("sync.inbox.mark_applied", heavy=True)
     def mark_sync_inbox_applied(self, pending_id: str, *, explicitly_approved: bool):
         """Reserved for the approval orchestrator after a verified import succeeds."""
         if getattr(self, "_sync_inbox", None) is None:
@@ -1818,6 +2033,7 @@ class OrionTermuxRuntime:
             pending_id, state="APPLIED", explicitly_approved=explicitly_approved,
         )
 
+    @_core_route("sync.inbox.reject", heavy=True)
     def reject_pending_sync_approval(self, pending_id: str, *, explicitly_approved: bool):
         if explicitly_approved is not True:
             raise PermissionError("Le rejet doit être une action explicite.")
@@ -1825,6 +2041,7 @@ class OrionTermuxRuntime:
             raise RuntimeError("Déverrouillez d'abord la boîte de réception.")
         return self._sync_inbox.mark(pending_id, state="REJECTED")
 
+    @_core_route("sync.inbox.lock", heavy=True)
     def lock_sync_inbox(self) -> None:
         inbox = getattr(self, "_sync_inbox", None)
         replay_guard = getattr(self, "_sync_replay_guard", None)
@@ -1837,11 +2054,13 @@ class OrionTermuxRuntime:
             if replay_guard is not None:
                 replay_guard.close()
 
+    @_core_route("sync.key.rotate", heavy=True)
     def rotate_sync_key(self) -> int:
         if self._sync_keyring is None:
             raise RuntimeError("Déverrouillez d'abord le journal de synchronisation.")
         return self._sync_keyring.rotate()
 
+    @_core_route("sync.journal.lock", heavy=True)
     def lock_sync_journal(self) -> None:
         failure = None
         try:
@@ -1872,6 +2091,7 @@ class OrionTermuxRuntime:
         finally:
             self.skills.cancel()
 
+    @_core_route("sync.https.server.create", heavy=True)
     def create_sync_https_server(
         self, host: str, port: int, *, ssl_context, receive_handler,
         allow_lan: bool = False,
@@ -1887,6 +2107,7 @@ class OrionTermuxRuntime:
             receive_handler=receive_handler, allow_lan=allow_lan,
         )
 
+    @_core_route("sync.https.server.create_authenticated", heavy=True)
     def create_authenticated_sync_https_server(
         self, host: str, port: int, *, ssl_context,
         local_device, signer, verifier, replay_guard,
@@ -1917,6 +2138,7 @@ class OrionTermuxRuntime:
             receive_handler=handler, allow_lan=allow_lan,
         )
 
+    @_core_route("sync.https.send_wire", heavy=True)
     def send_sync_wire_https(
         self, url: str, wire_message: bytes, *, ssl_context, timeout: float = 10.0,
     ) -> bytes:
@@ -1926,6 +2148,7 @@ class OrionTermuxRuntime:
             url, wire_message, ssl_context=ssl_context, timeout=timeout,
         )
 
+    @_core_route("sync.https.deliver_batch", heavy=True)
     def deliver_sync_batch_https(
         self, entry_id: str, *, endpoint: str, ssl_context,
         sender_device, expected_peer, local_device_id: str,

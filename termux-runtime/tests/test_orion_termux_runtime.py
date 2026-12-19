@@ -1050,5 +1050,106 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 runtime.close()
 
 
+    def test_core_routes_registered_services_and_rejects_unknown_routes(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})(),
+            )
+            try:
+                status = runtime.core.status()
+                self.assertEqual("centralized-registered-router-v1", status["orchestration"])
+                self.assertEqual("light", status["route_modes"]["calculation.evaluate"])
+                self.assertEqual("heavy", status["route_modes"]["web.research"])
+                self.assertIn("calculation.evaluate", status["routes"])
+                self.assertIn("memory.search", status["routes"])
+                self.assertIn("web.research", status["routes"])
+                self.assertIn("translation.translate", status["routes"])
+                self.assertIn("document.import_file", status["routes"])
+                self.assertIn("skill.model_status", status["routes"])
+                self.assertIn("skills.request", status["routes"])
+                self.assertIn("skills.confirm", status["routes"])
+                self.assertIn("identity.simple", status["routes"])
+                self.assertIn("system.status", status["routes"])
+                self.assertIn("conversation.prepare", status["routes"])
+                self.assertIn("language.prompt.build", status["routes"])
+                self.assertIn("web.policy.should_fallback", status["routes"])
+                self.assertIn("voice.speak", status["routes"])
+                self.assertIn("sync.batch.prepare", status["routes"])
+                self.assertIn("sync.https.send_wire", status["routes"])
+                self.assertEqual("heavy", status["route_modes"]["sync.batch.prepare"])
+                self.assertEqual("heavy", status["route_modes"]["sync.wire.verify"])
+                self.assertEqual("intent.memory_recall", status["intent_routes"]["memory_recall"])
+                self.assertEqual("intent.status", status["intent_routes"]["status"])
+                denied = runtime.core.dispatch_intent("status", "état")
+                self.assertEqual("rejected", denied.status)
+                runtime.skills.grant_skill("device.status")
+                allowed = runtime.core.dispatch_intent("status", "état")
+                self.assertEqual("completed", allowed.status)
+                self.assertIsNone(runtime.core.dispatch_intent("unknown.intent", "test"))
+                runtime_status = runtime.status()
+                self.assertIn("core", runtime_status)
+                self.assertEqual(1, runtime.core.status()["route_calls"]["system.status"])
+                result = runtime.core.dispatch("calculation.evaluate", "2+2")
+                self.assertIsNotNone(result)
+                self.assertEqual(1, runtime.core.status()["route_calls"]["calculation.evaluate"])
+                with self.assertRaises(KeyError):
+                    runtime.core.dispatch("route.not.registered")
+            finally:
+                runtime.close()
+
+    def test_core_serializes_heavy_registered_routes_across_route_names(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})(),
+            )
+            active = 0
+            maximum = 0
+            guard = threading.Lock()
+
+            def operation():
+                nonlocal active, maximum
+                with guard:
+                    active += 1
+                    maximum = max(maximum, active)
+                try:
+                    time.sleep(0.04)
+                    return "ok"
+                finally:
+                    with guard:
+                        active -= 1
+
+            runtime.core.register_route("test.route_one", operation, heavy=True)
+            runtime.core.register_route("test.route_two", operation, heavy=True)
+            barrier = threading.Barrier(3)
+            failures = []
+
+            def dispatch(route):
+                try:
+                    barrier.wait(timeout=2)
+                    runtime.core.dispatch(route)
+                except BaseException as exc:
+                    failures.append(exc)
+
+            workers = [
+                threading.Thread(target=dispatch, args=("test.route_one",)),
+                threading.Thread(target=dispatch, args=("test.route_two",)),
+            ]
+            try:
+                for worker in workers:
+                    worker.start()
+                barrier.wait(timeout=2)
+                for worker in workers:
+                    worker.join(timeout=3)
+                    self.assertFalse(worker.is_alive())
+                self.assertEqual([], failures)
+                self.assertEqual(1, maximum)
+                self.assertEqual(1, runtime.core.status()["route_calls"]["test.route_one"])
+                self.assertEqual(1, runtime.core.status()["route_calls"]["test.route_two"])
+            finally:
+                runtime.close()
+
+
 if __name__ == "__main__":
     unittest.main()
