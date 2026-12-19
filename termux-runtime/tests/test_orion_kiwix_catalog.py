@@ -137,3 +137,29 @@ def test_manifest_reports_only_existing_local_books(tmp_path, monkeypatch):
     assert status["registered"] == 1
     assert status["verified"] == 1
     assert status["books"][0]["offline_available"] is False
+
+def test_runtime_exposes_kiwix_operations_through_core(tmp_path):
+    from orion_termux_runtime import OrionTermuxRuntime
+
+    class Model:
+        def health(self):
+            return True
+
+        def generate(self, _prompt):
+            return "Réponse locale."
+
+    runtime = OrionTermuxRuntime(
+        tmp_path / "runtime",
+        model=Model(),
+        search_provider=type("Provider", (), {"search": lambda *_args: []})(),
+    )
+    try:
+        status = runtime.status()
+        routes = runtime.core.status()["routes"]
+        assert "knowledge.kiwix.catalogue" in routes
+        assert "knowledge.kiwix.download" in routes
+        assert status["kiwix_catalogue"]["opds"] is True
+        assert status["kiwix_catalogue"]["resumable_downloads"] is True
+        assert status["kiwix_catalogue"]["sha256_required"] is True
+    finally:
+        runtime.close()
