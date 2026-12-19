@@ -402,4 +402,4 @@ class OrionKiwixCatalog:
             path = Path(item.get("local_path", ""))
             available = path.is_file() and not path.is_symlink()
             books.append({**item, "offline_available": available})
-        return {"registered": len(books), "verified": sum(1 for item in books if item.get("verified")), "books": books}
+        return {"registered": len(books), "verified": sum(1 for item in books if item.get("verified")), "books": books, "reader": self.reader_status()}
