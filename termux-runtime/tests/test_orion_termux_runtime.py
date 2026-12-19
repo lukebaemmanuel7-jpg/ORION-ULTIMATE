@@ -776,6 +776,33 @@ class RuntimeIntegrationTests(unittest.TestCase):
             LocalQwenClient(max_response_chars=100_000)
 
 
+    def test_explicit_knowledge_note_is_archived_only_after_approval(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})()
+            )
+            try:
+                self.assertFalse(runtime.save_knowledge_note(
+                    "Note non approuvée", "Contenu de test.",
+                    explicitly_approved=False,
+                ))
+                self.assertEqual([], list(
+                    (runtime.knowledge_library.knowledge / "Documents").glob("*.md")
+                ))
+                self.assertTrue(runtime.save_knowledge_note(
+                    "Note approuvée", "La télécommunication transmet des informations.",
+                    explicitly_approved=True,
+                ))
+                archived = list(
+                    (runtime.knowledge_library.knowledge / "Documents").glob("*.md")
+                )
+                self.assertEqual(1, len(archived))
+                self.assertIn("Note approuvée", archived[0].read_text(encoding="utf-8"))
+                self.assertGreater(runtime.memory.count("KNOWLEDGE"), 0)
+            finally:
+                runtime.close()
+
     def test_document_import_saves_only_explicitly_selected_chunks(self):
         with tempfile.TemporaryDirectory() as root:
             model = FakeModel()
