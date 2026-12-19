@@ -59,7 +59,7 @@ class OrionCoreActivityEventsTest {
                 )
             },
             onlineSearchAllowed = { true },
-            onActivityEvent = events::add
+            onActivityEvent = { event -> events.add(event) }
         )
 
         core.respond("Recherche une information récente.", emptyList())
