@@ -1,76 +1,142 @@
-"""Central routing, authorization boundary and sequential coordination for ORION.
+"""Central routing, bounded admission and sequential coordination for ORION.
 
-Services retain their domain logic and local security checks. CORE owns the
-registered route table and decides which operations enter the heavy-task
-coordinator. Model generations share that same coordinator.
+CORE owns registered routes and admits at most two top-level requests
+(one active and one waiting). Work is executed sequentially; nested CORE
+operations from the active request reuse its execution slot.
 """
-
 from __future__ import annotations
 
 import re
 from contextlib import contextmanager
-from threading import RLock
+from threading import Condition, RLock, get_ident
+from time import monotonic, time
 from typing import Any, Callable
 
 
 _ROUTE_NAME = re.compile(r"[a-z][a-z0-9_.-]{1,95}")
 
 
-class HeavyTaskCoordinator:
-    """One-at-a-time coordinator shared by ORION heavy operations."""
+class CoordinatorQueueFull(RuntimeError):
+    """Raised when ORION already has one active and one waiting request."""
 
-    def __init__(self):
-        self._lock = RLock()
-        self._state_lock = RLock()
+
+class HeavyTaskCoordinator:
+    """Single-execution coordinator with a two-request admission limit."""
+
+    def __init__(self, *, batch_window_seconds: float = 0.02):
+        if not 0 <= batch_window_seconds <= 0.1:
+            raise ValueError("Fenêtre de classement CORE invalide.")
+        self._condition = Condition(RLock())
         self._active_task: str | None = None
-        self._waiting = 0
+        self._owner_thread: int | None = None
+        self._depth = 0
+        self._queue: list[dict[str, Any]] = []
+        self._sequence = 0
+        self._batch_deadline: float | None = None
+        self._batch_window_seconds = batch_window_seconds
         self._completed = 0
         self._failed = 0
 
     @contextmanager
-    def run(self, task_name: str):
-        name = str(task_name or "heavy-task")[:96]
-        with self._state_lock:
-            self._waiting += 1
-        acquired = False
+    def run(self, task_name: str, *, priority: int = 2):
+        name = str(task_name or "request")[:96]
+        if type(priority) is not int or priority not in (0, 1, 2):
+            raise ValueError("Priorité CORE invalide.")
+        thread_id = get_ident()
+        reentrant = False
         previous_task = None
-        try:
-            self._lock.acquire()
-            acquired = True
-            with self._state_lock:
-                self._waiting = max(0, self._waiting - 1)
-                previous_task = self._active_task
-                self._active_task = name
-            try:
-                yield
-            except BaseException:
-                with self._state_lock:
-                    self._failed += 1
-                raise
-            else:
-                with self._state_lock:
-                    self._completed += 1
-            finally:
-                with self._state_lock:
-                    self._active_task = previous_task
-        finally:
-            if not acquired:
-                with self._state_lock:
-                    self._waiting = max(0, self._waiting - 1)
-            else:
-                self._lock.release()
+        ticket = None
 
-    def execute(self, task_name: str, operation: Callable, *args, **kwargs):
-        with self.run(task_name):
+        with self._condition:
+            if self._owner_thread == thread_id:
+                reentrant = True
+                previous_task = self._active_task
+                self._depth += 1
+                self._active_task = name
+            else:
+                admitted = (1 if self._owner_thread is not None else 0) + len(self._queue)
+                if admitted >= 2:
+                    raise CoordinatorQueueFull(
+                        "ORION traite déjà deux demandes; la nouvelle demande n'a pas été mise en file."
+                    )
+                self._sequence += 1
+                ticket = {
+                    "name": name,
+                    "priority": priority,
+                    "sequence": self._sequence,
+                    "thread_id": thread_id,
+                }
+                self._queue.append(ticket)
+                if self._owner_thread is None and len(self._queue) == 1:
+                    self._batch_deadline = monotonic() + self._batch_window_seconds
+                elif self._owner_thread is None and len(self._queue) >= 2:
+                    self._batch_deadline = monotonic()
+                self._condition.notify_all()
+
+                while True:
+                    if self._owner_thread is None:
+                        deadline = self._batch_deadline or monotonic()
+                        if len(self._queue) >= 2 or monotonic() >= deadline:
+                            selected = min(
+                                self._queue,
+                                key=lambda item: (item["priority"], item["sequence"]),
+                            )
+                            if selected is ticket:
+                                self._queue.remove(ticket)
+                                self._owner_thread = thread_id
+                                self._depth = 1
+                                self._active_task = name
+                                self._batch_deadline = None
+                                break
+                    timeout = None
+                    if self._owner_thread is None and self._batch_deadline is not None:
+                        timeout = max(0.0, self._batch_deadline - monotonic())
+                    self._condition.wait(timeout=timeout)
+
+        try:
+            yield
+        except BaseException:
+            with self._condition:
+                self._failed += 1
+            raise
+        else:
+            with self._condition:
+                self._completed += 1
+        finally:
+            with self._condition:
+                if reentrant:
+                    self._depth = max(1, self._depth - 1)
+                    self._active_task = previous_task
+                else:
+                    self._depth = 0
+                    self._owner_thread = None
+                    self._active_task = None
+                    if self._queue:
+                        self._batch_deadline = monotonic()
+                self._condition.notify_all()
+
+    def execute(self, task_name: str, operation: Callable, *args,
+                priority: int = 2, **kwargs):
+        with self.run(task_name, priority=priority):
             return operation(*args, **kwargs)
 
     def status(self) -> dict[str, Any]:
-        with self._state_lock:
+        with self._condition:
+            waiting = sorted(
+                self._queue,
+                key=lambda item: (item["priority"], item["sequence"]),
+            )
             return {
-                "execution": "single-heavy-task",
-                "active": self._active_task is not None,
+                "execution": "single-request-two-slot-priority",
+                "queue_capacity": 2,
+                "admitted": (1 if self._owner_thread is not None else 0) + len(self._queue),
+                "active": self._owner_thread is not None,
                 "active_task": self._active_task,
-                "waiting": self._waiting,
+                "waiting": len(self._queue),
+                "waiting_tasks": [
+                    {"task": item["name"], "priority": item["priority"]}
+                    for item in waiting
+                ],
                 "completed": self._completed,
                 "failed": self._failed,
             }
@@ -84,23 +150,70 @@ class SerializedModel:
             raise TypeError("Le moteur ORION ne peut pas être None.")
         self._model = model
         self._coordinator = coordinator
+        self._generation_lock = RLock()
+        self._last_generation_ok: bool | None = None
+        self._last_generation_at: float | None = None
+        self._last_generation_error: str | None = None
 
     def generate(self, prompt: str, *args, **kwargs):
         generate = getattr(self._model, "generate", None)
         if not callable(generate):
-            raise RuntimeError(
+            error = RuntimeError(
                 "Le moteur ORION est indisponible : generate(prompt) inaccessible."
             )
-        return self._coordinator.execute(
-            "qwen.generate", generate, prompt, *args, **kwargs
-        )
+            with self._generation_lock:
+                self._last_generation_ok = False
+                self._last_generation_at = time()
+                self._last_generation_error = type(error).__name__
+            raise error
+        try:
+            result = self._coordinator.execute(
+                "qwen.generate", generate, prompt, *args, **kwargs, priority=2
+            )
+            if not isinstance(result, str) or not result.strip():
+                raise RuntimeError("Le moteur n'a fourni aucune génération textuelle exploitable.")
+        except BaseException as exc:
+            with self._generation_lock:
+                self._last_generation_ok = False
+                self._last_generation_at = time()
+                self._last_generation_error = type(exc).__name__
+            raise
+        with self._generation_lock:
+            self._last_generation_ok = True
+            self._last_generation_at = time()
+            self._last_generation_error = None
+        return result
+
+    def health_report(self) -> dict[str, Any]:
+        health = getattr(self._model, "health", None)
+        try:
+            endpoint_accessible = bool(health()) if callable(health) else None
+        except Exception:
+            endpoint_accessible = False
+        with self._generation_lock:
+            generation_verified = self._last_generation_ok is True
+            generation_status = (
+                "verified" if self._last_generation_ok is True
+                else "failed" if self._last_generation_ok is False
+                else "not_yet_tested"
+            )
+            last_generation_at = self._last_generation_at
+            last_generation_error = self._last_generation_error
+        return {
+            "available": endpoint_accessible is True and generation_verified,
+            "endpoint_accessible": endpoint_accessible,
+            "generation_verified": generation_verified,
+            "generation_status": generation_status,
+            "last_generation_at": last_generation_at,
+            "last_generation_error": last_generation_error,
+        }
 
     def __getattr__(self, name: str):
         return getattr(self._model, name)
 
 
 class OrionCore:
-    """Single authority for registered task routing and heavy-task coordination."""
+    """Single authority for registered task routing and sequential coordination."""
 
     def __init__(self, model: object):
         self.coordinator = HeavyTaskCoordinator()
@@ -122,22 +235,39 @@ class OrionCore:
             self._route_calls[name] = 0
             self._route_failures[name] = 0
 
-    def dispatch(self, route_name: str, *args, **kwargs):
-        """Execute only a previously registered route; callers cannot inject handlers."""
+    def _resolve_route(self, route_name: str):
         name = str(route_name or "")
         with self._route_lock:
             route = self._routes.get(name)
             if route is None:
                 raise KeyError("Route CORE inconnue : " + name[:96])
-            handler, heavy = route
             self._route_calls[name] += 1
+            return name, route
+
+    def _record_failure(self, name: str) -> None:
+        with self._route_lock:
+            self._route_failures[name] += 1
+
+    def dispatch(self, route_name: str, *args, **kwargs):
+        """Execute only a previously registered route; callers cannot inject handlers."""
+        name, (handler, heavy) = self._resolve_route(route_name)
         try:
             if heavy:
                 return self.coordinator.execute("core." + name, handler, *args, **kwargs)
             return handler(*args, **kwargs)
         except BaseException:
-            with self._route_lock:
-                self._route_failures[name] += 1
+            self._record_failure(name)
+            raise
+
+    def dispatch_request(self, route_name: str, *args, priority: int = 1, **kwargs):
+        """Admit one complete user request through the bounded CORE queue."""
+        name, (handler, _heavy) = self._resolve_route(route_name)
+        try:
+            return self.coordinator.execute(
+                "core." + name, handler, *args, priority=priority, **kwargs
+            )
+        except BaseException:
+            self._record_failure(name)
             raise
 
     def register_intent_route(self, intent: str, route_name: str) -> None:
