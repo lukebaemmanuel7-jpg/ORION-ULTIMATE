@@ -116,8 +116,8 @@ class HeavyTaskCoordinator:
                 self._condition.notify_all()
 
     def execute(self, task_name: str, operation: Callable, *args,
-                priority: int = 2, **kwargs):
-        with self.run(task_name, priority=priority):
+                queue_priority: int = 2, **kwargs):
+        with self.run(task_name, priority=queue_priority):
             return operation(*args, **kwargs)
 
     def status(self) -> dict[str, Any]:
@@ -168,7 +168,7 @@ class SerializedModel:
             raise error
         try:
             result = self._coordinator.execute(
-                "qwen.generate", generate, prompt, *args, **kwargs, priority=2
+                "qwen.generate", generate, prompt, *args, **kwargs, queue_priority=2
             )
             if not isinstance(result, str) or not result.strip():
                 raise RuntimeError("Le moteur n'a fourni aucune génération textuelle exploitable.")
