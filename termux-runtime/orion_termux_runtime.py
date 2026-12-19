@@ -709,7 +709,7 @@ class OrionTermuxRuntime:
             },
             "knowledge_library": self.knowledge_library.status(),
             "offline_book_library": self.offline_book_library.coverage(),
-            "kiwix_library": self.kiwix_catalog.status(),
+            "kiwix_library": {**self.kiwix_catalog.status(), "native_reader": self.kiwix_native.status(), "automatic_storage_budget_bytes": 2 * 1024 * 1024 * 1024},
             "kiwix_catalogue": {
                 "available": self.kiwix_catalog.status().get("available", False),
                 "default_url": "https://library.kiwix.org/catalog/v2/entries?count=50",
