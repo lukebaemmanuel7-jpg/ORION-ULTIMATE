@@ -958,10 +958,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     Thread.sleep(1_500)
                     val snapshot = termuxRuntimeCoordinator.inspect()
-                    updateActivityStatus(if (result.isSuccess && !snapshot.bridgeReachable) "✓" else "⚠️", if (result.isSuccess && !snapshot.bridgeReachable) "Arrêt confirmé" else "Arrêt à vérifier", termuxRuntimeStatus.take(140))
                     if (!snapshot.bridgeReachable && result.isSuccess) {
                         termuxRuntimeStatus = "Services Termux arrêtés ou bridge indisponible. CORE Android autonome."
                     }
+                    updateActivityStatus(if (result.isSuccess && !snapshot.bridgeReachable) "✓" else "⚠️", if (result.isSuccess && !snapshot.bridgeReachable) "Arrêt confirmé" else "Arrêt à vérifier", termuxRuntimeStatus.take(140))
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             showHome()
@@ -2623,6 +2623,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         com.orion.assistant.core.PortableDataSnapshotStore(filesDir.toPath())
                             .createSnapshot(System.currentTimeMillis())
                     }
+                    val snapshotResult = outcome.getOrNull()
+                    updateActivityStatus(
+                        if (snapshotResult?.created == true) "✓" else "⚠️",
+                        if (snapshotResult?.created == true) "Snapshot créé" else "Snapshot non créé",
+                        snapshotResult?.detail?.take(140) ?: outcome.exceptionOrNull()?.message?.take(140) ?: "Résultat de création indisponible."
+                    )
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             val message = outcome.fold(
@@ -2655,6 +2661,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     "${snapshot.snapshotId} — ${if (valid) "INTÉGRITÉ OK" else "ÉCHEC D'INTÉGRITÉ"}"
                 }
             }
+            val verificationRows = outcome.getOrNull()
+            val verificationPassed = outcome.isSuccess && !verificationRows.isNullOrEmpty() && verificationRows.all { it.contains("INTÉGRITÉ OK") }
+            updateActivityStatus(
+                if (verificationPassed) "✓" else "⚠️",
+                if (verificationPassed) "Intégrité vérifiée" else "Vérification limitée",
+                verificationRows?.joinToString(" ; ")?.take(140) ?: outcome.exceptionOrNull()?.message?.take(140) ?: "Aucun snapshot à vérifier."
+            )
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) {
                     val message = outcome.fold(
