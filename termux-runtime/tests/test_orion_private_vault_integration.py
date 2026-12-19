@@ -61,7 +61,7 @@ class PrivateVaultIntegrationTests(unittest.TestCase):
                 ))
                 profile_path = runtime._communication_profile_path()
                 self.assertTrue(profile_path.is_file())
-                self.assertNotIn(b"Réponses directes", profile_path.read_bytes())
+                self.assertNotIn("Réponses directes".encode("utf-8"), profile_path.read_bytes())
             finally:
                 runtime.close()
             restored = OrionTermuxRuntime(

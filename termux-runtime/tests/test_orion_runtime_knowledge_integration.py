@@ -75,7 +75,7 @@ class RuntimeKnowledgeIntegrationTests(unittest.TestCase):
                 ))
                 self.assertGreater(runtime.memory.count("KNOWLEDGE"), 0)
                 self.assertTrue(any(
-                    path.name.startswith("note-")
+                    "-note-" in path.name
                     for path in (runtime.knowledge_library.knowledge / "Documents").iterdir()
                 ))
             finally:
@@ -94,6 +94,10 @@ class RuntimeKnowledgeIntegrationTests(unittest.TestCase):
                     path.name.endswith("francais.txt")
                     for path in (runtime.knowledge_library.knowledge / "Documents").iterdir()
                 ))
+                self.assertEqual(runtime.memory.count("DOCUMENT"), 0)
+                self.assertTrue(result.chunks)
+                saved = runtime.save_document_chunks([result.chunks[0].id])
+                self.assertGreater(saved, 0)
                 self.assertGreater(runtime.memory.count("DOCUMENT"), 0)
             finally:
                 runtime.close()
