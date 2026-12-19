@@ -273,6 +273,9 @@ class OrionTermuxRuntime:
         # authorization, consent and persistence responsibilities.
         self.core.register_route("calculation.evaluate", calculate_simple, heavy=False)
         self.core.register_route("memory.search", self.memory.search_context, heavy=False)
+        self.core.register_route("memory.integrity", self.memory.integrity_report, heavy=False)
+        self.core.register_route("memory.recover", self.memory.recover_corrupt_records, heavy=True)
+        self.core.register_route("memory.conversation.history", self.memory.recent_conversations, heavy=False)
         self.core.register_route("memory.remember_calculation", self.memory.remember_calculation, heavy=True)
         self.core.register_route("knowledge.archive_bytes", self.knowledge_library.import_knowledge_bytes, heavy=True)
         self.core.register_route("web.search", self.research.search, heavy=True)
@@ -991,14 +994,14 @@ class OrionTermuxRuntime:
         return output
 
     def memory_integrity_report(self) -> dict:
-        return self.memory.integrity_report()
+        return self.core.dispatch("memory.integrity")
 
     def recover_memory(self) -> dict:
         """Quarantine damaged regular records without deleting their contents."""
-        return self.memory.recover_corrupt_records()
+        return self.core.dispatch("memory.recover")
 
     def conversation_history(self, limit: int = 50) -> list[dict]:
-        records = self.memory.recent_conversations(limit)
+        records = self.core.dispatch("memory.conversation.history", limit)
         return [{
             "role": "assistant" if "assistant" in record.tags else "user",
             "text": record.content,
