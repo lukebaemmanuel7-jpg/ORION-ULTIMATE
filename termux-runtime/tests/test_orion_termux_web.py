@@ -28,6 +28,28 @@ def urlopen(request, *args, **kwargs):
     return _urlopen(request, *args, **kwargs)
 
 
+class FakeKiwixCatalog:
+    def status(self):
+        return {"registered": 0, "verified": 0, "books": []}
+
+
+class FakeCore:
+    def __init__(self):
+        self.calls = []
+
+    def dispatch(self, route, *args, **kwargs):
+        self.calls.append((route, args, kwargs))
+        if route == "knowledge.kiwix.catalogue":
+            return {"count": 1, "entries": [{
+                "title": "Test ZIM", "language": "fra", "author": "ORION",
+                "description": "Catalogue fixture", "size_bytes": 1024,
+                "sha256": "a" * 64, "download_url": "https://download.kiwix.org/test.zim",
+            }], "next": None}
+        if route == "knowledge.kiwix.download":
+            return {"title": args[0]["title"], "verified": True, "sha256": args[0]["sha256"]}
+        raise KeyError(route)
+
+
 class FakeRuntime:
     def __init__(self):
         self._temp = tempfile.TemporaryDirectory()
@@ -39,6 +61,8 @@ class FakeRuntime:
         self.automation = self
         self.rules = []
         self.runs = []
+        self.kiwix_catalog = FakeKiwixCatalog()
+        self.core = FakeCore()
 
     def all(self):
         return tuple(self.rules)
@@ -172,6 +196,40 @@ class OrionWebConsoleTests(unittest.TestCase):
         else:
             request = Request(request, headers=headers)
         return urlopen(request, *args, **kwargs)
+
+    def test_kiwix_catalogue_is_read_through_core_and_authenticated(self):
+        with self.open(self.url + "/api/kiwix/catalogue?q=math") as response:
+            payload = json.loads(response.read())
+        self.assertEqual(payload["entries"][0]["title"], "Test ZIM")
+        self.assertEqual(self.console.runtime.core.calls[-1][0], "knowledge.kiwix.catalogue")
+
+    def test_kiwix_download_requires_explicit_confirmation_and_uses_core(self):
+        request = Request(
+            self.url + "/api/kiwix/download",
+            data=json.dumps({"entry": {"title": "Test ZIM"}, "confirm": False}).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as error:
+            self.open(request)
+        self.assertEqual(error.exception.code, 400)
+        self.assertEqual(self.console.runtime.core.calls, [])
+
+        entry = {
+            "title": "Test ZIM", "download_url": "https://download.kiwix.org/test.zim",
+            "sha256": "a" * 64,
+        }
+        request = Request(
+            self.url + "/api/kiwix/download",
+            data=json.dumps({"entry": entry, "confirm": True}).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.open(request) as response:
+            payload = json.loads(response.read())
+        self.assertTrue(payload["verified"])
+        self.assertEqual(self.console.runtime.core.calls[-1][0], "knowledge.kiwix.download")
+        self.assertTrue(self.console.runtime.core.calls[-1][2]["user_approved"])
 
     def test_browser_open_failure_does_not_abort_console_start(self):
         runtime = FakeRuntime()
