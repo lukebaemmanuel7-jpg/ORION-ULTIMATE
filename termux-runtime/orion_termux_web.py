@@ -49,7 +49,7 @@ h1{font-size:22px;letter-spacing:.22em;margin:4px}.tag{color:var(--muted);font-s
 <section class="skills"><div class="skillhead">MÉMOIRE · INTÉGRITÉ ET RÉCUPÉRATION</div><div class="doccontrols"><button type="button" id="memory-check">VÉRIFIER</button><button type="button" id="memory-recover">METTRE EN QUARANTAINE</button></div><div class="docstatus" id="memory-health">La mémoire est stockée dans data/.</div></section>
 <section class="skills"><div class="skillhead">ROUTINES · EXÉCUTION MANUELLE UNIQUEMENT</div><div class="doccontrols"><select id="automation-skill"><option value="device.status">État appareil</option><option value="model.status">État moteur IA</option></select><input id="automation-interval" type="number" min="15" max="525600" value="60" aria-label="Intervalle en minutes"><button type="button" id="automation-create">CRÉER</button><button type="button" id="automation-run">EXÉCUTER LES ROUTINES DUES</button></div><div class="skillgrid" id="automations"><div class="skillmeta">Chargement des routines…</div></div><div class="docstatus" id="automation-result"></div><div class="docstatus">Les routines ne s’exécutent pas en arrière-plan. L’action « Exécuter » lance uniquement les routines arrivées à échéance.</div></section>
 <section class="documents"><div class="skillhead">DOCUMENTS · IMPORT ET MÉMOIRE</div><div class="doccontrols"><input type="file" id="docfile" accept=".pdf,.txt,.md,.markdown,.html,.htm,.csv,.json,.docx,.odt"><label class="docmeta"><input type="checkbox" id="dococr"> Autoriser explicitement l’OCR PDF</label><button type="button" id="doc-import">IMPORTER</button></div><div class="docstatus" id="docstatus">Sélectionnez un fichier sur cet appareil.</div><div id="docchunks"></div><button type="button" id="doc-save" disabled>ENREGISTRER LES EXTRAITS CHOISIS</button></section>
- <section class="skills"><div class="skillhead">BIBLIOTHÈQUE KIWIX · CATALOGUE OPDS ET ARCHIVES ZIM</div><div class="doccontrols"><input id="kiwix-query" maxlength="120" placeholder="Rechercher un livre ou un sujet"><button type="button" id="kiwix-search">EXPLORER LE CATALOGUE</button></div><div class="docstatus" id="kiwix-status">Aucun téléchargement sans confirmation explicite. Les fichiers sont vérifiés par SHA-256.</div><div id="kiwix-results" class="skillgrid"></div></section>
+ <section class="skills"><div class="skillhead">BIBLIOTHÈQUE ORION · ACQUISITION ET LECTURE AUTONOME</div><div class="doccontrols"><input id="kiwix-query" maxlength="120" placeholder="Sujet à rechercher dans le catalogue"><button type="button" id="kiwix-search">EXPLORER LE CATALOGUE</button><button type="button" id="kiwix-auto">ORION SÉLECTIONNE ET ACQUIERT</button></div><div class="docstatus" id="kiwix-status">Sélection autonome autorisée dans la limite cumulative de 2 Gio. Téléchargements séquentiels et vérifiés.</div><div id="kiwix-results" class="skillgrid"></div><div class="doccontrols"><input id="kiwix-local-query" maxlength="160" placeholder="Rechercher dans les archives ORION"><button type="button" id="kiwix-local-search">RECHERCHER HORS LIGNE</button></div><div id="kiwix-local-results" class="skillgrid"></div><pre id="kiwix-article" class="docstatus" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto"></pre></section>
 <section class="chat"><div class="chathead">CONSOLE DE CONVERSATION</div><div class="messages" id="messages"><div class="bubble orion">Systèmes ORION initialisés. Je suis prêt à recevoir votre demande.</div></div><form class="composer" id="form"><textarea id="input" maxlength="8000" rows="1" placeholder="Écrivez votre message à ORION…" required></textarea><button id="send" type="submit">ENVOYER</button></form></section><section class="card translator"><div class="label">TRADUCTEUR HORS LIGNE FRANÇAIS ↔ ANGLAIS</div><textarea id="translation-input" maxlength="10000" rows="3" placeholder="Texte à traduire…"></textarea><div class="translation-actions"><button type="button" id="fr-en">FR → EN</button><button type="button" id="en-fr">EN → FR</button></div><div class="translation-result" id="translation-result">Le modèle Qwen local est utilisé en priorité. Le dictionnaire de secours est partiel.</div></section><div class="foot">Interface locale · Les messages sont traités par le runtime ORION de cet appareil.</div></main>
 <script>
 const orionBridgeToken=sessionStorage.getItem('orionBridgeToken')||prompt('Jeton privé de liaison ORION (Termux) :')||'';
@@ -82,8 +82,8 @@ async function automationAction(action,ruleId){try{const r=await fetch('/api/aut
 $('automation-create').addEventListener('click',async()=>{const interval=Number($('automation-interval').value);if(!Number.isInteger(interval)||interval<15||interval>525600){$('automations').textContent='Intervalle autorisé : 15 à 525600 minutes.';return}try{const r=await fetch('/api/automations/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({skill_id:$('automation-skill').value,interval_minutes:interval,confirm:true})});const data=await r.json();if(!r.ok)throw Error(data.error||'Création refusée');await loadAutomations()}catch{$('automations').textContent='Création de routine refusée.'}});
 $('automation-run').addEventListener('click',async()=>{try{const r=await fetch('/api/automations/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:true})});const data=await r.json();if(!r.ok)throw Error();$('automation-result').textContent=(data.runs||[]).map(x=>x.id+' · '+x.status+' · '+x.message).join('\n')||'Aucune routine due.';await loadAutomations()}catch{$('automation-result').textContent='Exécution des routines indisponible.'}});
 function createKiwixOpenButton(digest){
- const openButton=document.createElement('button');openButton.type='button';openButton.textContent='OUVRIR HORS LIGNE';
- openButton.addEventListener('click',async()=>{openButton.disabled=true;$('kiwix-status').textContent='Démarrage du lecteur local Kiwix…';try{const opened=await fetch('/api/kiwix/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sha256:digest,confirm:true})});const reader=await opened.json();if(!opened.ok)throw Error(reader.error||'Lecteur indisponible');window.location.assign(reader.url)}catch(error){$('kiwix-status').textContent='Lecture locale indisponible : '+String(error.message||'erreur');openButton.disabled=false}});
+ const openButton=document.createElement('button');openButton.type='button';openButton.textContent='CONSULTER DANS ORION';
+ openButton.addEventListener('click',async()=>{openButton.disabled=true;try{const opened=await fetch('/api/kiwix/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sha256:digest,confirm:true})});const reader=await opened.json();if(!opened.ok)throw Error(reader.error||'Lecteur natif indisponible');$('kiwix-status').textContent='Archive prête · '+reader.article_count+' articles · lecture native ORION sans serveur Kiwix.';$('kiwix-local-query').focus()}catch(error){$('kiwix-status').textContent='Lecture locale indisponible : '+String(error.message||'erreur')}finally{openButton.disabled=false}});
  return openButton;
 }
 async function searchKiwix(){
@@ -121,15 +121,21 @@ async function searchKiwix(){
      if(!response.ok)throw Error(result.error||result.message||'Téléchargement refusé');
      $('kiwix-status').textContent='Archive vérifiée et enregistrée : '+result.title+' · '+result.size_bytes+' octets · SHA-256 '+result.sha256;
      button.textContent='ENREGISTRÉ · VÉRIFIÉ';
-     if(localStatus.reader&&localStatus.reader.binary_available)row.append(createKiwixOpenButton(result.sha256));else $('kiwix-status').textContent+=' Lecteur local non disponible : kiwix-serve absent.';
+     row.append(createKiwixOpenButton(result.sha256));
     }catch(error){$('kiwix-status').textContent='Acquisition non terminée : '+String(error.message||'erreur');button.disabled=false}
    });
-   row.append(title,meta,description,button);if(localBook){if(localStatus.reader&&localStatus.reader.binary_available)row.append(createKiwixOpenButton(localBook.sha256));else{const note=document.createElement('div');note.className='docstatus';note.textContent='Archive conservée. Lecteur local kiwix-serve non disponible.';row.append(note)}}root.append(row);
+   row.append(title,meta,description,button);if(localBook)row.append(createKiwixOpenButton(localBook.sha256));root.append(row);
   }
   if(!kiwixEntries.length)root.textContent='Aucun résultat dans cette page du catalogue.';
  }catch(error){$('kiwix-status').textContent='Catalogue Kiwix indisponible : '+String(error.message||'erreur')}
 }
+
 $('kiwix-search').addEventListener('click',searchKiwix);
+async function autoAcquireKiwix(){if(!confirm('Autoriser ORION à sélectionner et télécharger séquentiellement les ressources utiles, dans un plafond cumulatif de 2 Gio ? Elles seront consultables dans la bibliothèque ORION sans application Kiwix.'))return;$('kiwix-status').textContent='CORE analyse les lacunes documentaires…';$('kiwix-auto').disabled=true;try{const r=await fetch('/api/kiwix/auto-acquire',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:true,query:$('kiwix-query').value.trim()})});const data=await r.json();if(!r.ok)throw Error(data.error||'Acquisition refusée');$('kiwix-status').textContent='Sélection : '+(data.selected||[]).length+' · téléchargements vérifiés : '+(data.downloaded||[]).length+' · espace utilisé : '+(Number(data.used_bytes||0)/1073741824).toFixed(2)+' / 2 Gio. '+(data.skipped||[]).slice(0,3).join(' | ');await searchKiwix()}catch(error){$('kiwix-status').textContent='Acquisition automatique indisponible : '+String(error.message||'erreur')}finally{$('kiwix-auto').disabled=false}}
+$('kiwix-auto').addEventListener('click',autoAcquireKiwix);
+async function searchKiwixLocal(){const query=$('kiwix-local-query').value.trim(),root=$('kiwix-local-results');root.replaceChildren();$('kiwix-article').textContent='';if(!query){root.textContent='Saisissez un terme.';return}root.textContent='Recherche dans les index ZIM…';try{const params=new URLSearchParams({q:query});const r=await fetch('/api/kiwix/search?'+params.toString(),{cache:'no-store'});const data=await r.json();if(!r.ok)throw Error(data.error||'Recherche indisponible');root.replaceChildren();for(const match of data.results||[]){const row=document.createElement('div');row.className='skillrow';const title=document.createElement('div');title.className='skillname';title.textContent=match.title||match.path;const meta=document.createElement('div');meta.className='skillmeta';meta.textContent=match.book_title+' · '+match.path;const snippet=document.createElement('div');snippet.className='docstatus';snippet.textContent=match.snippet||'';const button=document.createElement('button');button.type='button';button.textContent='LIRE';button.addEventListener('click',()=>readKiwixArticle(match.sha256,match.path));row.append(title,meta,snippet,button);root.append(row)}if(!root.children.length)root.textContent='Aucun résultat.'}catch(error){root.textContent='Recherche hors ligne indisponible : '+String(error.message||'erreur')}}
+async function readKiwixArticle(digest,path){$('kiwix-article').textContent='Lecture…';try{const params=new URLSearchParams({sha256:digest,path});const r=await fetch('/api/kiwix/article?'+params.toString(),{cache:'no-store'});const data=await r.json();if(!r.ok)throw Error(data.error||'Article indisponible');$('kiwix-article').textContent=data.title+'\n\n'+data.text+(data.truncated?'\n\n[Extrait tronqué pour préserver la mémoire de l’appareil.]':'')}catch(error){$('kiwix-article').textContent='Lecture impossible : '+String(error.message||'erreur')}}
+$('kiwix-local-search').addEventListener('click',searchKiwixLocal);
 async function importDocument(){const file=$('docfile').files[0];if(!file){$('docstatus').textContent='Choisissez d’abord un fichier.';return}if(file.size<1||file.size>12*1024*1024){$('docstatus').textContent='Le fichier doit peser entre 1 octet et 12 Mio.';return}$('docstatus').textContent='Import en cours…';activeDocumentToken=null;$('docchunks').replaceChildren();$('doc-save').disabled=true;try{const ocr=$('dococr').checked?'1':'0';const r=await fetch('/api/document/import?ocr='+ocr,{method:'POST',headers:{'Content-Type':'application/octet-stream','X-ORION-File-Name':encodeURIComponent(file.name)},body:file});const data=await r.json();if(!r.ok)throw Error(data.error||'Import refusé');activeDocumentToken=data.document_token||null;$('docstatus').textContent=data.file_name+' · '+data.status+' · '+data.language+(data.warnings&&data.warnings.length?' · '+data.warnings.join(' / '):'');for(const chunk of data.chunks||[]){const row=document.createElement('label');row.className='docchunk';const check=document.createElement('input');check.type='checkbox';check.value=chunk.id;const text=document.createElement('span');text.textContent=(chunk.index+1)+'. '+chunk.text;row.append(check,text);$('docchunks').append(row)}$('doc-save').disabled=!(data.chunks||[]).length}catch(e){$('docstatus').textContent='Import indisponible : '+String(e.message||'erreur')}}
 $('doc-import').addEventListener('click',importDocument);
 $('doc-save').addEventListener('click',async()=>{const ids=[...$('docchunks').querySelectorAll('input:checked')].map(item=>item.value);if(!ids.length){$('docstatus').textContent='Cochez au moins un extrait à enregistrer.';return}try{const r=await fetch('/api/document/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chunk_ids:ids,document_token:activeDocumentToken,confirm:true})});const data=await r.json();if(!r.ok)throw Error(data.error||'Enregistrement refusé');$('docstatus').textContent=String(data.saved)+' extrait(s) enregistré(s) explicitement.';status()}catch(e){$('docstatus').textContent='Enregistrement refusé : '+String(e.message||'erreur')}});
@@ -284,6 +290,29 @@ class OrionWebConsole:
                     self._json(200, owner.runtime.status())
                 elif route.path == "/api/kiwix/status":
                     self._json(200, owner.runtime.kiwix_catalog.status())
+                elif route.path == "/api/kiwix/search":
+                    query = parse_qs(route.query).get("q", [""])[0]
+                    if len(query) > 160:
+                        return self._json(400, {"error": "Recherche trop longue."})
+                    try:
+                        self._json(200, owner.runtime.core.dispatch("knowledge.kiwix.search", query, limit=20))
+                    except FileNotFoundError as error:
+                        self._json(503, {"error": str(error)[:240]})
+                    except Exception:
+                        self._json(400, {"error": "Recherche dans la bibliothèque ORION impossible."})
+                elif route.path == "/api/kiwix/article":
+                    params = parse_qs(route.query)
+                    try:
+                        self._json(200, owner.runtime.core.dispatch(
+                            "knowledge.kiwix.article", params.get("sha256", [""])[0],
+                            params.get("path", [""])[0]
+                        ))
+                    except FileNotFoundError as error:
+                        self._json(503, {"error": str(error)[:240]})
+                    except PermissionError as error:
+                        self._json(403, {"error": str(error)[:240]})
+                    except Exception:
+                        self._json(400, {"error": "Article indisponible dans la bibliothèque ORION."})
                 elif route.path == "/api/kiwix/catalogue":
                     from urllib.parse import parse_qs
                     query = parse_qs(route.query).get("q", [""])[0]
@@ -430,7 +459,7 @@ class OrionWebConsole:
                         "format": result.format, "language": result.language.value,
                         "warnings": list(result.warnings)[:8], "chunks": chunks,
                     })
-                if self.path in ("/api/voice/enable", "/api/voice/listen", "/api/voice/speak", "/api/skills/grant", "/api/skills/revoke", "/api/skills/enable", "/api/skills/disable", "/api/automations/create", "/api/automations/enable", "/api/automations/disable", "/api/automations/delete", "/api/automations/run", "/api/memory/recover", "/api/document/save", "/api/agents/mission", "/api/kiwix/download", "/api/kiwix/open"):
+                if self.path in ("/api/voice/enable", "/api/voice/listen", "/api/voice/speak", "/api/skills/grant", "/api/skills/revoke", "/api/skills/enable", "/api/skills/disable", "/api/automations/create", "/api/automations/enable", "/api/automations/disable", "/api/automations/delete", "/api/automations/run", "/api/memory/recover", "/api/document/save", "/api/agents/mission", "/api/kiwix/download", "/api/kiwix/open", "/api/kiwix/auto-acquire"):
                     if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
                         return self._json(415, {"error": "JSON requis."})
                     try:
@@ -443,6 +472,21 @@ class OrionWebConsole:
                             raise ValueError()
                     except (TypeError, ValueError, UnicodeDecodeError, json.JSONDecodeError):
                         return self._json(400, {"error": "Requête vocale invalide."})
+                    if self.path == "/api/kiwix/auto-acquire":
+                        if payload.get("confirm") is not True:
+                            return self._json(400, {"error": "Autorisation globale explicite requise."})
+                        query = payload.get("query", "")
+                        if not isinstance(query, str) or len(query) > 120:
+                            return self._json(400, {"error": "Sujet de sélection invalide."})
+                        try:
+                            result = owner.runtime.core.dispatch("knowledge.kiwix.auto_acquire", query=query)
+                            return self._json(200, result)
+                        except PermissionError as error:
+                            return self._json(403, {"error": str(error)[:240]})
+                        except (ValueError, OSError) as error:
+                            return self._json(400, {"error": str(error)[:240]})
+                        except Exception:
+                            return self._json(503, {"error": "Sélection/acquisition Kiwix indisponible."})
                     if self.path == "/api/kiwix/download":
                         if payload.get("confirm") is not True:
                             return self._json(400, {"error": "Confirmation explicite requise avant téléchargement."})
