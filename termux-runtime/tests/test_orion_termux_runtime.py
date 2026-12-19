@@ -2,6 +2,7 @@ import json
 import os
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -23,6 +24,61 @@ class FakeModel:
 
 
 class RuntimeIntegrationTests(unittest.TestCase):
+
+    def test_core_serializes_concurrent_model_generations(self):
+        class ConcurrentModel(FakeModel):
+            def __init__(self):
+                self.active = 0
+                self.maximum_active = 0
+                self.guard = threading.Lock()
+
+            def generate(self, prompt):
+                with self.guard:
+                    self.active += 1
+                    self.maximum_active = max(self.maximum_active, self.active)
+                try:
+                    time.sleep(0.04)
+                    return "Réponse locale de test."
+                finally:
+                    with self.guard:
+                        self.active -= 1
+
+        with tempfile.TemporaryDirectory() as root:
+            model = ConcurrentModel()
+            runtime = OrionTermuxRuntime(
+                root, model=model,
+                search_provider=type("P", (), {"search": lambda *_: []})(),
+            )
+            barrier = threading.Barrier(3)
+            failures = []
+
+            def generate(prompt):
+                try:
+                    barrier.wait(timeout=2)
+                    return runtime.model.generate(prompt)
+                except BaseException as exc:
+                    failures.append(exc)
+                    raise
+
+            workers = [
+                threading.Thread(target=generate, args=("premier",)),
+                threading.Thread(target=generate, args=("second",)),
+            ]
+            try:
+                for worker in workers:
+                    worker.start()
+                barrier.wait(timeout=2)
+                for worker in workers:
+                    worker.join(timeout=3)
+                    self.assertFalse(worker.is_alive())
+                self.assertEqual([], failures)
+                self.assertEqual(1, model.maximum_active)
+                status = runtime.core.status()
+                self.assertEqual("ORION CORE", status["identity"])
+                self.assertEqual(2, status["coordination"]["completed"])
+            finally:
+                runtime.close()
+
 
     def test_runtime_exception_log_is_private_structured_and_redacted(self):
         with tempfile.TemporaryDirectory() as root:
