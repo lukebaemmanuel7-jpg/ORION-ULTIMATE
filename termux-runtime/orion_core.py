@@ -123,8 +123,14 @@ class HeavyTaskCoordinator:
                         self._batch_deadline = monotonic()
                 self._condition.notify_all()
 
-    def execute(self, task_name: str, operation: Callable, *args,
-                queue_priority: int = 2, **kwargs):
+    def execute(self, task_name: str, operation: Callable, *args, **kwargs):
+        """Preserve the legacy operation-kwargs contract for existing callers."""
+        with self.run(task_name):
+            return operation(*args, **kwargs)
+
+    def execute_queued(self, task_name: str, operation: Callable, *args,
+                       queue_priority: int = 2, **kwargs):
+        """Execute with an explicit CORE admission priority."""
         with self.run(task_name, priority=queue_priority):
             return operation(*args, **kwargs)
 
@@ -177,7 +183,7 @@ class SerializedModel:
                 self._last_generation_error = type(error).__name__
             raise error
         try:
-            result = self._coordinator.execute(
+            result = self._coordinator.execute_queued(
                 "qwen.generate", generate, prompt, *args, **kwargs, queue_priority=2
             )
             if not isinstance(result, str) or not result.strip():
@@ -276,7 +282,7 @@ class OrionCore:
         """Admit one complete user request through the bounded CORE queue."""
         name, (handler, _heavy) = self._resolve_route(route_name)
         try:
-            return self.coordinator.execute(
+            return self.coordinator.execute_queued(
                 "core." + name, handler, *args, queue_priority=priority, **kwargs
             )
         except BaseException:
