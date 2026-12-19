@@ -30,10 +30,6 @@ missing=()
 if ! command -v python >/dev/null 2>&1; then missing+=(python); fi
 if ! command -v sha256sum >/dev/null 2>&1; then missing+=(coreutils); fi
 if ! python -c 'import cryptography' >/dev/null 2>&1; then missing+=(python-cryptography); fi
-if [[ "$ENABLE_KIWIX" -eq 1 ]] && ! python -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 13) else 1)" 2>/dev/null; then
-  echo "python-libzim sur Android exige Python 3.13 ou supérieur." >&2
-  exit 19
-fi
 if [[ "$ENABLE_VOICE" -eq 1 ]] && { ! command -v termux-speech-to-text >/dev/null 2>&1 || ! command -v termux-tts-speak >/dev/null 2>&1 || ! command -v termux-notification >/dev/null 2>&1; }; then missing+=(termux-api); fi
 if [[ "$ENABLE_OCR" -eq 1 ]]; then
   command -v pdftoppm >/dev/null 2>&1 || missing+=(poppler)
@@ -57,6 +53,11 @@ fi
 if ! python -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)'; then
   echo "Python 3.10 ou supérieur est requis par ORION (syntaxe/type hints modernes)." >&2
   exit 18
+fi
+
+if [[ "$ENABLE_KIWIX" -eq 1 ]] && ! python -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 13) else 1)" 2>/dev/null; then
+  echo "python-libzim sur Android exige Python 3.13 ou supérieur." >&2
+  exit 19
 fi
 
 if [[ "$INSTALL" -eq 1 ]]; then
