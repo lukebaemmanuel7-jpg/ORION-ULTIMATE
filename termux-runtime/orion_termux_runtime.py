@@ -665,6 +665,7 @@ class OrionTermuxRuntime:
             readiness_reasons.append("La mémoire portable est illisible ou nécessite une récupération.")
         runtime_state = "ready" if model_ok is True and memory_ok else "degraded"
         memory_health = "ok" if memory_ok else "degraded"
+        offline_book_coverage = self.offline_book_library.coverage()
         kiwix_library_status = self.kiwix_catalog.status()
         if self.kiwix_native.available:
             kiwix_subjects = {
