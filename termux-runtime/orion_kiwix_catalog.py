@@ -299,23 +299,34 @@ class OrionKiwixCatalog:
                 declared_size = metadata.get("size_bytes")
         if not re.fullmatch(r"[a-f0-9]{64}", expected):
             raise ValueError("Aucune empreinte SHA-256 officielle exploitable : téléchargement refusé.")
-        if declared_size is not None:
-            declared_size = int(declared_size)
-            if declared_size <= 0 or declared_size > int(max_bytes):
-                raise ValueError("La taille annoncée dépasse la limite ou est invalide.")
-            if declared_size > LARGE_DOWNLOAD_CONFIRM_BYTES and confirmed_size_bytes != declared_size and not policy_approved:
-                raise KiwixConfirmationRequired(declared_size)
-        if policy_approved:
-            budget = int(storage_budget_bytes or AUTO_KIWIX_STORAGE_BYTES)
-            if budget < 1 or budget > AUTO_KIWIX_STORAGE_BYTES:
-                raise ValueError("Le plafond automatique Kiwix ne peut pas dépasser 2 Gio.")
-            current = self._read_manifest()
-            occupied = sum(int(item.get("size_bytes", 0) or 0) for item in current["books"] if item.get("verified") is True)
-            if declared_size is None or occupied + int(declared_size) > budget:
-                raise ValueError("Taille inconnue ou plafond cumulatif de stockage Kiwix atteint.")
-            if shutil.disk_usage(self.books_dir).free < int(declared_size) + 32 * 1024 * 1024:
-                raise OSError("Espace libre insuffisant pour télécharger et vérifier cette archive.")
-            max_bytes = min(int(max_bytes), budget - occupied)
+        if declared_size is None:
+            raise ValueError("Taille exacte indisponible : acquisition refusée pour respecter le plafond de stockage.")
+        declared_size = int(declared_size)
+        if declared_size <= 0 or declared_size > int(max_bytes):
+            raise ValueError("La taille annoncée dépasse la limite ou est invalide.")
+        if declared_size > LARGE_DOWNLOAD_CONFIRM_BYTES and confirmed_size_bytes != declared_size and not policy_approved:
+            raise KiwixConfirmationRequired(declared_size)
+        budget = AUTO_KIWIX_STORAGE_BYTES
+        if policy_approved and storage_budget_bytes is not None:
+            budget = int(storage_budget_bytes)
+        if budget < 1 or budget > AUTO_KIWIX_STORAGE_BYTES:
+            raise ValueError("Le plafond cumulatif Kiwix ne peut pas dépasser 2 Gio.")
+        current = self._read_manifest()
+        occupied = sum(
+            int(item.get("size_bytes", 0) or 0)
+            for item in current["books"]
+            if item.get("verified") is True and item.get("sha256") != expected
+        )
+        already_stored = any(
+            item.get("verified") is True and item.get("sha256") == expected
+            and Path(item.get("local_path", "")).is_file()
+            for item in current["books"]
+        )
+        if occupied + declared_size > budget:
+            raise ValueError("Plafond cumulatif de stockage Kiwix de 2 Gio atteint.")
+        if not already_stored and shutil.disk_usage(self.books_dir).free < declared_size + 32 * 1024 * 1024:
+            raise OSError("Espace libre insuffisant pour télécharger et vérifier cette archive.")
+        max_bytes = min(int(max_bytes), budget - occupied)
         title = str(entry.get("title") or "Livre Kiwix")[:180]
         safe_stem = re.sub(r"[^A-Za-z0-9._-]+", "-", title).strip(".-")[:80] or "kiwix-book"
         final_path = self.books_dir / f"{safe_stem}-{expected[:12]}.zim"
