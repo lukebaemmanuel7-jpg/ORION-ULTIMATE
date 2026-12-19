@@ -1077,7 +1077,7 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 self.assertIn("sync.batch.prepare", status["routes"])
                 self.assertIn("sync.https.send_wire", status["routes"])
                 self.assertEqual("heavy", status["route_modes"]["sync.batch.prepare"])
-                self.assertEqual("light", status["route_modes"]["sync.wire.verify"])
+                self.assertEqual("heavy", status["route_modes"]["sync.wire.verify"])
                 self.assertEqual("intent.memory_recall", status["intent_routes"]["memory_recall"])
                 self.assertEqual("intent.status", status["intent_routes"]["status"])
                 denied = runtime.core.dispatch_intent("status", "état")
