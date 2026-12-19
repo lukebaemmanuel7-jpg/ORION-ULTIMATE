@@ -27,6 +27,7 @@ from orion_documents import DocumentProcessor, TranslationService, LocalModelTra
 from orion_memory_service import OrionMemoryService
 from orion_knowledge_library import OrionKnowledgeLibrary
 from orion_offline_book_library import OrionOfflineBookLibrary
+from orion_kiwix_catalog import OrionKiwixCatalog
 from orion_language_profile import FrenchCommunicationProfile
 from orion_calculator import calculate_simple
 from orion_skills import SkillCapability, builtin_skills
@@ -275,6 +276,7 @@ class OrionTermuxRuntime:
         )
         self.knowledge_library = OrionKnowledgeLibrary(self.data_root)
         self.offline_book_library = OrionOfflineBookLibrary(self.knowledge_library)
+        self.kiwix_catalog = OrionKiwixCatalog(self.knowledge_library)
         self.language_profile = self._load_communication_profile()
         self.conversation_history_enabled = bool(conversation_history_enabled)
         self.dialogue = OfflineConversationOrchestrator()
@@ -319,6 +321,8 @@ class OrionTermuxRuntime:
         self.core.register_route("memory.conversation.history", self.memory.recent_conversations, heavy=False)
         self.core.register_route("memory.remember_calculation", self.memory.remember_calculation, heavy=True)
         self.core.register_route("knowledge.archive_bytes", self.knowledge_library.import_knowledge_bytes, heavy=True)
+        self.core.register_route("knowledge.kiwix.catalogue", self.kiwix_catalog.catalogue, heavy=True)
+        self.core.register_route("knowledge.kiwix.download", self.kiwix_catalog.download, heavy=True)
         self.core.register_route("web.search", self.research.search, heavy=True)
         self.core.register_route("web.research", self._answer_web_research_impl, heavy=True)
         self.core.register_route("translation.translate", self._translate_impl, heavy=True)
@@ -691,6 +695,12 @@ class OrionTermuxRuntime:
             },
             "knowledge_library": self.knowledge_library.status(),
             "offline_book_library": self.offline_book_library.coverage(),
+            "kiwix_library": self.kiwix_catalog.status(),
+            "kiwix_catalogue": {
+                "available": True, "default_url": "https://library.kiwix.org/catalog/v2/entries",
+                "opds": True, "resumable_downloads": True, "sha256_required": True,
+                "zim_reader": "not_configured",
+            },
             "language": {
                 "primary": "fr", "communication_profile": "runtime-guidance",
                 "session_context_adaptation": True,
