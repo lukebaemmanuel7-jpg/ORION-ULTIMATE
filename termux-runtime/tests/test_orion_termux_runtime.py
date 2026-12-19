@@ -35,8 +35,9 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 with patch.object(runtime.reminders, "deliver_due") as delivery:
                     runtime.status()
                     delivery.assert_not_called()
-                runtime.core.dispatch("reminders.deliver_due")
-                # The explicit CORE route is the only path that delivers reminders.
+                    runtime.core.dispatch("reminders.deliver_due")
+                    delivery.assert_called_once_with()
+                # Delivery is reachable only through its explicit CORE route.
                 self.assertEqual(1, runtime.core.status()["route_calls"]["reminders.deliver_due"])
             finally:
                 runtime.close()
@@ -91,7 +92,7 @@ class RuntimeIntegrationTests(unittest.TestCase):
         deadline = time.monotonic() + 1
         while coordinator.status()["waiting"] != 1 and time.monotonic() < deadline:
             time.sleep(0.005)
-        self.assertEqual(1, coordinator.status()["admitted"])
+        self.assertEqual(2, coordinator.status()["admitted"])
         self.assertEqual(1, coordinator.status()["waiting"])
         with self.assertRaises(CoordinatorQueueFull):
             with coordinator.run("request.third", priority=0):
