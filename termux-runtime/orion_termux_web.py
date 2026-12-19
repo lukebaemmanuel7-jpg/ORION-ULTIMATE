@@ -442,10 +442,17 @@ class OrionWebConsole:
                             return self._json(400, {"error": "Entrée de catalogue Kiwix invalide."})
                         try:
                             result = owner.runtime.core.dispatch(
-                                "knowledge.kiwix.download", entry, user_approved=True
+                                "knowledge.kiwix.download", entry, user_approved=True,
+                                confirmed_size_bytes=payload.get("confirmed_size_bytes")
                             )
                             return self._json(200, result)
                         except PermissionError as error:
+                            if getattr(error, "size_bytes", None) is not None:
+                                return self._json(409, {
+                                    "confirmation_required": True,
+                                    "size_bytes": int(error.size_bytes),
+                                    "message": str(error)[:240],
+                                })
                             return self._json(403, {"error": str(error)[:240]})
                         except (ValueError, OSError) as error:
                             return self._json(400, {"error": str(error)[:240]})
