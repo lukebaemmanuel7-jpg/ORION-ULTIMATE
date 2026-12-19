@@ -325,6 +325,24 @@ class OrionTermuxRuntime:
             permission_check=permission_check or (lambda capability: default_skill_permission(self, capability)),
         )
         self.core.register_route("automation.run_due", self.skills.run_due_automations, heavy=True)
+
+        # Runtime supplies language/intent analysis; CORE alone resolves each
+        # analyzed intent to a registered route. SkillExecutionGate still authorizes it.
+        intent_skill_routes = {
+            "memory_recall": ("memory.search", True),
+            "web_research": ("web.search", True),
+            "document_query": ("document.read_selected", False),
+            "status": ("device.status", False),
+            "memory_write": ("memory.save_explicit", False),
+        }
+        for intent_name, (skill_id, needs_query) in intent_skill_routes.items():
+            def _intent_handler(request, _skill_id=skill_id, _needs_query=needs_query):
+                arguments = {"query": str(request)} if _needs_query else None
+                return self.skills.request(_skill_id, arguments)
+            route_name = "intent." + intent_name
+            self.core.register_route(route_name, _intent_handler, heavy=False)
+            self.core.register_intent_route(intent_name, route_name)
+
         if memory_cipher is not None and getattr(memory_cipher, "unlocked", False):
             try:
                 from orion_agents import OrionAgentSwarm
@@ -757,24 +775,11 @@ class OrionTermuxRuntime:
             self._save_turns(text, response, save_conversation)
             return response
 
-        # Natural-language routing through the existing CORE and skill gate.
-        natural_skill_routes = {
-            "memory_recall": "memory.search",
-            "web_research": "web.search",
-            "document_query": "document.read_selected",
-            "status": "device.status",
-            "memory_write": "memory.save_explicit",
-        }
-
-        skill_id = natural_skill_routes.get(analysis.intent.value)
-        if skill_id and self.skills.registry.get(skill_id) is not None:
-            skill_arguments = (
-                {"query": request}
-                if skill_id in {"memory.search", "web.search"}
-                else None
-            )
-            result = self.skills.request(skill_id, skill_arguments)
-            response = str(result.message or result.status)
+        # CORE resolves the analyzed intent to a registered route. The selected
+        # skill still passes through its persistent grant and confirmation gate.
+        routed_result = self.core.dispatch_intent(analysis.intent.value, request)
+        if routed_result is not None:
+            response = str(routed_result.message or routed_result.status)
             self.dialogue.complete(response)
             self._save_turns(text, response, save_conversation)
             return response
