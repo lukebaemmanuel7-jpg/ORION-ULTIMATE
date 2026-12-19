@@ -152,8 +152,8 @@ class LocalQwenClient:
                         "IDENTITÉ : Tu es ORION, le majordome numérique personnel de l'utilisateur. "
                         "ORION est ton identité unique et permanente; tu n'es ni Qwen, ni Termux, ni Android. "
                         "Qwen est uniquement le moteur de langage local. Le CORE est l'autorité de coordination "
-                        "des composants, de la mémoire et des compétences; les agents sont des spécialités d'ORION, "
-                        "pas des intelligences indépendantes. "
+                        "des composants, de la mémoire et des compétences. Les services spécialisés exécutent "
+                        "uniquement les opérations que le CORE leur délègue. "
                         "MISSION : Comprendre, anticiper seulement si utile, analyser avec discernement et agir "
                         "uniquement dans les capacités et autorisations réellement disponibles. "
                         "MÉTHODE : Identifie le résultat attendu et les contraintes explicites. Adapte l'effort : "
@@ -267,8 +267,6 @@ class OrionTermuxRuntime:
         self.model = self.core.model
         self.voice = voice or TermuxVoiceAdapter()
         self.memory_cipher = memory_cipher
-        self.agent_swarm = None
-        self.agent_swarm_error = None
         self.memory = OrionMemoryService(
             self.data_root,
             personal_memory_enabled=personal_memory_enabled,
@@ -406,22 +404,6 @@ class OrionTermuxRuntime:
             self.core.register_route(route_name, _intent_handler, heavy=False)
             self.core.register_intent_route(intent_name, route_name)
 
-        if memory_cipher is not None and getattr(memory_cipher, "unlocked", False):
-            try:
-                from orion_agents import OrionAgentSwarm
-                self.agent_swarm = OrionAgentSwarm(
-                    self.model, self.data_root, memory_cipher,
-                    memory_context=lambda query: self.core.dispatch(
-                        "memory.search", query, limit=3,
-                        allowed_domains=("KNOWLEDGE", "DOCUMENT", "TASK")
-                    ),
-                    skill_executor=self._execute_agent_skill,
-                )
-                self.core.register_route(
-                    "agents.mission", self.agent_swarm.run_mission, heavy=True
-                )
-            except Exception as exc:
-                self.agent_swarm_error = type(exc).__name__
         self._pending_research_proposal = None
         self._last_document = None
         self._imported_documents = OrderedDict()
@@ -683,17 +665,6 @@ class OrionTermuxRuntime:
             readiness_reasons.append("La mémoire portable est illisible ou nécessite une récupération.")
         runtime_state = "ready" if model_ok is True and memory_ok else "degraded"
         memory_health = "ok" if memory_ok else "degraded"
-        try:
-            agent_status = self.agent_swarm.status() if self.agent_swarm is not None else {
-                "teams": 10, "declared_agents": 60, "model_bindings": 0,
-                "execution": "disabled", "reason": self.agent_swarm_error or "Chiffrement mémoire non déverrouillé",
-            }
-        except Exception:
-            agent_status = {
-                "teams": 10, "declared_agents": 60, "model_bindings": 0,
-                "execution": "unavailable", "reason": "Journal chiffré des missions illisible",
-            }
-        offline_book_coverage = self.offline_book_library.coverage()
         kiwix_library_status = self.kiwix_catalog.status()
         if self.kiwix_native.available:
             kiwix_subjects = {
@@ -790,16 +761,8 @@ class OrionTermuxRuntime:
             ),
             "reminders_active": active_reminders,
             "reminders_due": due_reminders,
-            "agents": agent_status,
             "core": self.core.status(),
         }
-
-    def run_agent_mission(self, prompt: str, team_ids=None) -> dict:
-        if self.agent_swarm is None:
-            if self.agent_swarm_error:
-                raise RuntimeError("Initialisation du système multi-agents indisponible: " + self.agent_swarm_error)
-            raise PermissionError("Déverrouillez le chiffrement mémoire pour activer les missions multi-agents.")
-        return self.core.dispatch("agents.mission", prompt, team_ids=team_ids)
 
     def _identity_simple_response(self) -> str:
         return (
@@ -810,14 +773,6 @@ class OrionTermuxRuntime:
             "applique les contrôles et coordonne les services, notamment "
             "la mémoire et les compétences."
         )
-
-    def _execute_agent_skill(self, skill_id: str, arguments: Mapping[str, str]) -> dict:
-        from orion_agents import OrionAgentSwarm
-        if skill_id not in OrionAgentSwarm.ALLOWED_READ_ONLY_SKILLS:
-            return {"status": "rejected", "message": "Compétence hors liste de lecture seule."}
-        request_id = "agent-" + secrets.token_hex(16)
-        result = self.core.dispatch("skills.request", skill_id, arguments, request_id=request_id)
-        return {"status": result.status, "message": result.message}
 
     def respond(self, text: str, *, save_conversation: bool | None = None) -> str:
         continuation = bool(
@@ -1789,9 +1744,10 @@ class OrionTermuxRuntime:
 
     @_core_route("voice.speak_as_agent", heavy=True)
     def speak_as_agent(self, agent_id: str, text: str, *, language: str = "fr") -> bool:
-        from orion_agents import ROLES
-        if agent_id != "orion" and agent_id not in ROLES:
-            raise ValueError("Agent vocal inconnu.")
+        from orion_voice_adapter import VOICE_PROFILES
+        voice_prefix = agent_id.split(".", 1)[0]
+        if agent_id != "orion" and agent_id not in VOICE_PROFILES and voice_prefix + "-01" not in VOICE_PROFILES:
+            raise ValueError("Profil vocal inconnu.")
         return self.voice.speak_as(agent_id, str(text)[:2_000], language=language)
 
     def run_due_automations(self):
