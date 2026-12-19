@@ -534,54 +534,11 @@ class OrionKiwixCatalog:
         }
 
     def open_book(self, sha256: str) -> dict:
-        """Open a verified local ZIM through kiwix-serve bound to loopback only."""
-        digest = str(sha256 or "").lower()
-        if not re.fullmatch(r"[a-f0-9]{64}", digest):
-            raise ValueError("Identifiant SHA-256 Kiwix invalide.")
-        manifest = self._read_manifest()
-        record = next((item for item in manifest["books"] if item.get("sha256") == digest), None)
-        if not record or record.get("verified") is not True:
-            raise PermissionError("Cette archive n'est pas enregistrée comme vérifiée.")
-        path = Path(record.get("local_path", ""))
-        if path.is_symlink() or not path.is_file():
-            raise FileNotFoundError("Archive ZIM locale introuvable.")
-        resolved = path.resolve()
-        if self.books_dir.resolve() not in resolved.parents:
-            raise PermissionError("Archive située hors de la bibliothèque Kiwix.")
-        if self._file_sha256(resolved) != digest:
-            raise ValueError("L'archive locale ne correspond plus à son empreinte SHA-256.")
-        binary = shutil.which("kiwix-serve")
-        if not binary:
-            raise FileNotFoundError("Le lecteur local Kiwix n'est pas installé sur cet appareil.")
-        if self._reader_process is not None and self._reader_process.poll() is None:
-            if self._reader_sha256 == digest:
-                return {"url": f"http://127.0.0.1:{self._reader_port}/", "sha256": digest, "running": True}
-            self.close_reader()
-        import socket as socket_module
-        with socket_module.socket(socket_module.AF_INET, socket_module.SOCK_STREAM) as listener:
-            listener.bind(("127.0.0.1", 0))
-            port = listener.getsockname()[1]
-        process = subprocess.Popen(
-            [binary, "--address=127.0.0.1", f"--port={port}", "--blockexternal", str(resolved)],
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            close_fds=True,
+        """Deprecated compatibility stub: acquisition catalogues never launch a Kiwix server."""
+        raise RuntimeError(
+            "La lecture est désormais assurée par OrionKiwixNativeLibrary (libzim), "
+            "sans kiwix-serve."
         )
-        self._reader_process = process
-        self._reader_port = port
-        self._reader_sha256 = digest
-        url = f"http://127.0.0.1:{port}/"
-        for _ in range(40):
-            if process.poll() is not None:
-                self.close_reader()
-                raise RuntimeError("Le serveur de lecture Kiwix s'est arrêté au démarrage.")
-            try:
-                with urllib.request.urlopen(url, timeout=0.35) as response:
-                    if response.status < 500:
-                        return {"url": url, "sha256": digest, "running": True}
-            except (OSError, urllib.error.URLError):
-                time.sleep(0.1)
-        self.close_reader()
-        raise RuntimeError("Le lecteur Kiwix n'a pas répondu sur l'interface locale.")
 
     def close_reader(self) -> None:
         process = self._reader_process
@@ -598,14 +555,13 @@ class OrionKiwixCatalog:
             process.wait(timeout=2)
 
     def reader_status(self) -> dict:
-        process = self._reader_process
-        running = process is not None and process.poll() is None
         return {
-            "binary_available": shutil.which("kiwix-serve") is not None,
-            "running": running,
-            "url": f"http://127.0.0.1:{self._reader_port}/" if running else None,
-            "sha256": self._reader_sha256 if running else None,
-            "search": "Kiwix full-text search is available only for ZIM archives that contain a search index.",
+            "binary_available": False,
+            "running": False,
+            "url": None,
+            "sha256": None,
+            "requires_kiwix_server": False,
+            "reader": "native-libzim",
         }
 
     def status(self) -> dict:
