@@ -324,7 +324,11 @@ class OrionTermuxRuntime:
             handlers=handlers,
             permission_check=permission_check or (lambda capability: default_skill_permission(self, capability)),
         )
+        self.core.register_route("skills.request", self.skills.request, heavy=False)
+        self.core.register_route("skills.confirm", self.skills.confirm, heavy=False)
+        self.core.register_route("skills.continue_arguments", self.skills.continue_arguments, heavy=False)
         self.core.register_route("automation.run_due", self.skills.run_due_automations, heavy=True)
+        self.core.register_route("identity.simple", self._identity_simple_response, heavy=False)
 
         # Runtime supplies language/intent analysis; CORE alone resolves each
         # analyzed intent to a registered route. SkillExecutionGate still authorizes it.
@@ -338,7 +342,7 @@ class OrionTermuxRuntime:
         for intent_name, (skill_id, needs_query) in intent_skill_routes.items():
             def _intent_handler(request, _skill_id=skill_id, _needs_query=needs_query):
                 arguments = {"query": str(request)} if _needs_query else None
-                return self.skills.request(_skill_id, arguments)
+                return self.core.dispatch("skills.request", _skill_id, arguments)
             route_name = "intent." + intent_name
             self.core.register_route(route_name, _intent_handler, heavy=False)
             self.core.register_intent_route(intent_name, route_name)
@@ -688,24 +692,34 @@ class OrionTermuxRuntime:
             raise PermissionError("Déverrouillez le chiffrement mémoire pour activer les missions multi-agents.")
         return self.core.dispatch("agents.mission", prompt, team_ids=team_ids)
 
+    def _identity_simple_response(self) -> str:
+        return (
+            "Je suis ORION, le majordome numérique personnel de l'utilisateur. "
+            "Mon identité est distincte de mon moteur de langage : "
+            "Qwen est le moteur local qui m'aide à comprendre et formuler "
+            "les réponses. Mon CORE orchestre les composants disponibles, "
+            "applique les contrôles et coordonne les services, notamment "
+            "la mémoire et les compétences."
+        )
+
     def _execute_agent_skill(self, skill_id: str, arguments: Mapping[str, str]) -> dict:
         from orion_agents import OrionAgentSwarm
         if skill_id not in OrionAgentSwarm.ALLOWED_READ_ONLY_SKILLS:
             return {"status": "rejected", "message": "Compétence hors liste de lecture seule."}
         request_id = "agent-" + secrets.token_hex(16)
-        result = self.skills.request(skill_id, arguments, request_id=request_id)
+        result = self.core.dispatch("skills.request", skill_id, arguments, request_id=request_id)
         return {"status": result.status, "message": result.message}
 
     def respond(self, text: str, *, save_conversation: bool | None = None) -> str:
         # Continue an explicitly started skill dialogue before general intent analysis.
         if self.skills.arguments.has_pending:
-            result = self.skills.continue_arguments(text)
+            result = self.core.dispatch("skills.continue_arguments", text)
             response = str(result.message or result.status)
             self.dialogue.complete(response)
             self._save_turns(text, response, save_conversation)
             return response
         if self.skills.gate.has_pending_confirmation:
-            result = self.skills.confirm(text)
+            result = self.core.dispatch("skills.confirm", text)
             response = str(result.message or result.status)
             self.dialogue.complete(response)
             self._save_turns(text, response, save_conversation)
@@ -727,7 +741,7 @@ class OrionTermuxRuntime:
         # Dispatch only exact registered triggers; all other language remains chat.
         matches = self.skills.registry.match(text)
         if len(matches) == 1:
-            result = self.skills.request(matches[0].skill_id)
+            result = self.core.dispatch("skills.request", matches[0].skill_id)
             response = str(result.message or result.status)
             self.dialogue.complete(response)
             self._save_turns(text, response, save_conversation)
@@ -793,14 +807,7 @@ class OrionTermuxRuntime:
             analysis.intent.value == "identity"
             and not any(marker in analysis.normalized for marker in identity_details)
         ):
-            response = (
-                "Je suis ORION, le majordome numérique personnel de l'utilisateur. "
-                "Mon identité est distincte de mon moteur de langage : "
-                "Qwen est le moteur local qui m'aide à comprendre et formuler "
-                "les réponses. Mon CORE orchestre les composants disponibles, "
-                "applique les contrôles et coordonne les services, notamment "
-                "la mémoire et les compétences."
-            )
+            response = self.core.dispatch("identity.simple")
             self.dialogue.complete(response)
             self._save_turns(text, response, save_conversation)
             return response
