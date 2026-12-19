@@ -1059,6 +1059,8 @@ class RuntimeIntegrationTests(unittest.TestCase):
             try:
                 status = runtime.core.status()
                 self.assertEqual("centralized-registered-router-v1", status["orchestration"])
+                self.assertEqual("light", status["route_modes"]["calculation.evaluate"])
+                self.assertEqual("heavy", status["route_modes"]["web.research"])
                 self.assertIn("calculation.evaluate", status["routes"])
                 self.assertIn("memory.search", status["routes"])
                 self.assertIn("web.research", status["routes"])
