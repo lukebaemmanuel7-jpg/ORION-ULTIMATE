@@ -284,6 +284,11 @@ class OrionTermuxRuntime:
         # CORE owns the route table. Services retain domain validation,
         # authorization, consent and persistence responsibilities.
         self.core.register_route("calculation.evaluate", calculate_simple, heavy=False)
+        self.core.register_route("conversation.prepare", self.dialogue.prepare, heavy=False)
+        self.core.register_route("conversation.complete", self.dialogue.complete, heavy=False)
+        self.core.register_route("conversation.context", self.dialogue.context, heavy=False)
+        self.core.register_route("language.reasoning_budget", reasoning_budget, heavy=False)
+        self.core.register_route("language.prompt.build", build_prompt, heavy=False)
         self.core.register_route("memory.search", self.memory.search_context, heavy=False)
         self.core.register_route("memory.integrity", self.memory.integrity_report, heavy=False)
         self.core.register_route("memory.recover", self.memory.recover_corrupt_records, heavy=True)
@@ -745,25 +750,25 @@ class OrionTermuxRuntime:
         if self.skills.arguments.has_pending:
             result = self.core.dispatch("skills.continue_arguments", text)
             response = str(result.message or result.status)
-            self.dialogue.complete(response)
+            self.core.dispatch("conversation.complete", response)
             self._save_turns(text, response, save_conversation)
             return response
         if self.skills.gate.has_pending_confirmation:
             result = self.core.dispatch("skills.confirm", text)
             response = str(result.message or result.status)
-            self.dialogue.complete(response)
+            self.core.dispatch("conversation.complete", response)
             self._save_turns(text, response, save_conversation)
             return response
         if self._pending_research_proposal is not None:
             consent = str(text).strip().casefold().strip(" .!?;,:")
             if consent in {"oui", "oui enregistre", "enregistre", "enregistre-les", "vas-y", "d'accord", "yes"}:
                 response = self.resolve_pending_research_consent(True)
-                self.dialogue.complete(response)
+                self.core.dispatch("conversation.complete", response)
                 self._save_turns(text, response, save_conversation)
                 return response
             if consent in {"non", "non merci", "pas maintenant", "ne pas enregistrer", "no"}:
                 response = self.resolve_pending_research_consent(False)
-                self.dialogue.complete(response)
+                self.core.dispatch("conversation.complete", response)
                 self._save_turns(text, response, save_conversation)
                 return response
             # A different request cancels the old proposal; consent is never inferred.
@@ -773,10 +778,10 @@ class OrionTermuxRuntime:
         if len(matches) == 1:
             result = self.core.dispatch("skills.request", matches[0].skill_id)
             response = str(result.message or result.status)
-            self.dialogue.complete(response)
+            self.core.dispatch("conversation.complete", response)
             self._save_turns(text, response, save_conversation)
             return response
-        prepared = self.dialogue.prepare(text)
+        prepared = self.core.dispatch("conversation.prepare", text)
         if prepared.response is not None:
             response = str(prepared.response)
             self._save_turns(text, response, save_conversation)
@@ -787,7 +792,7 @@ class OrionTermuxRuntime:
             return response
         request = prepared.resolved_request or text
         analysis = prepared.analysis
-        budget = reasoning_budget(analysis)
+        budget = self.core.dispatch("language.reasoning_budget", analysis)
 
         # Simple arithmetic is deterministic and local; do not spend network or Qwen.
         calculation = self.core.dispatch("calculation.evaluate", request)
@@ -815,7 +820,7 @@ class OrionTermuxRuntime:
                 )
             except Exception:
                 pass
-            self.dialogue.complete(response)
+            self.core.dispatch("conversation.complete", response)
             self._save_turns(text, response, save_conversation)
             return response
 
@@ -824,7 +829,7 @@ class OrionTermuxRuntime:
         routed_result = self.core.dispatch_intent(analysis.intent.value, request)
         if routed_result is not None:
             response = str(routed_result.message or routed_result.status)
-            self.dialogue.complete(response)
+            self.core.dispatch("conversation.complete", response)
             self._save_turns(text, response, save_conversation)
             return response
 
@@ -838,7 +843,7 @@ class OrionTermuxRuntime:
             and not any(marker in analysis.normalized for marker in identity_details)
         ):
             response = self.core.dispatch("identity.simple")
-            self.dialogue.complete(response)
+            self.core.dispatch("conversation.complete", response)
             self._save_turns(text, response, save_conversation)
             return response
 
@@ -850,7 +855,7 @@ class OrionTermuxRuntime:
             except Exception as exc:
                 _log_runtime_exception(exc, phase="web_research")
                 response = "La recherche Web n'a pas pu être menée à bien. Aucune réponse non vérifiée ne sera présentée."
-            self.dialogue.complete(response)
+            self.core.dispatch("conversation.complete", response)
             self._save_turns(text, response, save_conversation)
             return response
 
@@ -935,7 +940,7 @@ class OrionTermuxRuntime:
 
         architecture_context = "\n".join(architecture_facts)
 
-        prompt = build_prompt(
+        prompt = self.core.dispatch("language.prompt.build", 
             "Tu es O.R.I.O.N., le majordome numérique personnel. "
             "Qwen est ton moteur de langage local, pas ton identité. "
             "Le CORE orchestre les composants disponibles. "
@@ -947,7 +952,7 @@ class OrionTermuxRuntime:
             + self.language_profile.for_request(request) + " "
             + budget["system_instruction"],
             analysis,
-            context=self.dialogue.context(
+            context=self.core.dispatch("conversation.context", 
                 budget["conversation_chars"],
                 exclude_current_user=True,
             ),
@@ -985,7 +990,7 @@ class OrionTermuxRuntime:
             except Exception:
                 pass
         response = (str(local_answer).strip()[:8_000] or "Je n'ai pas obtenu de réponse exploitable.") + memory_warning
-        self.dialogue.complete(response)
+        self.core.dispatch("conversation.complete", response)
         self._save_turns(text, response, save_conversation)
         return response
 
@@ -1752,7 +1757,7 @@ class OrionTermuxRuntime:
             consent_expires_at=consent_expires_at, now=now, batch_index=batch_index,
         )
 
-    @_core_route("sync.batch.reconstruct", heavy=False)
+    @_core_route("sync.batch.reconstruct", heavy=True)
     def reconstruct_sync_payload(self, entry_id: str) -> bytes:
         """Return a queued batch only if current source records still match its digest."""
         if self._sync_store is None:
@@ -1778,7 +1783,7 @@ class OrionTermuxRuntime:
             session_id=session_id, sequence=sequence, signer=signer,
         )
 
-    @_core_route("sync.wire.verify", heavy=False)
+    @_core_route("sync.wire.verify", heavy=True)
     def verify_sync_wire_message(
         self, raw: bytes, *, expected_sender, local_device_id: str,
         verifier, replay_guard,
