@@ -121,10 +121,10 @@ async function searchKiwix(){
      if(!response.ok)throw Error(result.error||result.message||'Téléchargement refusé');
      $('kiwix-status').textContent='Archive vérifiée et enregistrée : '+result.title+' · '+result.size_bytes+' octets · SHA-256 '+result.sha256;
      button.textContent='ENREGISTRÉ · VÉRIFIÉ';
-     row.append(createKiwixOpenButton(result.sha256));
+     if(localStatus.reader&&localStatus.reader.binary_available)row.append(createKiwixOpenButton(result.sha256));else $('kiwix-status').textContent+=' Lecteur local non disponible : kiwix-serve absent.';
     }catch(error){$('kiwix-status').textContent='Acquisition non terminée : '+String(error.message||'erreur');button.disabled=false}
    });
-   row.append(title,meta,description,button);if(localBook)row.append(createKiwixOpenButton(localBook.sha256));root.append(row);
+   row.append(title,meta,description,button);if(localBook){if(localStatus.reader&&localStatus.reader.binary_available)row.append(createKiwixOpenButton(localBook.sha256));else{const note=document.createElement('div');note.className='docstatus';note.textContent='Archive conservée. Lecteur local kiwix-serve non disponible.';row.append(note)}}root.append(row);
   }
   if(!kiwixEntries.length)root.textContent='Aucun résultat dans cette page du catalogue.';
  }catch(error){$('kiwix-status').textContent='Catalogue Kiwix indisponible : '+String(error.message||'erreur')}
