@@ -319,7 +319,9 @@ class OrionKiwixCatalog:
         )
         already_stored = any(
             item.get("verified") is True and item.get("sha256") == expected
+            and not Path(item.get("local_path", "")).is_symlink()
             and Path(item.get("local_path", "")).is_file()
+            and self.books_dir.resolve() in Path(item.get("local_path", "")).resolve().parents
             for item in current["books"]
         )
         if occupied + declared_size > budget:
