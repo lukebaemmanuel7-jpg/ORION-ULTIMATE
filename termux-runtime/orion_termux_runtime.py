@@ -28,6 +28,7 @@ from orion_memory_service import OrionMemoryService
 from orion_knowledge_library import OrionKnowledgeLibrary
 from orion_offline_book_library import OrionOfflineBookLibrary
 from orion_kiwix_catalog import OrionKiwixCatalog, UnavailableKiwixCatalog
+from orion_kiwix_native import OrionKiwixNativeLibrary
 from orion_language_profile import FrenchCommunicationProfile
 from orion_calculator import calculate_simple
 from orion_skills import SkillCapability, builtin_skills
@@ -281,6 +282,7 @@ class OrionTermuxRuntime:
         except Exception as exc:
             # Optional Kiwix storage must never prevent the existing runtime from starting.
             self.kiwix_catalog = UnavailableKiwixCatalog(type(exc).__name__)
+        self.kiwix_native = OrionKiwixNativeLibrary(self.kiwix_catalog)
         self.language_profile = self._load_communication_profile()
         self.conversation_history_enabled = bool(conversation_history_enabled)
         self.dialogue = OfflineConversationOrchestrator()
@@ -327,7 +329,14 @@ class OrionTermuxRuntime:
         self.core.register_route("knowledge.archive_bytes", self.knowledge_library.import_knowledge_bytes, heavy=True)
         self.core.register_route("knowledge.kiwix.catalogue", self.kiwix_catalog.catalogue, heavy=True)
         self.core.register_route("knowledge.kiwix.download", self.kiwix_catalog.download, heavy=True)
-        self.core.register_route("knowledge.kiwix.open", self.kiwix_catalog.open_book, heavy=True)
+        self.core.register_route("knowledge.kiwix.open", self.kiwix_native.open_book, heavy=True)
+        self.core.register_route("knowledge.kiwix.search", self.kiwix_native.search, heavy=True)
+        self.core.register_route("knowledge.kiwix.article", self.kiwix_native.read_article, heavy=True)
+        self.core.register_route(
+            "knowledge.kiwix.auto_acquire",
+            lambda **kwargs: self.kiwix_catalog.auto_acquire(self.offline_book_library.coverage(), **kwargs),
+            heavy=True,
+        )
         self.core.register_route("web.search", self.research.search, heavy=True)
         self.core.register_route("web.research", self._answer_web_research_impl, heavy=True)
         self.core.register_route("translation.translate", self._translate_impl, heavy=True)
@@ -702,9 +711,12 @@ class OrionTermuxRuntime:
             "offline_book_library": self.offline_book_library.coverage(),
             "kiwix_library": self.kiwix_catalog.status(),
             "kiwix_catalogue": {
-                "available": self.kiwix_catalog.status().get("available", False), "default_url": "https://library.kiwix.org/catalog/v2/entries?count=50",
+                "available": self.kiwix_catalog.status().get("available", False),
+                "default_url": "https://library.kiwix.org/catalog/v2/entries?count=50",
                 "opds": True, "resumable_downloads": True, "sha256_required": True,
-                "zim_reader": self.kiwix_catalog.reader_status(),
+                "zim_reader": self.kiwix_native.status(),
+                "automatic_selection": True, "automatic_storage_budget_bytes": 2 * 1024 * 1024 * 1024,
+                "requires_kiwix_server": False,
             },
             "language": {
                 "primary": "fr", "communication_profile": "runtime-guidance",
