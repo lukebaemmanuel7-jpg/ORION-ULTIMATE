@@ -31,9 +31,9 @@ write_managed() {
   fi
   local tmp
   tmp="$(mktemp "$(dirname "$target")/.orion-widget.XXXXXX")"
-  printf '%s\n' "$body" > "$tmp"
+  if ! printf '%s\n' "$body" > "$tmp"; then rm -f -- "$tmp"; return 1; fi
   chmod 700 "$tmp"
-  mv -f "$tmp" "$target"
+  if ! mv -f -- "$tmp" "$target"; then rm -f -- "$tmp"; return 1; fi
 }
 write_managed "$SHORTCUTS/ORION.sh" "$(cat <<'EOF'
 #!/data/data/com.termux/files/usr/bin/bash
@@ -47,8 +47,14 @@ write_managed "$TASKS/ORION-status.sh" "$(cat <<'EOF'
 # ORION-WIDGET-MANAGED v1
 set -euo pipefail
 mkdir -p "$HOME/.orion"
-"$HOME/.orion/bin/orion" status > "$HOME/.orion/widget-status.json" 2>&1 || true
-if command -v termux-toast >/dev/null 2>&1; then termux-toast "ORION : état enregistré"; fi
+STATUS_FILE="$HOME/.orion/widget-status.json"
+if "$HOME/.orion/bin/orion" status > "$STATUS_FILE" 2>&1; then
+  if command -v termux-toast >/dev/null 2>&1; then termux-toast "ORION : état enregistré"; fi
+else
+  result=$?
+  if command -v termux-toast >/dev/null 2>&1; then termux-toast "ORION : échec du contrôle d'état ($result)"; fi
+  exit "$result"
+fi
 EOF
 )" "ORION-WIDGET-MANAGED v1"
 write_managed "$TASKS/ORION-stop.sh" "$(cat <<'EOF'
