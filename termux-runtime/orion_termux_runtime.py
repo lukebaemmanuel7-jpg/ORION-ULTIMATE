@@ -21,6 +21,7 @@ from typing import Callable, Mapping
 from orion_conversation import (
     Decision, OfflineConversationOrchestrator, build_prompt, reasoning_budget,
 )
+from orion_core import OrionCore
 from orion_documents import DocumentProcessor, TranslationService, LocalModelTranslationProvider, detect_language, DocumentLanguage
 from orion_memory_service import OrionMemoryService
 from orion_knowledge_library import OrionKnowledgeLibrary
@@ -229,7 +230,10 @@ class OrionTermuxRuntime:
         self.data_root.mkdir(parents=True, exist_ok=True, mode=0o700)
         if self.data_root.is_symlink() or not self.data_root.is_dir():
             raise ValueError("Le dossier data/ doit être un répertoire local sûr.")
-        self.model = model or LocalQwenClient()
+        raw_model = model if model is not None else LocalQwenClient()
+        self.core = OrionCore(raw_model)
+        # All consumers receive the same CORE-serialized model adapter.
+        self.model = self.core.model
         self.voice = voice or TermuxVoiceAdapter()
         self.memory_cipher = memory_cipher
         self.agent_swarm = None
