@@ -33,6 +33,13 @@ MAX_KIWIX_BYTES = 8 * 1024 * 1024 * 1024
 LARGE_DOWNLOAD_CONFIRM_BYTES = 256 * 1024 * 1024
 AUTO_KIWIX_STORAGE_BYTES = 2 * 1024 * 1024 * 1024
 AUTO_KIWIX_MAX_ITEMS = 6
+RESTRICTED_KIWIX_TERMS = (
+    "firearm", "firearms", "weapon", "weapons", "explosive", "explosives",
+    "bomb-making", "gunpowder", "poison", "toxin", "drug synthesis",
+    "narcotic", "pornography", "adult explicit", "self-harm",
+    "arme à feu", "armes à feu", "explosif", "explosifs", "poison",
+    "synthèse de drogues", "pornographie", "automutilation",
+)
 DEFAULT_CATALOG_URL = "https://library.kiwix.org/catalog/v2/entries?count=50"
 KIWIX_HOSTS = ("library.kiwix.org", "download.kiwix.org")
 
@@ -189,6 +196,8 @@ class OrionKiwixCatalog:
                 "catalogue_url": feed_url,
             }
             searchable = " ".join((title, author, language, summary)).casefold()
+            if any(term in searchable for term in RESTRICTED_KIWIX_TERMS):
+                continue
             if not needle or needle in searchable:
                 entries.append(item)
             if len(entries) >= int(limit):
@@ -280,6 +289,11 @@ class OrionKiwixCatalog:
             raise PermissionError("Une autorisation explicite ou une politique d'acquisition préapprouvée est requise.")
         if not isinstance(entry, dict):
             raise ValueError("Entrée Kiwix invalide.")
+        restricted_text = " ".join(
+            str(entry.get(key) or "") for key in ("title", "description", "author")
+        ).casefold()
+        if any(term in restricted_text for term in RESTRICTED_KIWIX_TERMS):
+            raise PermissionError("Cette ressource est exclue par la politique de sécurité de la bibliothèque ORION.")
         url = str(entry.get("download_url", ""))
         self._validate_url(url)
         expected = str(entry.get("sha256") or "").lower()
