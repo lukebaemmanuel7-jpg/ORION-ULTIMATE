@@ -948,6 +948,9 @@ class OrionTermuxRuntime:
         return response
 
     def _save_turns(self, user_text: str, assistant_text: str, requested: bool | None) -> None:
+        enabled = self.conversation_history_enabled if requested is None else bool(requested)
+        if not enabled:
+            return
         return self.core.dispatch(
             "memory.conversation.save", user_text, assistant_text, requested
         )
@@ -1298,7 +1301,9 @@ class OrionTermuxRuntime:
         return True
 
     def save_private_fact(self, fact: str, *, explicitly_approved: bool) -> bool:
-        return self.core.dispatch("memory.save_private_fact", fact, explicitly_approved=explicitly_approved)
+        if not explicitly_approved:
+            return False
+        return self.core.dispatch("memory.save_private_fact", fact, explicitly_approved=True)
 
     def _save_private_fact_impl(self, fact: str, *, explicitly_approved: bool) -> bool:
         if not explicitly_approved:
@@ -1324,7 +1329,9 @@ class OrionTermuxRuntime:
         )
 
     def save_communication_preferences(self, preferences, *, explicitly_approved: bool) -> bool:
-        return self.core.dispatch("memory.save_profile", preferences, explicitly_approved=explicitly_approved)
+        if not explicitly_approved:
+            return False
+        return self.core.dispatch("memory.save_profile", preferences, explicitly_approved=True)
 
     def _save_communication_preferences_impl(self, preferences, *, explicitly_approved: bool) -> bool:
         """Persist only abstract communication preferences, encrypted and explicitly approved."""
@@ -1354,9 +1361,11 @@ class OrionTermuxRuntime:
                             source: str = "orion://user-approved-conversation",
                             category: str = "documents",
                             explicitly_approved: bool = False) -> bool:
+        if not explicitly_approved:
+            return False
         return self.core.dispatch(
             "memory.save_knowledge_note", title, content, source=source,
-            category=category, explicitly_approved=explicitly_approved
+            category=category, explicitly_approved=True
         )
 
     def _save_knowledge_note_impl(self, title: str, content: str, *,
