@@ -14,7 +14,7 @@ class OrionCoreActivityEventsTest {
                 override fun generate(request: OrionModelRequest) =
                     OrionModelResult("Réponse vérifiable.", "activity-test")
             },
-            onActivityEvent = events::add
+            onActivityEvent = { event -> events.add(event) }
         )
 
         val reply = core.respond("Explique brièvement ce sujet.", emptyList())
