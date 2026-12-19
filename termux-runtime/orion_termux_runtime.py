@@ -323,6 +323,7 @@ class OrionTermuxRuntime:
         self.core.register_route("knowledge.archive_bytes", self.knowledge_library.import_knowledge_bytes, heavy=True)
         self.core.register_route("knowledge.kiwix.catalogue", self.kiwix_catalog.catalogue, heavy=True)
         self.core.register_route("knowledge.kiwix.download", self.kiwix_catalog.download, heavy=True)
+        self.core.register_route("knowledge.kiwix.open", self.kiwix_catalog.open_book, heavy=True)
         self.core.register_route("web.search", self.research.search, heavy=True)
         self.core.register_route("web.research", self._answer_web_research_impl, heavy=True)
         self.core.register_route("translation.translate", self._translate_impl, heavy=True)
@@ -699,7 +700,7 @@ class OrionTermuxRuntime:
             "kiwix_catalogue": {
                 "available": True, "default_url": "https://library.kiwix.org/catalog/v2/entries",
                 "opds": True, "resumable_downloads": True, "sha256_required": True,
-                "zim_reader": "not_configured",
+                "zim_reader": self.kiwix_catalog.reader_status(),
             },
             "language": {
                 "primary": "fr", "communication_profile": "runtime-guidance",
@@ -2147,7 +2148,10 @@ class OrionTermuxRuntime:
         try:
             self.lock_sync_journal()
         finally:
-            self.skills.cancel()
+            try:
+                self.kiwix_catalog.close_reader()
+            finally:
+                self.skills.cancel()
 
     @_core_route("sync.https.server.create", heavy=True)
     def create_sync_https_server(
