@@ -391,7 +391,6 @@ class OrionTermuxRuntime:
         self._federation_authority_manifest_version = None
         self._federation_authority_manifest_sha256 = None
 
-    @_core_route("federation.revocation.configure", heavy=True)
         # Register decorated service operations only after every dependency and
         # security store has been initialized. Each public method dispatches
         # through its corresponding bound implementation.
@@ -404,6 +403,7 @@ class OrionTermuxRuntime:
                 route_name, handler.__get__(self, type(self)), heavy=heavy
             )
 
+    @_core_route("federation.revocation.configure", heavy=True)
     def configure_federation_revocation_handler(
         self, *, registry, verify_issuer_authority, verify_signature,
         authenticate_request, ack_signer, ack_signer_device, now_seconds=None,
