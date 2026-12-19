@@ -220,7 +220,17 @@ class OrionWebConsoleTests(unittest.TestCase):
                 first = socket.create_connection(("127.0.0.1", console.port), timeout=3)
                 first.sendall(b"GET /")
                 slots = console._server.request_slots
-                self.assertFalse(slots.acquire(blocking=False))
+                # TCP connect/send may complete before the accept loop has
+                # dispatched the first handler. Wait boundedly for its slot.
+                deadline = time.monotonic() + 2.0
+                occupied = False
+                while time.monotonic() < deadline:
+                    if not slots.acquire(blocking=False):
+                        occupied = True
+                        break
+                    slots.release()
+                    time.sleep(0.005)
+                self.assertTrue(occupied, "Le premier handler n'a pas réservé son slot.")
                 with socket.create_connection(("127.0.0.1", console.port), timeout=3) as second:
                     second.sendall(
                         f"GET /health HTTP/1.1\r\nHost: 127.0.0.1:{console.port}\r\n\r\n".encode()
