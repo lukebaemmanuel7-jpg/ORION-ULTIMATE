@@ -15,6 +15,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.RecognitionListener
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.view.Gravity
 import android.view.View
 import android.widget.*
@@ -98,6 +99,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var scroll: ScrollView
     private lateinit var input: EditText
     private lateinit var voiceStatus: TextView
+    private lateinit var activityStatusView: TextView
 
     private val history = mutableListOf<String>()
     private var activeConversationId: String = AndroidEncryptedOrionDataRepository.DEFAULT_CONVERSATION_ID
@@ -322,7 +324,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 capabilityPermissionChecker.isGranted(OrionCapabilityPermission.NETWORK)
             },
             agentOrchestrator = agentRuntime.orchestrator,
-            onAgentTaskQueued = { OrionAgentWorkScheduler.schedule(applicationContext) }
+            onAgentTaskQueued = { OrionAgentWorkScheduler.schedule(applicationContext) },
+            onActivityEvent = { event ->
+                updateActivityStatus(event.symbol, event.label, event.detail)
+            }
         )
 
         theme = securePrefs.getString("interface", "JARVIS") ?: "JARVIS"
@@ -485,6 +490,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             LinearLayout.LayoutParams(-1, 1)
         )
 
+        activityStatusView = TextView(this).apply {
+            text = "⏳  EN ATTENTE  ·  ORION est prêt à recevoir une demande."
+            textSize = 12f
+            setTextColor(accent)
+            setPadding(dp(14f), dp(9f), dp(14f), dp(9f))
+            setBackgroundColor(panel)
+            contentDescription = "État de l'activité ORION"
+            maxLines = 2
+        }
+        root.addView(activityStatusView, LinearLayout.LayoutParams(-1, -2))
+
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(16, 16, 16, 16)
@@ -496,6 +512,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
 
         setContentView(root)
+    }
+
+    private fun updateActivityStatus(symbol: String, label: String, detail: String) {
+        runOnUiThread {
+            if (!::activityStatusView.isInitialized || isFinishing || isDestroyed) return@runOnUiThread
+            activityStatusView.text = "$symbol  ${label.uppercase(Locale.FRANCE)}  ·  $detail"
+            activityStatusView.contentDescription = "Activité ORION : $label. $detail"
+            activityStatusView.setTextColor(
+                if (symbol == "⚠️" || symbol == "✕") Color.rgb(255, 190, 90) else accent
+            )
+        }
     }
 
     private fun makeButton(label: String): Button {
@@ -1084,6 +1111,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun processMessage(message: String, speakResponse: Boolean = false) {
         val trimmed = message.trim()
         if (trimmed.isEmpty()) return
+        updateActivityStatus("🧠", "Réflexion", "Analyse de votre demande.")
 
         history.add("MOI: $trimmed")
         addMessageView("MOI: $trimmed")
@@ -1117,6 +1145,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         if (explicitMemoryText != null) {
+            updateActivityStatus("💾", "Mémoire", "Enregistrement explicite demandé par l'utilisateur.")
             val structuredResult = runCatching {
                 structuredMemoryRepository.remember(
                     subject = "Utilisateur",
@@ -1193,6 +1222,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         speakResponse: Boolean = false
     ) {
         (pendingView?.parent as? android.view.ViewGroup)?.removeView(pendingView)
+        updateActivityStatus("✓", "Terminé", "Réponse ORION finalisée.")
         val speakerName = OrionAgentPersonaCatalog.find(speakerAgentId)?.displayName ?: "ORION"
         val response = "$speakerName: $answer"
         val targetHistory = if (conversationId == activeConversationId) history else
@@ -1420,6 +1450,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
                     override fun onReadyForSpeech(params: Bundle?) {
                         updateVoiceStatus("ÉCOUTE EN COURS")
+                        updateActivityStatus("🎙️", "Écoute", "Reconnaissance vocale sur l'appareil en cours.")
                     }
 
                     override fun onBeginningOfSpeech() {}
@@ -1430,9 +1461,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
                     override fun onEndOfSpeech() {
                         updateVoiceStatus("ANALYSE")
+                        updateActivityStatus("🧠", "Analyse vocale", "Traitement de la transcription reçue.")
                     }
 
                     override fun onError(error: Int) {
+                        updateActivityStatus("⚠️", "Voix", "La reconnaissance vocale a signalé une erreur.")
                         val status = when (error) {
                             SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
                             SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
@@ -1532,6 +1565,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun speak(message: String, speakerAgentId: String = "orion") {
 
+        updateActivityStatus("🔊", "Parole", "Préparation de la lecture vocale de la réponse.")
         if (tts?.isSpeaking == true) {
             tts?.stop()
         }
@@ -1553,6 +1587,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             voicePersonaRouter = tts?.let(::OrionAndroidVoicePersonaRouter)
             voicePersonaRouter?.setLanguage(currentVoiceLanguage())
             voicePersonaRouter?.apply("orion")
+            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {
+                    if (utteranceId == "ORION_SPEECH") {
+                        updateActivityStatus("🔊", "Parole", "ORION prononce sa réponse.")
+                    }
+                }
+
+                override fun onDone(utteranceId: String?) {
+                    if (utteranceId == "ORION_SPEECH") {
+                        updateActivityStatus("✓", "Parole terminée", "Lecture vocale achevée.")
+                    }
+                }
+
+                @Deprecated("Deprecated by Android")
+                override fun onError(utteranceId: String?) {
+                    if (utteranceId == "ORION_SPEECH") {
+                        updateActivityStatus("⚠️", "Synthèse vocale", "La lecture vocale n'a pas abouti.")
+                    }
+                }
+
+                override fun onError(utteranceId: String?, errorCode: Int) {
+                    onError(utteranceId)
+                }
+            })
         }
     }
 
