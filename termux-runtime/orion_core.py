@@ -127,7 +127,9 @@ class HeavyTaskCoordinator:
                 key=lambda item: (item["priority"], item["sequence"]),
             )
             return {
-                "execution": "single-request-two-slot-priority",
+                "execution": "single-heavy-task",
+                "request_execution": "single-at-a-time",
+                "queue_policy": "priority-two-slot",
                 "queue_capacity": 2,
                 "admitted": (1 if self._owner_thread is not None else 0) + len(self._queue),
                 "active": self._owner_thread is not None,
