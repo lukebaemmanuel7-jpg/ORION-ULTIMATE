@@ -139,7 +139,7 @@ class OrionCore(
 
     /** All optional tools are invoked through this CORE-owned permission gate. */
     fun executeCapability(request: OrionCapabilityRequest): OrionCapabilityResult {
-        publishActivity("⚙️", "Traitement", "Contrôle et exécution de la capacité « ${request.capabilityId} » via CORE.")
+        publishActivity("⚙️", "Traitement", "Contrôle et exécution de la capacité « ${request.capabilityId.take(64)} » via CORE.")
         val result = capabilityRegistry.execute(request)
         if (result.status == OrionCapabilityStatus.SUCCESS) {
             publishActivity("✓", "Terminé", "La capacité « ${request.capabilityId} » a confirmé sa réussite.")
@@ -308,6 +308,11 @@ class OrionCore(
             checkpointListener = missionJournal?.let { ::persistMissionCheckpoint }
         ).also { execution ->
             if (!execution.success) recordKnowledgeGapSignals(execution)
+            publishActivity(
+                if (execution.success) "✓" else "⚠️",
+                if (execution.success) "Mission terminée" else "Mission incomplète",
+                "Le CORE a reçu le résultat du plan de traitement."
+            )
         }
     }
 
