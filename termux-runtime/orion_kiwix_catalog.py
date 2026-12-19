@@ -30,8 +30,15 @@ DC = "{http://purl.org/dc/terms/}"
 OPDS_ACQUISITION = "http://opds-spec.org/acquisition"
 MAX_FEED_BYTES = 8 * 1024 * 1024
 MAX_KIWIX_BYTES = 8 * 1024 * 1024 * 1024
+LARGE_DOWNLOAD_CONFIRM_BYTES = 256 * 1024 * 1024
 DEFAULT_CATALOG_URL = "https://library.kiwix.org/catalog/v2/entries"
 KIWIX_HOSTS = ("library.kiwix.org", "download.kiwix.org")
+
+
+class KiwixConfirmationRequired(PermissionError):
+    def __init__(self, size_bytes: int):
+        self.size_bytes = int(size_bytes)
+        super().__init__(f"Confirmation supplémentaire requise pour une archive de {self.size_bytes} octets.")
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -97,7 +104,7 @@ class OrionKiwixCatalog:
         raw = link.get("length") or ""
         if not raw:
             for node in entry.iter():
-                if node.tag.rsplit("}", 1)[-1].casefold() in {"extent", "size", "filesize"}:
+                if node.tag.rsplit("}", 1)[-1].casefold() in {"extent", "size", "filesize", "zimsize"}:
                     raw = (node.text or "").strip()
                     if raw:
                         break
@@ -108,8 +115,11 @@ class OrionKiwixCatalog:
     def _sha256(entry, link) -> str | None:
         candidates = [link.get("hash", ""), link.get("checksum", "")]
         for node in entry.iter():
-            if node.tag.rsplit("}", 1)[-1].casefold() in {"hash", "checksum", "sha256"}:
-                candidates.append((node.text or "").strip())
+            local = node.tag.rsplit("}", 1)[-1].casefold()
+            if local in {"hash", "checksum", "sha256", "zimdigest"}:
+                kind = str(node.get("type", "")).casefold().replace("-", "")
+                if not kind or kind == "sha256":
+                    candidates.append((node.text or "").strip())
         for candidate in candidates:
             match = re.search(r"(?:sha-?256[:=])?([a-fA-F0-9]{64})", candidate)
             if match:
@@ -143,7 +153,8 @@ class OrionKiwixCatalog:
                 href = link.get("href", "").strip()
                 rel = link.get("rel", "").casefold()
                 media = link.get("type", "").casefold()
-                if not href or not ("acquisition" in rel or "zim" in media or href.casefold().endswith(".zim")):
+                is_zim = media in {"application/x-zim", "application/vnd.kiwix.zim"} or href.casefold().endswith(".zim")
+                if not href or not is_zim:
                     continue
                 absolute = urljoin(feed_url, href)
                 try:
@@ -213,7 +224,48 @@ class OrionKiwixCatalog:
                 digest.update(chunk)
         return digest.hexdigest()
 
+    def _fetch_checksum_metadata(self, url: str, *, timeout: int) -> dict:
+        """Read official Kiwix SHA-256 sidecars without following untrusted redirects."""
+        for suffix in (".sha256", ".meta4"):
+            sidecar_url = url + suffix
+            self._validate_url(sidecar_url)
+            request = urllib.request.Request(
+                sidecar_url, headers={"User-Agent": "ORION-Kiwix-Checksum/1.0"}
+            )
+            try:
+                with urllib.request.build_opener(_NoRedirect()).open(request, timeout=timeout) as response:
+                    raw = response.read(512 * 1024 + 1)
+            except (urllib.error.HTTPError, urllib.error.URLError, OSError):
+                continue
+            if len(raw) > 512 * 1024:
+                continue
+            if suffix == ".sha256":
+                match = re.search(rb"(?<![a-fA-F0-9])([a-fA-F0-9]{64})(?![a-fA-F0-9])", raw)
+                if match:
+                    return {"sha256": match.group(1).decode("ascii").lower(), "size_bytes": None}
+            else:
+                try:
+                    root = ET.fromstring(raw)
+                except ET.ParseError:
+                    continue
+                digest = None
+                size = None
+                for node in root.iter():
+                    local = self._local_name(node.tag)
+                    if local == "hash" and str(node.get("type", "")).casefold().replace("-", "") == "sha256":
+                        value = (node.text or "").strip()
+                        if re.fullmatch(r"[a-fA-F0-9]{64}", value):
+                            digest = value.lower()
+                    elif local == "size":
+                        value = (node.text or "").strip()
+                        if value.isdigit():
+                            size = int(value)
+                if digest:
+                    return {"sha256": digest, "size_bytes": size}
+        raise ValueError("Aucun SHA-256 officiel exploitable n'a été trouvé dans les métadonnées Kiwix.")
+
     def download(self, entry: dict, *, user_approved: bool = False,
+                 confirmed_size_bytes: int | None = None,
                  max_bytes: int = MAX_KIWIX_BYTES, timeout: int = 60) -> dict:
         if not user_approved:
             raise PermissionError("ORION doit afficher le titre, la langue et la taille, puis obtenir ton accord.")
@@ -222,13 +274,22 @@ class OrionKiwixCatalog:
         url = str(entry.get("download_url", ""))
         self._validate_url(url)
         expected = str(entry.get("sha256") or "").lower()
-        if not re.fullmatch(r"[a-f0-9]{64}", expected):
-            raise ValueError("Aucune empreinte SHA-256 publiée : téléchargement non vérifiable refusé.")
         if not 1 <= int(max_bytes) <= MAX_KIWIX_BYTES or not 1 <= int(timeout) <= 120:
             raise ValueError("Limite de téléchargement hors bornes.")
         declared_size = entry.get("size_bytes")
-        if declared_size is not None and (int(declared_size) <= 0 or int(declared_size) > int(max_bytes)):
-            raise ValueError("La taille annoncée dépasse la limite ou est invalide.")
+        if not re.fullmatch(r"[a-f0-9]{64}", expected):
+            metadata = self._fetch_checksum_metadata(url, timeout=int(timeout))
+            expected = str(metadata.get("sha256") or "").lower()
+            if declared_size is None:
+                declared_size = metadata.get("size_bytes")
+        if not re.fullmatch(r"[a-f0-9]{64}", expected):
+            raise ValueError("Aucune empreinte SHA-256 officielle exploitable : téléchargement refusé.")
+        if declared_size is not None:
+            declared_size = int(declared_size)
+            if declared_size <= 0 or declared_size > int(max_bytes):
+                raise ValueError("La taille annoncée dépasse la limite ou est invalide.")
+            if declared_size > LARGE_DOWNLOAD_CONFIRM_BYTES and confirmed_size_bytes != declared_size:
+                raise KiwixConfirmationRequired(declared_size)
         title = str(entry.get("title") or "Livre Kiwix")[:180]
         safe_stem = re.sub(r"[^A-Za-z0-9._-]+", "-", title).strip(".-")[:80] or "kiwix-book"
         final_path = self.books_dir / f"{safe_stem}-{expected[:12]}.zim"
