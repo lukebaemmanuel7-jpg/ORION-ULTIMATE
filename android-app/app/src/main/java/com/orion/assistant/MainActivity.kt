@@ -1209,7 +1209,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (sources.isEmpty()) reply.text
                     else reply.text + "\n\nSources consultées :\n" + sources.joinToString("\n")
                 }
-                finishAssistantTurn(citedAnswer, pendingView, reply.speakerAgentId, requestConversationId, speakResponse)
+                val completed = reply.state == com.orion.assistant.core.OrionReplyState.MODEL_ANSWER
+                finishAssistantTurn(
+                    citedAnswer, pendingView, reply.speakerAgentId, requestConversationId, speakResponse,
+                    activitySymbol = if (completed) "✓" else "⚠️",
+                    activityLabel = if (completed) "Terminé" else "Limitation",
+                    activityDetail = if (completed) "Réponse ORION finalisée." else "Réponse fournie avec une indisponibilité ou une limite du traitement."
+                )
             }
         }
     }
@@ -1219,10 +1225,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         pendingView: View? = null,
         speakerAgentId: String = "orion",
         conversationId: String = activeConversationId,
-        speakResponse: Boolean = false
+        speakResponse: Boolean = false,
+        activitySymbol: String = "✓",
+        activityLabel: String = "Terminé",
+        activityDetail: String = "Réponse ORION finalisée."
     ) {
         (pendingView?.parent as? android.view.ViewGroup)?.removeView(pendingView)
-        updateActivityStatus("✓", "Terminé", "Réponse ORION finalisée.")
+        updateActivityStatus(activitySymbol, activityLabel, activityDetail)
         val speakerName = OrionAgentPersonaCatalog.find(speakerAgentId)?.displayName ?: "ORION"
         val response = "$speakerName: $answer"
         val targetHistory = if (conversationId == activeConversationId) history else
@@ -1559,6 +1568,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         runOnUiThread {
             if (::voiceStatus.isInitialized) {
                 voiceStatus.text = "ÉTAT : $status"
+                when {
+                    status.contains("ÉCOUTE", ignoreCase = true) ->
+                        updateActivityStatus("🎙️", "Écoute", "Reconnaissance vocale active.")
+                    status.contains("ANALYSE", ignoreCase = true) ->
+                        updateActivityStatus("🧠", "Analyse vocale", "Traitement de la transcription.")
+                    status.contains("INDISPONIBLE", ignoreCase = true) || status.contains("ERREUR", ignoreCase = true) ->
+                        updateActivityStatus("⚠️", "Voix", status)
+                    status.contains("EN ATTENTE", ignoreCase = true) ->
+                        updateActivityStatus("⏳", "En attente", "Aucune opération vocale en cours.")
+                }
             }
         }
     }
@@ -1572,12 +1591,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         voicePersonaRouter?.setLanguage(currentVoiceLanguage())
         voicePersonaRouter?.apply(speakerAgentId)
 
-        tts?.speak(
+        val speechResult = tts?.speak(
             message,
             TextToSpeech.QUEUE_FLUSH,
             null,
             "ORION_SPEECH"
         )
+        if (speechResult == TextToSpeech.ERROR) {
+            updateActivityStatus("⚠️", "Synthèse vocale", "Le moteur vocal Android n'a pas accepté la lecture.")
+        }
     }
 
     override fun onInit(status: Int) {
