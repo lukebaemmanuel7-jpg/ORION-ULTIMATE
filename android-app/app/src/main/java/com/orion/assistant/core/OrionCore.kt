@@ -42,6 +42,14 @@ enum class OrionReplyState {
     EMPTY_INPUT
 }
 
+/** A truthful, presentation-safe snapshot of a real CORE operation. */
+data class OrionActivityEvent(
+    val symbol: String,
+    val label: String,
+    val detail: String,
+    val terminal: Boolean = false
+)
+
 data class OrionAssistantReply(
     val text: String,
     val state: OrionReplyState,
@@ -107,7 +115,8 @@ class OrionCore(
     private val missionJournal: OrionMissionJournal? = null,
     private val onlineSearchAllowed: () -> Boolean = { false },
     private val agentOrchestrator: OrionAgentOrchestrator? = null,
-    private val onAgentTaskQueued: () -> Unit = {}
+    private val onAgentTaskQueued: () -> Unit = {},
+    private val onActivityEvent: (OrionActivityEvent) -> Unit = {}
 ) {
     init {
         require(maxHistoryMessages > 0)
@@ -333,6 +342,11 @@ class OrionCore(
         }
     }
 
+    private fun publishActivity(symbol: String, label: String, detail: String) {
+        // Presentation observers must never alter CORE decisions or operation results.
+        runCatching { onActivityEvent(OrionActivityEvent(symbol, label, detail)) }
+    }
+
     fun respond(
         message: String,
         previousConversation: List<OrionConversationTurn>
@@ -344,6 +358,8 @@ class OrionCore(
                 state = OrionReplyState.EMPTY_INPUT
             )
         }
+
+        publishActivity("🧠", "Réflexion", "Analyse de la demande et détermination du traitement adapté.")
 
         // Explicit specialist requests use the same governed Master Agent that
         // backs the agent console. Ordinary conversation remains on the bounded
@@ -358,6 +374,10 @@ class OrionCore(
             specialistPlan != null &&
             specialistPlan.tasks.any { it.agentId != OrionBuiltInSpecialists.CONVERSATION }
         ) {
+            publishActivity(
+                "⚙️", "Traitement spécialisé",
+                "Exécution séquentielle des compétences : ${specialistPlan.tasks.joinToString { it.agentId }}."
+            )
             val specialistResult = runCatching {
                 // A one-turn conversational specialist dispatch is not a resumable
                 // mission. Keep it transient; durable journaling is mandatory only
@@ -377,6 +397,7 @@ class OrionCore(
                     // If SESHAT cannot retrieve a source, CORE may still offer a
                     // clearly-labelled general answer. It must never present that
                     // answer as researched or source-verified.
+                    publishActivity("✍️", "Génération", "Production d'une réponse générale non sourcée après l'échec de la recherche.")
                     val fallback = runCatching {
                         modelGateway.generate(
                             OrionModelRequest(
@@ -472,6 +493,7 @@ class OrionCore(
         val conversationMaster = OrionMasterAgent(
             specialists = mapOf(
                 "context-retrieval" to OrionSpecialistAgent {
+                    publishActivity("📚", "Consultation", "Lecture du contexte conversationnel, de la mémoire et des connaissances locales.")
                     conversationContext = boundConversation(previousConversation)
                     memories = runCatching {
                         memoryRepository.search(normalized, retrievalLimit)
@@ -495,6 +517,7 @@ class OrionCore(
                         shouldSearchOnline(normalized) &&
                         runCatching { onlineSearchAllowed() }.getOrDefault(false)
                     val onlineKnowledge = if (networkAllowed) {
+                        publishActivity("🔎", "Recherche", "Recherche en ligne autorisée pour compléter les connaissances locales.")
                         runCatching {
                             searchProvider.search(normalized, retrievalLimit - localKnowledge.size)
                         }.getOrDefault(emptyList())
@@ -546,6 +569,7 @@ class OrionCore(
                         knowledge = knowledge
                     )
                     try {
+                        publishActivity("✍️", "Génération", "Le moteur configuré produit la réponse à partir du contexte disponible.")
                         modelResult = modelGateway.generate(request)
                         OrionAgentTaskOutcome(
                             success = true,
@@ -564,6 +588,7 @@ class OrionCore(
             maxAttempts = 1
         )
 
+        publishActivity("⚙️", "Traitement", "Exécution séquentielle des étapes de récupération et de génération.")
         val orchestration = conversationMaster.execute(
             normalized,
             OrionAgentPlan(
@@ -606,6 +631,7 @@ class OrionCore(
             )
         }
 
+        publishActivity("🧾", "Finalisation", "Assemblage de la réponse et de ses références vérifiées.")
         return OrionAssistantReply(
             text = result.answer.trim().take(12_000),
             state = OrionReplyState.MODEL_ANSWER,
