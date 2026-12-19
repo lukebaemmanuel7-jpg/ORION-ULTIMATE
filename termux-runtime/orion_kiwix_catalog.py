@@ -467,10 +467,49 @@ class OrionKiwixCatalog:
         }
 
     def status(self) -> dict:
-        manifest = self._read_manifest()
-        books = []
-        for item in manifest["books"]:
-            path = Path(item.get("local_path", ""))
-            available = path.is_file() and not path.is_symlink()
-            books.append({**item, "offline_available": available})
-        return {"registered": len(books), "verified": sum(1 for item in books if item.get("verified")), "books": books, "reader": self.reader_status()}
+        try:
+            manifest = self._read_manifest()
+            books = []
+            for item in manifest["books"]:
+                path = Path(item.get("local_path", ""))
+                available = path.is_file() and not path.is_symlink()
+                books.append({**item, "offline_available": available})
+            return {
+                "available": True, "registered": len(books),
+                "verified": sum(1 for item in books if item.get("verified")),
+                "books": books, "reader": self.reader_status(),
+            }
+        except Exception:
+            return {
+                "available": False, "registered": 0, "verified": 0,
+                "books": [], "reader": self.reader_status(),
+                "error": "kiwix_manifest_unavailable",
+            }
+
+
+class UnavailableKiwixCatalog:
+    """Non-fatal fallback: an unavailable optional Kiwix store never blocks CORE."""
+
+    def __init__(self, reason: str = "kiwix_storage_unavailable"):
+        self.reason = str(reason)[:80]
+
+    def catalogue(self, *args, **kwargs):
+        raise RuntimeError("Catalogue Kiwix indisponible.")
+
+    def download(self, *args, **kwargs):
+        raise RuntimeError("Bibliothèque Kiwix indisponible.")
+
+    def open_book(self, *args, **kwargs):
+        raise RuntimeError("Lecteur Kiwix indisponible.")
+
+    def close_reader(self):
+        return None
+
+    def reader_status(self):
+        return {"binary_available": shutil.which("kiwix-serve") is not None, "running": False, "url": None, "sha256": None}
+
+    def status(self):
+        return {
+            "available": False, "registered": 0, "verified": 0,
+            "books": [], "reader": self.reader_status(), "error": self.reason,
+        }
