@@ -61,3 +61,24 @@ def test_auto_selector_rejects_invalid_item_count(tmp_path):
     catalog = manager(tmp_path)
     with pytest.raises(ValueError):
         catalog.auto_acquire({"missing_disciplines": []}, max_items=99)
+
+def test_manual_download_also_obeys_cumulative_storage_ceiling(tmp_path):
+    catalog = manager(tmp_path)
+    catalog._write_manifest({
+        "schema": "ORION-KIWIX-V1",
+        "books": [{
+            "title": "Already stored", "sha256": "b" * 64,
+            "size_bytes": 2 * 1024 * 1024 * 1024 - 100,
+            "verified": True, "local_path": str(catalog.books_dir / "not-present.zim"),
+        }],
+    })
+    with pytest.raises(ValueError, match="Plafond cumulatif"):
+        catalog.download(
+            {
+                "download_url": "https://example.org/another.zim",
+                "title": "Manual acquisition",
+                "sha256": "c" * 64,
+                "size_bytes": 2048,
+            },
+            user_approved=True,
+        )
