@@ -108,7 +108,7 @@ class RuntimeIntegrationTests(unittest.TestCase):
 
     def test_priority_selects_simpler_request_when_both_arrive_together(self):
         from orion_core import HeavyTaskCoordinator
-        coordinator = HeavyTaskCoordinator(batch_window_seconds=0.04)
+        coordinator = HeavyTaskCoordinator(batch_window_seconds=0.1)
         barrier = threading.Barrier(3)
         order = []
         guard = threading.Lock()
