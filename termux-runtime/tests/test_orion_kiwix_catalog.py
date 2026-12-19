@@ -171,7 +171,7 @@ def test_reader_refuses_unverified_or_missing_archive_and_requires_local_binary(
     with pytest.raises(PermissionError):
         manager.open_book("c" * 64)
 
-    payload = b"ZIM\\x04" + b"offline-reader-fixture"
+    payload = b"ZIM\x04" + b"offline-reader-fixture"
     digest = hashlib.sha256(payload).hexdigest()
     path = manager.books_dir / "reader-fixture.zim"
     path.write_bytes(payload)
