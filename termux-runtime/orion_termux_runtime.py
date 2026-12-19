@@ -693,6 +693,24 @@ class OrionTermuxRuntime:
                 "teams": 10, "declared_agents": 60, "model_bindings": 0,
                 "execution": "unavailable", "reason": "Journal chiffré des missions illisible",
             }
+        offline_book_coverage = self.offline_book_library.coverage()
+        kiwix_library_status = self.kiwix_catalog.status()
+        if self.kiwix_native.available:
+            kiwix_subjects = {
+                subject for item in kiwix_library_status.get("books", [])
+                if item.get("verified") is True and item.get("offline_available") is True
+                for subject in item.get("subjects", []) if isinstance(subject, str)
+            }
+            missing_before = list(offline_book_coverage.get("missing_disciplines", []))
+            missing_after = [subject for subject in missing_before if subject not in kiwix_subjects]
+            offline_book_coverage["missing_disciplines"] = missing_after
+            offline_book_coverage["covered_disciplines"] = max(
+                0, int(offline_book_coverage.get("required_disciplines", 0)) - len(missing_after)
+            )
+            offline_book_coverage["complete"] = not missing_after
+            offline_book_coverage["kiwix_covered_disciplines"] = len(
+                set(missing_before) & kiwix_subjects
+            )
         return {
             "api_version": "1",
             "service": "ORION",
@@ -708,10 +726,10 @@ class OrionTermuxRuntime:
                 "ask_before_saving_new_research": True,
             },
             "knowledge_library": self.knowledge_library.status(),
-            "offline_book_library": self.offline_book_library.coverage(),
-            "kiwix_library": {**self.kiwix_catalog.status(), "native_reader": self.kiwix_native.status(), "automatic_storage_budget_bytes": 2 * 1024 * 1024 * 1024},
+            "offline_book_library": offline_book_coverage,
+            "kiwix_library": {**kiwix_library_status, "native_reader": self.kiwix_native.status(), "automatic_storage_budget_bytes": 2 * 1024 * 1024 * 1024},
             "kiwix_catalogue": {
-                "available": self.kiwix_catalog.status().get("available", False),
+                "available": kiwix_library_status.get("available", False),
                 "default_url": "https://library.kiwix.org/catalog/v2/entries?count=50",
                 "opds": True, "resumable_downloads": True, "sha256_required": True,
                 "zim_reader": self.kiwix_native.status(),
