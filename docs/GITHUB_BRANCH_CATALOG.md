@@ -167,3 +167,24 @@ Inventaire GitHub effectué sur deux pages de branches : 100 + 19 = 119 branches
 - `ORION_ULTIMATE_0.7.0_INTEGRATION.zip`
 
 Ce sont des archives de versions potentielles. Leur contenu doit être contrôlé avant toute décision. Les workflows, tests, scripts de build et fichiers de configuration ne sont pas des déchets par défaut.
+
+
+## Résultat de contrôle des références Git
+
+Après création de la branche de catalogue :
+- 120 branches au total sont visibles.
+- Les 119 branches d'origine sont répertoriées ci-dessus.
+- La branche de rangement `maintenance/repository-catalog-20261221` est la 120e branche.
+- 117 commits distincts sont pointés par les 120 branches.
+- Trois groupes de branches partagent exactement le même commit :
+  - `brain` et `convergence/orion-unified-20261208`
+  - `fix/orion-local-generation-timeout` et `integration/orion-knowledge-response-1.13`
+  - `integration/orion-core-reconstruction-20261217` et `repair/orion-systematic-stabilization-20261218`
+
+Ces doublons de références ne justifient pas de suppression automatique : les noms peuvent représenter des jalons historiques différents. La décision de conserver ou retirer un alias de branche doit être prise après vérification de son rôle et de ses liens éventuels.
+
+## Première inspection des fichiers de la référence validée
+
+L'arbre Git de la référence validée contient 596 fichiers suivis. Le filtrage des noms suspects a fait ressortir des éléments de sauvegarde fonctionnelle Android (classes de sauvegarde et tests), qui sont du code produit et non des fichiers temporaires. Ils sont donc conservés.
+
+Les deux ZIP présents à la racine correspondent à des archives de versions nommées 0.6.2 et 0.7.0. Ils sont classés comme archives historiques à examiner, pas comme fichiers inutiles. Aucun fichier n'a été supprimé lors de cette première inspection.
