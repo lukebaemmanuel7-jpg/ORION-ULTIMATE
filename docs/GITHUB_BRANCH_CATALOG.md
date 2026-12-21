@@ -188,3 +188,32 @@ Ces doublons de références ne justifient pas de suppression automatique : les 
 L'arbre Git de la référence validée contient 596 fichiers suivis. Le filtrage des noms suspects a fait ressortir des éléments de sauvegarde fonctionnelle Android (classes de sauvegarde et tests), qui sont du code produit et non des fichiers temporaires. Ils sont donc conservés.
 
 Les deux ZIP présents à la racine correspondent à des archives de versions nommées 0.6.2 et 0.7.0. Ils sont classés comme archives historiques à examiner, pas comme fichiers inutiles. Aucun fichier n'a été supprimé lors de cette première inspection.
+
+
+## Comparaison ciblée des jalons 0.7.x et 0.8.x
+
+### 0.7.0
+- `integration/orion-0.7.0` : 18 fichiers suivis dans l'arbre Git.
+- `integration/orion-0.7.0-upload` : 21 fichiers suivis.
+- Les deux branches contiennent des chemins C++/Kotlin imbriqués de manière inhabituelle sous `android-app/src/main/android-app/app/src/main/...`.
+- La branche upload contient aussi `ORION_VISION_0.7.1.md` et deux fichiers `orion-overrides/`.
+- Diagnostic : jalons historiques à préserver, mais structure potentiellement incomplète ou mal empaquetée. Les chemins inhabituels sont signalés pour audit, pas supprimés.
+
+### 0.8.2 / 0.8.4
+Trois branches ont été comparées fichier par fichier :
+- `orion-0.8.2-dev-build-20261120-191025` : 420 fichiers.
+- `orion-0.8.2-dev-build-20261121-084-dev` : 421 fichiers.
+- `orion-0.8.4-stability-review` : 421 fichiers.
+
+Résultats :
+- Les deux branches 0.8.2 et 0.8.4 partagent 420 chemins ; 415 blobs sont identiques dans la comparaison entre la première 0.8.2 et chacune des deux autres.
+- Entre la seconde 0.8.2 et la 0.8.4, 418 blobs sur 421 sont identiques ; les différences portent notamment sur `MainActivity.kt` et les artefacts de `recovered-apk/`.
+- La branche 0.8.4 contient un APK de débogage récupéré et son fichier de sommes de contrôle.
+- Diagnostic : ces branches sont des états distincts mais très proches ; elles restent toutes séparées. Les APK et sommes de contrôle sont des artefacts de preuve/récupération, pas des fichiers à supprimer automatiquement.
+
+## Fichiers suspects : verdict provisoire
+
+Aucun fichier n'a encore été qualifié de déchet supprimable avec un niveau de preuve suffisant.
+- Les noms contenant `Backup` repérés dans la version validée désignent des classes de sauvegarde et leurs tests : code fonctionnel.
+- Les ZIP 0.6.2 et 0.7.0 sont des archives historiques potentielles.
+- Les chemins imbriqués du jalon 0.7.0 sont suspects sur le plan de l'organisation, mais ils appartiennent à une version historique et doivent être comparés aux archives avant toute suppression.
