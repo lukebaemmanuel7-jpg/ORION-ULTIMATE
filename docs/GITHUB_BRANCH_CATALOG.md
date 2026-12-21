@@ -217,3 +217,16 @@ Aucun fichier n'a encore été qualifié de déchet supprimable avec un niveau d
 - Les noms contenant `Backup` repérés dans la version validée désignent des classes de sauvegarde et leurs tests : code fonctionnel.
 - Les ZIP 0.6.2 et 0.7.0 sont des archives historiques potentielles.
 - Les chemins imbriqués du jalon 0.7.0 sont suspects sur le plan de l'organisation, mais ils appartiennent à une version historique et doivent être comparés aux archives avant toute suppression.
+
+
+## Jalons 2.4–2.6 et 3.1
+
+- `orion-2.4-2.6-final` : 25 fichiers suivis.
+- `orion-3.1-cosmic-core` : 33 fichiers suivis.
+- Les deux arbres partagent la base Android et les chemins C++/JNI profondément imbriqués.
+- La branche 3.1 ajoute des composants d'interface cosmique, de tableau de bord et des ressources graphiques.
+- Ce sont des instantanés historiques distincts, mais beaucoup plus réduits que les branches 0.8.2/0.8.4 et la référence Termux actuelle. Les conserver comme jalons séparés, sans les qualifier de distributions complètes validées.
+
+## Version 0.6.2
+
+Aucune branche portant explicitement le nom 0.6.2 n'a été repérée dans les 119 branches d'origine. L'archive `ORION_ULTIMATE_0.6.2_GITHUB_FIX.zip` est toutefois présente à la racine de plusieurs états du dépôt. La considérer comme archive historique potentielle jusqu'à extraction et contrôle de son contenu ; ne pas la supprimer.
