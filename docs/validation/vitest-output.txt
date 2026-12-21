@@ -5,21 +5,21 @@
 
  RUN  v2.1.8 /app/applet
 
- ✓ src/test/OrionCoreAndRouter.test.ts (8 tests) 28ms
- ✓ src/test/OrionConsolidation.test.ts (12 tests) 108ms
- ✓ src/test/OrionMission1Audit.test.ts (6 tests) 235ms
- ✓ src/test/OrionMasterAgent.test.ts (8 tests) 16ms
- ✓ src/test/OrionSearchAndTermux.test.ts (5 tests) 107ms
- ✓ src/test/OrionSecurityAudit.test.ts (5 tests) 533ms
-   ✓ MISSION 2 — Defensive Security Audit & Verification Suite > rejects whitespace-only passphrases and unsafe archive paths/symlinks in ORIONBK1 516ms
- ✓ src/test/OrionDocumentAndStorage.test.ts (8 tests) 56ms
- ✓ src/test/OrionMissionAbsolue.test.ts (7 tests) 140ms
- ✓ src/test/OrionIntegration.test.ts (1 test) 159ms
- ✓ src/test/OrionIntelligentMemory.test.ts (5 tests) 15ms
- ✓ src/test/OrionDataBackup.test.ts (6 tests) 706ms
+ ✓ src/test/OrionCoreAndRouter.test.ts (8 tests) 37ms
+ ✓ src/test/OrionConsolidation.test.ts (12 tests) 109ms
+ ✓ src/test/OrionSecurityAudit.test.ts (6 tests) 540ms
+   ✓ MISSION 2 — Defensive Security Audit & Verification Suite > rejects whitespace-only passphrases and unsafe archive paths/symlinks in ORIONBK1 519ms
+ ✓ src/test/OrionSearchAndTermux.test.ts (5 tests) 108ms
+ ✓ src/test/OrionMission1Audit.test.ts (6 tests) 266ms
+ ✓ src/test/OrionMasterAgent.test.ts (8 tests) 19ms
+ ✓ src/test/OrionDocumentAndStorage.test.ts (8 tests) 63ms
+ ✓ src/test/OrionMissionAbsolue.test.ts (7 tests) 155ms
+ ✓ src/test/OrionIntegration.test.ts (1 test) 169ms
+ ✓ src/test/OrionIntelligentMemory.test.ts (5 tests) 14ms
+ ✓ src/test/OrionDataBackup.test.ts (6 tests) 769ms
 
  Test Files  11 passed (11)
-      Tests  71 passed (71)
-   Start at  01:01:18
-   Duration  9.99s (transform 436ms, setup 0ms, collect 1.37s, tests 2.10s, environment 18.46s, prepare 1.63s)
+      Tests  72 passed (72)
+   Start at  23:12:08
+   Duration  10.86s (transform 573ms, setup 0ms, collect 1.50s, tests 2.25s, environment 19.76s, prepare 1.84s)
 

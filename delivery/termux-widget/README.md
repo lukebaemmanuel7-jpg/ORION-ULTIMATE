@@ -1,46 +1,44 @@
-# ORION-ULTIMATE — Runtime Termux & Termux:Widget
+# ORION-ULTIMATE — Runtime & Paquet Termux:Widget (Infinix / Android)
 
-Compagnon local autonome sans dépendance externe (`python3` stdlib + `bash`) permettant de piloter ORION-ULTIMATE depuis Android via **Termux** et **Termux:Widget**, sans dépendre d'un APK natif.
+Compagnon local autonome sans dépendance externe (`python3` stdlib + `bash`) permettant d'installer, démarrer, diagnostiquer, mettre à jour, récupérer et désinstaller proprement ORION-ULTIMATE depuis Android via **Termux F-Droid** et **Termux:Widget**.
 
 ## Architecture respectée
-- **Identité unique** : ORION (`Omniscient Responsive Information & Operations Network`) — *« Comprendre. Anticiper. Analyser. Agir. »*
-- **Autorité centrale** : `CORE` (`OrionCore`) reste unique décideur (Web/Termux).
-- **Qwen optionnel** : `llama-server` local est uniquement un moteur linguistique, jamais une identité ni un second CORE.
-- **Exécution séquentielle** : un seul verrou d'inférence active à la fois (`429 SEQUENTIAL_BUSY` si déjà occupé).
-- **Sécurité locale** : écoute stricte sur `127.0.0.1:8080`, jeton Bearer 43 caractères base64url (mode `0600`), zéro CORS `*`, confinement strict `realpath()` des fichiers statiques.
+- **Identité unique** : `ORION — Omniscient Responsive Information & Operations Network` — *« Comprendre. Anticiper. Analyser. Agir. »*
+- **Autorité centrale** : `CORE` (`OrionCore`) reste l'unique décideur.
+- **Qwen optionnel** : `llama-server` local est uniquement un moteur linguistique.
+- **Exécution séquentielle** : verrou d'inférence unique (`429 SEQUENTIAL_BUSY`), `--parallel 1`.
+- **Sécurité locale** : écoute stricte `127.0.0.1:8080`, URL moteur locale obligatoire (`is_loopback_url()`), jeton Bearer 43 car. base64url (`0600`), filtrage strict du contrat JSON, confinement `realpath()` des fichiers statiques, zéro CORS `*`.
 
-## Prérequis Termux (sur Android / Infinix)
-1. Installer **Termux** et **Termux:Widget** (depuis F-Droid, même source de signature).
+## Prérequis Termux (Infinix X6725 / Android 15 / ARM64)
+1. Installer **Termux** et **Termux:Widget** depuis **F-Droid** (même signature).
 2. Exécuter dans Termux :
    ```bash
    pkg update && pkg upgrade -y
    pkg install -y python termux-api
    ```
-3. *(Optionnel pour Qwen local)* Installer `llama.cpp` (`llama-server`) et placer un modèle quantifié compatible (ex. `Q4_K_M`) dans `~/.orion/models/`.
+3. *(Optionnel)* Installer `llama.cpp` (`llama-server`) et placer un modèle quantifié (ex. `Q4_K_M`) dans `~/.orion/models/`.
 
-## Installation des raccourcis Widget
-Depuis le dossier `ORION-ULTIMATE` (contenant `dist/` et `termux-widget/`) :
+## Installation idempotente
 ```bash
 chmod +x termux-widget/bin/* termux-widget/shortcuts/*
-./termux-widget/bin/orion-install
+ORION_COPY_WEB=1 ./termux-widget/bin/orion-install
 ```
-Puis ajouter le widget **Termux:Widget** sur l'écran d'accueil Android. Les 4 raccourcis installés dans `~/.shortcuts/` sont :
-- `ORION-Start.sh` : démarre la passerelle locale (et Qwen si `.gguf` + RAM suffisante) puis ouvre `http://127.0.0.1:8080/`.
-- `ORION-Status.sh` : affiche l'état réel (PID, RAM libre, stockage libre, API `/v1/status`, Qwen).
-- `ORION-Recover.sh` : nettoie les PID bloqués, répare les permissions `0600`, effectue la rotation des logs et redémarre proprement.
-- `ORION-Stop.sh` : arrêt propre (`SIGTERM` puis `SIGKILL` en dernier recours).
+Ajoutez ensuite le widget **Termux:Widget** sur l'écran d'accueil Android (`ORION-Start.sh`, `ORION-Status.sh`, `ORION-Recover.sh`, `ORION-Stop.sh`).
 
-## Appairage du jeton avec l'interface Web
-Le jeton d'appairage est généré automatiquement dans `~/.orion/state/bridge.token` (mode `0600`).
-Pour le copier dans **Synchronisation / Passerelle locale** de l'interface ORION :
+## Commandes complètes du cycle de vie
+| Commande | Rôle |
+| --- | --- |
+| `./termux-widget/bin/orion-install` | Vérifie la compatibilité, crée `~/.orion/` (`700`), génère le jeton (`0600`), installe et vérifie les 4 raccourcis Widget |
+| `./termux-widget/bin/orion-start` | Vérifie RAM/stockage, empêche les doublons, lance Qwen (si `.gguf` + RAM suffisante) et la passerelle, vérifie `/health` |
+| `./termux-widget/bin/orion-status` | Affiche l'état réel (PID, RAM/stockage, `/v1/status`, Qwen) sans exposer le jeton |
+| `./termux-widget/bin/orion-diagnose` | Contrôle global post-installation (architecture, Python, batterie/temp, perms, raccourcis, `/health`) |
+| `./termux-widget/bin/orion-update` | Sauvegarde préalable, mise à jour atomique de `web/` et des raccourcis, diagnostic et retour arrière auto en cas d'échec |
+| `./termux-widget/bin/orion-recover` | Nettoie les PID obsolètes, répare les perms `0600`, effectue la rotation des logs et redémarre proprement |
+| `./termux-widget/bin/orion-stop` | Arrêt propre (`SIGTERM` puis `SIGKILL`) |
+| `./termux-widget/bin/orion-uninstall` | Arrêt + suppression des raccourcis et de `~/.orion/web` uniquement (préserve modèles, sauvegardes, jeton et données sauf `--purge-all --yes`) |
+
+## Appairage initial du jeton
 ```bash
 cat ~/.orion/state/bridge.token
 ```
-Ne partagez jamais ce fichier ni son contenu.
-
-## Diagnostic & tests locaux
-```bash
-./termux-widget/bin/orion-status
-python3 -m unittest discover -s termux-widget/tests -v
-```
-Journaux (rotatifs à 2 Mio, sans jeton) : `~/.orion/logs/events.log`, `~/.orion/logs/bridge.log`, `~/.orion/logs/llm.log`.
+Collez cette valeur une première fois dans **Synchronisation / Passerelle locale** de l'interface ORION (`http://127.0.0.1:8080/`). Ne partagez jamais ce jeton.

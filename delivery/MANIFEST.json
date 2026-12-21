@@ -1,0 +1,35 @@
+{
+  "name": "orion-ultimate-infinix-termux",
+  "identity": "ORION — Omniscient Responsive Information & Operations Network",
+  "motto": "Comprendre. Anticiper. Analyser. Agir.",
+  "version": "0.4.0-termux-widget",
+  "builtAt": "2026-12-21",
+  "targetDevice": {
+    "model": "Infinix X6725",
+    "os": "Android 15",
+    "arch": "arm64",
+    "runtime": "Termux F-Droid + Termux:Widget",
+    "testedPhysically": false
+  },
+  "coreAuthority": "ORION-CORE",
+  "sequentialExecution": true,
+  "runtimeDependencies": {
+    "termuxRequired": ["python"],
+    "termuxOptional": ["termux-api", "llama-server", "kiwix-serve"],
+    "webBundledRuntime": ["react", "react-dom", "lucide-react", "jszip"],
+    "runtimeAuditVulnerabilities": 0
+  },
+  "verification": {
+    "webBuild": "passed",
+    "typeCheck": "passed",
+    "vitest": { "files": 11, "tests": 72, "passed": 72 },
+    "termuxBridgeUnittest": { "tests": 10, "passed": 10 },
+    "lifecycleE2E": "passed"
+  },
+  "externalBlockers": [
+    "No .git repository or GitHub access (orion-unified-build, main, 2cec7fb, d527f5702e81874479cddc8c7177b89abdc9a12f absent)",
+    "Historical 686-test Python termux-runtime suite absent",
+    "Official definitions for 32 main domains, 10 specialized domains, and 12 transversal groups absent",
+    "Native Android Kotlin/Keystore/ML Kit OCR, Kiwix/ZIM, llama-server/.gguf, and physical Infinix X6725 unavailable"
+  ]
+}

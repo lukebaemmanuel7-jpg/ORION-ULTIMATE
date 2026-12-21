@@ -54,6 +54,62 @@ def is_loopback_host(host: str) -> bool:
         return False
 
 
+def is_loopback_url(raw_url: str) -> bool:
+    try:
+        parsed = urlparse(raw_url.strip())
+    except ValueError:
+        return False
+    if parsed.scheme not in ("http", "https"):
+        return False
+    if not parsed.hostname:
+        return False
+    return is_loopback_host(parsed.hostname)
+
+
+ALLOWED_ROLES = {"system", "user", "assistant"}
+MAX_MESSAGES_COUNT = 64
+MAX_OUTPUT_TOKENS = 2048
+
+
+def sanitize_chat_payload(payload: Any) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+    if not isinstance(payload, dict):
+        return None, "Le corps JSON doit être un objet."
+    raw_messages = payload.get("messages")
+    if not isinstance(raw_messages, list) or len(raw_messages) == 0:
+        return None, "Champ 'messages' (liste non vide) requis."
+    if len(raw_messages) > MAX_MESSAGES_COUNT:
+        return None, f"Trop de messages (max {MAX_MESSAGES_COUNT})."
+
+    sanitized_messages: list[Dict[str, str]] = []
+    for idx, msg in enumerate(raw_messages):
+        if not isinstance(msg, dict):
+            return None, "Chaque message doit être un objet."
+        role = msg.get("role")
+        content = msg.get("content")
+        if not isinstance(role, str) or role not in ALLOWED_ROLES:
+            return None, "Rôle de message invalide."
+        if role == "system" and idx != 0:
+            return None, "Le rôle 'system' n'est autorisé qu'en première position."
+        if not isinstance(content, str):
+            return None, "Le contenu de chaque message doit être une chaîne."
+        sanitized_messages.append({"role": role, "content": content})
+
+    raw_model = payload.get("model", "qwen-local")
+    model = raw_model.strip()[:128] if isinstance(raw_model, str) and raw_model.strip() else "qwen-local"
+
+    raw_max_tokens = payload.get("max_tokens", 1024)
+    if isinstance(raw_max_tokens, bool) or not isinstance(raw_max_tokens, (int, float)):
+        max_tokens = 1024
+    else:
+        max_tokens = max(1, min(MAX_OUTPUT_TOKENS, int(raw_max_tokens)))
+
+    return {
+        "model": model,
+        "messages": sanitized_messages,
+        "max_tokens": max_tokens,
+    }, None
+
+
 def read_memory_mb() -> Dict[str, Optional[int]]:
     total_mb: Optional[int] = None
     available_mb: Optional[int] = None
@@ -313,10 +369,11 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
                 self._send_json(400, {"error": "INVALID_JSON", "message": "Corps JSON invalide."}, origin)
                 return
 
-            if not isinstance(payload, dict) or not isinstance(payload.get("messages"), list):
+            sanitized_payload, validation_error = sanitize_chat_payload(payload)
+            if sanitized_payload is None:
                 self._send_json(
                     400,
-                    {"error": "INVALID_CONTRACT", "message": "Champ 'messages' (liste) requis."},
+                    {"error": "INVALID_CONTRACT", "message": validation_error or "Contrat JSON invalide."},
                     origin,
                 )
                 return
@@ -338,7 +395,7 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
                 upstream_url = f"{config.llm_base_url}/v1/chat/completions"
                 req = urllib.request.Request(
                     upstream_url,
-                    data=json.dumps(payload).encode("utf-8"),
+                    data=json.dumps(sanitized_payload).encode("utf-8"),
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
@@ -449,6 +506,10 @@ def build_server(config: BridgeConfig, allow_non_loopback: bool = False) -> Tupl
     if not allow_non_loopback and not is_loopback_host(config.host):
         raise ValueError(
             f"Hôte non-loopback refusé par sécurité ({config.host}). Utilisez 127.0.0.1, localhost ou ::1."
+        )
+    if not allow_non_loopback and not is_loopback_url(config.llm_base_url):
+        raise ValueError(
+            f"URL moteur local non-loopback refusée par sécurité ({config.llm_base_url})."
         )
     handler_cls = create_handler(config)
     server = http.server.ThreadingHTTPServer((config.host, config.port), handler_cls)
