@@ -33,9 +33,15 @@ class CleanupResourcesTests(unittest.TestCase):
     def test_deployment_installs_the_android_lifecycle_wrappers(self):
         root = Path(__file__).resolve().parents[1]
         deploy = (root / "deploy_orion_runtime.sh").read_text(encoding="utf-8")
-        self.assertIn("install_wrapper orion", deploy)
-        self.assertIn("install_wrapper orion-android-start.sh", deploy)
-        self.assertIn("install_wrapper orion-android-stop.sh", deploy)
+        self.assertIn(
+            "WRAPPERS=(orion orion-android-start.sh orion-android-stop.sh)",
+            deploy,
+        )
+        self.assertIn('source="$STAGE/bin/$launcher"', deploy)
+        self.assertIn('target="$BIN_DEST/$launcher"', deploy)
+        self.assertIn('install -m 700 "$source" "$temp"', deploy)
+        self.assertIn('WRAPPER_BACKUPS+=("$backup")', deploy)
+        self.assertIn("rollback_deployment()", deploy)
         self.assertIn("RUNTIME_DEST", deploy)
 
     def test_passive_federation_status_cli_never_claims_runtime_activation(self):

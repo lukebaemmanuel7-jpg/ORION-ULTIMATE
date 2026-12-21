@@ -6,12 +6,16 @@ approval, an approved Kiwix host, a published SHA-256 digest and a size cap.
 """
 from __future__ import annotations
 
+import fcntl
 import hashlib
+import http.client
 import ipaddress
 import json
 import os
 import re
 import shutil
+import stat
+import ssl
 import socket
 import subprocess
 import tempfile
@@ -60,17 +64,90 @@ class _SafeKiwixRedirect(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS connection pinned to previously validated DNS addresses."""
+
+    def __init__(self, host, *, addresses, **kwargs):
+        self._pinned_addresses = tuple(addresses)
+        if not self._pinned_addresses:
+            raise OSError("Aucune adresse IP validée pour la connexion Kiwix.")
+        super().__init__(host, **kwargs)
+
+    def connect(self):
+        if self._tunnel_host:
+            raise OSError("Les tunnels proxy sont interdits pour Kiwix.")
+
+        last_error = None
+        connected = None
+
+        # TCP connects directly to a validated sockaddr. No second DNS lookup.
+        for family, socktype, proto, _canonname, sockaddr in self._pinned_addresses:
+            sock = None
+            try:
+                sock = socket.socket(family, socktype, proto)
+                if self.timeout is not socket._GLOBAL_DEFAULT_TIMEOUT:
+                    sock.settimeout(self.timeout)
+                if self.source_address:
+                    sock.bind(self.source_address)
+                sock.connect(sockaddr)
+                connected = sock
+                break
+            except OSError as exc:
+                last_error = exc
+                if sock is not None:
+                    sock.close()
+
+        if connected is None:
+            if last_error is not None:
+                raise last_error
+            raise OSError("Connexion TCP Kiwix impossible.")
+
+        try:
+            if hasattr(socket, "TCP_NODELAY"):
+                connected.setsockopt(
+                    socket.IPPROTO_TCP, socket.TCP_NODELAY, 1
+                )
+            # Keep the original DNS hostname for SNI and certificate checks.
+            self.sock = self._context.wrap_socket(
+                connected, server_hostname=self.host
+            )
+        except Exception:
+            connected.close()
+            raise
+
+
+class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self, resolve_addresses):
+        super().__init__()
+        self.resolve_addresses = resolve_addresses
+
+    def https_open(self, req):
+        addresses = self.resolve_addresses(req.full_url)
+
+        def pinned_connection(host, **kwargs):
+            return _PinnedHTTPSConnection(
+                host, addresses=addresses, **kwargs
+            )
+
+        return self.do_open(
+            pinned_connection, req, context=self._context
+        )
+
+
 class OrionKiwixCatalog:
     """Bounded OPDS catalogue reader and resumable ZIM downloader."""
 
-    def __init__(self, library: OrionKnowledgeLibrary, *, allowed_hosts=KIWIX_HOSTS):
+    def __init__(self, library: OrionKnowledgeLibrary, *, allowed_hosts=KIWIX_HOSTS, resolver=None):
         self.library = library
+        self._resolver = resolver
         self.books_dir = library._category_dir("books") / "kiwix"
         self.books_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         if self.books_dir.is_symlink():
             raise ValueError("Répertoire Kiwix non sûr.")
         os.chmod(self.books_dir, 0o700)
         self.manifest_path = self.books_dir / "catalog.json"
+        self.download_lock_path = self.books_dir / ".download.lock"
         self._reader_process = None
         self._reader_port = None
         self._reader_sha256 = None
@@ -85,21 +162,55 @@ class OrionKiwixCatalog:
         if not self.manifest_path.exists():
             self._write_manifest({"schema": "ORION-KIWIX-V1", "books": []})
 
-    def _validate_url(self, url: str) -> str:
+    def _resolve_validated_addresses(self, url: str) -> list:
         parsed = urlsplit(str(url))
         host = (parsed.hostname or "").casefold().rstrip(".")
+        port = parsed.port or 443
+
         if (parsed.scheme != "https" or not host or parsed.username or parsed.password
-                or parsed.port not in (None, 443) or parsed.fragment):
+                or port != 443 or parsed.fragment):
             raise ValueError("La ressource OPDS doit utiliser une URL HTTPS valide.")
-        if not any(host == item or host.endswith("." + item) for item in self.allowed_hosts):
-            raise PermissionError("Hôte non autorisé pour le catalogue ou le téléchargement Kiwix.")
+
+        if not any(
+            host == item or host.endswith("." + item)
+            for item in self.allowed_hosts
+        ):
+            raise PermissionError(
+                "Hôte non autorisé pour le catalogue ou le téléchargement Kiwix."
+            )
+
         try:
-            addresses = {item[4][0] for item in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)}
-            if not addresses or any(not ipaddress.ip_address(addr).is_global for addr in addresses):
-                raise PermissionError("Adresse réseau non publique refusée.")
+            records = list(
+                (self._resolver or socket.getaddrinfo)(
+                    host, port, type=socket.SOCK_STREAM
+                )
+            )
         except OSError:
             raise OSError("Hôte Kiwix inaccessible.") from None
-        return host
+
+        if not records:
+            raise PermissionError("Aucune adresse réseau Kiwix disponible.")
+
+        try:
+            addresses = [record[4][0] for record in records]
+            if any(not ipaddress.ip_address(addr).is_global for addr in addresses):
+                raise PermissionError("Adresse réseau non publique refusée.")
+        except (IndexError, TypeError, ValueError):
+            raise PermissionError("Réponse DNS Kiwix invalide ou non publique.") from None
+
+        return records
+
+    def _validate_url(self, url: str) -> str:
+        self._resolve_validated_addresses(url)
+        return (urlsplit(str(url)).hostname or "").casefold().rstrip(".")
+
+    def _build_opener(self):
+        # Explicitly disable environment proxies to prevent bypassing IP pinning.
+        return urllib.request.build_opener(
+            urllib.request.ProxyHandler({}),
+            _SafeKiwixRedirect(self._validate_url),
+            _PinnedHTTPSHandler(self._resolve_validated_addresses),
+        )
 
     @staticmethod
     def _local_name(tag: str) -> str:
@@ -148,7 +259,7 @@ class OrionKiwixCatalog:
         request = urllib.request.Request(
             feed_url, headers={"User-Agent": "ORION-Kiwix-Catalog/1.0", "Accept": "application/atom+xml, application/xml"}
         )
-        opener = urllib.request.build_opener(_SafeKiwixRedirect(self._validate_url))
+        opener = self._build_opener()
         with opener.open(request, timeout=20) as response:
             if response.status != 200:
                 raise OSError("Catalogue OPDS indisponible.")
@@ -167,8 +278,14 @@ class OrionKiwixCatalog:
                 href = link.get("href", "").strip()
                 rel = link.get("rel", "").casefold()
                 media = link.get("type", "").casefold()
-                is_zim = media in {"application/x-zim", "application/vnd.kiwix.zim"} or href.casefold().endswith(".zim")
-                if not href or not is_zim:
+                is_open_access = (
+                    rel == "http://opds-spec.org/acquisition/open-access"
+                )
+                is_zim = (
+                    media in {"application/x-zim", "application/vnd.kiwix.zim"}
+                    or href.casefold().endswith(".zim")
+                )
+                if not href or not is_open_access or not is_zim:
                     continue
                 absolute = urljoin(feed_url, href)
                 try:
@@ -240,6 +357,98 @@ class OrionKiwixCatalog:
                 digest.update(chunk)
         return digest.hexdigest()
 
+    def _inspect_archive_record(self, item: dict) -> dict:
+        """Inspect a manifest record without trusting its path or metadata."""
+        result = {
+            "present": False,
+            "valid": False,
+            "path": None,
+            "size_bytes": 0,
+        }
+        if not isinstance(item, dict):
+            return result
+
+        raw_path = item.get("local_path")
+        if not isinstance(raw_path, str) or not raw_path:
+            return result
+
+        try:
+            candidate = Path(raw_path)
+            if candidate.is_symlink():
+                return result
+            resolved = candidate.resolve(strict=True)
+            root = self.books_dir.resolve(strict=True)
+            if root not in resolved.parents:
+                return result
+            info = resolved.stat()
+            if not stat.S_ISREG(info.st_mode):
+                return result
+
+            result.update({
+                "present": True,
+                "path": resolved,
+                "size_bytes": info.st_size,
+            })
+
+            expected = str(item.get("sha256") or "").casefold()
+            if item.get("verified") is not True:
+                return result
+            if not re.fullmatch(r"[a-f0-9]{64}", expected):
+                return result
+
+            declared = item.get("size_bytes")
+            if declared is not None and int(declared) != info.st_size:
+                return result
+            if self._file_sha256(resolved) != expected:
+                return result
+
+            result["valid"] = True
+            return result
+        except (OSError, ValueError, TypeError, OverflowError):
+            return result
+
+    def _manifest_archive_usage(self, books: list) -> dict:
+        """Count physical ZIM archives and partials without following symlinks."""
+        used = 0
+        covered = set()
+        valid_records = []
+        seen_paths = set()
+        root = self.books_dir.resolve(strict=True)
+
+        # Count every physical archive and resumable partial, including orphans.
+        for pattern in ("*.zim", "*.zim.part"):
+            for candidate in self.books_dir.glob(pattern):
+                try:
+                    info = candidate.lstat()
+                    if not stat.S_ISREG(info.st_mode):
+                        continue
+                    resolved = candidate.resolve(strict=True)
+                    if resolved.parent != root:
+                        continue
+                    key = str(resolved)
+                    if key not in seen_paths:
+                        seen_paths.add(key)
+                        used += info.st_size
+                except (OSError, RuntimeError):
+                    continue
+
+        for item in books:
+            inspected = self._inspect_archive_record(item)
+            if inspected["valid"]:
+                valid_records.append(item)
+                subjects = item.get("subjects", [])
+                if isinstance(subjects, list):
+                    covered.update(
+                        subject for subject in subjects
+                        if isinstance(subject, str)
+                    )
+
+        return {
+            "used_bytes": used,
+            "covered": covered,
+            "valid_records": valid_records,
+        }
+
     def _fetch_checksum_metadata(self, url: str, *, timeout: int) -> dict:
         """Read official Kiwix SHA-256 sidecars without following untrusted redirects."""
         metadata = {}
@@ -250,7 +459,7 @@ class OrionKiwixCatalog:
                 sidecar_url, headers={"User-Agent": "ORION-Kiwix-Checksum/1.0"}
             )
             try:
-                with urllib.request.build_opener(_SafeKiwixRedirect(self._validate_url)).open(request, timeout=timeout) as response:
+                with self._build_opener().open(request, timeout=timeout) as response:
                     raw = response.read(512 * 1024 + 1)
             except (urllib.error.HTTPError, urllib.error.URLError, OSError):
                 continue
@@ -285,6 +494,31 @@ class OrionKiwixCatalog:
                  max_bytes: int = MAX_KIWIX_BYTES, timeout: int = 60,
                  storage_budget_bytes: int | None = None,
                  selected_subjects=()) -> dict:
+        flags = os.O_CREAT | os.O_RDWR
+        flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+        lock_fd = os.open(self.download_lock_path, flags, 0o600)
+        with os.fdopen(lock_fd, "a+b") as lock_file:
+            if not stat.S_ISREG(os.fstat(lock_file.fileno()).st_mode):
+                raise OSError("Le verrou Kiwix n'est pas un fichier régulier.")
+            os.fchmod(lock_file.fileno(), 0o600)
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+            return self._download_locked(
+                entry,
+                user_approved=user_approved,
+                policy_approved=policy_approved,
+                confirmed_size_bytes=confirmed_size_bytes,
+                max_bytes=max_bytes,
+                timeout=timeout,
+                storage_budget_bytes=storage_budget_bytes,
+                selected_subjects=selected_subjects,
+            )
+
+    def _download_locked(self, entry: dict, *, user_approved: bool = False,
+                 policy_approved: bool = False,
+                 confirmed_size_bytes: int | None = None,
+                 max_bytes: int = MAX_KIWIX_BYTES, timeout: int = 60,
+                 storage_budget_bytes: int | None = None,
+                 selected_subjects=()) -> dict:
         if not user_approved and not policy_approved:
             raise PermissionError("Une autorisation explicite ou une politique d'acquisition préapprouvée est requise.")
         if not isinstance(entry, dict):
@@ -304,8 +538,6 @@ class OrionKiwixCatalog:
             try:
                 metadata = self._fetch_checksum_metadata(url, timeout=int(timeout))
             except ValueError:
-                if not re.fullmatch(r"[a-f0-9]{64}", expected):
-                    raise
                 metadata = {}
             if not re.fullmatch(r"[a-f0-9]{64}", expected):
                 expected = str(metadata.get("sha256") or "").lower()
@@ -325,57 +557,86 @@ class OrionKiwixCatalog:
             budget = int(storage_budget_bytes)
         if budget < 1 or budget > AUTO_KIWIX_STORAGE_BYTES:
             raise ValueError("Le plafond cumulatif Kiwix ne peut pas dépasser 2 Gio.")
-        current = self._read_manifest()
-        occupied = sum(
-            int(item.get("size_bytes", 0) or 0)
-            for item in current["books"]
-            if item.get("verified") is True and item.get("sha256") != expected
-        )
-        already_stored = any(
-            item.get("verified") is True and item.get("sha256") == expected
-            and not Path(item.get("local_path", "")).is_symlink()
-            and Path(item.get("local_path", "")).is_file()
-            and self.books_dir.resolve() in Path(item.get("local_path", "")).resolve().parents
-            for item in current["books"]
-        )
-        if occupied + declared_size > budget:
-            raise ValueError("Plafond cumulatif de stockage Kiwix de 2 Gio atteint.")
-        if not already_stored and shutil.disk_usage(self.books_dir).free < declared_size + 32 * 1024 * 1024:
-            raise OSError("Espace libre insuffisant pour télécharger et vérifier cette archive.")
-        max_bytes = min(int(max_bytes), budget - occupied)
         title = str(entry.get("title") or "Livre Kiwix")[:180]
         safe_stem = re.sub(r"[^A-Za-z0-9._-]+", "-", title).strip(".-")[:80] or "kiwix-book"
         final_path = self.books_dir / f"{safe_stem}-{expected[:12]}.zim"
         part_path = self.books_dir / f"{safe_stem}-{expected[:12]}.zim.part"
+
         meta_path = self.books_dir / f"{safe_stem}-{expected[:12]}.resume.json"
-        for path in (final_path, part_path, meta_path):
-            if path.is_symlink():
+        for candidate in (final_path, part_path, meta_path):
+            if candidate.is_symlink():
                 raise ValueError("Fichier de téléchargement Kiwix non sûr.")
-        if final_path.is_file() and self._file_sha256(final_path) == expected:
-            recovered = {
-                "title": title, "author": str(entry.get("author") or "")[:160],
-                "language": str(entry.get("language") or "")[:32],
-                "description": str(entry.get("description") or "")[:1000],
-                "source_url": url, "catalogue_url": str(entry.get("catalogue_url") or "")[:2048],
-                "sha256": expected, "size_bytes": final_path.stat().st_size,
-                "local_path": str(final_path), "format": "zim",
-                "subjects": sorted({str(item) for item in selected_subjects if isinstance(item, str)})[:12],
-                "selection_reason": "CORE_KIWIX_COVERAGE_SELECTOR" if policy_approved else "explicit_user_selection",
-                "verified": True, "offline_available": True,
-            }
-            recovered_manifest = self._read_manifest()
-            recovered_manifest["books"] = [
-                item for item in recovered_manifest["books"] if item.get("sha256") != expected
-            ]
-            recovered_manifest["books"].append(recovered)
-            self._write_manifest(recovered_manifest)
-            return {**recovered, "path": str(final_path), "resumed": False}
+
         previous = {}
         if meta_path.is_file():
             try:
-                previous = json.loads(meta_path.read_text(encoding="utf-8"))
+                loaded_metadata = json.loads(meta_path.read_text(encoding="utf-8"))
+                if isinstance(loaded_metadata, dict):
+                    previous = loaded_metadata
             except (OSError, ValueError):
                 previous = {}
+
+        partial_size = 0
+        if (
+            previous.get("url") == url
+            and previous.get("expected_sha256") == expected
+            and part_path.is_file()
+            and not part_path.is_symlink()
+        ):
+            try:
+                partial_info = part_path.lstat()
+                if stat.S_ISREG(partial_info.st_mode):
+                    partial_size = partial_info.st_size
+            except OSError:
+                partial_size = 0
+
+        # Recover an already completed archive before reserving new storage.
+        if final_path.is_file():
+            final_info = final_path.lstat()
+            if not stat.S_ISREG(final_info.st_mode):
+                raise ValueError("Archive finale existante de type invalide.")
+            if final_info.st_size == declared_size and self._file_sha256(final_path) == expected:
+                with final_path.open("rb") as archive_stream:
+                    if archive_stream.read(4) != b"ZIM\x04":
+                        raise ValueError("Signature ZIM invalide pour l'archive récupérée.")
+                recovered = {
+                    "title": title, "author": str(entry.get("author") or "")[:160],
+                    "language": str(entry.get("language") or "")[:32],
+                    "description": str(entry.get("description") or "")[:1000],
+                    "source_url": url, "catalogue_url": str(entry.get("catalogue_url") or "")[:2048],
+                    "sha256": expected, "size_bytes": final_info.st_size,
+                    "local_path": str(final_path), "format": "zim",
+                    "subjects": sorted({str(item) for item in selected_subjects if isinstance(item, str)})[:12],
+                    "selection_reason": "CORE_KIWIX_COVERAGE_SELECTOR" if policy_approved else "explicit_user_selection",
+                    "verified": True, "offline_available": True,
+                }
+                recovered_manifest = self._read_manifest()
+                recovered_manifest["books"] = [
+                    item for item in recovered_manifest["books"] if item.get("sha256") != expected
+                ]
+                recovered_manifest["books"].append(recovered)
+                self._write_manifest(recovered_manifest)
+                return {**recovered, "path": str(final_path), "resumed": False}
+
+        current = self._read_manifest()
+        usage = self._manifest_archive_usage(current["books"])
+        occupied = usage["used_bytes"]
+        already_stored_size = 0
+        already_stored = False
+        for item in current["books"]:
+            inspected = self._inspect_archive_record(item)
+            if inspected["valid"] and str(item.get("sha256", "")).casefold() == expected:
+                already_stored = True
+                already_stored_size = max(already_stored_size, inspected["size_bytes"])
+
+        occupied_for_budget = max(
+            0, occupied - already_stored_size - partial_size
+        )
+        if occupied_for_budget + declared_size > budget:
+            raise ValueError("Plafond cumulatif de stockage Kiwix de 2 Gio atteint.")
+        if not already_stored and shutil.disk_usage(self.books_dir).free < declared_size + 32 * 1024 * 1024:
+            raise OSError("Espace libre insuffisant pour télécharger et vérifier cette archive.")
+        max_bytes = min(int(max_bytes), budget - occupied_for_budget)
         offset = part_path.stat().st_size if (
             part_path.is_file()
             and previous.get("url") == url
@@ -390,37 +651,82 @@ class OrionKiwixCatalog:
             if previous.get("etag"):
                 headers["If-Range"] = previous["etag"]
         request = urllib.request.Request(url, headers=headers)
-        opener = urllib.request.build_opener(_SafeKiwixRedirect(self._validate_url))
+        opener = self._build_opener()
         with opener.open(request, timeout=int(timeout)) as response:
             status = response.status
             append = offset > 0 and status == 206
             if append:
-                content_range = response.headers.get("Content-Range", "")
-                if not content_range.startswith(f"bytes {offset}-"):
+                content_range = response.headers.get("Content-Range", "").strip()
+                match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", content_range)
+                if not match:
+                    raise OSError("Réponse Range invalide : reprise refusée.")
+                range_start, range_end, range_total = map(int, match.groups())
+                if (
+                    range_start != offset
+                    or range_total != declared_size
+                    or range_end < range_start
+                    or range_end >= declared_size
+                ):
                     raise OSError("Réponse Range incohérente : reprise refusée.")
+                response_expected = range_end - range_start + 1
             elif status == 200:
                 offset = 0
+                response_expected = declared_size
             else:
                 raise OSError(f"Réponse HTTP inattendue pour le téléchargement : {status}.")
+
+            content_length = response.headers.get("Content-Length")
+            if content_length is not None:
+                if not re.fullmatch(r"\d+", str(content_length).strip()):
+                    raise OSError("Content-Length HTTP invalide.")
+                if int(content_length) != response_expected:
+                    raise OSError("Content-Length incohérent avec la réponse HTTP.")
             etag = response.headers.get("ETag", "")
             meta = {"url": url, "etag": etag, "expected_sha256": expected}
-            meta_path.write_text(json.dumps(meta), encoding="utf-8")
-            os.chmod(meta_path, 0o600)
+            meta_fd, meta_temp_name = tempfile.mkstemp(
+                prefix=f".{meta_path.name}.",
+                suffix=".tmp",
+                dir=str(self.books_dir),
+            )
+            try:
+                os.fchmod(meta_fd, 0o600)
+                with os.fdopen(meta_fd, "w", encoding="utf-8") as meta_file:
+                    json.dump(meta, meta_file)
+                    meta_file.flush()
+                    os.fsync(meta_file.fileno())
+                os.replace(meta_temp_name, meta_path)
+            except Exception:
+                try:
+                    os.close(meta_fd)
+                except OSError:
+                    pass
+                try:
+                    os.unlink(meta_temp_name)
+                except OSError:
+                    pass
+                raise
             mode = "ab" if append else "wb"
             flags = os.O_WRONLY | os.O_CREAT | (os.O_APPEND if append else os.O_TRUNC)
             flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
             fd = os.open(part_path, flags, 0o600)
             total = offset
+            received = 0
             try:
                 with os.fdopen(fd, mode) as output:
                     while True:
-                        chunk = response.read(min(1024 * 1024, int(max_bytes) + 1 - total))
+                        remaining = response_expected - received
+                        chunk = response.read(min(1024 * 1024, remaining + 1))
                         if not chunk:
                             break
+                        if len(chunk) > remaining:
+                            raise OSError("Le serveur a envoyé plus d'octets que le segment annoncé.")
                         output.write(chunk)
+                        received += len(chunk)
                         total += len(chunk)
                         if total > int(max_bytes):
                             raise ValueError("Téléchargement supérieur à la limite approuvée.")
+                    if received != response_expected:
+                        raise OSError("Segment HTTP incomplet : reprise conservée.")
                     output.flush()
                     os.fsync(output.fileno())
             except Exception:
@@ -462,13 +768,14 @@ class OrionKiwixCatalog:
             raise ValueError("Paramètres du sélecteur documentaire invalides.")
         manifest = self._read_manifest()
         existing = manifest["books"]
-        used = sum(int(item.get("size_bytes", 0) or 0) for item in existing if item.get("verified") is True)
+        usage = self._manifest_archive_usage(existing)
+        used = usage["used_bytes"]
+        valid_records = usage["valid_records"]
         remaining = AUTO_KIWIX_STORAGE_BYTES - used
         if remaining <= 0:
             return {"selected": [], "downloaded": [], "skipped": ["Plafond cumulatif de 2 Gio atteint."],
                     "used_bytes": used, "budget_bytes": AUTO_KIWIX_STORAGE_BYTES}
-        covered = {subject for item in existing if item.get("verified") is True
-                   for subject in item.get("subjects", []) if isinstance(subject, str)}
+        covered = set(usage["covered"])
         missing = [str(x) for x in coverage.get("missing_disciplines", []) if str(x) not in covered]
         terms = {
             "mathematiques": ("math", "algèbre", "algebra", "calculus"),
@@ -502,9 +809,9 @@ class OrionKiwixCatalog:
             "arts_musique": ("arts", "music", "musique"),
             "education_physique": ("physical education", "sport", "éducation physique"),
         }
-        known_hashes = {str(item.get("sha256")) for item in existing if item.get("sha256")}
+        known_hashes = {str(item.get("sha256")).casefold() for item in valid_records if item.get("sha256")}
         known_titles = {re.sub(r"[^a-z0-9]+", " ", str(item.get("title", "")).casefold()).strip()
-                        for item in existing}
+                        for item in valid_records}
         catalogue = self.catalogue(query=query, limit=100)
         candidates, skipped = [], []
         lang_score = {str(lang).casefold(): len(preferred_languages) - i
@@ -550,30 +857,31 @@ class OrionKiwixCatalog:
             score += 2 if len(title.split()) >= 3 else 0
             candidates.append((score, size, entry, subjects))
         candidates.sort(key=lambda row: (-row[0], row[1], str(row[2].get("title", "")).casefold()))
-        selected, covered_now = [], set(covered)
+        selected, downloaded = [], []
+        covered_now = set(covered)
+        attempts = 0
         for _score, size, entry, subjects in candidates:
             useful = [subject for subject in subjects if subject not in covered_now]
-            if not useful or len(selected) >= int(max_items) or size > remaining:
+            if not useful or attempts >= int(max_items) or size > remaining:
                 continue
-            selected.append({"entry": entry, "subjects": useful})
-            covered_now.update(useful)
-            remaining -= size
-        downloaded = []
-        for choice in selected:
-            entry = choice["entry"]
+
+            attempts += 1
+            choice = {"entry": entry, "subjects": useful}
+            selected.append(choice)
             try:
                 result = self.download(
                     entry, policy_approved=True,
                     max_bytes=AUTO_KIWIX_STORAGE_BYTES,
                     storage_budget_bytes=AUTO_KIWIX_STORAGE_BYTES,
-                    selected_subjects=choice["subjects"],
+                    selected_subjects=useful,
                 )
-                downloaded.append({**result, "selected_subjects": choice["subjects"]})
+                downloaded.append({**result, "selected_subjects": useful})
+                covered_now.update(useful)
+                remaining -= size
             except Exception as exc:
                 skipped.append(str(entry.get("title", "Ressource"))[:100] + " : " + type(exc).__name__)
         refreshed = self._read_manifest()
-        final_used = sum(int(item.get("size_bytes", 0) or 0)
-                         for item in refreshed["books"] if item.get("verified") is True)
+        final_used = self._manifest_archive_usage(refreshed["books"])["used_bytes"]
         return {
             "selected": [{"title": row["entry"].get("title", ""), "subjects": row["subjects"],
                           "size_bytes": row["entry"].get("size_bytes")} for row in selected],
@@ -616,27 +924,25 @@ class OrionKiwixCatalog:
     def status(self) -> dict:
         try:
             manifest = self._read_manifest()
+            usage = self._manifest_archive_usage(manifest["books"])
             books = []
             for item in manifest["books"]:
-                path = Path(item.get("local_path", ""))
-                available = path.is_file() and not path.is_symlink()
-                books.append({**item, "offline_available": available})
-            used_bytes = sum(
-                int(item.get("size_bytes", 0) or 0)
-                for item in books if item.get("verified") is True
-            )
-            subjects_covered = sorted({
-                subject for item in books if item.get("verified") is True and item.get("offline_available") is True
-                for subject in item.get("subjects", []) if isinstance(subject, str)
-            })
+                inspected = self._inspect_archive_record(item)
+                books.append({
+                    **item,
+                    "file_present": inspected["present"],
+                    "offline_available": inspected["valid"],
+                })
             return {
-                "available": True, "registered": len(books),
-                "verified": sum(1 for item in books if item.get("verified")),
-                "used_bytes": used_bytes,
+                "available": True,
+                "registered": len(books),
+                "verified": len(usage["valid_records"]),
+                "used_bytes": usage["used_bytes"],
                 "automatic_storage_budget_bytes": AUTO_KIWIX_STORAGE_BYTES,
-                "automatic_storage_remaining_bytes": max(0, AUTO_KIWIX_STORAGE_BYTES - used_bytes),
-                "subjects_covered": subjects_covered,
-                "books": books, "reader": self.reader_status(),
+                "automatic_storage_remaining_bytes": max(0, AUTO_KIWIX_STORAGE_BYTES - usage["used_bytes"]),
+                "subjects_covered": sorted(usage["covered"]),
+                "books": books,
+                "reader": self.reader_status(),
             }
         except Exception:
             return {

@@ -43,7 +43,7 @@ bash -n "$WIDGET_HOME/.shortcuts/tasks/ORION-stop.sh" || exit 49
 STATUS_BIN="$WIDGET_HOME/status-bin"
 mkdir -p "$STATUS_BIN"
 printf '%s\n' '#!/bin/sh' 'exit 23' > "$WIDGET_HOME/.orion/bin/orion"
-printf '%s\n' '#!/bin/sh' 'printf "%s\\n" "$*" >> "$WIDGET_HOME/toast.log"' > "$STATUS_BIN/termux-toast"
+printf '%s\n' '#!/bin/sh' 'printf "%s\\n" "$*" >> "$HOME/toast.log"' > "$STATUS_BIN/termux-toast"
 chmod 700 "$WIDGET_HOME/.orion/bin/orion" "$STATUS_BIN/termux-toast"
 STATUS_RESULT=0
 if PATH="$STATUS_BIN:$PATH" HOME="$WIDGET_HOME" "$WIDGET_HOME/.shortcuts/tasks/ORION-status.sh"; then
