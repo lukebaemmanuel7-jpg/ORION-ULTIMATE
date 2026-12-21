@@ -1,0 +1,169 @@
+# ORION — GitHub repository catalogue
+
+Date d'inventaire : 2026-12-21  
+Dépôt : `lukebaemmanuel7-jpg/ORION-ULTIMATE`
+
+## Règles de classement
+
+- Une version publiée ou identifiable conserve son propre historique Git et sa branche de référence.
+- Les branches de fonctionnalités, correctifs, tests et prototypes ne sont pas renommées en versions.
+- Aucun code n'est fusionné entre branches.
+- Aucune branche historique n'est supprimée dans cette phase.
+- Les suppressions de fichiers ne seront faites qu'après identification précise, contrôle des références et vérification qu'ils ne sont pas les seules archives d'une version.
+- Le catalogue décrit les branches repérées ; il ne certifie pas à lui seul qu'une branche constitue une version publiée, stable ou installable.
+
+## Référence validée à préserver
+
+- Branche : `fix/orion-widget-kiwix-hardening-20261221`
+- Commit : `d527f5702e81874479cddc8c7177b89abdc9a12f`
+- Cette référence ne doit pas être modifiée par les opérations de rangement.
+- La présente organisation est préparée sur une branche distincte : `maintenance/repository-catalog-20261221`.
+
+## Branches représentant explicitement des versions ou des jalons nommés
+
+Ces branches sont des candidates de versions historiques. Leur contenu et leur statut exact doivent être vérifiés avant de les qualifier de versions publiées.
+
+- `integration/orion-0.7.0`
+- `integration/orion-0.7.0-upload`
+- `integration/orion-0.8.1-local-voice-notifications`
+- `integration/orion-0.8.2-startup-diagnostics`
+- `integration/orion-0.8.3-draw-crash-fix`
+- `integration/orion-0.8.4-calm-planetary-halo`
+- `integration/orion-0.8.7-bottom-status`
+- `integration/orion-0.8.8-messaging-hud-tabs`
+- `integration/orion-0.8.9-local-generation-keyboard-theme`
+- `orion-0.8.2-dev-build-20261120-191025`
+- `orion-0.8.2-dev-build-20261121-084-dev`
+- `orion-0.8.4-stability-review`
+- `orion-2.4-2.6-final`
+- `orion-3.1-cosmic-core`
+- `orion/consolidated-ultimate-20261127`
+- `orion/integration-preserve-features-20261127`
+- `orion/merge-legacy-termux-20261128`
+
+## Consolidation, reconstruction et architecture
+
+- `architecture/adaptive-multiplatform-core`
+- `architecture/adaptive-multiplatform-core-v2`
+- `brain`
+- `build/orion-1.0-apk`
+- `build/orion-1.0-consolidation`
+- `convergence/orion-unified-20261208`
+- `integration/all-capabilities-core-bridge-20261202`
+- `integration/intelligence-memory-evidence-20261202`
+- `integration/master-agent-orion-20261204`
+- `integration/orion-all-capabilities-20261202`
+- `integration/orion-completion-foundations-20261202`
+- `integration/orion-consolidation-20261213`
+- `integration/orion-consolidation-20261217`
+- `integration/orion-core-reconstruction-20261217`
+- `integration/orion-finalization-20261212`
+- `integration/orion-foundation-capabilities-20261202`
+- `integration/orion-jarvis-fusion`
+- `integration/orion-nine-workstreams-final-20261214`
+- `integration/orion-reference-interface-20261210`
+- `integration/orion-selective-web-fusion-20261219`
+- `reconstruction/orion-a-z-20261218`
+- `repair/orion-systematic-stabilization-20261218`
+- `fix/orion-final-runtime-consolidation-20261219`
+- `fix/orion-systematic-stabilization-20261218`
+- `main`
+
+## Fonctionnalités et extensions
+
+- `feat/adaptive-reasoning-budget-20261217`
+- `feat/android-encrypted-reminders-20261215`
+- `feat/android-offline-bilingual-voice-20261215`
+- `feat/android-portable-data-snapshots-ui-20261215`
+- `feat/android-statistics-core-integration-20261216`
+- `feat/orion-core-central-routing-20261219`
+- `feat/orion-knowledge-french-private-20261217`
+- `feat/orion-live-activity-indicators-20261219`
+- `feat/orion-offline-book-libraries-20261217`
+- `feat/termux-agent-swarm-widget-20261216`
+- `feat/trusted-bounded-research-20261217`
+- `feature/agent-ecosystem-collaboration-20261213`
+- `feature/android-native-gguf-20261213`
+- `feature/android-native-runtime-20261213`
+- `feature/gguf-model-manager-20261213`
+- `feature/gguf-model-manager-integration-20261213`
+- `feature/orion-agent-autonomy-runtime-20261215`
+- `feature/orion-agent-history-export-20261215`
+- `feature/orion-agent-orchestrator-mvp-20261215`
+- `feature/orion-agent-task-memory-bridge-20261215`
+- `feature/orion-blocked-mission-suspension-20261215`
+- `feature/orion-complex-mission-supervision-20261215`
+- `feature/orion-controlled-blocked-retry-20261215`
+- `feature/orion-controlled-failed-task-retry-20261215`
+- `feature/orion-controlled-github-gateway-20261215`
+- `feature/orion-data-vault-foundation`
+- `feature/orion-durable-task-transition-history-20261215`
+- `feature/orion-encrypted-mission-archive-20261215`
+- `feature/orion-github-audit-export-20261215`
+- `feature/orion-mcp-governed-adapter-20261214`
+- `feature/orion-memory-isolation-20261214`
+- `feature/orion-observability-chat-termux-ui-20261214`
+- `feature/orion-operational-readiness-20261214`
+- `feature/orion-qa-verdict-lifecycle-20261215`
+- `feature/orion-reference-interface-20261210`
+- `feature/orion-task-history-supervision-ui-20261215`
+- `feature/prototype-engines-integration-20261213`
+- `feature/seshat-knowledge-intelligence-20261213`
+- `feature/thoth-scientific-engine-20261213`
+
+## Correctifs et stabilisation
+
+- `fix/android-gguf-memory-admission-20261215`
+- `fix/android-native-gguf-generation-deadline-20261215`
+- `fix/android-reminder-cancel-race-20261215`
+- `fix/audit-csv-formula-injection-20261214`
+- `fix/encrypted-preferences-atomic-replace-20261214`
+- `fix/gguf-import-atomic-validation-20261214`
+- `fix/gguf-import-atomic-validation-pr17`
+- `fix/kotlin-compile-blockers-20261209`
+- `fix/orion-finalization-hardening-20261216`
+- `fix/orion-github-gateway-hardening-20261215`
+- `fix/orion-legacy-migration-test-bytebuffer-20261215`
+- `fix/orion-local-generation-timeout`
+- `fix/orion-offline-book-runtime-regressions-20261217`
+- `fix/orion-personal-memory-recall-routing-20261217`
+- `fix/orion-task-recovery-transition-audit-20261215`
+- `fix/orion-task-store-legacy-migrations-20261215`
+- `fix/orion-termux-core-regressions-20261219`
+- `fix/orion-widget-deploy-safety-20261219`
+- `fix/orion-widget-kiwix-hardening-20261221`
+- `fix/termux-http-framing-hardening-20261214`
+- `fix/termux-jarvis-ui-parity-20261216`
+- `fix/termux-qwen-gateway-loopback-20261216`
+- `fix/termux-runtime-shutdown-core-20261216`
+
+## Tests, audits et validation
+
+- `audit/foundation-0.5.0-integration-status-20261201`
+- `fix/orion-independent-qa-all-deliverables-20261215`
+- `integration/android-backup-runtime-port-20261216`
+- `integration/kotlin-compile-fixes-20261209`
+- `orion-bridge-bootstrap`
+- `test/android-termux-loopback-contract-20261216`
+- `test/bridge-auth-filesystem-hardening-20261214`
+- `validation/orion-core-cleanup-20261219`
+- `work/orion-operational-readiness-20261214`
+
+## Prototypes, propositions et reconstructions expérimentales
+
+- `proposal/jarvis-inspired-option`
+- `prototype/orion-ultimate-complete`
+- `rebuild/orion-ai-assistant-v1`
+- `rebuild/orion-local-generation-timeout`
+
+## Contrôle de couverture
+
+Inventaire GitHub effectué sur deux pages de branches : 100 + 19 = 119 branches visibles. Certaines branches peuvent pointer vers le même commit ou être des étapes de travail, et non des versions distinctes. La prochaine étape consiste à comparer les arbres, les commits et les artefacts de chaque candidat de version, puis à identifier les fichiers isolés réellement supprimables.
+
+## Éléments à ne pas supprimer sans inspection
+
+À la racine de la référence validée se trouvent notamment :
+- `ORION_ULTIMATE_0.6.2_GITHUB_FIX.zip`
+- `ORION_ULTIMATE_0.7.0_INTEGRATION.zip`
+
+Ce sont des archives de versions potentielles. Leur contenu doit être contrôlé avant toute décision. Les workflows, tests, scripts de build et fichiers de configuration ne sont pas des déchets par défaut.
