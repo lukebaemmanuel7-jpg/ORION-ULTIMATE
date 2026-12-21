@@ -1,0 +1,205 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Transactional installation of ORION Termux:Widget shortcuts.
+set -euo pipefail
+umask 077
+
+ORION_BIN="$HOME/.orion/bin/orion"
+SHORTCUTS="$HOME/.shortcuts"
+TASKS="$SHORTCUTS/tasks"
+
+TARGETS=(
+  "$SHORTCUTS/ORION.sh"
+  "$TASKS/ORION-status.sh"
+  "$TASKS/ORION-stop.sh"
+)
+
+STAGES=()
+EXISTED=(0 0 0)
+TXN_DIR=""
+TXN_ACTIVE=0
+TXN_COMMITTED=0
+ROLLBACK_FAILED=0
+
+cleanup() {
+  local result=$?
+  trap - EXIT INT TERM HUP
+  set +e
+
+  if [[ "$TXN_ACTIVE" -eq 1 && "$TXN_COMMITTED" -eq 0 ]]; then
+    echo "Échec de l'installation Widget : restauration de l'état précédent." >&2
+
+    for ((i=2; i>=0; i--)); do
+      target="${TARGETS[$i]}"
+      backup="$TXN_DIR/backup-$i"
+
+      if [[ "${EXISTED[$i]}" -eq 1 ]]; then
+        if ! cp -p -- "$backup" "$target"; then
+          echo "ÉCHEC RESTAURATION : $target" >&2
+          ROLLBACK_FAILED=1
+        fi
+      else
+        if ! rm -f -- "$target"; then
+          echo "ÉCHEC SUPPRESSION : $target" >&2
+          ROLLBACK_FAILED=1
+        fi
+      fi
+    done
+  fi
+
+  for stage in "${STAGES[@]}"; do
+    [[ -n "$stage" ]] && rm -f -- "$stage"
+  done
+
+  if [[ -n "$TXN_DIR" ]]; then
+    if [[ "$ROLLBACK_FAILED" -eq 0 ]]; then
+      rm -rf -- "$TXN_DIR"
+    else
+      echo "Sauvegardes conservées dans : $TXN_DIR" >&2
+      result=1
+    fi
+  fi
+
+  exit "$result"
+}
+
+on_signal() {
+  local signal="$1"
+  echo "Signal $signal reçu pendant l'installation Widget." >&2
+  case "$signal" in
+    INT) exit 130 ;;
+    TERM) exit 143 ;;
+    HUP) exit 129 ;;
+  esac
+}
+
+trap cleanup EXIT
+trap 'on_signal INT' INT
+trap 'on_signal TERM' TERM
+trap 'on_signal HUP' HUP
+
+[[ -x "$ORION_BIN" ]] || {
+  echo "Installez d'abord ORION avec deploy_orion_runtime.sh." >&2
+  exit 2
+}
+
+for path in "$SHORTCUTS" "$TASKS"; do
+  if [[ -L "$path" || ( -e "$path" && ! -d "$path" ) ]]; then
+    echo "Répertoire de raccourcis non sûr : $path" >&2
+    exit 3
+  fi
+  mkdir -p "$path"
+  chmod 700 "$path"
+done
+
+# Vérifier les trois cibles avant toute modification.
+for target in "${TARGETS[@]}"; do
+  if [[ -L "$target" || ( -e "$target" && ! -f "$target" ) ]]; then
+    echo "Cible de raccourci non sûre : $target" >&2
+    exit 4
+  fi
+
+  if [[ -f "$target" ]] &&
+     ! grep -Fq "ORION-WIDGET-MANAGED v1" "$target"; then
+    echo "Raccourci existant non géré par ORION; conservation : $target" >&2
+    exit 5
+  fi
+done
+
+# Préparer les trois nouveaux fichiers avant de toucher aux cibles.
+for target in "${TARGETS[@]}"; do
+  stage="$(mktemp "$(dirname "$target")/.orion-widget.XXXXXX")"
+  STAGES+=("$stage")
+done
+
+cat > "${STAGES[0]}" <<'SCRIPT'
+#!/data/data/com.termux/files/usr/bin/bash
+# ORION-WIDGET-MANAGED v1
+set -euo pipefail
+exec "$HOME/.orion/bin/orion" start
+SCRIPT
+
+cat > "${STAGES[1]}" <<'SCRIPT'
+#!/data/data/com.termux/files/usr/bin/bash
+# ORION-WIDGET-MANAGED v1
+set -euo pipefail
+mkdir -p "$HOME/.orion"
+STATUS_FILE="$HOME/.orion/widget-status.json"
+if "$HOME/.orion/bin/orion" status > "$STATUS_FILE" 2>&1; then
+  if command -v termux-toast >/dev/null 2>&1; then
+    termux-toast "ORION : état enregistré"
+  fi
+else
+  result=$?
+  if command -v termux-toast >/dev/null 2>&1; then
+    termux-toast "ORION : échec du contrôle d'état ($result)"
+  fi
+  exit "$result"
+fi
+SCRIPT
+
+cat > "${STAGES[2]}" <<'SCRIPT'
+#!/data/data/com.termux/files/usr/bin/bash
+# ORION-WIDGET-MANAGED v1
+set -euo pipefail
+"$HOME/.orion/bin/orion" stop
+if command -v termux-toast >/dev/null 2>&1; then
+  termux-toast "ORION arrêté"
+fi
+SCRIPT
+
+for stage in "${STAGES[@]}"; do
+  chmod 700 "$stage"
+done
+
+# Créer les sauvegardes de toutes les cibles existantes.
+TXN_DIR="$(mktemp -d "$SHORTCUTS/.orion-widget-transaction.XXXXXX")"
+chmod 700 "$TXN_DIR"
+
+for i in 0 1 2; do
+  target="${TARGETS[$i]}"
+
+  # Revalidation juste avant la sauvegarde.
+  if [[ -L "$target" || ( -e "$target" && ! -f "$target" ) ]]; then
+    echo "Cible devenue non sûre : $target" >&2
+    exit 4
+  fi
+
+  if [[ -f "$target" ]]; then
+    if ! grep -Fq "ORION-WIDGET-MANAGED v1" "$target"; then
+      echo "Cible devenue non gérée : $target" >&2
+      exit 5
+    fi
+    cp -p -- "$target" "$TXN_DIR/backup-$i"
+    EXISTED[$i]=1
+  fi
+done
+
+# La transaction commence avant le premier remplacement.
+TXN_ACTIVE=1
+
+for i in 0 1 2; do
+  target="${TARGETS[$i]}"
+  stage="${STAGES[$i]}"
+
+  # Refuser une cible remplacée par un lien ou un fichier non géré.
+  if [[ -L "$target" || ( -e "$target" && ! -f "$target" ) ]]; then
+    echo "Cible devenue non sûre pendant l'installation : $target" >&2
+    exit 4
+  fi
+
+  if [[ -f "$target" ]] &&
+     ! grep -Fq "ORION-WIDGET-MANAGED v1" "$target"; then
+    echo "Cible devenue non gérée pendant l'installation : $target" >&2
+    exit 5
+  fi
+
+  mv -f -- "$stage" "$target"
+  STAGES[$i]=""
+done
+
+TXN_COMMITTED=1
+TXN_ACTIVE=0
+
+echo "Raccourcis ORION installés dans $SHORTCUTS et $TASKS."
+echo "Dans Android, ajoutez le widget Termux:Widget à l'écran d'accueil."
+echo "Le raccourci ORION démarre le runtime au premier plan; gardez sa session Termux active."
