@@ -269,6 +269,20 @@ export const App: React.FC = () => {
         knowledgeItems: knowledgeRef.current,
         personalMemoryEnabled: prefsRef.current.personalMemoryEnabled,
         externalSearchEnabled: prefsRef.current.externalSearchEnabled,
+        permissionGranted: (permission) => {
+          switch (permission) {
+            case 'READ_FILES':
+            case 'READ_MEMORY':
+              return true;
+            case 'NETWORK':
+              return prefsRef.current.externalSearchEnabled && isOnline;
+            case 'WRITE_MEMORY':
+            case 'WRITE_FILES':
+              return true;
+            default:
+              return false;
+          }
+        },
       }),
     });
 
