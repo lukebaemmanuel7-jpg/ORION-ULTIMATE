@@ -120,5 +120,5 @@ Sois strict : un résultat non exécuté est NON TESTÉ ou BLOQUÉ, jamais PASS.
 
 ## Éléments ajoutés à auditer dans cette version
 - Admission des missions Termux : une active, une en attente, refus de la troisième, timeout et libération en cas d'exception. La limite est locale au processus ; ne pas extrapoler à plusieurs processus.
-- Interface native Tâches : consultation, création et clôture via capacités CORE et confirmations à usage unique. Les échéances et rappels des tâches ne sont pas encore intégrés à l'écran.
+- Interface native Tâches : consultation, création et clôture via capacités CORE et confirmations à usage unique. Les échéances relatives en minutes sont intégrées ; vérifier leur validation et leur persistance. La planification automatique des rappels associés reste non intégrée et l'écran Rappels est distinct.
 - Extraction/parsing des documents Android : enveloppée par le coordinateur des opérations lourdes CORE. Les workers WorkManager et les autres processus ne partagent pas cette instance.
