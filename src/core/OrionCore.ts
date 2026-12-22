@@ -383,6 +383,7 @@ export class OrionCore {
 
     this.lifecycleManager.register('orion-core', 'ORION-CORE', 'core', 'ACTIF');
     this.lifecycleManager.register('core-supervisor', 'Supervision CORE', 'supervisor', 'ACTIF');
+    this.lifecycleManager.register('resource-guard', 'Garde-fou global de ressources', 'supervisor', 'ACTIF');
     this.lifecycleManager.register('engine-thoth', 'Moteur scientifique Thoth', 'engine', 'PRET');
     this.lifecycleManager.register('engine-qwen', 'Passerelle Qwen / llama-server', 'adapter', 'INDISPONIBLE');
     this.lifecycleManager.register('api-adapter', 'Adaptateur API local', 'adapter', 'PRET');
