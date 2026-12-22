@@ -55,6 +55,15 @@ import {
   ORION_SCENARIO_CONTRACTS,
   ORION_EXCEPTIONAL_CASE_POLICIES,
   validateOrionArchitectureContracts,
+  getOrionRoleContract,
+  getOrionDataEntityContract,
+  getOrionFamilySubdomains,
+  evaluateOrionDataAccess,
+  resolveOrionExceptionalCase,
+  type OrionInternalRoleId,
+  type OrionExceptionalCaseId,
+  type OrionExceptionalCasePolicy,
+  type OrionDataEntityContract,
 } from './OrionArchitectureContracts';
 import { OrionMainDomainRegistry } from './OrionMainDomainRegistry';
 import { ORION_CAPABILITY_TRACEABILITY, getOrionCapabilityTraceabilitySummary } from './OrionCapabilityTraceability';
@@ -1300,6 +1309,30 @@ export class OrionCore {
       maxActive: 1,
       maxWaiting: 1,
     };
+  }
+
+  getRoleContract(roleId: OrionInternalRoleId) {
+    return getOrionRoleContract(roleId);
+  }
+
+  getDataEntityContract(entityId: string): OrionDataEntityContract | null {
+    return getOrionDataEntityContract(entityId);
+  }
+
+  getFamilySubdomains(familyId: number) {
+    return getOrionFamilySubdomains(familyId);
+  }
+
+  evaluateDataAccess(
+    entityId: string,
+    sensitivity: OrionDataSensitivity,
+    context: Parameters<typeof evaluateOrionDataAccess>[2]
+  ) {
+    return evaluateOrionDataAccess(entityId, sensitivity, context);
+  }
+
+  getExceptionalCasePolicy(id: OrionExceptionalCaseId): OrionExceptionalCasePolicy | null {
+    return resolveOrionExceptionalCase(id);
   }
 
   getInteractionRules(): Array<{ id: number; title: string; enforcedBy: string }> {
