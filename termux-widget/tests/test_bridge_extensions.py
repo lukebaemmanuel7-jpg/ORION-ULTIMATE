@@ -1,3 +1,4 @@
+import base64
 import json
 import sys
 import tempfile
@@ -8,6 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
 import orion_termux_bridge as bridge
@@ -179,6 +181,27 @@ class BridgeExtensionTests(unittest.TestCase):
         status, payload = self.request("/v1/embeddings", {"input": ["query"]})
         self.assertEqual(503, status)
         self.assertEqual("EMBEDDING_UNAVAILABLE", payload["error"])
+
+    def test_ocr_requires_explicit_user_approval(self):
+        image = base64.b64encode(b"\\x89PNG\\r\\n\\x1a\\nfixture").decode("ascii")
+        status, payload = self.request("/v1/ocr", {
+            "mime_type": "image/png",
+            "data": image,
+            "user_approved": False,
+        })
+        self.assertEqual(403, status)
+        self.assertEqual("USER_APPROVAL_REQUIRED", payload["error"])
+
+    def test_ocr_reports_missing_tesseract_without_retaining_image(self):
+        image = base64.b64encode(b"\\x89PNG\\r\\n\\x1a\\nfixture").decode("ascii")
+        with patch.object(bridge.shutil, "which", return_value=None):
+            status, payload = self.request("/v1/ocr", {
+                "mime_type": "image/png",
+                "data": image,
+                "user_approved": True,
+            })
+        self.assertEqual(503, status)
+        self.assertEqual("OCR_ENGINE_ABSENT", payload["error"])
 
     def test_qwen_health_does_not_claim_model_ready_when_gateway_is_only_idle(self):
         self.assertFalse(bridge.check_llm_reachable("http://127.0.0.1:9", TOKEN))
