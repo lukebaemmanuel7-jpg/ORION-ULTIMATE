@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createOrionMainDomain01Handlers, createOrionMainDomain02Handlers } from '../core/OrionMainDomainIntelligenceHandlers';
+import { createOrionMainDomain01Handlers, createOrionMainDomain02Handlers, createOrionMainDomain03Handlers } from '../core/OrionMainDomainIntelligenceHandlers';
 import { ORION_MAIN_DOMAIN_DEFINITIONS } from '../core/OrionMainDomainCatalog';
 
 describe('main domain 01 — linguistic capabilities', () => {
@@ -67,6 +67,32 @@ describe('main domain 01 — linguistic capabilities', () => {
       });
     }
     expect(generate).toHaveBeenCalledTimes(reasoningDomain.capabilities.length);
+  });
+
+  it('provides and executes every decision-analysis capability of main domain 03', async () => {
+    const decisionDomain = ORION_MAIN_DOMAIN_DEFINITIONS[2];
+    const generate = vi.fn(async () => ({
+      answer: 'Comparaison conditionnelle, hypothèses explicites et limites.',
+      provider: 'mock-qwen',
+      model: 'mock-model',
+    }));
+    const handlers = createOrionMainDomain03Handlers({ generate });
+    expect(Object.keys(handlers)).toHaveLength(decisionDomain.capabilities.length);
+    for (const capability of decisionDomain.capabilities) {
+      const result = await handlers['main-domain-03:' + capability](
+        { message: 'Comparer les options selon les contraintes indiquées.' },
+        context,
+        decisionDomain,
+      );
+      expect(result).toMatchObject({
+        capability,
+        analysisEngine: 'mock-qwen',
+        source: 'current-task-input-only',
+        decisionAuthority: 'CORE_AND_USER',
+        requiresCoreValidation: true,
+      });
+    }
+    expect(generate).toHaveBeenCalledTimes(decisionDomain.capabilities.length);
   });
 
   it('rejects missing messages and unavailable language engines', async () => {
