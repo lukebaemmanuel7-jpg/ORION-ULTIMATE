@@ -655,10 +655,10 @@ export class OrionCore {
     }
   }
 
-  executeDomainPipeline(
+  async executeDomainPipeline(
     steps: readonly OrionDomainPipelineStep[],
     ctxOverride?: OrionDomainContext
-  ): OrionDomainPipelineResult {
+  ): Promise<OrionDomainPipelineResult> {
     if (steps.length === 0 || steps.length > 10) {
       return { success: false, results: {}, executionOrder: [], errorCode: 'INVALID_PIPELINE_SIZE' };
     }
@@ -670,94 +670,23 @@ export class OrionCore {
       }
       stepIds.add(step.stepId);
     }
-
-    const results: Record<string, OrionDomainResult> = {};
-    const executionOrder: string[] = [];
     for (let index = 0; index < steps.length; index++) {
-      const step = steps[index];
-      const dependencies = step.dependsOn ?? [];
-      if (dependencies.some((dependency) => !stepIds.has(dependency) || !executionOrder.includes(dependency))) {
-        this.recordAudit('orchestrated-mission', 'ERROR', 'orion-domain-pipeline');
+      const dependencies = steps[index].dependsOn ?? [];
+      if (dependencies.some((dependency) => !stepIds.has(dependency) || steps.findIndex((step) => step.stepId === dependency) >= index)) {
         return {
           success: false,
-          results,
-          executionOrder,
-          failedStepId: step.stepId,
+          results: {},
+          executionOrder: [],
+          failedStepId: steps[index].stepId,
           errorCode: 'DEPENDENCY_NOT_COMPLETED',
         };
       }
-
-      let input: Record<string, unknown>;
-      try {
-        input = step.mapInput
-          ? step.mapInput(Object.freeze({ ...results }))
-          : { ...(step.input ?? {}) };
-      } catch {
-        this.recordAudit('orchestrated-mission', 'ERROR', 'orion-domain-pipeline');
-        return {
-          success: false,
-          results,
-          executionOrder,
-          failedStepId: step.stepId,
-          errorCode: 'INPUT_MAPPING_FAILED',
-        };
-      }
-
-      const result = this.invokeDomain(step.domainId, input, ctxOverride);
-      results[step.stepId] = result;
-      executionOrder.push(step.stepId);
-      if (!result.ok) {
-        this.recordAudit('orchestrated-mission', 'ERROR', 'orion-domain-pipeline');
-        return {
-          success: false,
-          results,
-          executionOrder,
-          failedStepId: step.stepId,
-          errorCode: result.errorCode ?? 'DOMAIN_STEP_FAILED',
-        };
-      }
-    }
-
-    this.recordAudit('orchestrated-mission', 'SUCCESS', 'orion-domain-pipeline');
-    return { success: true, results, executionOrder };
-  }
-
-  async invokeDomainWithLocalModel(
-    id: OrionSpecializedDomainId,
-    input: Record<string, unknown>,
-    explicitLocalModelConsent = false
-  ): Promise<OrionDomainResult> {
-    const descriptor = this.domainsEngine.getDomain(id);
-    const baseResult = this.invokeDomain(id, input);
-    if (!baseResult.ok || !descriptor?.requiresQwenForDeepAnalysis) return baseResult;
-
-    if (!explicitLocalModelConsent) {
-      return {
-        ...baseResult,
-        warnings: [...baseResult.warnings, 'Analyse approfondie non lancée : un accord explicite pour le traitement par le modèle local est requis.'],
-        requiresQwen: true,
-      };
-    }
-
-    const localOnlyRouter =
-      this.modelGateway instanceof OrionModelGatewayRouter &&
-      this.modelGateway.getCandidates().length > 0 &&
-      this.modelGateway.getCandidates().every((candidate) => candidate.requirements.localOnly);
-    if (!localOnlyRouter) {
-      return {
-        ...baseResult,
-        warnings: [...baseResult.warnings, 'Analyse approfondie refusée : aucune passerelle exclusivement locale n’est vérifiée.'],
-        requiresQwen: true,
-      };
     }
 
     const resourcePolicy = this.applyResourcePolicy();
     if (resourcePolicy.mode === 'DEGRADED_SAFE') {
-      return {
-        ...baseResult,
-        warnings: [...baseResult.warnings, 'Analyse Qwen différée par le garde-fou de ressources ; le résultat déterministe reste disponible.'],
-        requiresQwen: true,
-      };
+      this.recordAudit('rejected', 'UNAVAILABLE', 'resource-guard');
+      return { success: false, results: {}, executionOrder: [], errorCode: 'RESOURCE_DEGRADED_SAFE' };
     }
 
     let waitForTurn: Promise<void> | null = null;
@@ -767,11 +696,8 @@ export class OrionCore {
       this.waitingCalls = 1;
       waitForTurn = this.sequentialTail;
     } else {
-      return {
-        ...baseResult,
-        warnings: [...baseResult.warnings, 'File CORE saturée ; analyse Qwen non lancée. Le résultat déterministe est conservé.'],
-        requiresQwen: true,
-      };
+      this.recordAudit('rejected', 'BUSY', 'orion-domain-pipeline');
+      return { success: false, results: {}, executionOrder: [], errorCode: 'QUEUE_FULL' };
     }
 
     let release!: () => void;
@@ -784,64 +710,59 @@ export class OrionCore {
       this.activeCalls = 1;
     }
 
-    const specialistGroup = this.activateTransversalGroup(9);
-    if (!specialistGroup.ok) {
-      if (this.waitingCalls === 0) this.activeCalls = 0;
-      release();
-      return {
-        ...baseResult,
-        warnings: [...baseResult.warnings, specialistGroup.reason ?? 'Groupe spécialisé indisponible ; analyse locale non exécutée.'],
-        requiresQwen: true,
-      };
-    }
-
-    let modelResult: OrionModelResult | null = null;
+    const results: Record<string, OrionDomainResult> = {};
+    const executionOrder: string[] = [];
     try {
-      modelResult = await this.modelGateway.generate({
-        userMessage: [
-          `Domaine ORION : ${descriptor.name}.`,
-          'Analyse complémentaire locale à partir des seuls éléments ci-dessous.',
-          'Ne crée aucun fait, aucune source ni donnée manquante. Signale explicitement les incertitudes.',
-          'Ne remplace pas le résultat déterministe et ne prétends pas effectuer une action externe.',
-          `Entrée fournie : ${JSON.stringify(input).slice(0, 6000)}`,
-          `Résultat déterministe CORE : ${baseResult.summary.slice(0, 6000)}`,
-        ].join('\n'),
-        conversation: [],
-        memories: [],
-        knowledge: [],
-        languageHint: 'fr',
-        maxOutputCharacters: 4000,
-      });
-    } catch {
-      modelResult = null;
+      for (const step of steps) {
+        const dependencies = step.dependsOn ?? [];
+        if (dependencies.some((dependency) => !executionOrder.includes(dependency))) {
+          this.recordAudit('orchestrated-mission', 'ERROR', 'orion-domain-pipeline');
+          return {
+            success: false,
+            results,
+            executionOrder,
+            failedStepId: step.stepId,
+            errorCode: 'DEPENDENCY_NOT_COMPLETED',
+          };
+        }
+
+        let input: Record<string, unknown>;
+        try {
+          input = step.mapInput
+            ? step.mapInput(Object.freeze({ ...results }))
+            : { ...(step.input ?? {}) };
+        } catch {
+          this.recordAudit('orchestrated-mission', 'ERROR', 'orion-domain-pipeline');
+          return {
+            success: false,
+            results,
+            executionOrder,
+            failedStepId: step.stepId,
+            errorCode: 'INPUT_MAPPING_FAILED',
+          };
+        }
+
+        const result = this.invokeDomain(step.domainId, input, ctxOverride);
+        results[step.stepId] = result;
+        executionOrder.push(step.stepId);
+        if (!result.ok) {
+          this.recordAudit('orchestrated-mission', 'ERROR', 'orion-domain-pipeline');
+          return {
+            success: false,
+            results,
+            executionOrder,
+            failedStepId: step.stepId,
+            errorCode: result.errorCode ?? 'DOMAIN_STEP_FAILED',
+          };
+        }
+      }
+
+      this.recordAudit('orchestrated-mission', 'SUCCESS', 'orion-domain-pipeline');
+      return { success: true, results, executionOrder };
     } finally {
-      this.suspendTransversalGroup(9);
       if (this.waitingCalls === 0) this.activeCalls = 0;
       release();
     }
-
-    if (!modelResult?.answer.trim()) {
-      return {
-        ...baseResult,
-        warnings: [...baseResult.warnings, 'Qwen local est indisponible ; le résultat déterministe est conservé sans analyse approfondie.'],
-        requiresQwen: true,
-      };
-    }
-
-    this.recordAudit('specialized-domain', 'SUCCESS', `orion-local-analysis:${id}`);
-    return {
-      ...baseResult,
-      summary: `${baseResult.summary}\n\nAnalyse complémentaire par modèle local (${modelResult.provider}) :\n${modelResult.answer.trim().slice(0, 4000)}`,
-      data: {
-        ...(baseResult.data ?? {}),
-        localModelAnalysis: modelResult.answer.trim().slice(0, 4000),
-        localModelProvider: modelResult.provider,
-      },
-      warnings: [...baseResult.warnings, 'Analyse complémentaire générée localement ; les points incertains doivent être vérifiés.'],
-      requiresQwen: false,
-      deterministic: false,
-      returnedToIdle: true,
-    };
   }
 
   listTransversalGroups(): OrionTransversalGroup[] {
