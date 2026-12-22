@@ -13,7 +13,7 @@ Qwen est un moteur linguistique local interchangeable, jamais l’identité ni l
 ## 2. Architecture fonctionnelle
 
 - 8 familles fonctionnelles : catégories de coordination de haut niveau.
-- 32 domaines principaux : socle fonctionnel principal. Leurs définitions historiques détaillées ne sont pas toutes disponibles ; aucune mission ou identité officielle ne doit être inventée.
+- 32 domaines principaux : socle fonctionnel principal, désormais décrit dans `src/core/OrionMainDomainCatalog.ts` par 32 spécifications de conception réparties sur les 8 familles. Les intitulés et missions de cette V1 ont été conçus à la demande de l'utilisateur le 22/12/2026 ; ils ne sont pas présentés comme une transcription historique retrouvée.
 - 10 domaines spécialisés : compétences à activation conditionnelle.
 - 12 groupes transversaux : fonctions partagées entre les domaines.
 - 11 regroupements et 11 rôles internes : structures de coordination et de délégation.
@@ -49,10 +49,10 @@ Les composants spécialisés restent inactifs ou déchargés hors besoin. Toute 
 
 ## 6. Contrat d’intégration des 32 domaines
 
-Chaque domaine principal doit être représenté dans le registre avec :
+Chaque domaine principal est représenté dans le catalogue de conception avec :
 - identifiant stable ;
-- nom et mission uniquement lorsqu’ils sont historiquement confirmés ;
-- provenance et niveau de confiance ;
+- nom et mission ;
+- provenance explicite (`DESIGNED_IN_THIS_CHANGE`) et validation utilisateur en attente ;
 - capacités disponibles ;
 - interfaces d’entrée et de sortie ;
 - dépendances et groupes transversaux associés ;
@@ -60,7 +60,7 @@ Chaque domaine principal doit être représenté dans le registre avec :
 - politique d’activation et de retour au repos ;
 - état d’implémentation et tests associés.
 
-Tant que la définition officielle d’un domaine manque, il reste enregistré comme « définition historique à confirmer » et ne reçoit aucune mission fictive. Le système peut exposer son emplacement architectural sans prétendre disposer de son expertise.
+Les 32 spécifications V1 sont maintenant présentes et exposées par CORE. Elles sont des contrats de conception, pas des preuves d’exécution : chaque domaine reste `SPECIFICATION_ONLY` et `PENDING_USER_REVIEW` jusqu’à validation de sa définition puis implémentation réelle.
 
 ## 7. Critères d’acceptation
 
@@ -78,13 +78,13 @@ Une composante n’est déclarée opérationnelle que si :
 Le manifeste exécutable est défini dans `src/core/OrionMasterArchitecture.ts` et exposé par `OrionCore.getArchitectureOverview()`.
 
 Il regroupe :
-- les 8 familles, 32 emplacements de domaines principaux, 10 domaines spécialisés et 12 groupes transversaux ;
+- les 8 familles, les 32 spécifications de domaines principaux, 10 domaines spécialisés et 12 groupes transversaux ;
 - les 11 regroupements et 11 rôles internes ;
 - les 50 intitulés exacts du référentiel restauré et les deux référentiels distincts de 14 sous-capacités ;
 - les 10 règles d’interaction, 10 scénarios, 12 cas exceptionnels et 6 piliers ;
 - les ressources externes, les connexions vérifiables et les états de cycle de vie.
 
-Les 32 emplacements portent des identifiants techniques stables, mais conservent `officialName`, `familyId` et `mission` à `null` avec le statut `RESSOURCE_ABSENTE`. Ils ne sont pas exécutables et ne représentent pas des fiches officielles reconstituées.
+Les 32 domaines portent des identifiants stables, un nom, une mission, des responsabilités, des capacités, des entrées/sorties, des dépendances, des permissions et des règles d’activation. Leur statut reste `SPECIFICATION_ONLY` : aucun exécuteur opérationnel n’est revendiqué.
 
 La conservation durable des résultats de recherche en ligne est désactivée par défaut dans CORE. Elle exige maintenant le callback d’autorisation explicite `allowRetrievedKnowledgePersistence`.
 
@@ -129,7 +129,7 @@ Tests ajoutés ou étendus pour :
 
 Les tests n’ont pas encore obtenu de résultat d’exécution. GitHub Actions crée les exécutions mais les exécutions échouent avant toute étape visible et sans journal exploitable ; la cause exacte n’est pas établie et aucun PASS n’est revendiqué. La validation TypeScript, Vitest, build, Termux et appareil reste à obtenir.
 
-Les 32 fiches officielles détaillées des domaines principaux restent absentes. Les connexions préparées, dégradées ou bloquées sont signalées comme telles et ne sont pas présentées comme opérationnelles.
+Les 32 spécifications de conception V1 sont présentes ; leur validation utilisateur et leur raccordement à des exécuteurs concrets restent à faire. Les connexions préparées, dégradées ou bloquées sont signalées comme telles et ne sont pas présentées comme opérationnelles.
 
 ## 11. Stratégie de livraison
 
