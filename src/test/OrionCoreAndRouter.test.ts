@@ -163,6 +163,58 @@ describe('OrionCore', () => {
     expect(core.getQueueStatus()).toMatchObject({ active: 0, waiting: 0 });
   });
 
+  it('routes domain-to-domain dependencies sequentially through CORE', () => {
+    const { core } = makeCore({ answer: 'OK' });
+    const result = core.executeDomainPipeline([
+      {
+        stepId: 'solar-sizing',
+        domainId: 'energy',
+        input: { dailyWh: 600, autonomyDays: 2, systemVoltage: 12, peakSunHours: 5 },
+      },
+      {
+        stepId: 'continuity-risk',
+        domainId: 'risk_continuity',
+        dependsOn: ['solar-sizing'],
+        mapInput: (completed) => {
+          const batteryWh = Number(completed['solar-sizing'].data?.batteryWh ?? 0);
+          return {
+            name: 'Continuité du système solaire',
+            likelihood: batteryWh > 1000 ? 2 : 3,
+            impact: 4,
+          };
+        },
+      },
+    ]);
+
+    expect(result.success).toBe(true);
+    expect(result.executionOrder).toEqual(['solar-sizing', 'continuity-risk']);
+    expect(result.results['solar-sizing'].ok).toBe(true);
+    expect(result.results['continuity-risk'].ok).toBe(true);
+    expect(core.listTransversalGroups().find((group) => group.id === 9)?.state).toBe('IDLE');
+    expect(core.getLifecycleManager().get('domain:energy')?.state).toBe('PRET');
+    expect(core.getLifecycleManager().get('domain:risk_continuity')?.state).toBe('PRET');
+  });
+
+  it('rejects a domain pipeline whose dependency has not completed', () => {
+    const { core } = makeCore({ answer: 'OK' });
+    const result = core.executeDomainPipeline([
+      {
+        stepId: 'first',
+        domainId: 'energy',
+        dependsOn: ['later'],
+        input: { dailyWh: 600, autonomyDays: 2, systemVoltage: 12, peakSunHours: 5 },
+      },
+      {
+        stepId: 'later',
+        domainId: 'risk_continuity',
+        input: { name: 'test', likelihood: 2, impact: 3 },
+      },
+    ]);
+    expect(result.success).toBe(false);
+    expect(result.errorCode).toBe('DEPENDENCY_NOT_COMPLETED');
+    expect(result.executionOrder).toEqual([]);
+  });
+
   it('tracks Qwen lifecycle correctly as ready, waiting or unavailable', () => {
     const { core } = makeCore({ answer: 'OK' });
     core.verifyConnections({
