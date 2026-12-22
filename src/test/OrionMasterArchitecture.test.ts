@@ -6,6 +6,9 @@ import {
   ORION_DATA_ENTITY_CATALOG,
   ORION_FAMILY_SUBDOMAIN_INDEX,
   ORION_ARCHITECTURE_GOVERNANCE_CONTRACTS,
+  ORION_SCENARIO_CONTRACTS,
+  ORION_EXCEPTIONAL_CASE_POLICIES,
+  resolveOrionExceptionalCase,
   validateOrionArchitectureContracts,
   evaluateOrionDataAccess,
 } from '../core/OrionArchitectureContracts';
@@ -74,6 +77,8 @@ describe('ORION master architecture manifest', () => {
     expect(ORION_DATA_ENTITY_CATALOG).toHaveLength(35);
     expect(ORION_FAMILY_SUBDOMAIN_INDEX).toHaveLength(32);
     expect(ORION_ARCHITECTURE_GOVERNANCE_CONTRACTS).toHaveLength(12);
+    expect(ORION_SCENARIO_CONTRACTS).toHaveLength(10);
+    expect(ORION_EXCEPTIONAL_CASE_POLICIES).toHaveLength(12);
     expect(ORION_ROLE_CONTRACTS.find((role) => role.id === 'core')?.mayDelegate).toBe(true);
     expect(ORION_ROLE_CONTRACTS.filter((role) => role.id !== 'core')
       .every((role) => !role.authority.includes('Autorité centrale unique'))).toBe(true);
@@ -86,12 +91,46 @@ describe('ORION master architecture manifest', () => {
     expect(evaluateOrionDataAccess('permission', 'confidentielle', {
       callerRole: 'specialist_agent', purpose: 'read',
     }).allowed).toBe(false);
+    expect(evaluateOrionDataAccess('memory', 'personnelle', {
+      callerRole: 'core', purpose: 'llm', personalMemoryEnabled: false, explicitConsent: true,
+    }).allowed).toBe(false);
+    expect(evaluateOrionDataAccess('document', 'interne', {
+      callerRole: 'engine', purpose: 'llm', approvedExcerpt: false,
+    }).allowed).toBe(false);
+    expect(evaluateOrionDataAccess('connector', 'confidentielle', {
+      callerRole: 'adapter', purpose: 'external_search', explicitConsent: true,
+      externalSearchAuthorized: false,
+    }).allowed).toBe(false);
     expect(evaluateOrionDataAccess('source', 'publique', {
       callerRole: 'engine', purpose: 'llm',
     }).allowed).toBe(true);
     expect(evaluateOrionDataAccess('diagnostic', 'interne', {
       callerRole: 'supervisor', purpose: 'write',
     }).allowed).toBe(false);
+  });
+
+  it('resolves all twelve exceptional cases to explicit safe recovery policies', () => {
+    expect(ORION_EXCEPTIONAL_CASE_POLICIES.every((policy) =>
+      policy.coreDecision.length > 0 &&
+      policy.immediateActions.length > 0 &&
+      policy.preserve.length > 0 &&
+      policy.fallback.length > 0 &&
+      policy.recoveryCondition.length > 0
+    )).toBe(true);
+    expect(resolveOrionExceptionalCase('qwen-unavailable')?.fallback)
+      .toContain('Thoth');
+    expect(resolveOrionExceptionalCase('permission-denied')?.requiresUserDecision).toBe(true);
+    expect(resolveOrionExceptionalCase('simultaneous-incidents')?.immediateActions.length).toBeGreaterThan(0);
+    expect(resolveOrionExceptionalCase('unknown' as never)).toBeNull();
+  });
+
+  it('keeps scenario contracts tied to the eight declared families', () => {
+    expect(ORION_SCENARIO_CONTRACTS.every((scenario) =>
+      scenario.familyIds.length > 0 &&
+      scenario.familyIds.every((familyId) => familyId >= 1 && familyId <= 8) &&
+      scenario.coreStages.length >= 3 &&
+      scenario.implementationStatus === 'CONTRACT_DEFINED'
+    )).toBe(true);
   });
 
   it('exposes 32 designed main-domain specifications without claiming execution', () => {
