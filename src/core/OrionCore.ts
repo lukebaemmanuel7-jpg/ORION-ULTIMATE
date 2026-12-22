@@ -110,6 +110,16 @@ import { createOrionMainDomain18Handlers, type OrionSystemRuntimeAdapter } from 
 import { createOrionMainDomain19Handlers, type OrionNetworkRuntimeAdapter } from './OrionMainDomainNetworkHandlers';
 import { createOrionMainDomain20Handlers, type OrionHardwareRuntimeAdapter } from './OrionMainDomainHardwareHandlers';
 import {
+  createOrionMainDomain21Handlers, createOrionMainDomain22Handlers,
+  createOrionMainDomain23Handlers, createOrionMainDomain24Handlers,
+  createOrionMainDomain25Handlers, createOrionMainDomain26Handlers,
+  createOrionMainDomain27Handlers, createOrionMainDomain28Handlers,
+  createOrionMainDomain29Handlers, createOrionMainDomain30Handlers,
+  createOrionMainDomain31Handlers, createOrionMainDomain32Handlers,
+  type OrionMobilityRuntimeAdapter, type OrionHomeRuntimeAdapter,
+  type OrionResilienceRuntimeAdapter,
+} from './OrionMainDomainRemainingHandlers';
+import {
   OrionAgentTaskState,
   OrionAssistantReply,
   OrionConversationTurn,
@@ -520,6 +530,9 @@ export class OrionCore {
     systemRuntimeAdapter?: OrionSystemRuntimeAdapter;
     networkRuntimeAdapter?: OrionNetworkRuntimeAdapter;
     hardwareRuntimeAdapter?: OrionHardwareRuntimeAdapter;
+    mobilityRuntimeAdapter?: OrionMobilityRuntimeAdapter;
+    homeRuntimeAdapter?: OrionHomeRuntimeAdapter;
+    resilienceRuntimeAdapter?: OrionResilienceRuntimeAdapter;
   }) {
     this.modelGateway = params.modelGateway;
     this.searchMemory = (query, limit) => {
@@ -561,6 +574,18 @@ export class OrionCore {
       ...createOrionMainDomain18Handlers(params.systemRuntimeAdapter),
       ...createOrionMainDomain19Handlers(params.networkRuntimeAdapter),
       ...createOrionMainDomain20Handlers(params.hardwareRuntimeAdapter, () => this.groupsManager.getSensors()),
+      ...createOrionMainDomain21Handlers(this.modelGateway),
+      ...createOrionMainDomain22Handlers(this.modelGateway),
+      ...createOrionMainDomain23Handlers(this.modelGateway),
+      ...createOrionMainDomain24Handlers(this.modelGateway),
+      ...createOrionMainDomain25Handlers(this.modelGateway),
+      ...createOrionMainDomain26Handlers(params.mobilityRuntimeAdapter),
+      ...createOrionMainDomain27Handlers(params.homeRuntimeAdapter),
+      ...createOrionMainDomain28Handlers(this.modelGateway),
+      ...createOrionMainDomain29Handlers(),
+      ...createOrionMainDomain30Handlers(this.modelGateway),
+      ...createOrionMainDomain31Handlers(),
+      ...createOrionMainDomain32Handlers(params.resilienceRuntimeAdapter),
       ...createOrionMainDomain16Handlers({
         searchLocal: (query, limit) => this.searchLocalKnowledge(query, limit),
         searchProvider: this.searchProvider,
@@ -612,6 +637,12 @@ export class OrionCore {
         (domain.id === 'main-domain-18' && (typeof input.scope === 'string' || Array.isArray(input.keys) || typeof input.operation === 'string')) ||
         (domain.id === 'main-domain-19' && (Array.isArray(input.targets) || typeof input.target === 'string' || capability === 'Gestion des connexions')) ||
         (domain.id === 'main-domain-20') ||
+        (domain.id === 'main-domain-21' || domain.id === 'main-domain-22' || domain.id === 'main-domain-23' || domain.id === 'main-domain-24' || domain.id === 'main-domain-25' || domain.id === 'main-domain-28' || domain.id === 'main-domain-30') && (typeof input.request === 'string' || typeof input.data === 'string') ||
+        (domain.id === 'main-domain-26' && (typeof input.origin === 'string' || typeof input.destination === 'string')) ||
+        (domain.id === 'main-domain-27' && (typeof input.scenario === 'string' || typeof input.deviceId === 'string' || capability === 'Supervision domotique')) ||
+        (domain.id === 'main-domain-29' && (Array.isArray(input.items) || input.principal !== undefined || typeof input.data === 'string')) ||
+        (domain.id === 'main-domain-31' && (Array.isArray(input.rows) || Array.isArray(input.values))) ||
+        (domain.id === 'main-domain-32' && (typeof input.scope === 'string' || true)) ||
         (domain.id === 'main-domain-09' && (
           (capability === 'Liste de tâches' && (input.action !== 'create' || input.explicitUserConsent === true)) ||
           capability === 'Priorisation' ||
@@ -631,7 +662,14 @@ export class OrionCore {
         domain.id === 'main-domain-17' ||
         domain.id === 'main-domain-18' ||
         domain.id === 'main-domain-19' ||
-        domain.id === 'main-domain-20'
+        domain.id === 'main-domain-20' ||
+        domain.id === 'main-domain-21' || domain.id === 'main-domain-22' ||
+        domain.id === 'main-domain-23' || domain.id === 'main-domain-24' ||
+        domain.id === 'main-domain-25' ||
+        (domain.id === 'main-domain-26' && (capability === 'Géolocalisation autorisée' || input.explicitUserConsent === true)) ||
+        domain.id === 'main-domain-27' || domain.id === 'main-domain-28' ||
+        domain.id === 'main-domain-29' || domain.id === 'main-domain-30' ||
+        domain.id === 'main-domain-31' || domain.id === 'main-domain-32'
       ) &&
       domain.capabilities.includes(capability) &&
       context.requestedBy === 'core' &&
