@@ -47,6 +47,14 @@ import {
 } from './OrionMasterArchitecture';
 import { OrionKiwixLibrary } from './OrionKiwixLibrary';
 import { ORION_MAIN_DOMAIN_DEFINITIONS, ORION_MAIN_DOMAIN_CATALOG_SUMMARY } from './OrionMainDomainCatalog';
+import {
+  ORION_ROLE_CONTRACTS,
+  ORION_DATA_ENTITY_CATALOG,
+  ORION_FAMILY_SUBDOMAIN_INDEX,
+  ORION_ARCHITECTURE_GOVERNANCE_CONTRACTS,
+  validateOrionArchitectureContracts,
+  evaluateOrionDataAccess,
+} from './OrionArchitectureContracts';
 import { OrionMainDomainRegistry } from './OrionMainDomainRegistry';
 import { ORION_CAPABILITY_TRACEABILITY, getOrionCapabilityTraceabilitySummary } from './OrionCapabilityTraceability';
 import {
@@ -631,6 +639,11 @@ export class OrionCore {
       families: OFFICIAL_FUNCTIONAL_FAMILIES,
       groupings: OFFICIAL_FUNCTIONAL_GROUPINGS,
       roles: OFFICIAL_INTERNAL_ROLES,
+      roleContracts: ORION_ROLE_CONTRACTS,
+      dataEntityCatalog: ORION_DATA_ENTITY_CATALOG,
+      familySubdomains: ORION_FAMILY_SUBDOMAIN_INDEX,
+      governanceContracts: ORION_ARCHITECTURE_GOVERNANCE_CONTRACTS,
+      architectureContractValidation: validateOrionArchitectureContracts(),
       lifecycleStates: OFFICIAL_LIFECYCLE_STATES,
       subCapabilities14: OFFICIAL_14_SUB_CAPABILITIES,
       fiftyCapabilitiesSections: FIFTY_CAPABILITIES_SECTIONS,
@@ -640,6 +653,9 @@ export class OrionCore {
       comparativeSubCapabilities14: ORION_COMPARATIVE_14_SUB_CAPABILITIES,
       mainDomains32: ORION_MAIN_DOMAIN_DEFINITIONS,
       mainDomainCatalogSummary: ORION_MAIN_DOMAIN_CATALOG_SUMMARY,
+      getFamilySubdomains: (familyId: number) =>
+        ORION_FAMILY_SUBDOMAIN_INDEX.filter((entry) => entry.familyId === familyId),
+      evaluateDataAccess: evaluateOrionDataAccess,
       mainDomainHistoricalSourceRecords: this.mainDomainRegistry.list(),
       mainDomainHistoricalSourceStatus: mainDomainDefinitionStatus,
       specializedDomains,
