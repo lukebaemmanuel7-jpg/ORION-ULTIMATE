@@ -226,6 +226,19 @@ describe('OrionCore', () => {
     expect(core.getLifecycleManager().get('engine-qwen')?.state).toBe('PRET');
   });
 
+  it('routes natural-language specialist work back through CORE lifecycle management', async () => {
+    const { core, gateway } = makeCore({ answer: 'unused' });
+    const reply = await core.respond(
+      'Dimensionnement solaire 600 Wh pour 2 jours, 12V et 5h soleil',
+      []
+    );
+
+    expect(reply.text).toContain('Dimensionnement énergétique');
+    expect(gateway.generate).not.toHaveBeenCalled();
+    expect(core.getLifecycleManager().get('domain:energy')?.state).toBe('PRET');
+    expect(core.listTransversalGroups().find((group) => group.id === 9)?.state).toBe('IDLE');
+  });
+
   it('routes domain-to-domain dependencies sequentially through CORE', async () => {
     const { core } = makeCore({ answer: 'OK' });
     const result = await core.executeDomainPipeline([
