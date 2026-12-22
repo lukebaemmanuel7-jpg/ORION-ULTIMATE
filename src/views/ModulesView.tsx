@@ -69,6 +69,7 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
   const [kiwixFeedback, setKiwixFeedback] = useState<string | null>(null);
   const [verifyingZim, setVerifyingZim] = useState(false);
   const verifyTargetIdRef = useRef<string | null>(null);
+  const executionCoverage = architectureOverview.runtimeArchitecture.mainDomainExecutionCoverage;
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -255,6 +256,47 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
           ))}
         </div>
 
+        <section className="rounded-xl border p-4 space-y-3" style={{ borderColor: 'var(--orion-border)', backgroundColor: 'var(--orion-panel)' }} aria-label="Raccordement réel des domaines CORE">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-semibold">Raccordement réel à CORE</h3>
+            <span className="text-xs" style={{ color: 'var(--orion-text-muted)' }}>Mesure des gestionnaires et adaptateurs présents au démarrage</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="rounded-lg border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+              <div className="text-2xl font-bold tabular-nums">{executionCoverage.totalDomains}</div>
+              <div className="text-xs" style={{ color: 'var(--orion-text-muted)' }}>Domaines définis</div>
+            </div>
+            <div className="rounded-lg border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+              <div className="text-2xl font-bold tabular-nums">{executionCoverage.executorSlots}</div>
+              <div className="text-xs" style={{ color: 'var(--orion-text-muted)' }}>Emplacements exécuteurs</div>
+            </div>
+            <div className="rounded-lg border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+              <div className="text-2xl font-bold tabular-nums">{executionCoverage.capabilityHandlers}</div>
+              <div className="text-xs" style={{ color: 'var(--orion-text-muted)' }}>Gestionnaires enregistrés</div>
+            </div>
+            <div className="rounded-lg border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+              <div className="text-2xl font-bold tabular-nums">{executionCoverage.domainsWithHandlersAndRequiredAdapters}</div>
+              <div className="text-xs" style={{ color: 'var(--orion-text-muted)' }}>Domaines avec raccordements requis</div>
+            </div>
+          </div>
+          <p className="text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+            Un gestionnaire présent ne prouve pas à lui seul qu’un service externe, un appareil ou une capacité avancée est disponible. Les essais réels restent distincts.
+          </p>
+          {(executionCoverage.missingCapabilityHandlers.length > 0 || executionCoverage.missingRuntimeAdapters.length > 0) && (
+            <details className="rounded-lg border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+              <summary className="cursor-pointer text-sm font-medium">Éléments encore non raccordés ({executionCoverage.missingCapabilityHandlers.length + executionCoverage.missingRuntimeAdapters.length})</summary>
+              <div className="mt-2 space-y-1 text-xs">
+                {executionCoverage.missingRuntimeAdapters.map((id: string) => (
+                  <div key={'adapter-' + id}>Adaptateur requis absent : {id}</div>
+                ))}
+                {executionCoverage.missingCapabilityHandlers.map((id: string) => (
+                  <div key={'handler-' + id}>Gestionnaire absent : {id}</div>
+                ))}
+              </div>
+            </details>
+          )}
+        </section>
+
         <details className="rounded-xl border p-3" style={{ borderColor: 'var(--orion-border)' }}>
           <summary className="cursor-pointer font-semibold">8 familles et 32 domaines principaux</summary>
           <div className="mt-3 space-y-3">
@@ -273,7 +315,12 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
                       <div key={domain.id} className="border-t pt-2" style={{ borderColor: 'var(--orion-border)' }}>
                         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                           <span>{domain.ordinal}. {domain.name}</span>
-                          <span className="text-xs" style={{ color: 'var(--orion-text-muted)' }}>Spécification · exécuteur à raccorder</span>
+                          <span className="text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+                            {domain.capabilities.every((capability) => !executionCoverage.missingCapabilityHandlers.includes(domain.id + ':' + capability)) &&
+                              !executionCoverage.missingRuntimeAdapters.includes(domain.id)
+                              ? 'Gestionnaires et adaptateurs présents'
+                              : 'Raccordement incomplet — ' + domain.capabilities.filter((capability) => executionCoverage.missingCapabilityHandlers.includes(domain.id + ':' + capability)).length + ' capacité(s) manquante(s)'}
+                          </span>
                         </div>
                         <p className="mt-1 text-xs" style={{ color: 'var(--orion-text-muted)' }}>{domain.mission}</p>
                         <p className="mt-1 text-xs">Responsabilités : {domain.responsibilities.join(' · ')}</p>
