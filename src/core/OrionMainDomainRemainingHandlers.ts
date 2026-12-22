@@ -156,6 +156,7 @@ export function createOrionMainDomain26Handlers(adapter?: OrionMobilityRuntimeAd
     },
     'main-domain-26:Information de mobilité': async (input, context) => {
       if (!adapter) throw new Error('MOBILITY_ADAPTER_UNAVAILABLE');
+      if (input.explicitUserConsent !== true) throw new Error('ROUTE_SHARING_CONSENT_REQUIRED');
       if (typeof input.origin !== 'string' || typeof input.destination !== 'string') throw new Error('MOBILITY_DESTINATIONS_REQUIRED');
       const route = await adapter.planRoute({ origin: input.origin, destination: input.destination, signal: context.signal });
       if (context.signal?.aborted) throw new Error('ABORTED');
@@ -163,7 +164,7 @@ export function createOrionMainDomain26Handlers(adapter?: OrionMobilityRuntimeAd
     },
   };
 }
-export function createOrionMainDomain27Handlers(adapter?: OrionHomeRuntimeAdapter): OrionMainDomainCapabilityHandlers {
+export function createOrionMainDomain27Handlers(adapter?: OrionHomeRuntimeAdapter, model?: OrionModelGateway): OrionMainDomainCapabilityHandlers {
   return {
     'main-domain-27:Supervision domotique': async (_input, context) => {
       if (!adapter) throw new Error('HOME_ADAPTER_UNAVAILABLE');
@@ -172,11 +173,27 @@ export function createOrionMainDomain27Handlers(adapter?: OrionHomeRuntimeAdapte
       return { state, readOnly: true, deviceCommandsIssued: false, requiresCoreValidation: true };
     },
     'main-domain-27:Scénarios domestiques': async (input, context) => {
-      if (!adapter) throw new Error('HOME_ADAPTER_UNAVAILABLE');
-      if (typeof input.scenario !== 'string' || !input.scenario.trim()) throw new Error('HOME_SCENARIO_REQUIRED');
-      const proposal = await adapter.proposeScenario({ scenario: input.scenario, signal: context.signal });
+      if (typeof input.scenario !== 'string' || !input.scenario.trim() || input.scenario.length > 8_000) throw new Error('HOME_SCENARIO_REQUIRED');
+      if (adapter) {
+        const proposal = await adapter.proposeScenario({ scenario: input.scenario, signal: context.signal });
+        if (context.signal?.aborted) throw new Error('ABORTED');
+        return { proposal, source: 'configured-home-adapter', executionPerformed: false, explicitApprovalRequired: true, requiresCoreValidation: true };
+      }
+      if (!model) throw new Error('HOME_SCENARIO_ENGINE_UNAVAILABLE');
+      const response = await model.generate({
+        userMessage: [
+          'Prépare un scénario domotique théorique pour ORION.',
+          'Aucune connexion à un équipement domestique n’est configurée : ne prétends pas lire ni commander des appareils.',
+          'Propose uniquement une description, les dépendances, les risques, les autorisations et les validations humaines nécessaires.',
+          'N’inclus aucune instruction de neutralisation de sécurité.',
+          'Demande :',
+          input.scenario,
+        ].join('\\n\\n'),
+        conversation: [], memories: [], knowledge: [], languageHint: 'fr', maxOutputCharacters: 4_000,
+      });
       if (context.signal?.aborted) throw new Error('ABORTED');
-      return { proposal, executionPerformed: false, explicitApprovalRequired: true, requiresCoreValidation: true };
+      if (!response?.answer.trim()) throw new Error('HOME_SCENARIO_ENGINE_UNAVAILABLE');
+      return { proposal: response.answer.trim(), source: response.provider, deviceIntegration: 'NOT_CONFIGURED', executionPerformed: false, explicitApprovalRequired: true, requiresCoreValidation: true };
     },
     'main-domain-27:Diagnostic de disponibilité': async (input, context) => {
       if (!adapter) throw new Error('HOME_ADAPTER_UNAVAILABLE');
