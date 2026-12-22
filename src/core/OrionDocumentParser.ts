@@ -158,7 +158,7 @@ const OCR_LANGUAGES = 'eng+fra';
 
 async function recognizeImage(file: File): Promise<string> {
   if (file.size > OCR_MAX_IMAGE_BYTES) throw new Error('Image trop volumineuse pour l’OCR local (12 Mio maximum).');
-  const worker = await createWorker(OCR_LANGUAGES, 1);
+  const worker = await createWorker(OCR_LANGUAGES, 1, { langPath: '/tessdata', workerPath: '/tesseract/worker.min.js', corePath: '/tesseract/core', gzip: false });
   try {
     const result = await worker.recognize(file);
     return result.data.text.trim();
