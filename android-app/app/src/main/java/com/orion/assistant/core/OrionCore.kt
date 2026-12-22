@@ -116,8 +116,18 @@ class OrionCore(
     private val onlineSearchAllowed: () -> Boolean = { false },
     private val agentOrchestrator: OrionAgentOrchestrator? = null,
     private val onAgentTaskQueued: () -> Unit = {},
-    private val onActivityEvent: (OrionActivityEvent) -> Unit = {}
+    private val onActivityEvent: (OrionActivityEvent) -> Unit = {},
+    private val heavyTaskCoordinator: OrionHeavyTaskCoordinator = OrionHeavyTaskCoordinator()
 ) {
+    private val coordinatedModelGateway: OrionModelGateway =
+        OrionCoordinatedModelGateway(modelGateway, heavyTaskCoordinator)
+
+    fun heavyTaskStatus(): Map<String, Any?> = heavyTaskCoordinator.status()
+
+    /** Shared gate for non-model heavy adapters such as OCR, imports and reindexing. */
+    fun <T> executeHeavyTask(name: String, operation: () -> T): T =
+        heavyTaskCoordinator.execute(name, operation)
+
     init {
         require(maxHistoryMessages > 0)
         require(maxCharactersPerMessage > 0)
@@ -447,7 +457,7 @@ class OrionCore(
                     // answer as researched or source-verified.
                     publishActivity("✍️", "Génération", "Production d'une réponse générale non sourcée après l'échec de la recherche.")
                     val fallback = runCatching {
-                        modelGateway.generate(
+                        coordinatedModelGateway.generate(
                             OrionModelRequest(
                                 userMessage = normalized +
                                     "\n\nSESHAT n'a pas récupéré de source exploitable. " +
@@ -618,7 +628,7 @@ class OrionCore(
                     )
                     try {
                         publishActivity("✍️", "Génération", "Le moteur configuré produit la réponse à partir du contexte disponible.")
-                        modelResult = modelGateway.generate(request)
+                        modelResult = coordinatedModelGateway.generate(request)
                         OrionAgentTaskOutcome(
                             success = true,
                             content = if (modelResult?.answer.isNullOrBlank()) {
