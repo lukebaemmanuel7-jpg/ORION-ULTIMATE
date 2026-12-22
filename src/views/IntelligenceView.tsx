@@ -130,9 +130,34 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
         ) : (
           <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
             {[
+              ['Appareil', runtimeProfile.androidModel ?? 'Navigateur'],
+              ['Android', runtimeProfile.androidVersion ?? 'Non raccordé'],
               ['Cœurs CPU', `${runtimeProfile.cpuCores}`],
-              ['Mémoire déclarée', formatBytes(runtimeProfile.totalRamBytes)],
-              ['Quota stockage', formatBytes(runtimeProfile.availableStorageBytes)],
+              ['RAM totale', formatBytes(runtimeProfile.totalRamBytes)],
+              ['RAM libre', formatBytes(runtimeProfile.availableRamBytes)],
+              ['Quota Web', formatBytes(runtimeProfile.availableStorageBytes)],
+              [
+                'Stockage Termux libre',
+                runtimeProfile.termuxTelemetryAvailable
+                  ? formatBytes(runtimeProfile.termuxStorageFreeBytes ?? null)
+                  : 'Non raccordé',
+              ],
+              [
+                'Batterie',
+                runtimeProfile.batteryPercent === null ? 'Indisponible' : `${runtimeProfile.batteryPercent}%`,
+              ],
+              [
+                'Température batterie',
+                runtimeProfile.batteryTemperatureCelsius == null
+                  ? 'Indisponible'
+                  : `${runtimeProfile.batteryTemperatureCelsius.toFixed(1)} °C`,
+              ],
+              [
+                'Température système max.',
+                runtimeProfile.thermalZones?.length
+                  ? `${Math.max(...runtimeProfile.thermalZones.map((zone) => zone.temperatureCelsius)).toFixed(1)} °C`
+                  : 'Indisponible',
+              ],
               [
                 'Réseau',
                 runtimeProfile.networkAvailable ? 'Disponible' : 'Hors ligne',
