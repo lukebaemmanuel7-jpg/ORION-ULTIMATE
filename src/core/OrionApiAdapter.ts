@@ -254,6 +254,47 @@ export class OrionApiAdapter {
     );
   }
 
+  async createEmbeddings(
+    texts: string[],
+    timeoutMs = 12000
+  ): Promise<OrionApiResult<number[][]>> {
+    const inputs = texts.slice(0, 16).map((value) => value.trim().slice(0, 8192));
+    if (!inputs.length || inputs.some((value) => !value)) {
+      return {
+        ok: false,
+        errorCode: 'INVALID_RESPONSE',
+        message: "Contenu d'embedding vide ou invalide.",
+        status: null,
+        retryable: false,
+      };
+    }
+    return this.requestJson<number[][]>(
+      '/v1/embeddings',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'orion-embedding-local', input: inputs }),
+      },
+      timeoutMs,
+      (raw) => {
+        if (!raw || typeof raw !== 'object') return null;
+        const obj = raw as Record<string, unknown>;
+        if (!Array.isArray(obj.data) || obj.data.length !== inputs.length) return null;
+        const vectors: number[][] = [];
+        for (const item of obj.data) {
+          if (!item || typeof item !== 'object') return null;
+          const embedding = (item as Record<string, unknown>).embedding;
+          if (!Array.isArray(embedding) || embedding.length < 1 || embedding.length > 8192) return null;
+          if (!embedding.every((value) => typeof value === 'number' && Number.isFinite(value))) return null;
+          vectors.push(embedding as number[]);
+        }
+        const dimensions = vectors[0]?.length ?? 0;
+        if (!dimensions || vectors.some((vector) => vector.length !== dimensions)) return null;
+        return vectors;
+      }
+    );
+  }
+
   async searchWeb(
     query: string,
     limit = 5,
