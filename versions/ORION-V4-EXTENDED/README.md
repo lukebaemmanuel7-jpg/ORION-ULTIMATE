@@ -34,4 +34,4 @@ npm run dev
 - Les manifestes Qwen GGUF indiquent maintenant des sources et SHA-256 à vérifier localement avant activation.
 - Le manifeste embeddings Qwen3 0.6B est optionnel et désactivé par défaut. Le script Termux bin/orion-embeddings start|stop|status vérifie la taille et le SHA-256 avant de démarrer le serveur sur loopback.
 - Le module android-native/ est un hôte Android WebView séparé avec navigation tactile par balayement. Il n'est pas une réécriture native complète et n'utilise pas la caméra pour reconnaître des gestes.
-- Les 32 fiches officielles restent non récupérées. Un registre de lacunes les suit sans inventer leur contenu.
+- Les 32 domaines principaux sont définis au niveau architectural par le brouillon maître ; leur portage runtime ne dépend pas de 32 fichiers distincts.
