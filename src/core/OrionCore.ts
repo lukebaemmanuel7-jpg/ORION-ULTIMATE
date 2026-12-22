@@ -547,7 +547,8 @@ export class OrionCore {
       const operational = this.memorySpaces.searchSpace('operational', query, 'core', { limit });
       return [...personal, ...operational].slice(0, limit);
     };
-    this.searchLocalKnowledge = params.searchLocalKnowledge;
+    this.searchLocalKnowledge = (query, limit) =>
+      this.memorySpaces.searchSpace('knowledge', query, 'core', { limit });
     this.saveKnowledge = params.saveKnowledge;
     this.searchProvider = params.searchProvider;
     this.masterAgent = params.masterAgent;
@@ -728,7 +729,7 @@ export class OrionCore {
       });
     }
     this.memorySpaces.bindBackend('knowledge', 'OrionRagIndex/local knowledge store', {
-      search: (query, limit) => this.searchLocalKnowledge(query, limit),
+      search: (query, limit) => params.searchLocalKnowledge(query, limit),
     });
     this.memorySpaces.bindBackend('system', 'OrionCore.auditLog', {
       search: (query, limit) => {
