@@ -40,8 +40,7 @@ if [ -n "$avail_disk" ] && [ "$avail_disk" -lt "$ORION_MIN_DISK_MB" ] 2>/dev/nul
 fi
 
 if [ "$avail_ram" -ge 0 ] 2>/dev/null && [ "$avail_ram" -lt "$ORION_MIN_RAM_MB" ] 2>/dev/null; then
-  orion_log "WARN" "RAM libre faible (${avail_ram} Mio < ${ORION_MIN_RAM_MB} Mio) : mode CORE léger forcé (Qwen désactivé)."
-  ORION_DISABLE_LLM=1
+  orion_log "WARN" "RAM libre faible (${avail_ram} Mio < ${ORION_MIN_RAM_MB} Mio) : CORE reste prioritaire; la passerelle Qwen choisira le modèle adapté ou restera inactive."
 fi
 
 orion_ensure_token
