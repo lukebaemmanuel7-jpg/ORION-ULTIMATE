@@ -22,6 +22,7 @@ function makeCore(options: {
   onlineKnowledge?: OrionKnowledgeItem[];
   saveSpy?: (item: OrionKnowledgeItem) => boolean;
   captureRequest?: (req: unknown) => void;
+  embedKnowledge?: (texts: string[]) => Promise<number[][] | null>;
 }) {
   const gateway = {
     generate: vi.fn(async (req: unknown) => {
@@ -52,6 +53,7 @@ function makeCore(options: {
     saveKnowledge,
     searchProvider,
     masterAgent: new OrionMasterAgent(specialists),
+    embedKnowledge: options.embedKnowledge,
   });
 
   return { core, gateway, searchProvider, saveKnowledge };
@@ -147,6 +149,33 @@ describe('OrionCore', () => {
     expect(reply.state).toBe(OrionReplyState.MODEL_ANSWER);
     expect(reply.references.length).toBe(2);
     expect(search.saveKnowledge).not.toHaveBeenCalled();
+  });
+
+  it('uses optional embeddings to rerank local knowledge inside CORE', async () => {
+    let captured: { knowledge: OrionKnowledgeItem[] } | null = null;
+    const embedKnowledge = vi.fn(async (texts: string[]) => {
+      expect(texts).toHaveLength(3);
+      return [
+        [1, 0], // query
+        [0, 1], // first local candidate
+        [1, 0], // second local candidate
+      ];
+    });
+    const localKnowledge = [
+      { title: 'Radio A', content: 'Les ondes radio transportent des données.', source: 'local:a' },
+      { title: 'Radio B', content: 'Les ondes radio servent aux télécommunications.', source: 'local:b' },
+    ];
+    const { core } = makeCore({
+      answer: 'Réponse',
+      localKnowledge,
+      embedKnowledge,
+      captureRequest: (req) => { captured = req as typeof captured; },
+    });
+
+    const reply = await core.respond('ondes radio', []);
+    expect(reply.state).toBe(OrionReplyState.MODEL_ANSWER);
+    expect(embedKnowledge).toHaveBeenCalledTimes(1);
+    expect(captured?.knowledge[0].source).toBe('local:b');
   });
 
   it('reports PROVIDER_ERROR when the model gateway throws', async () => {
