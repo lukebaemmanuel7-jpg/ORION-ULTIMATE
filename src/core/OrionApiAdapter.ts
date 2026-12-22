@@ -19,6 +19,30 @@ export interface BridgeHealthPayload {
   runtimeId?: string;
 }
 
+export interface OrionWebResearchPayload {
+  query: string;
+  results: Array<{
+    url: string;
+    title: string;
+    snippet: string;
+    provider: string;
+    relevance: number;
+    publishedAt: string | null;
+    sourceTier: string;
+  }>;
+  fromCache: boolean;
+  warning: string | null;
+  evidence: {
+    level: string | null;
+    distinctHosts: number;
+    distinctProviders: number;
+    resultCount: number;
+    freshness: string | null;
+    newestPublication: number | null;
+    warnings: string[];
+  } | null;
+}
+
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 function validateBridgeBaseUrl(rawUrl: string): URL | null {
@@ -230,9 +254,56 @@ export class OrionApiAdapter {
     );
   }
 
+  async searchWeb(
+    query: string,
+    limit = 5,
+    timeoutMs = 3500
+  ): Promise<OrionApiResult<OrionWebResearchPayload>> {
+    const clean = query.trim().slice(0, 240);
+    if (clean.length < 2 || !Number.isInteger(limit) || limit < 1 || limit > 5) {
+      return {
+        ok: false,
+        errorCode: 'INVALID_RESPONSE',
+        message: 'Requête de recherche Web invalide.',
+        status: null,
+        retryable: false,
+      };
+    }
+    return this.requestJson<OrionWebResearchPayload>(
+      '/v1/research',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: clean, limit, user_approved: true }),
+      },
+      timeoutMs,
+      (raw) => {
+        if (!raw || typeof raw !== 'object') return null;
+        const obj = raw as Record<string, unknown>;
+        if (typeof obj.query !== 'string' || !Array.isArray(obj.results)) return null;
+        const results = obj.results.filter((item): item is OrionWebResearchPayload['results'][number] => {
+          if (!item || typeof item !== 'object') return false;
+          const value = item as Record<string, unknown>;
+          return typeof value.url === 'string' && typeof value.title === 'string' &&
+            typeof value.snippet === 'string' && typeof value.provider === 'string' &&
+            typeof value.relevance === 'number' && typeof value.sourceTier === 'string';
+        });
+        return {
+          query: obj.query,
+          results: results.slice(0, 5),
+          fromCache: obj.fromCache === true,
+          warning: typeof obj.warning === 'string' ? obj.warning : null,
+          evidence: obj.evidence && typeof obj.evidence === 'object'
+            ? obj.evidence as OrionWebResearchPayload['evidence']
+            : null,
+        };
+      }
+    );
+  }
+
   async generateChat(
     request: OrionModelRequest,
-    timeoutMs = 8000
+    timeoutMs = 90000
   ): Promise<OrionApiResult<OrionModelResult>> {
     const sanitizeUntrustedText = (raw: string): string =>
       raw
