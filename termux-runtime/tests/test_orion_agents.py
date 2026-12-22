@@ -220,10 +220,6 @@ class AgentSwarmTests(unittest.TestCase):
             cipher.lock()
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_mission_admission_allows_one_active_and_one_waiting(self):
         entered = threading.Event()
         release = threading.Event()
@@ -233,7 +229,7 @@ if __name__ == "__main__":
         class BlockingModel:
             def generate(self, prompt):
                 if "REVUE INDÉPENDANTE QA-01" in prompt:
-                    return "ORION_QA_VERDICT_V1\\n" + json.dumps({"verdict":"PASS","findings":[]})
+                    return "ORION_QA_VERDICT_V1\n" + json.dumps({"verdict":"PASS","findings":[]})
                 entered.set()
                 if not release.wait(4):
                     raise TimeoutError("test release timed out")
@@ -256,7 +252,7 @@ if __name__ == "__main__":
             second = threading.Thread(target=run, args=(swarm_b,))
             second.start()
             deadline = time.monotonic() + 2
-            while time.monotonic() < deadline and self.__class__ is not None:
+            while time.monotonic() < deadline:
                 if OrionAgentSwarm.mission_admission_status()["waiting"] == 1:
                     break
                 time.sleep(0.01)
@@ -274,3 +270,7 @@ if __name__ == "__main__":
             self.assertTrue(all(report["status"] == "COMPLETED" for report in reports))
             self.assertEqual(OrionAgentSwarm.mission_admission_status()["active"], False)
             self.assertEqual(OrionAgentSwarm.mission_admission_status()["waiting"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
