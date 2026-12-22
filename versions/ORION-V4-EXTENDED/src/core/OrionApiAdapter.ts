@@ -51,6 +51,15 @@ export interface OrionKiwixArticlePayload {
   path: string;
 }
 
+export interface BridgeDevicePayload {
+  android: { model: string | null; androidVersion: string | null; abi: string | null };
+  battery: { available: boolean; percentage?: number | null; temperatureCelsius?: number | null; reason?: string };
+  thermal: { available: boolean; zones: Array<{ zone: string; temperatureCelsius: number }>; source?: string };
+  memory: { totalMb: number | null; availableMb: number | null };
+  storage: { totalMb: number | null; freeMb: number | null };
+  cpuCores: number;
+}
+
 export interface BridgeHealthPayload {
   status: string;
   modelReady: boolean;
@@ -396,6 +405,48 @@ export class OrionApiAdapter {
         };
       }
     );
+  }
+
+  async fetchDeviceInfo(timeoutMs = 3500): Promise<OrionApiResult<BridgeDevicePayload>> {
+    return this.requestJson('/v1/device', { method: 'GET' }, timeoutMs, (raw) => {
+      if (!raw || typeof raw !== 'object') return null;
+      const value = raw as Record<string, unknown>;
+      const android = value.android && typeof value.android === 'object' ? value.android as Record<string, unknown> : {};
+      const battery = value.battery && typeof value.battery === 'object' ? value.battery as Record<string, unknown> : {};
+      const thermal = value.thermal && typeof value.thermal === 'object' ? value.thermal as Record<string, unknown> : {};
+      const memory = value.memory && typeof value.memory === 'object' ? value.memory as Record<string, unknown> : {};
+      const storage = value.storage && typeof value.storage === 'object' ? value.storage as Record<string, unknown> : {};
+      const zones = Array.isArray(thermal.zones) ? thermal.zones.flatMap((zone) => {
+        if (!zone || typeof zone !== 'object') return [];
+        const item = zone as Record<string, unknown>;
+        return typeof item.zone === 'string' && typeof item.temperatureCelsius === 'number'
+          ? [{ zone: item.zone.slice(0, 80), temperatureCelsius: item.temperatureCelsius }]
+          : [];
+      }) : [];
+      return {
+        android: {
+          model: typeof android.model === 'string' ? android.model : null,
+          androidVersion: typeof android.androidVersion === 'string' ? android.androidVersion : null,
+          abi: typeof android.abi === 'string' ? android.abi : null,
+        },
+        battery: {
+          available: battery.available === true,
+          percentage: typeof battery.percentage === 'number' ? battery.percentage : null,
+          temperatureCelsius: typeof battery.temperatureCelsius === 'number' ? battery.temperatureCelsius : null,
+          reason: typeof battery.reason === 'string' ? battery.reason : undefined,
+        },
+        thermal: { available: thermal.available === true, zones, source: typeof thermal.source === 'string' ? thermal.source : undefined },
+        memory: {
+          totalMb: typeof memory.totalMb === 'number' ? memory.totalMb : null,
+          availableMb: typeof memory.availableMb === 'number' ? memory.availableMb : null,
+        },
+        storage: {
+          totalMb: typeof storage.totalMb === 'number' ? storage.totalMb : null,
+          freeMb: typeof storage.freeMb === 'number' ? storage.freeMb : null,
+        },
+        cpuCores: typeof value.cpuCores === 'number' && value.cpuCores >= 1 ? value.cpuCores : 1,
+      };
+    });
   }
 
   async getKiwixStatus(timeoutMs = 8000): Promise<OrionApiResult<OrionKiwixStatusPayload>> {
