@@ -19,7 +19,7 @@ Le dépôt comptait **130 branches Git** lors du dernier inventaire. Elles couvr
 - Client Web secondaire : sous-projet présent, mais sans CORE ni endpoint ; prototype de présentation seulement.
 
 ### Sources historiques préservées séparément
-Les fichiers distinctifs de huit branches de prototypes/capacités ont été copiés sous `archive/branch-snapshots/` (632 fichiers). Le dossier README identifie les branches sources et les exclusions. Les archives binaires, APK, ZIP, JAR, workflows Actions, dépendances vendoriées et fichiers d'environnement n'ont pas été copiés.
+Les fichiers distinctifs de dix branches de prototypes/capacités ont été copiés sous `archive/branch-snapshots/` (1 290 fichiers). Le dossier README identifie les branches sources et les exclusions. Les archives binaires, APK, ZIP, JAR, workflows Actions, dépendances vendoriées et fichiers d'environnement n'ont pas été copiés.
 
 ## Règles de consolidation
 

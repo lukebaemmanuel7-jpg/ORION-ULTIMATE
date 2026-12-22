@@ -10,7 +10,7 @@ Date de consolidation : 2026-12-22
 - Commit source importé : `d527f5702e81874479cddc8c7177b89abdc9a12f`
 - Commit initial de consolidation : `55eadfcff1cb11ffdae5bdf9895e5225f2b0aec0`
 - Fichiers uniques ajoutés lors du premier import runtime : **587**.
-- Sources historiques distinctives archivées sous `archive/branch-snapshots/` : **632 fichiers**.
+- Sources historiques distinctives archivées sous `archive/branch-snapshots/` : **1 290 fichiers**.
 - Intégrations complémentaires : statistiques/tâches Android, coordinateur CORE Android, extension d'agents Termux inactive, sept ressources de connaissances françaises, sous-projet `web-client/` et dossiers de référence.
 
 ## Méthode
@@ -38,7 +38,9 @@ Les fichiers absents de la branche de référence ont été ajoutés à son arbr
 - Les chemins déjà présents dans la branche de référence ont été conservés sans écrasement. Le README a ensuite été harmonisé pour décrire le dépôt unifié.
 - Le workflow GitHub Actions déjà présent sur la branche de référence a été conservé tel quel ; il ne cible pas la nouvelle branche sur événement push. Aucun workflow n'a été exécuté dans cette campagne.
 
-- Dernier commit de la branche après intégration des capacités Android et du coordinateur : `affa8f66e0b9e78d57521cb8ef9acd1c75c9d853`.
+- Dernier commit de l'intégration Android et du coordinateur : `affa8f66e0b9e78d57521cb8ef9acd1c75c9d853`.
+- `959414b90713d9f4f5509137293345f8b5957feb` — archivage des sources adaptatives multiplateformes.
+- `55b1d76d78ae6d6b48ccd9115e26ed34286161f6` — archivage des sources ORION v4.
 
 ## Validation
 Aucun test, lint, build, APK, installation Android ou essai matériel n'a été exécuté pendant cette consolidation. Les nouveaux tests Kotlin/Termux sont présents, mais non exécutés. La présence des fichiers ne prouve pas leur compilation ni leur fonctionnement. Les dossiers `docs/testing/AI_STUDIO_READINESS.md` et `docs/testing/AI_STUDIO_PROMPT.md` sont les points d'entrée de la campagne AI Studio. Le build du sous-projet `web-client/` doit être vérifié séparément.

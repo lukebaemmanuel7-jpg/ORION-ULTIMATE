@@ -1,6 +1,6 @@
 # Archives de consolidation des branches historiques
 
-Les sources spécifiques aux branches historiques et prototypes retenus ont été préservées sous ce dossier, avec leur arborescence d'origine. Elles sont isolées des répertoires actifs et ne doivent pas être compilées ni exécutées automatiquement.
+Les sources spécifiques à dix branches historiques et prototypes retenus ont été préservées sous ce dossier, avec leur arborescence d'origine : **1 290 fichiers distinctifs**. Elles sont isolées des répertoires actifs et ne doivent pas être compilées ni exécutées automatiquement.
 
 ## Branches sources conservées
 - `integration/orion-foundation-capabilities-20261202` : 74 fichier(s) distinctif(s) archivé(s)

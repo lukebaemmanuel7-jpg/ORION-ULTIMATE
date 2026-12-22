@@ -15,7 +15,7 @@ Dépôt : `lukebaemmanuel7-jpg/ORION-ULTIMATE`
 ## Branche canonique unifiée
 
 - Branche de rassemblement : `orion/unified-runtime-ai-studio-20261222`.
-- Dernier commit de consolidation inventorié : `affa8f66e0b9e78d57521cb8ef9acd1c75c9d853`.
+- Dernier commit de consolidation inventorié : `55b1d76d78ae6d6b48ccd9115e26ed34286161f6`.
 - Cette branche rassemble le socle Web/CORE, Android, Kotlin partagé et Termux, ainsi que les intégrations complémentaires décrites dans `docs/INTEGRATION_BRANCH_MANIFEST.md`.
 - Les variantes historiques et prototypes distinctifs sont conservés sous `archive/branch-snapshots/` lorsqu'ils ont été sélectionnés pour l'archivage ; les branches Git sources restent intactes.
 - Une source archivée n'est pas un composant actif. Les collisions de code, anciens CORE, stockages et orchestrateurs ne doivent pas être fusionnés sans réconciliation.
