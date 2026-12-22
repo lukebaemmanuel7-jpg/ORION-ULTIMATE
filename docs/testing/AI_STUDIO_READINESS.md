@@ -53,7 +53,7 @@ Les workflows GitHub Actions ne sont pas la voie de validation de cette campagne
 - Vérifier les 12 groupes transversaux, les six espaces mémoire et les contrats d'intégration.
 - Vérifier le séquencement des tâches, les limites de ressources et le plafond opérationnel d'une tâche active plus une en attente.
 - Vérifier `OrionHeavyTaskCoordinator` : une seule tâche active, une seule en attente, rejet immédiat du surplus, réentrance et annulation sans exécution tardive.
-- Vérifier que toutes les générations de modèle du CORE Android passent par le coordinateur ; repérer les opérations lourdes qui le contournent.
+- Vérifier que toutes les générations de modèle du CORE Android passent par le coordinateur ; l'extraction des documents Android passe désormais par `executeHeavyTask`, mais les workers WorkManager et autres processus restent hors de cette instance. Repérer les voies restantes.
 - Vérifier que les actions inconnues, non autorisées ou sans adaptateur requis échouent de façon explicite et sûre.
 - Vérifier que l'état affiché distingue « déclaré », « enregistré », « adaptateur injecté », « exécutable » et « validé par essai réel ».
 
@@ -69,7 +69,7 @@ Les workflows GitHub Actions ne sont pas la voie de validation de cette campagne
 - Vérifier les sorties WAV/WebM synthétiques sans les qualifier de studio audio/vidéo complet.
 - Vérifier Home Assistant en lecture seule avec instance de test et permissions minimales.
 - Vérifier `OrionStatisticsEngine` et `OrionStatisticsCapability`, ainsi que la validation des valeurs et les limites numériques.
-- Vérifier `OrionTaskManager`, le stockage chiffré Android et les confirmations à usage unique pour `tasks.create` et `tasks.complete`.
+- Vérifier `OrionTaskManager`, le stockage chiffré Android, l'écran natif Tâches et les confirmations à usage unique pour `tasks.create` et `tasks.complete`. Les échéances/rappels liés aux tâches restent à raccorder.
 
 ## 5. Matrice Kotlin / Android
 
@@ -90,7 +90,7 @@ Les workflows GitHub Actions ne sont pas la voie de validation de cette campagne
 - Vérifier le bridge local, les ports, les délais d'attente et les erreurs serveur/modèle.
 - Vérifier qu'une réponse health ne vaut pas preuve d'inférence : effectuer une vraie génération uniquement dans un environnement disposant du modèle local et de ressources suffisantes.
 - Vérifier la mémoire, le coffre privé, la recherche Web avec consentement, la synchronisation et Kiwix selon les dépendances réellement installées.
-- Auditer `orion_agents.py` et ses tests, mais ne pas l'activer : le module est présent comme extension dormante et son verrou de mission/sa limite d'admission doivent être harmonisés avec le CORE.
+- Auditer `orion_agents.py` et ses tests, mais ne pas l'activer : une admission locale au processus limite maintenant à une mission active et une en attente ; vérifier les cas de concurrence/timeout et noter que le verrou inter-processus et le raccordement au CORE restent à réaliser.
 - Vérifier le widget Termux et les raccourcis sur un appareil Android ; l'absence d'Android ne doit pas être présentée comme un succès.
 
 ## 7. Sécurité, confidentialité et résilience
@@ -163,3 +163,10 @@ Ne jamais transformer un contrôle indisponible en PASS. La validation AI Studio
 La branche rassemble maintenant les fichiers Web, Android, Kotlin partagé et Termux. Cette consolidation est une opération d'arbre Git, pas une preuve de compatibilité entre les modules.
 
 Aucun lint, test, build, APK, installation Android ou essai matériel n'a été exécuté par l'assistant lors de cette consolidation. Le statut de validation reste **EN ATTENTE — campagne AI Studio requise**.
+
+
+## Changements d'intégration avant campagne
+- L'écran Android Tâches a été ajouté et les mutations utilisent le registre de capacités CORE avec confirmation ponctuelle.
+- L'extraction de documents Android utilise le coordinateur des opérations lourdes.
+- L'extension d'agents Termux applique une admission bornée au niveau du processus Python, mais reste dormante et non raccordée au CORE.
+- Aucun test, lint ou build n'a été exécuté par l'assistant après ces modifications. La campagne AI Studio doit vérifier la compilation et les tests avant tout statut PASS.
