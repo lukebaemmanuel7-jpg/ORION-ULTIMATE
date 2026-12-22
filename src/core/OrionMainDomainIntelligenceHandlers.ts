@@ -171,3 +171,57 @@ export function createOrionMainDomain03Handlers(
   }
   return handlers;
 }
+
+const DOMAIN_04_INSTRUCTIONS: Readonly<Record<string, string>> = {
+  'Adaptation contextuelle': 'Adapter la forme, le niveau de détail et la méthode à l’objectif explicite, au contexte autorisé et aux contraintes de la tâche. Ne pas inférer de préférence durable.',
+  'Gestion des priorités': 'Classer les éléments selon urgence, importance, dépendances, coût et risque explicitement fournis. Expliquer les critères et signaler les données absentes.',
+  'Détection des contradictions': 'Comparer les informations du message et du contexte fourni, repérer les contradictions et préciser leur portée. Ne pas résoudre arbitrairement un conflit de faits.',
+  'Calibration de l’incertitude': 'Distinguer faits, déductions, hypothèses et inconnues. Qualifier l’incertitude de manière qualitative si aucune base chiffrée fiable n’existe.',
+};
+
+function createDomain04Handler(
+  modelGateway: OrionModelGateway,
+  capability: string,
+): OrionMainDomainCapabilityHandler {
+  return async (input, context) => {
+    const message = readMessage(input);
+    if (context.signal?.aborted) throw new Error('ABORTED');
+    const response = await modelGateway.generate({
+      userMessage: [
+        'Tu es le moteur d’intelligence contextuelle du domaine 4 d’ORION. CORE reste l’autorité de routage et de validation.',
+        'Capacité : ' + capability,
+        DOMAIN_04_INSTRUCTIONS[capability],
+        'Utilise uniquement le contexte transmis dans la demande courante. N’invente pas de préférences, souvenirs ou faits manquants.',
+        'Expose les éléments explicites, les inférences, les contradictions et les incertitudes. Ne déclenche aucune action et ne mémorise rien.',
+        'Demande :',
+        message,
+      ].join('\\n\\n'),
+      conversation: [],
+      memories: [],
+      knowledge: [],
+      languageHint: 'fr',
+      maxOutputCharacters: 4_000,
+    });
+    if (context.signal?.aborted) throw new Error('ABORTED');
+    if (!response?.answer.trim()) throw new Error('CONTEXT_ENGINE_UNAVAILABLE');
+    return {
+      capability,
+      contextEngine: response.provider,
+      model: response.model ?? null,
+      analysis: response.answer.trim(),
+      source: 'current-task-input-only',
+      requiresCoreValidation: true,
+    };
+  };
+}
+
+/** Complete Qwen-backed handlers for the four capabilities of main domain 04. */
+export function createOrionMainDomain04Handlers(
+  modelGateway: OrionModelGateway,
+): OrionMainDomainCapabilityHandlers {
+  const handlers: Record<string, OrionMainDomainCapabilityHandler> = {};
+  for (const capability of Object.keys(DOMAIN_04_INSTRUCTIONS)) {
+    handlers['main-domain-04:' + capability] = createDomain04Handler(modelGateway, capability);
+  }
+  return handlers;
+}
