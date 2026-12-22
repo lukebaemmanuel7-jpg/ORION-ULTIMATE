@@ -318,20 +318,20 @@ export interface OrionSubCapability {
 }
 
 export const OFFICIAL_14_SUB_CAPABILITIES: OrionSubCapability[] = [
-  { id: 1, label: 'Langage naturel', owner: 'OrionCore + TermuxQwenModelGateway', providedBy: 'hybrid_orion_qwen', status: 'PARTIELLEMENT_OPERATIONNEL' },
+  { id: 1, label: 'Compréhension du langage naturel', owner: 'OrionCore + TermuxQwenModelGateway', providedBy: 'hybrid_orion_qwen', status: 'PARTIELLEMENT_OPERATIONNEL' },
   { id: 2, label: 'Compréhension contextuelle', owner: 'OrionCore.boundConversation', providedBy: 'hybrid_orion_qwen', status: 'INTEGRE_ET_CONNECTE' },
   { id: 3, label: 'Reconnaissance des intentions et formulations', owner: 'OrionMasterAgent / OrionSpecializedDomains', providedBy: 'orion_native', status: 'CONSTRUIT_ET_TESTE' },
-  { id: 4, label: 'Conversations longues', owner: 'OrionCore (fenêtre bornée 24 tours / 8000 car.)', providedBy: 'hybrid_orion_qwen', status: 'PARTIELLEMENT_OPERATIONNEL' },
+  { id: 4, label: 'Gestion des conversations longues', owner: 'OrionCore (fenêtre bornée 24 tours / 8000 car.)', providedBy: 'hybrid_orion_qwen', status: 'PARTIELLEMENT_OPERATIONNEL' },
   { id: 5, label: 'Raisonnement et résolution de problèmes', owner: 'OrionScienceEngine + OrionSpecializedDomains', providedBy: 'hybrid_orion_qwen', status: 'CONSTRUIT_ET_TESTE' },
-  { id: 6, label: 'Situations complexes', owner: 'OrionMasterAgent (DAG séquentiel)', providedBy: 'hybrid_orion_qwen', status: 'CONSTRUIT_ET_TESTE' },
-  { id: 7, label: 'Comparaison de solutions', owner: 'economic_decision (MCDA pondéré)', providedBy: 'orion_native', status: 'CONSTRUIT_ET_TESTE' },
+  { id: 6, label: 'Analyse des situations complexes', owner: 'OrionMasterAgent (DAG séquentiel)', providedBy: 'hybrid_orion_qwen', status: 'CONSTRUIT_ET_TESTE' },
+  { id: 7, label: 'Comparaison de plusieurs solutions', owner: 'economic_decision (MCDA pondéré)', providedBy: 'orion_native', status: 'CONSTRUIT_ET_TESTE' },
   { id: 8, label: 'Argumentation et explication', owner: 'TermuxQwenModelGateway (avec repli structuré)', providedBy: 'hybrid_orion_qwen', status: 'PARTIELLEMENT_OPERATIONNEL' },
   { id: 9, label: 'Détection des contradictions', owner: 'OrionIntelligentMemory', providedBy: 'orion_native', status: 'CONSTRUIT_ET_TESTE' },
   { id: 10, label: 'Autocorrection', owner: 'OrionMasterAgent (retry contrôlé) + validation', providedBy: 'orion_native', status: 'PARTIELLEMENT_OPERATIONNEL' },
   { id: 11, label: 'Réflexion adaptative', owner: 'equipment_hardware + OrionModelGatewayRouter', providedBy: 'orion_native', status: 'CONSTRUIT_ET_TESTE' },
   { id: 12, label: 'Questions de clarification', owner: 'TermuxQwenModelGateway / validation entrées', providedBy: 'hybrid_orion_qwen', status: 'PARTIELLEMENT_OPERATIONNEL' },
   { id: 13, label: 'Initiatives et suggestions pertinentes', owner: 'risk_continuity / equipment_hardware / sport_performance', providedBy: 'hybrid_orion_qwen', status: 'PARTIELLEMENT_OPERATIONNEL' },
-  { id: 14, label: 'Demandes multiples', owner: 'OrionMasterAgent (décomposition multi-tâches)', providedBy: 'orion_native', status: 'CONSTRUIT_ET_TESTE' },
+  { id: 14, label: 'Gestion de demandes multiples', owner: 'OrionMasterAgent (décomposition multi-tâches)', providedBy: 'orion_native', status: 'CONSTRUIT_ET_TESTE' },
 ];
 
 // 50 capability section structure; exact labels are restored in OrionMasterArchitecture.ts from the recovered source document.
@@ -488,7 +488,7 @@ export const EXTERNAL_RESOURCE_SLOTS: OrionExternalResourceSlot[] = [
     name: 'Archives Wikipédia / documentation hors ligne Kiwix',
     format: 'ZIM',
     targetPath: '~/.orion/knowledge/zim/',
-    adapter: 'kiwix-serve (loopback) — emplacement prêt',
+    adapter: 'OrionKiwixLibrary + lecteur ZIM local optionnel ; aucun serveur Kiwix requis',
     status: 'RESSOURCE_ABSENTE',
     recommendedForInfinix: true,
   },

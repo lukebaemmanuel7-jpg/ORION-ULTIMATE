@@ -53,7 +53,8 @@
       "id": "kiwix-zim-fr",
       "format": "ZIM",
       "expectedDir": "~/.orion/knowledge/zim/",
-      "server": "kiwix-serve (loopback)",
+      "reader": "OrionKiwixLibrary + lecteur ZIM local optionnel",
+      "requiresKiwixServe": false,
       "status": "RESSOURCE_ABSENTE"
     }
   ]

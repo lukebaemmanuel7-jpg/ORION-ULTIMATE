@@ -48,6 +48,7 @@ import {
   ORION_INTERACTION_RULES,
 } from './OrionMasterArchitecture';
 import { OrionKiwixLibrary } from './OrionKiwixLibrary';
+import { OrionMainDomainRegistry } from './OrionMainDomainRegistry';
 import {
   OrionAgentTaskState,
   OrionAssistantReply,
@@ -429,6 +430,7 @@ export class OrionCore {
   private readonly lifecycleManager = new OrionLifecycleManager();
   private readonly resourceGuard = new OrionResourceGuard();
   private readonly kiwixLibrary = new OrionKiwixLibrary();
+  private readonly mainDomainRegistry: OrionMainDomainRegistry;
   private readonly domainContextProvider: () => OrionDomainContext;
   private activeCalls = 0;
   private waitingCalls = 0;
@@ -447,6 +449,7 @@ export class OrionCore {
     externalSearchEnabled?: () => boolean;
     allowRetrievedKnowledgePersistence?: () => boolean;
     domainContextProvider?: () => OrionDomainContext;
+    mainDomainRegistry?: OrionMainDomainRegistry;
   }) {
     this.modelGateway = params.modelGateway;
     this.searchMemory = params.searchMemory;
@@ -454,6 +457,7 @@ export class OrionCore {
     this.saveKnowledge = params.saveKnowledge;
     this.searchProvider = params.searchProvider;
     this.masterAgent = params.masterAgent;
+    this.mainDomainRegistry = params.mainDomainRegistry ?? new OrionMainDomainRegistry();
     this.personalTaskManager = params.personalTaskManager ?? null;
     this.intelligentMemory = params.intelligentMemory ?? null;
     this.externalSearchEnabled = params.externalSearchEnabled ?? (() => true);
@@ -632,6 +636,8 @@ export class OrionCore {
       capabilities50: ORION_OFFICIAL_50_CAPABILITIES,
       comparativeSubCapabilities14: ORION_COMPARATIVE_14_SUB_CAPABILITIES,
       mainDomainSlots32: ORION_MAIN_DOMAIN_SLOTS,
+      mainDomainDefinitions: this.mainDomainRegistry.list(),
+      mainDomainDefinitionStatus: this.mainDomainRegistry.getSnapshot(),
       specializedDomains,
       transversalGroups,
       manifest: buildOrionArchitectureManifest(specializedDomains, transversalGroups),
