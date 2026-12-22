@@ -687,8 +687,8 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
             if not image_bytes or len(image_bytes) > 5 * 1024 * 1024:
                 self._send_json(413, {"error": "IMAGE_SIZE_OUT_OF_RANGE"}, origin)
                 return
-            if (mime == "image/png" and not image_bytes.startswith(b"\\x89PNG\\r\\n\\x1a\\n")) or (
-                mime == "image/jpeg" and not image_bytes.startswith(b"\\xff\\xd8\\xff")
+            if (mime == "image/png" and not image_bytes.startswith(b"\x89PNG\r\n\x1a\n")) or (
+                mime == "image/jpeg" and not image_bytes.startswith(b"\xff\xd8\xff")
             ):
                 self._send_json(415, {"error": "IMAGE_SIGNATURE_MISMATCH"}, origin)
                 return
