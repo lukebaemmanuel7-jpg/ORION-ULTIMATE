@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createOrionMainDomain01Handlers } from '../core/OrionMainDomainIntelligenceHandlers';
+import { createOrionMainDomain01Handlers, createOrionMainDomain02Handlers } from '../core/OrionMainDomainIntelligenceHandlers';
 import { ORION_MAIN_DOMAIN_DEFINITIONS } from '../core/OrionMainDomainCatalog';
 
 describe('main domain 01 — linguistic capabilities', () => {
@@ -42,6 +42,31 @@ describe('main domain 01 — linguistic capabilities', () => {
       expect(call[0].memories).toEqual([]);
       expect(call[0].knowledge).toEqual([]);
     }
+  });
+
+  it('provides and executes every reasoning capability of main domain 02', async () => {
+    const reasoningDomain = ORION_MAIN_DOMAIN_DEFINITIONS[1];
+    const generate = vi.fn(async () => ({
+      answer: 'Démarche structurée avec hypothèses et limites.',
+      provider: 'mock-qwen',
+      model: 'mock-model',
+    }));
+    const handlers = createOrionMainDomain02Handlers({ generate });
+    expect(Object.keys(handlers)).toHaveLength(reasoningDomain.capabilities.length);
+    for (const capability of reasoningDomain.capabilities) {
+      const result = await handlers['main-domain-02:' + capability](
+        { message: 'Analyser ce problème et justifier les étapes.' },
+        context,
+        reasoningDomain,
+      );
+      expect(result).toMatchObject({
+        capability,
+        reasoningEngine: 'mock-qwen',
+        source: 'current-task-input-only',
+        requiresCoreValidation: true,
+      });
+    }
+    expect(generate).toHaveBeenCalledTimes(reasoningDomain.capabilities.length);
   });
 
   it('rejects missing messages and unavailable language engines', async () => {
