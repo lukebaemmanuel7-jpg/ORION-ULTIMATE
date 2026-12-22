@@ -7,6 +7,8 @@ import android.view.MotionEvent
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.WebResourceRequest
+import android.net.Uri
 import android.widget.Toast
 import kotlin.math.abs
 
@@ -26,7 +28,14 @@ class MainActivity : Activity() {
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
-            webViewClient = WebViewClient()
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    val uri: Uri = request.url
+                    val host = uri.host?.lowercase() ?: return true
+                    val loopback = host == "127.0.0.1" || host == "localhost" || host == "::1"
+                    return !(loopback && uri.scheme == "http" || uri.scheme == "https")
+                }
+            }
             webChromeClient = WebChromeClient()
             loadUrl("http://127.0.0.1:3000")
         }
