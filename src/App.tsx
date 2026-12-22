@@ -259,13 +259,6 @@ export const App: React.FC = () => {
     };
     const systemRuntimeAdapter = createOrionBrowserSystemAdapter(runtimeSnapshotProvider);
     const networkRuntimeAdapter = createOrionBrowserNetworkAdapter(() => prefsRef.current.externalSearchEnabled);
-    const hardwareRuntimeAdapter = createOrionBrowserHardwareAdapter(
-      runtimeSnapshotProvider,
-      () => coreInstance?.getSensors() ?? { camera: false, microphone: false },
-    );
-    const mobilityRuntimeAdapter = createOrionOpenStreetMapMobilityAdapter(
-      () => prefsRef.current.externalSearchEnabled,
-    );
     const homeRuntimeAdapter = createOrionHomeAssistantAdapter(() => {
       try {
         const raw = sessionStorage.getItem('orion.homeAssistant.session');
@@ -275,6 +268,14 @@ export const App: React.FC = () => {
           ? { baseUrl: value.baseUrl, accessToken: value.accessToken } : null;
       } catch { return null; }
     });
+    const hardwareRuntimeAdapter = createOrionBrowserHardwareAdapter(
+      runtimeSnapshotProvider,
+      () => coreInstance?.getSensors() ?? { camera: false, microphone: false },
+      homeRuntimeAdapter,
+    );
+    const mobilityRuntimeAdapter = createOrionOpenStreetMapMobilityAdapter(
+      () => prefsRef.current.externalSearchEnabled,
+    );
     const resilienceRuntimeAdapter = createOrionBrowserResilienceAdapter({
       hasExportedBackup: () => hasExportedBackupRef.current,
       getStorageEstimate: async () => {
