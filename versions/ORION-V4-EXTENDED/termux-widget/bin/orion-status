@@ -36,6 +36,21 @@ else
   printf 'Passerelle      : ARRÊTÉE\n'
 fi
 
+if orion_pid_alive "$ORION_QWEN_GATEWAY_PID_FILE"; then
+  printf 'Passerelle Qwen : ACTIVE (PID %s, port %s)\\n' "$(orion_read_pid "$ORION_QWEN_GATEWAY_PID_FILE")" "$ORION_QWEN_GATEWAY_PORT"
+  python3 - "$ORION_QWEN_GATEWAY_PORT" "$ORION_QWEN_TOKEN_FILE" <<'PY'
+import sys,urllib.request
+port,path=sys.argv[1],sys.argv[2]
+try:
+    token=open(path,encoding="ascii").read().strip()
+    req=urllib.request.Request(f"http://127.0.0.1:{port}/health",headers={"Authorization":"Bearer "+token})
+    with urllib.request.urlopen(req,timeout=2) as response:
+        print("État Qwen adaptatif :",response.read(4096).decode("utf-8","replace"))
+except Exception:
+    print("État Qwen adaptatif : INJOIGNABLE")
+PY
+fi
+
 if orion_pid_alive "$ORION_LLM_PID_FILE"; then
   printf 'Moteur Qwen     : ACTIF (PID %s)\n' "$(orion_read_pid "$ORION_LLM_PID_FILE")"
 else
