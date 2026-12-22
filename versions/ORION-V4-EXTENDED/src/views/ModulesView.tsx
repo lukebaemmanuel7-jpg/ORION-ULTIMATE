@@ -43,6 +43,7 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
   capabilities,
   importingDocument,
   kiwixLibrary,
+  bridgeToken = '',
   availableStorageMb = null,
   onNotify,
   onNavigate,
