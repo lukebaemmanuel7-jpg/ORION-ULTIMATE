@@ -1,0 +1,89 @@
+import type { OrionMainDomainCapabilityHandlers } from './OrionMainDomainExecutors';
+
+type ModalityKind = 'text' | 'image' | 'audio';
+interface ModalityEvidence {
+  readonly kind: ModalityKind;
+  readonly content: string;
+  readonly provenance: string;
+  readonly authorized: boolean;
+}
+const ALLOWED_PROVENANCE: Record<ModalityKind, readonly string[]> = {
+  text: ['user-message', 'user-provided-text', 'core-validated-text'],
+  image: ['user-provided-image', 'explicit-camera-capture', 'core-validated-visual-result'],
+  audio: ['explicit-one-shot-microphone-session', 'user-provided-audio', 'core-validated-audio-result'],
+};
+
+function readEvidence(input: Readonly<Record<string, unknown>>): ModalityEvidence[] {
+  if (!Array.isArray(input.modalities) || input.modalities.length < 1 || input.modalities.length > 3) {
+    throw new Error('ONE_TO_THREE_MODALITIES_REQUIRED');
+  }
+  return input.modalities.map((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error('INVALID_MODALITY_ENTRY');
+    const item = entry as Record<string, unknown>;
+    if (!['text', 'image', 'audio'].includes(String(item.kind))) throw new Error('UNSUPPORTED_MODALITY');
+    const kind = item.kind as ModalityKind;
+    if (typeof item.content !== 'string' || !item.content.trim() || item.content.length > 20_000) {
+      throw new Error('INVALID_MODALITY_CONTENT');
+    }
+    if (item.authorized !== true) throw new Error('MODALITY_NOT_AUTHORIZED');
+    if (typeof item.provenance !== 'string' || !ALLOWED_PROVENANCE[kind].includes(item.provenance)) {
+      throw new Error('MODALITY_PROVENANCE_INVALID');
+    }
+    return { kind, content: item.content.trim(), provenance: item.provenance, authorized: true };
+  });
+}
+
+export function createOrionMainDomain08Handlers(): OrionMainDomainCapabilityHandlers {
+  const fusion = (input: Readonly<Record<string, unknown>>) => {
+    const evidence = readEvidence(input);
+    if (new Set(evidence.map((item) => item.kind)).size < 2) throw new Error('MULTIPLE_MODALITIES_REQUIRED');
+    return {
+      modalities: evidence.map(({ kind, provenance }) => ({ kind, provenance })),
+      alignedEvidence: evidence.map(({ kind, content, provenance }) => ({ kind, content, provenance })),
+      conflicts: [],
+      uncertainty: 'Aucune comparaison sémantique automatique n’est revendiquée par cet agrégateur.',
+      persistence: 'NONE',
+      requiresCoreValidation: true,
+    };
+  };
+
+  const crossExtract = (input: Readonly<Record<string, unknown>>) => {
+    const evidence = readEvidence(input);
+    if (new Set(evidence.map((item) => item.kind)).size < 2) throw new Error('MULTIPLE_MODALITIES_REQUIRED');
+    const terms = typeof input.terms === 'string'
+      ? input.terms.split(',').map((term) => term.trim()).filter(Boolean).slice(0, 30)
+      : [];
+    const matches = terms.map((term) => ({
+      term,
+      foundIn: evidence.filter((item) => item.content.toLocaleLowerCase().includes(term.toLocaleLowerCase()))
+        .map((item) => ({ modality: item.kind, provenance: item.provenance })),
+    }));
+    return {
+      matches,
+      evidenceCount: evidence.length,
+      method: 'literal-cross-modal-search',
+      limitation: 'La recherche est littérale; elle ne prouve pas une équivalence sémantique.',
+      persistence: 'NONE',
+      requiresCoreValidation: true,
+    };
+  };
+
+  const provenance = (input: Readonly<Record<string, unknown>>) => {
+    const evidence = readEvidence(input);
+    return {
+      verified: true,
+      items: evidence.map(({ kind, provenance, authorized, content }) => ({
+        kind, provenance, authorized, contentLength: content.length,
+      })),
+      rejectedItems: [],
+      persistence: 'NONE',
+      requiresCoreValidation: true,
+    };
+  };
+
+  return {
+    'main-domain-08:Fusion multimodale': (input) => fusion(input),
+    'main-domain-08:Extraction croisée': (input) => crossExtract(input),
+    'main-domain-08:Contrôle de provenance': (input) => provenance(input),
+  };
+}
