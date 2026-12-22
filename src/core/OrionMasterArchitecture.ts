@@ -12,6 +12,8 @@ import type { OrionSpecializedDomainDescriptor } from './OrionSpecializedDomains
 import type { OrionTransversalGroup } from './OrionTransversalGroups';
 import {
   ORION_ROLE_CONTRACTS,
+  ORION_FAMILY_CONTRACTS,
+  ORION_FUNCTIONAL_GROUPING_CONTRACTS,
   ORION_DATA_ENTITY_CATALOG,
   ORION_FAMILY_SUBDOMAIN_INDEX,
   ORION_ARCHITECTURE_GOVERNANCE_CONTRACTS,
@@ -170,6 +172,8 @@ export interface OrionArchitectureManifest {
   families: typeof OFFICIAL_FUNCTIONAL_FAMILIES;
   familySubdomains: typeof ORION_FAMILY_SUBDOMAIN_INDEX;
   roleContracts: typeof ORION_ROLE_CONTRACTS;
+  familyContracts: typeof ORION_FAMILY_CONTRACTS;
+  functionalGroupingContracts: typeof ORION_FUNCTIONAL_GROUPING_CONTRACTS;
   dataEntities: typeof ORION_DATA_ENTITY_CATALOG;
   governanceContracts: typeof ORION_ARCHITECTURE_GOVERNANCE_CONTRACTS;
   scenarioContracts: typeof ORION_SCENARIO_CONTRACTS;
@@ -217,6 +221,8 @@ export function buildOrionArchitectureManifest(
     families: OFFICIAL_FUNCTIONAL_FAMILIES,
     familySubdomains: ORION_FAMILY_SUBDOMAIN_INDEX,
     roleContracts: ORION_ROLE_CONTRACTS,
+    familyContracts: ORION_FAMILY_CONTRACTS,
+    functionalGroupingContracts: ORION_FUNCTIONAL_GROUPING_CONTRACTS,
     dataEntities: ORION_DATA_ENTITY_CATALOG,
     governanceContracts: ORION_ARCHITECTURE_GOVERNANCE_CONTRACTS,
     scenarioContracts: ORION_SCENARIO_CONTRACTS,
