@@ -6,6 +6,9 @@ import {
   ORION_COMPARATIVE_14_SUB_CAPABILITIES,
   ORION_MAIN_DOMAIN_SLOTS,
   ORION_OFFICIAL_50_CAPABILITIES,
+  ORION_EXCEPTIONAL_CASES,
+  ORION_FUNCTIONAL_SCENARIOS,
+  ORION_PROTECTION_PILLARS,
   validateOrionArchitectureManifest,
 } from '../core/OrionMasterArchitecture';
 
@@ -26,6 +29,10 @@ describe('ORION master architecture manifest', () => {
       capabilities: 50,
       comparativeSubCapabilities: 14,
       lifecycleStates: 14,
+      interactionRules: 10,
+      scenarios: 10,
+      exceptionalCases: 12,
+      protectionPillars: 6,
     });
     expect(validateOrionArchitectureManifest(manifest)).toEqual([]);
   });
@@ -41,6 +48,12 @@ describe('ORION master architecture manifest', () => {
     expect(ORION_COMPARATIVE_14_SUB_CAPABILITIES).toHaveLength(14);
     expect(ORION_COMPARATIVE_14_SUB_CAPABILITIES.filter((item) => item.orionNative)).toHaveLength(3);
     expect(ORION_COMPARATIVE_14_SUB_CAPABILITIES.every((item) => item.chatgptReference)).toBe(true);
+  });
+
+  it('retains the complete scenario, exceptional-case and protection catalogs', () => {
+    expect(ORION_FUNCTIONAL_SCENARIOS).toHaveLength(10);
+    expect(ORION_EXCEPTIONAL_CASES).toHaveLength(12);
+    expect(ORION_PROTECTION_PILLARS).toHaveLength(6);
   });
 
   it('creates 32 stable integration slots without inventing official domain definitions', () => {
