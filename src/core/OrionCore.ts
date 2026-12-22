@@ -635,7 +635,7 @@ export class OrionCore {
         summary: groupActivation.reason ?? 'Le groupe transversal des connaissances spécialisées est indisponible.',
         warnings: [],
         errorCode: 'SPECIALIST_GROUP_UNAVAILABLE',
-        requiresQwen: false,
+        requiresQwen: this.domainsEngine.getDomain(id)?.requiresQwenForDeepAnalysis ?? false,
         deterministic: true,
         returnedToIdle: true,
       };
@@ -1048,12 +1048,16 @@ export class OrionCore {
     }
 
     // Deterministic specialized domain routing under CORE authority (10 official domains).
-    this.activateTransversalGroup(9);
+    const specialistGroup = this.activateTransversalGroup(9);
     let domainResult: OrionDomainResult | null = null;
-    try {
-      domainResult = this.domainsEngine.tryHandleNaturalPrompt(normalized, this.domainContextProvider());
-    } finally {
-      this.suspendTransversalGroup(9);
+    if (specialistGroup.ok) {
+      try {
+        domainResult = this.domainsEngine.tryHandleNaturalPrompt(normalized, this.domainContextProvider());
+      } finally {
+        this.suspendTransversalGroup(9);
+      }
+    } else {
+      this.recordAudit('specialized-domain', 'UNAVAILABLE', 'specialist-group-9');
     }
     if (domainResult) {
       this.recordAudit(
