@@ -1,0 +1,142 @@
+=== 1. orion-install (idempotent + web copy + 4/4 shortcuts) ===
+[ORION:INFO] Environnement détecté : arch=x86_64, python=3.11.2
+[ORION:INFO] Nouveau jeton d'appairage généré (mode 0600, empreinte masquée).
+[ORION:INFO] Raccourci installé : /tmp/tmp.fwC0Q2okMC/shortcuts/ORION-Start.sh
+[ORION:INFO] Raccourci installé : /tmp/tmp.fwC0Q2okMC/shortcuts/ORION-Stop.sh
+[ORION:INFO] Raccourci installé : /tmp/tmp.fwC0Q2okMC/shortcuts/ORION-Status.sh
+[ORION:INFO] Raccourci installé : /tmp/tmp.fwC0Q2okMC/shortcuts/ORION-Recover.sh
+[ORION:INFO] Interface Web copiée dans /tmp/tmp.fwC0Q2okMC/web
+[ORION:INFO] Installation Termux:Widget terminée (4/4 raccourcis vérifiés). Ajoutez le widget Termux sur votre écran d'accueil Android.
+=== 2. orion-diagnose --offline ===
+ORION — Omniscient Responsive Information & Operations Network
+Diagnostic global — Version 0.4.0-termux-widget
+Devise : Comprendre. Anticiper. Analyser. Agir.
+
+Architecture CPU : x86_64
+Modèle appareil  : non disponible (hors Android/Termux)
+Batterie         : non disponible (termux-api absent)
+RAM libre        : 3562 Mio
+Stockage libre   : 515923 Mio
+
+[OK]   python3 détecté (Python 3.11.2)
+[WARN] llama-server absent (mode CORE autonome uniquement)
+[WARN] kiwix-serve absent (archives ZIM hors ligne indisponibles)
+[OK]   Fichier présent : /app/applet/termux-widget/lib/orion_common.sh
+[OK]   Fichier présent : /app/applet/termux-widget/server/orion_termux_bridge.py
+[OK]   Fichier présent : /app/applet/termux-widget/bin/orion-install
+[OK]   Fichier présent : /app/applet/termux-widget/bin/orion-start
+[OK]   Fichier présent : /app/applet/termux-widget/bin/orion-stop
+[OK]   Fichier présent : /app/applet/termux-widget/bin/orion-status
+[OK]   Fichier présent : /app/applet/termux-widget/bin/orion-recover
+[OK]   Fichier présent : /app/applet/termux-widget/bin/orion-diagnose
+[OK]   Fichier présent : /app/applet/termux-widget/bin/orion-update
+[OK]   Fichier présent : /app/applet/termux-widget/bin/orion-uninstall
+[OK]   Interface Web présente : /app/applet/dist/index.html
+[OK]   Jeton d'appairage protégé (mode 0600, valeur masquée)
+[OK]   Raccourci Widget exécutable : /tmp/tmp.fwC0Q2okMC/shortcuts/ORION-Start.sh
+[OK]   Raccourci Widget exécutable : /tmp/tmp.fwC0Q2okMC/shortcuts/ORION-Stop.sh
+[OK]   Raccourci Widget exécutable : /tmp/tmp.fwC0Q2okMC/shortcuts/ORION-Status.sh
+[OK]   Raccourci Widget exécutable : /tmp/tmp.fwC0Q2okMC/shortcuts/ORION-Recover.sh
+
+Résumé diagnostic : 0 erreur(s), 2 avertissement(s).
+=== 3. orion-start + duplicate guard + HTTP checks ===
+[ORION:INFO] Contrôle matériel : RAM libre=3562 Mio, stockage libre=515923 Mio.
+[ORION:INFO] llama-server absent ou désactivé : mode CORE autonome.
+[ORION:INFO] ORION opérationnel sur http://127.0.0.1:18080 (PID=708, Qwen=no).
+[ORION:INFO] Jeton d'appairage stocké (mode 0600) dans : /tmp/tmp.fwC0Q2okMC/state/bridge.token
+[ORION:INFO] ORION est déjà actif (PID 708) sur http://127.0.0.1:18080.
+=== 4. orion-diagnose (online) ===
+ORION — Omniscient Responsive Information & Operations Network
+Diagnostic global — Version 0.4.0-termux-widget
+Devise : Comprendre. Anticiper. Analyser. Agir.
+
+Architecture CPU : x86_64
+Modèle appareil  : non disponible (hors Android/Termux)
+Batterie         : non disponible (termux-api absent)
+RAM libre        : 3549 Mio
+Stockage libre   : 515923 Mio
+
+[OK]   python3 détecté (Python 3.11.2)
+[WARN] llama-server absent (mode CORE autonome uniquement)
+[WARN] kiwix-serve absent (archives ZIM hors ligne indisponibles)
+[OK]   Fichier présent : /app/applet/termux-widget/lib/orion_common.sh
+[OK]   Fichier présent : /app/applet/termux-widget/server/orion_termux_bridge.py
+[OK]   Fichier présent : /app/applet/termux-widget/bin/orion-install
+[OK]   Fichier présent : /app/applet/termux-widget/bin/orion-start
+[OK]   Fichier présent : /app/applet/termux-widget/bin/orion-stop
+[OK]   Fichier présent : /app/applet/termux-widget/bin/orion-status
+[OK]   Fichier présent : /app/applet/termux-widget/bin/orion-recover
+[OK]   Fichier présent : /app/applet/termux-widget/bin/orion-diagnose
+[OK]   Fichier présent : /app/applet/termux-widget/bin/orion-update
+[OK]   Fichier présent : /app/applet/termux-widget/bin/orion-uninstall
+[OK]   Interface Web présente : /app/applet/dist/index.html
+[OK]   Jeton d'appairage protégé (mode 0600, valeur masquée)
+[OK]   Raccourci Widget exécutable : /tmp/tmp.fwC0Q2okMC/shortcuts/ORION-Start.sh
+[OK]   Raccourci Widget exécutable : /tmp/tmp.fwC0Q2okMC/shortcuts/ORION-Stop.sh
+[OK]   Raccourci Widget exécutable : /tmp/tmp.fwC0Q2okMC/shortcuts/ORION-Status.sh
+[OK]   Raccourci Widget exécutable : /tmp/tmp.fwC0Q2okMC/shortcuts/ORION-Recover.sh
+[OK]   Passerelle locale active et /health authentifié OK (http://127.0.0.1:18080)
+
+Résumé diagnostic : 0 erreur(s), 2 avertissement(s).
+=== 5. orion-update (backup + staged web + verify + preserve token & model) ===
+[ORION:INFO] Préparation de la sauvegarde avant mise à jour : /tmp/tmp.fwC0Q2okMC/backups/pre-update-20261221T231227Z.tar.gz
+[ORION:INFO] Sauvegarde créée avec succès.
+[ORION:INFO] Interface Web mise à jour dans /tmp/tmp.fwC0Q2okMC/web
+[ORION:INFO] Environnement détecté : arch=x86_64, python=3.11.2
+[ORION:INFO] Raccourci installé : /tmp/tmp.fwC0Q2okMC/shortcuts/ORION-Start.sh
+[ORION:INFO] Raccourci installé : /tmp/tmp.fwC0Q2okMC/shortcuts/ORION-Stop.sh
+[ORION:INFO] Raccourci installé : /tmp/tmp.fwC0Q2okMC/shortcuts/ORION-Status.sh
+[ORION:INFO] Raccourci installé : /tmp/tmp.fwC0Q2okMC/shortcuts/ORION-Recover.sh
+[ORION:INFO] Interface Web copiée dans /tmp/tmp.fwC0Q2okMC/web
+[ORION:INFO] Installation Termux:Widget terminée (4/4 raccourcis vérifiés). Ajoutez le widget Termux sur votre écran d'accueil Android.
+ORION — Omniscient Responsive Information & Operations Network
+Diagnostic global — Version 0.4.0-termux-widget
+Devise : Comprendre. Anticiper. Analyser. Agir.
+
+Architecture CPU : x86_64
+Modèle appareil  : non disponible (hors Android/Termux)
+Batterie         : non disponible (termux-api absent)
+RAM libre        : 3547 Mio
+Stockage libre   : 515922 Mio
+
+[OK]   python3 détecté (Python 3.11.2)
+[WARN] llama-server absent (mode CORE autonome uniquement)
+[WARN] kiwix-serve absent (archives ZIM hors ligne indisponibles)
+[OK]   Fichier présent : /app/applet/termux-widget/lib/orion_common.sh
+[OK]   Fichier présent : /app/applet/termux-widget/server/orion_termux_bridge.py
+[OK]   Fichier présent : /app/applet/termux-widget/bin/orion-install
+[OK]   Fichier présent : /app/applet/termux-widget/bin/orion-start
+[OK]   Fichier présent : /app/applet/termux-widget/bin/orion-stop
+[OK]   Fichier présent : /app/applet/termux-widget/bin/orion-status
+[OK]   Fichier présent : /app/applet/termux-widget/bin/orion-recover
+[OK]   Fichier présent : /app/applet/termux-widget/bin/orion-diagnose
+[OK]   Fichier présent : /app/applet/termux-widget/bin/orion-update
+[OK]   Fichier présent : /app/applet/termux-widget/bin/orion-uninstall
+[OK]   Interface Web présente : /app/applet/dist/index.html
+[OK]   Jeton d'appairage protégé (mode 0600, valeur masquée)
+[OK]   Raccourci Widget exécutable : /tmp/tmp.fwC0Q2okMC/shortcuts/ORION-Start.sh
+[OK]   Raccourci Widget exécutable : /tmp/tmp.fwC0Q2okMC/shortcuts/ORION-Stop.sh
+[OK]   Raccourci Widget exécutable : /tmp/tmp.fwC0Q2okMC/shortcuts/ORION-Status.sh
+[OK]   Raccourci Widget exécutable : /tmp/tmp.fwC0Q2okMC/shortcuts/ORION-Recover.sh
+
+Résumé diagnostic : 0 erreur(s), 2 avertissement(s).
+[ORION:INFO] Mise à jour terminée et vérifiée. Sauvegarde conservée : /tmp/tmp.fwC0Q2okMC/backups/pre-update-20261221T231227Z.tar.gz
+/tmp/tmp.fwC0Q2okMC/backups/pre-update-20261221T231227Z.tar.gz
+=== 6. orion-recover (stale PID cleanup) ===
+[ORION:INFO] Lancement de la procédure de récupération ORION...
+[ORION:INFO] Passerelle ORION arrêté proprement (PID 708).
+[ORION:INFO] Moteur Qwen : fichier PID obsolète supprimé.
+[ORION:INFO] Contrôle matériel : RAM libre=3561 Mio, stockage libre=515923 Mio.
+[ORION:INFO] llama-server absent ou désactivé : mode CORE autonome.
+[ORION:INFO] ORION opérationnel sur http://127.0.0.1:18080 (PID=1053, Qwen=no).
+[ORION:INFO] Jeton d'appairage stocké (mode 0600) dans : /tmp/tmp.fwC0Q2okMC/state/bridge.token
+=== 7. orion-uninstall (controlled, preserves data/models/backups/token) ===
+[ORION:INFO] Passerelle ORION arrêté proprement (PID 1053).
+[ORION:INFO] Raccourci supprimé : /tmp/tmp.fwC0Q2okMC/shortcuts/ORION-Start.sh
+[ORION:INFO] Raccourci supprimé : /tmp/tmp.fwC0Q2okMC/shortcuts/ORION-Stop.sh
+[ORION:INFO] Raccourci supprimé : /tmp/tmp.fwC0Q2okMC/shortcuts/ORION-Status.sh
+[ORION:INFO] Raccourci supprimé : /tmp/tmp.fwC0Q2okMC/shortcuts/ORION-Recover.sh
+[ORION:INFO] Interface Web supprimée : /tmp/tmp.fwC0Q2okMC/web
+[ORION:INFO] Désinstallation contrôlée terminée. Données utilisateur, jeton, modèles et sauvegardes conservés dans /tmp/tmp.fwC0Q2okMC.
+=== 8. orion-uninstall --purge-all refuses without --yes ===
+LIFECYCLE_VERIFICATION_PASSED
