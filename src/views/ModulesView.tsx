@@ -31,6 +31,8 @@ import {
 interface ModulesViewProps {
   architectureOverview: ReturnType<OrionCore['getArchitectureOverview']>;
   interfaceRoutes: Array<{ id: string; title: string }>;
+  onTestVision: (file: File) => void;
+  onTestMedia: (mediaType: 'audio-tone' | 'video-title') => void;
   bridgeStatus?: BridgeStatusPayload | null;
   capabilities: OrionCapabilityDescriptor[];
   importingDocument: boolean;
@@ -45,6 +47,8 @@ interface ModulesViewProps {
 export const ModulesView: React.FC<ModulesViewProps> = ({
   architectureOverview,
   interfaceRoutes,
+  onTestVision,
+  onTestMedia,
   bridgeStatus = null,
   capabilities,
   importingDocument,
@@ -56,6 +60,7 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
   onTestSearch,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const visionFileInputRef = useRef<HTMLInputElement | null>(null);
   const zimFileInputRef = useRef<HTMLInputElement | null>(null);
   const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -257,6 +262,32 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
             </div>
           ))}
         </div>
+
+        <section className="rounded-xl border p-4 space-y-3" style={{ borderColor: 'var(--orion-border)', backgroundColor: 'var(--orion-panel)' }} aria-label="Banc d'essai local des capacités">
+          <div>
+            <h3 className="font-semibold">Banc d’essai des capacités locales</h3>
+            <p className="mt-1 text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+              Chaque essai passe par l’exécuteur du domaine concerné et CORE. Les résultats sont locaux et ne sont pas enregistrés automatiquement.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <button type="button" onClick={() => visionFileInputRef.current?.click()}
+              className="rounded-lg border p-3 text-left text-sm font-semibold" style={{ borderColor: 'var(--orion-border)' }}>
+              Tester la vision sur une image
+              <span className="mt-1 block text-xs font-normal" style={{ color: 'var(--orion-text-muted)' }}>Image fournie · 8 Mio maximum · aucune caméra</span>
+            </button>
+            <button type="button" onClick={() => onTestMedia('audio-tone')}
+              className="rounded-lg border p-3 text-left text-sm font-semibold" style={{ borderColor: 'var(--orion-border)' }}>
+              Tester la génération audio
+              <span className="mt-1 block text-xs font-normal" style={{ color: 'var(--orion-text-muted)' }}>Signal WAV synthétique de 2 secondes</span>
+            </button>
+            <button type="button" onClick={() => onTestMedia('video-title')}
+              className="rounded-lg border p-3 text-left text-sm font-semibold" style={{ borderColor: 'var(--orion-border)' }}>
+              Tester la génération vidéo
+              <span className="mt-1 block text-xs font-normal" style={{ color: 'var(--orion-text-muted)' }}>Carton WebM animé de 3 secondes</span>
+            </button>
+          </div>
+        </section>
 
         <section className="rounded-xl border p-4 space-y-3" style={{ borderColor: 'var(--orion-border)', backgroundColor: 'var(--orion-panel)' }} aria-label="Interfaces de l'application ORION">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -537,6 +568,17 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
         type="file"
         accept=".txt,.md,.csv,.json,.xml,.docx,.xlsx,.pptx,.pdf,.jpg,.jpeg,.png,.webp"
         onChange={handleFileChange}
+        className="hidden"
+      />
+      <input
+        ref={visionFileInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (file) onTestVision(file);
+        }}
         className="hidden"
       />
 
