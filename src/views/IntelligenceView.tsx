@@ -40,6 +40,9 @@ interface ArchitectureOverviewProp {
   subCapabilities14: OrionSubCapability[];
   externalResourceSlots: OrionExternalResourceSlot[];
   missingMainDomains: { expectedCount: number; recoveredCount: number; note: string };
+  mainDomainSlots32?: Array<{ id: string; ordinal: number; officialName: string | null; status: string }>;
+  capabilities50?: readonly string[];
+  comparativeSubCapabilities14?: readonly { id: number; label: string; orionNative: boolean; reportedState: string }[];
   lifecycle: OrionLifecycleRecord[];
 }
 
@@ -1087,6 +1090,59 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
               32 domaines principaux : {architectureOverview.missingMainDomains.recoveredCount}/{architectureOverview.missingMainDomains.expectedCount} récupérés — {architectureOverview.missingMainDomains.note}
             </p>
           </div>
+
+          {architectureOverview.mainDomainSlots32 && (
+            <details className="rounded-xl border p-4" style={{ borderColor: 'var(--orion-border)' }}>
+              <summary className="cursor-pointer text-sm font-semibold">
+                Registre des 32 domaines principaux — définitions officielles à confirmer
+              </summary>
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {architectureOverview.mainDomainSlots32.map((slot) => (
+                  <div key={slot.id} className="rounded-lg border p-2.5 text-xs" style={{ borderColor: 'var(--orion-border)' }}>
+                    <div className="font-mono-data font-semibold">
+                      {String(slot.ordinal).padStart(2, '0')} · {slot.officialName ?? 'Domaine à identifier'}
+                    </div>
+                    <div className="mt-1" style={{ color: 'var(--orion-warning)' }}>
+                      {slot.status} — aucune mission fictive attribuée
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
+
+          {architectureOverview.capabilities50 && (
+            <details className="rounded-xl border p-4" style={{ borderColor: 'var(--orion-border)' }}>
+              <summary className="cursor-pointer text-sm font-semibold">
+                Référentiel des 50 capacités ({architectureOverview.capabilities50.length})
+              </summary>
+              <ol className="mt-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+                {architectureOverview.capabilities50.map((capability, index) => (
+                  <li key={capability} className="rounded-lg border p-2.5" style={{ borderColor: 'var(--orion-border)' }}>
+                    <span className="mr-2 font-mono-data opacity-60">{index + 1}.</span>{capability}
+                  </li>
+                ))}
+              </ol>
+            </details>
+          )}
+
+          {architectureOverview.comparativeSubCapabilities14 && (
+            <details className="rounded-xl border p-4" style={{ borderColor: 'var(--orion-border)' }}>
+              <summary className="cursor-pointer text-sm font-semibold">
+                Matrice comparative des 14 sous-capacités
+              </summary>
+              <div className="mt-3 space-y-2">
+                {architectureOverview.comparativeSubCapabilities14.map((item) => (
+                  <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5 text-xs" style={{ borderColor: 'var(--orion-border)' }}>
+                    <span>{item.id}. {item.label}</span>
+                    <span className="font-mono-data" style={{ color: item.orionNative ? 'var(--orion-success)' : 'var(--orion-warning)' }}>
+                      {item.reportedState}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
 
           <div>
             <h4 className="font-display text-sm font-semibold" style={{ color: 'var(--orion-accent)' }}>
