@@ -5,6 +5,7 @@ import {
   OFFICIAL_FUNCTIONAL_FAMILIES,
   OFFICIAL_FUNCTIONAL_GROUPINGS,
   OFFICIAL_INTERNAL_ROLES,
+  OFFICIAL_LIFECYCLE_STATES,
   type OrionCompletenessStatus,
 } from './OrionArchitectureRegistry';
 import type { OrionSpecializedDomainDescriptor } from './OrionSpecializedDomains';
@@ -209,6 +210,7 @@ export interface OrionArchitectureManifest {
   transversalGroups: readonly OrionTransversalGroup[];
   functionalGroupings: typeof OFFICIAL_FUNCTIONAL_GROUPINGS;
   internalRoles: typeof OFFICIAL_INTERNAL_ROLES;
+  lifecycleStates: typeof OFFICIAL_LIFECYCLE_STATES;
   capabilitySections: typeof FIFTY_CAPABILITIES_SECTIONS;
   capabilities: typeof ORION_OFFICIAL_50_CAPABILITIES;
   subCapabilities: typeof OFFICIAL_14_SUB_CAPABILITIES;
@@ -249,6 +251,7 @@ export function buildOrionArchitectureManifest(
     transversalGroups,
     functionalGroupings: OFFICIAL_FUNCTIONAL_GROUPINGS,
     internalRoles: OFFICIAL_INTERNAL_ROLES,
+    lifecycleStates: OFFICIAL_LIFECYCLE_STATES,
     capabilitySections: FIFTY_CAPABILITIES_SECTIONS,
     capabilities: ORION_OFFICIAL_50_CAPABILITIES,
     subCapabilities: OFFICIAL_14_SUB_CAPABILITIES,
