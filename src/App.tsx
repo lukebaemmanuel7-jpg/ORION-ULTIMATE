@@ -1181,6 +1181,7 @@ export const App: React.FC = () => {
           {page === 'MODULES' && (
             <ModulesView
               architectureOverview={engine.core.getArchitectureOverview()}
+              interfaceRoutes={Object.entries(PAGE_TITLES).map(([id, title]) => ({ id, title }))}
               bridgeStatus={bridgeStatus}
               capabilities={capabilities}
               importingDocument={importingDocument}
