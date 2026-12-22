@@ -9,7 +9,7 @@ Les adaptateurs non liés au modèle utilisent `OrionCore.executeHeavyTask(name)
 - L'extraction DOCX/XLSX/PPTX, PDF et images dans l'import de documents Android passe maintenant par `OrionCore.executeHeavyTask("document.extract")`.
 - Les générations du modèle restent enveloppées par le même coordinateur de cette instance CORE.
 - La lecture du fichier et la persistance DATA restent hors de la section critique ; seule l'extraction/parsing potentiellement coûteuse est admise par le coordinateur.
-- Les workers WorkManager (sauvegardes, veille, audits) et les traitements exécutés dans d'autres processus ne partagent pas encore cette instance. Ne pas les déclarer couverts.
+- Le worker WorkManager des snapshots automatiques appelle lui aussi le coordinateur partagé. Les workers de veille/audit ne sont pas déclarés couverts ; les processus Android séparés et les autres appareils ne partagent pas ce verrou.
 
 
 ## Portée process-wide — mise à jour
