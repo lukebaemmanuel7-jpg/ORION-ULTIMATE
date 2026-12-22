@@ -42,3 +42,16 @@ Ajoutez ensuite le widget **Termux:Widget** sur l'écran d'accueil Android (`ORI
 cat ~/.orion/state/bridge.token
 ```
 Collez cette valeur une première fois dans **Synchronisation / Passerelle locale** de l'interface ORION (`http://127.0.0.1:8080/`). Ne partagez jamais ce jeton.
+
+
+## Mode Qwen adaptatif (optionnel, non activé par défaut)
+
+Le cycle adaptatif est raccordé aux scripts `orion-start`, `orion-stop` et `orion-status`, mais exige une configuration réelle avant activation :
+
+1. Copier `termux-widget/manifests/qwen-models.example.json` vers `~/.orion/qwen-models.json`.
+2. Renseigner le chemin du binaire `llama-server`, les chemins des deux GGUF et leurs SHA-256 calculés localement.
+3. Protéger le fichier de configuration avec `chmod 600 ~/.orion/qwen-models.json`.
+4. Créer un jeton base64url de 32 octets dans `~/.orion/state/qwen-gateway.token`, protéger ce fichier avec `chmod 600` et ne jamais le partager.
+5. Définir `ORION_QWEN_ADAPTIVE=1` uniquement dans l'environnement du lanceur de test.
+
+Le manifeste exemple, les chemins et les empreintes vides ne constituent pas une configuration exécutable. Aucun modèle ou binaire n'est téléchargé automatiquement. Le détail de la campagne de validation est dans [TEST_HANDOFF_AI_STUDIO_AND_TERMUX.md](../TEST_HANDOFF_AI_STUDIO_AND_TERMUX.md).
