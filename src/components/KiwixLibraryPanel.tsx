@@ -84,9 +84,12 @@ export const KiwixLibraryPanel: React.FC<KiwixLibraryPanelProps> = ({
         setPendingDownload(null);
         await refreshStatus();
       } else {
-        setError(result.status === 409
-          ? 'Le serveur demande une confirmation supplémentaire de la taille exacte. Vérifiez la fiche du catalogue avant de confirmer.'
-          : result.message);
+        if (result.status === 409) {
+          setPendingDownload(entry);
+          setError('Le serveur demande une confirmation supplémentaire. Vérifiez la taille annoncée avant de confirmer.');
+        } else {
+          setError(result.message);
+        }
       }
     } finally {
       setBusy('');
