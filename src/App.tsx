@@ -44,6 +44,7 @@ import {
   createOrionBrowserResilienceAdapter,
   createOrionBrowserSystemAdapter,
   createOrionOpenStreetMapMobilityAdapter,
+  createOrionHomeAssistantAdapter,
 } from './core/OrionBrowserRuntimeAdapters';
 import { searchDocumentPassages } from './core/OrionRagIndex';
 import { BridgeStatusPayload } from './core/OrionApiAdapter';
@@ -265,6 +266,15 @@ export const App: React.FC = () => {
     const mobilityRuntimeAdapter = createOrionOpenStreetMapMobilityAdapter(
       () => prefsRef.current.externalSearchEnabled,
     );
+    const homeRuntimeAdapter = createOrionHomeAssistantAdapter(() => {
+      try {
+        const raw = sessionStorage.getItem('orion.homeAssistant.session');
+        if (!raw) return null;
+        const value = JSON.parse(raw) as { baseUrl?: unknown; accessToken?: unknown };
+        return typeof value.baseUrl === 'string' && typeof value.accessToken === 'string'
+          ? { baseUrl: value.baseUrl, accessToken: value.accessToken } : null;
+      } catch { return null; }
+    });
     const resilienceRuntimeAdapter = createOrionBrowserResilienceAdapter({
       hasExportedBackup: () => hasExportedBackupRef.current,
       getStorageEstimate: async () => {
