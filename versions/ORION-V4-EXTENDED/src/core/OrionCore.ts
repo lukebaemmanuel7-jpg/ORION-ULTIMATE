@@ -293,7 +293,6 @@ export class OrionCore {
   private readonly modelGateway: OrionModelGateway;
   private readonly searchMemory: (query: string, limit: number) => OrionKnowledgeItem[];
   private readonly searchLocalKnowledge: (query: string, limit: number) => OrionKnowledgeItem[];
-  private readonly saveKnowledge: (item: OrionKnowledgeItem) => boolean;
   private readonly searchProvider: OrionSearchProvider;
   private readonly masterAgent: OrionMasterAgent;
   private readonly externalSearchEnabled: () => boolean;
@@ -327,7 +326,8 @@ export class OrionCore {
     this.modelGateway = params.modelGateway;
     this.searchMemory = params.searchMemory;
     this.searchLocalKnowledge = params.searchLocalKnowledge;
-    this.saveKnowledge = params.saveKnowledge;
+    // Search results remain transient; durable knowledge writes require explicit user approval.
+    void params.saveKnowledge;
     this.searchProvider = params.searchProvider;
     this.masterAgent = params.masterAgent;
     this.externalSearchEnabled = params.externalSearchEnabled ?? (() => true);
@@ -717,22 +717,6 @@ export class OrionCore {
               return true;
             })
             .slice(0, this.retrievalLimit);
-
-          const persistedKeys = new Set(localKnowledge.map(normalizeKnowledgeIdentity));
-          const onlineSet = new Set(onlineKnowledge);
-          for (const item of knowledge) {
-            if (onlineSet.has(item)) {
-              const id = normalizeKnowledgeIdentity(item);
-              if (!persistedKeys.has(id)) {
-                persistedKeys.add(id);
-                try {
-                  this.saveKnowledge(item);
-                } catch {
-                  // Ignore storage failures during retrieval caching
-                }
-              }
-            }
-          }
 
           return {
             success: true,
