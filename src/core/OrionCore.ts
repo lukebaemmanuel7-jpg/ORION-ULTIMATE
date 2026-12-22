@@ -78,6 +78,22 @@ export interface OrionCoreAuditEntry {
   provider: string | null;
 }
 
+export interface OrionDomainPipelineStep {
+  stepId: string;
+  domainId: OrionSpecializedDomainId;
+  dependsOn?: string[];
+  input?: Record<string, unknown>;
+  mapInput?: (completed: Readonly<Record<string, OrionDomainResult>>) => Record<string, unknown>;
+}
+
+export interface OrionDomainPipelineResult {
+  success: boolean;
+  results: Record<string, OrionDomainResult>;
+  executionOrder: string[];
+  failedStepId?: string;
+  errorCode?: string;
+}
+
 export interface OrionSupervisionSnapshot {
   generatedAtMillis: number;
   overall: 'HEALTHY' | 'DEGRADED' | 'CRITICAL';
@@ -625,6 +641,73 @@ export class OrionCore {
       this.lifecycleManager.transition(`domain:${id}`, 'PRET');
       this.suspendTransversalGroup(9);
     }
+  }
+
+  executeDomainPipeline(
+    steps: readonly OrionDomainPipelineStep[],
+    ctxOverride?: OrionDomainContext
+  ): OrionDomainPipelineResult {
+    if (steps.length === 0 || steps.length > 10) {
+      return { success: false, results: {}, executionOrder: [], errorCode: 'INVALID_PIPELINE_SIZE' };
+    }
+
+    const stepIds = new Set<string>();
+    for (const step of steps) {
+      if (!step.stepId.trim() || stepIds.has(step.stepId)) {
+        return { success: false, results: {}, executionOrder: [], failedStepId: step.stepId, errorCode: 'DUPLICATE_OR_EMPTY_STEP_ID' };
+      }
+      stepIds.add(step.stepId);
+    }
+
+    const results: Record<string, OrionDomainResult> = {};
+    const executionOrder: string[] = [];
+    for (let index = 0; index < steps.length; index++) {
+      const step = steps[index];
+      const dependencies = step.dependsOn ?? [];
+      if (dependencies.some((dependency) => !stepIds.has(dependency) || !executionOrder.includes(dependency))) {
+        this.recordAudit('orchestrated-mission', 'ERROR', 'orion-domain-pipeline');
+        return {
+          success: false,
+          results,
+          executionOrder,
+          failedStepId: step.stepId,
+          errorCode: 'DEPENDENCY_NOT_COMPLETED',
+        };
+      }
+
+      let input: Record<string, unknown>;
+      try {
+        input = step.mapInput
+          ? step.mapInput(Object.freeze({ ...results }))
+          : { ...(step.input ?? {}) };
+      } catch {
+        this.recordAudit('orchestrated-mission', 'ERROR', 'orion-domain-pipeline');
+        return {
+          success: false,
+          results,
+          executionOrder,
+          failedStepId: step.stepId,
+          errorCode: 'INPUT_MAPPING_FAILED',
+        };
+      }
+
+      const result = this.invokeDomain(step.domainId, input, ctxOverride);
+      results[step.stepId] = result;
+      executionOrder.push(step.stepId);
+      if (!result.ok) {
+        this.recordAudit('orchestrated-mission', 'ERROR', 'orion-domain-pipeline');
+        return {
+          success: false,
+          results,
+          executionOrder,
+          failedStepId: step.stepId,
+          errorCode: result.errorCode ?? 'DOMAIN_STEP_FAILED',
+        };
+      }
+    }
+
+    this.recordAudit('orchestrated-mission', 'SUCCESS', 'orion-domain-pipeline');
+    return { success: true, results, executionOrder };
   }
 
   listTransversalGroups(): OrionTransversalGroup[] {
