@@ -676,6 +676,9 @@ export class OrionCore {
           return true;
         case 'main-domain-21':
         case 'main-domain-22':
+          if (domain.id === 'main-domain-22' && capability === 'Production média' &&
+              (input.mediaType === 'audio-tone' || input.mediaType === 'video-title')) return true;
+          return ['request', 'data', 'brief', 'question', 'project', 'specification', 'context', 'hypotheses', 'objective', 'source'].some((key) => typeof input[key] === 'string');
         case 'main-domain-23':
         case 'main-domain-24':
         case 'main-domain-25':
