@@ -80,6 +80,71 @@ export const ORION_OFFICIAL_50_CAPABILITIES = [
   'Amélioration d’une réponse à partir des corrections reçues',
 ] as const;
 
+export interface OrionCapabilityContract {
+  readonly id: number;
+  readonly label: string;
+  readonly section: 'A' | 'B' | 'C' | 'D' | 'E';
+  readonly ownerModule: 'ORION_INTELLIGENCE' | 'ORION_CONTEXT' | 'ORION_CORE';
+  readonly inputContract: readonly string[];
+  readonly outputContract: readonly string[];
+  readonly dependencies: readonly string[];
+  readonly permissions: readonly string[];
+  readonly acceptanceCriteria: readonly string[];
+  readonly enginePolicy: 'CORE_NATIVE_WITH_OPTIONAL_LOCAL_QWEN';
+  readonly implementationStatus: 'CONTRACT_DEFINED';
+  readonly executionStatus: 'NOT_VERIFIED';
+}
+
+export const ORION_CAPABILITY_CONTRACTS: readonly OrionCapabilityContract[] =
+  ORION_OFFICIAL_50_CAPABILITIES.map((label, index) => {
+    const id = index + 1;
+    const section: OrionCapabilityContract['section'] =
+      id <= 11 ? 'A' : id <= 20 ? 'B' : id <= 32 ? 'C' : id <= 42 ? 'D' : 'E';
+    const ownerModule: OrionCapabilityContract['ownerModule'] =
+      section === 'B' ? 'ORION_CONTEXT' : section === 'D' ? 'ORION_CORE' : 'ORION_INTELLIGENCE';
+    const inputContract =
+      section === 'A' ? ['message_courant', 'langue', 'instructions'] :
+      section === 'B' ? ['message_courant', 'contexte_conversationnel_autorise', 'preferences_autorisees'] :
+      section === 'C' ? ['probleme', 'donnees_fournies', 'contraintes'] :
+      section === 'D' ? ['analyse_validee_par_CORE', 'format_demande', 'contraintes_de_reponse'] :
+      ['objectif', 'niveau_de_detail', 'ressources_disponibles', 'corrections_autorisees'];
+    const outputContract =
+      section === 'A' ? ['interpretation', 'intention', 'langue_detectee', 'incertitudes'] :
+      section === 'B' ? ['contexte_borne', 'references_resolues', 'besoins_de_clarification'] :
+      section === 'C' ? ['raisonnement', 'resultat', 'hypotheses', 'limites'] :
+      section === 'D' ? ['reponse_structuree', 'justification', 'avantages_limites'] :
+      ['strategie_adaptee', 'niveau_effort', 'proposition_amelioree'];
+    const dependencies =
+      section === 'A' ? ['CORE', 'ORION_CONTEXT'] :
+      section === 'B' ? ['CORE', 'ORION_CONTEXT', 'MEMORY_POLICY'] :
+      section === 'C' ? ['CORE', 'ORION_INTELLIGENCE', 'THOTH_OPTIONAL'] :
+      section === 'D' ? ['CORE', 'VALIDATION_PIPELINE'] :
+      ['CORE', 'RESOURCE_GUARD', 'ORION_CONTEXT'];
+    const permissions =
+      section === 'B' ? ['READ_AUTHORIZED_CONTEXT_ONLY'] :
+      section === 'D' ? ['USE_CORE_VALIDATED_INPUTS'] :
+      ['PROCESS_CURRENT_TASK_INPUTS_ONLY'];
+    return {
+      id,
+      label,
+      section,
+      ownerModule,
+      inputContract,
+      outputContract,
+      dependencies,
+      permissions,
+      acceptanceCriteria: [
+        'Respecter le schéma d’entrée et de sortie',
+        'Ne pas inventer les données manquantes',
+        'Signaler les limites et incertitudes',
+        'Retourner le contrôle de validation à CORE',
+      ],
+      enginePolicy: 'CORE_NATIVE_WITH_OPTIONAL_LOCAL_QWEN',
+      implementationStatus: 'CONTRACT_DEFINED',
+      executionStatus: 'NOT_VERIFIED',
+    };
+  });
+
 /**
  * The separate 14-row comparative matrix from the recovered source document.
  * Its reported states are historical inputs, not implementation evidence.
@@ -100,6 +165,15 @@ export const ORION_COMPARATIVE_14_SUB_CAPABILITIES = [
   { id: 13, label: 'Initiatives et suggestions pertinentes', chatgptReference: true, orionNative: true, reportedState: 'A_AUDITER' },
   { id: 14, label: 'Gestion de demandes multiples', chatgptReference: true, orionNative: true, reportedState: 'PARTIEL' },
 ] as const;
+
+export const ORION_PHASE2_COMPARISON_CONTRACTS = ORION_COMPARATIVE_14_SUB_CAPABILITIES.map((item) => ({
+  id: item.id,
+  label: item.label,
+  comparisonReference: item.label,
+  independentCapability: false as const,
+  relationship: 'COMPARATIVE_MATRIX_FOR_PHASE1_CAPABILITIES' as const,
+  implementationStatus: 'COMPARATIVE_REFERENCE_ONLY' as const,
+}));
 
 export const ORION_INTERACTION_RULES = [
   { id: 1, title: 'Circuit central d’exécution CORE', enforcedBy: 'OrionCore.respond / invokeDomain' },
