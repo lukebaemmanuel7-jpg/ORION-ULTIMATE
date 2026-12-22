@@ -564,7 +564,7 @@ export const App: React.FC = () => {
         notify(err instanceof Error ? err.message : 'Échec de la sauvegarde.');
       }
     },
-    [notify, preferences]
+    [engine.core, notify, preferences]
   );
 
   const handleImportBackup = useCallback(
