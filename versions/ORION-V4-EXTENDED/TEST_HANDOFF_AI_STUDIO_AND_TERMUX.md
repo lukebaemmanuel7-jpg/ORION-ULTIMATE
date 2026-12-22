@@ -1,0 +1,76 @@
+# ORION V4 Extended — dossier de validation croisée
+
+## But
+Valider exactement cette copie `versions/ORION-V4-EXTENDED/` dans deux environnements avant toute fusion ou installation durable :
+1. Google AI Studio (analyse du projet Web/TypeScript et tests de son environnement).
+2. Termux F-Droid sur Infinix X6725 / Android 15 (scripts, passerelle locale, widgets et intégrations Android réelles).
+
+La branche source est `integration/orion-v4-extended`. La V4 originale et `main` ne doivent pas être modifiées par ces essais.
+
+## Import dans Google AI Studio
+- Importer le dossier `versions/ORION-V4-EXTENDED/` ou l'archive de cette branche, et travailler dans une copie de test.
+- Ne pas importer seulement le sous-dossier `termux-widget/` : l'application Web, les modules CORE, les tests et les manifestes font partie du périmètre.
+- Vérifier que le dossier contient `package.json`, `src/`, `termux-widget/`, `tests/` et `docs/`.
+- Installer les dépendances, puis exécuter dans ce dossier :
+  ```bash
+  npm install
+  npm run lint
+  npm test
+  npm run build
+  ```
+- Fournir les sorties complètes, le code de retour et les erreurs, sans modifier les tests pour faire disparaître un échec.
+- Effectuer une revue des imports, des routes CORE, de l'adaptateur embeddings, du panneau Kiwix, des dépendances et de la cohérence des contrats API.
+- Toute correction proposée par AI Studio doit être renvoyée sous forme de diff ciblé. Ne pas écraser la branche complète et ne pas supprimer les contrôles de sécurité pour faire passer les tests.
+
+## Essais Termux — phase sans modèle
+Effectuer d'abord les essais sans Qwen adaptatif et sans toucher aux modèles ou données existants :
+- Vérifier les versions Android, Termux, Python et Bash.
+- Exécuter les diagnostics hors ligne.
+- Contrôler les permissions et les raccourcis Termux:Widget.
+- Démarrer, vérifier l'état, arrêter, puis redémarrer la passerelle V4.
+- Vérifier l'authentification, le refus d'un jeton incorrect, les réponses d'état, l'absence de port public et l'absence de processus résiduel après arrêt.
+- Vérifier que le mode par défaut reste le démarrage V4 classique (`ORION_QWEN_ADAPTIVE=0`).
+
+Commandes de contrôle (depuis la racine de la copie de test) :
+```bash
+bash -n termux-widget/bin/orion-start
+bash -n termux-widget/bin/orion-stop
+bash -n termux-widget/bin/orion-status
+bash -n termux-widget/lib/orion_common.sh
+python -m compileall -q termux-widget/server
+```
+
+Ne lancer l'installation que dans une copie de test et après sauvegarde. Ne pas exécuter `orion-uninstall --purge-all`.
+
+## Essais Qwen adaptatif — phase conditionnelle
+Ne commencer cette phase que lorsque les ressources réelles sont disponibles :
+- binaire `llama-server` compatible et exécutable ;
+- deux GGUF distincts correspondant aux modèles primaire et fallback ;
+- SHA-256 calculés localement sur les fichiers exacts ;
+- fichier `~/.orion/qwen-models.json` privé (0600), complété avec les chemins et empreintes réels ;
+- jeton `~/.orion/state/qwen-gateway.token` privé (0600), 43 caractères base64url.
+
+Le manifeste `qwen-models.example.json` est un exemple non opérationnel. Ne pas y inventer d'empreintes. Le mode adaptatif est opt-in via `ORION_QWEN_ADAPTIVE=1`; il ne doit pas être activé par défaut pendant cette campagne.
+
+Scénarios : configuration absente/invalide, mauvais jeton, empreinte erronée, port occupé, RAM sous le seuil, sélection du modèle principal, bascule vers fallback, échec d'inférence, arrêt propre et absence de processus enfant orphelin. Relever RAM, stockage, PID, ports et journaux sans publier les jetons.
+
+## Limites connues à ne pas confondre avec des tests échoués
+- Les 32 fiches officielles des domaines restent absentes (0/32) ; ne pas les reconstruire de mémoire.
+- Les modules Kiwix et recherche Web sont importés, mais leurs routes ne sont pas encore raccordées au pont V4 actif.
+- OCR et télémétrie étendue restent dans la référence expérimentale, pas dans le serveur actif.
+- Aucun service embeddings ni modèle embeddings n'est fourni sur le port 8083 ; le RAG doit conserver son repli lexical.
+- Aucun modèle GGUF, binaire llama-server, archive ZIM ou configuration active n'est inclus.
+- L'application Android native reste en attente.
+- Les tests de cette branche, la compilation TypeScript et le build Web doivent être exécutés dans AI Studio ; les essais physiques doivent être exécutés dans Termux.
+
+## Rapport à retourner
+Pour chaque environnement, transmettre :
+- version/commit exact testé ;
+- commandes exécutées et codes de sortie ;
+- nombre de tests passés/échoués/ignorés ;
+- erreurs et journaux pertinents expurgés de tout jeton ;
+- modèle, binaire et empreintes réellement utilisés, si la phase Qwen est autorisée ;
+- confirmation explicite que la V4 d'origine et les données utilisateur n'ont pas été modifiées.
+
+## Règle de sortie
+Aucune fusion dans `main`, aucune installation sur le runtime principal et aucune déclaration « prêt pour production » avant revue des résultats des deux environnements et correction des régressions constatées.
