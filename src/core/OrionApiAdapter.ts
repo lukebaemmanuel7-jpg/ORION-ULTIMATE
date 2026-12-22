@@ -39,6 +39,37 @@ export interface OrionDeviceTelemetryPayload {
   cpuCores: number;
 }
 
+export interface OrionKiwixCatalogueEntry {
+  id: string;
+  title: string;
+  author: string;
+  language: string;
+  description: string;
+  size_bytes: number | null;
+  format: string;
+  download_url: string;
+  sha256: string | null;
+  catalogue_url: string;
+}
+
+export interface OrionKiwixSearchResult {
+  sha256: string;
+  book_title: string;
+  path: string;
+  title: string;
+  snippet: string;
+}
+
+export interface OrionKiwixStatusPayload {
+  available: boolean;
+  registered: number;
+  verified: number;
+  used_bytes: number;
+  automatic_storage_budget_bytes: number;
+  books: Array<Record<string, unknown>>;
+  reader: { available: boolean; engine?: string | null; error?: string | null };
+}
+
 export interface OrionWebResearchPayload {
   query: string;
   results: Array<{
@@ -269,6 +300,110 @@ export class OrionApiAdapter {
           status,
           modelReady: healthy && obj.modelReady !== false,
           runtimeId: typeof obj.runtimeId === 'string' ? obj.runtimeId : undefined,
+        };
+      }
+    );
+  }
+
+  async getKiwixStatus(timeoutMs = 3500): Promise<OrionApiResult<OrionKiwixStatusPayload>> {
+    return this.requestJson<OrionKiwixStatusPayload>(
+      '/v1/kiwix/status',
+      { method: 'GET' },
+      timeoutMs,
+      (raw) => {
+        if (!raw || typeof raw !== 'object') return null;
+        const obj = raw as Record<string, unknown>;
+        if (typeof obj.available !== 'boolean' || !Array.isArray(obj.books)) return null;
+        return obj as OrionKiwixStatusPayload;
+      }
+    );
+  }
+
+  async searchKiwixCatalogue(
+    query: string,
+    limit = 30,
+    timeoutMs = 25000
+  ): Promise<OrionApiResult<OrionKiwixCatalogueEntry[]>> {
+    const clean = query.trim().slice(0, 160);
+    if (clean.length < 1 || !Number.isInteger(limit) || limit < 1 || limit > 50) {
+      return { ok: false, errorCode: 'INVALID_RESPONSE', message: 'Requête Kiwix invalide.', status: null, retryable: false };
+    }
+    return this.requestJson<OrionKiwixCatalogueEntry[]>(
+      '/v1/kiwix/catalogue',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: clean, limit, user_approved: true }) },
+      timeoutMs,
+      (raw) => {
+        if (!raw || typeof raw !== 'object' || !Array.isArray((raw as Record<string, unknown>).entries)) return null;
+        return ((raw as Record<string, unknown>).entries as unknown[]).filter((item): item is OrionKiwixCatalogueEntry => {
+          if (!item || typeof item !== 'object') return false;
+          const value = item as Record<string, unknown>;
+          return typeof value.title === 'string' && typeof value.download_url === 'string' &&
+            (value.size_bytes === null || typeof value.size_bytes === 'number');
+        }).slice(0, limit) as OrionKiwixCatalogueEntry[];
+      }
+    );
+  }
+
+  async downloadKiwixEntry(
+    entry: OrionKiwixCatalogueEntry,
+    confirmedSizeBytes?: number,
+    timeoutMs = 120000
+  ): Promise<OrionApiResult<Record<string, unknown>>> {
+    const body: Record<string, unknown> = { entry, user_approved: true };
+    if (Number.isSafeInteger(confirmedSizeBytes) && (confirmedSizeBytes ?? 0) > 0) {
+      body.confirmed_size_bytes = confirmedSizeBytes;
+    }
+    return this.requestJson<Record<string, unknown>>(
+      '/v1/kiwix/download',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+      timeoutMs,
+      (raw) => raw && typeof raw === 'object' ? raw as Record<string, unknown> : null
+    );
+  }
+
+  async searchKiwix(
+    query: string,
+    sha256?: string,
+    limit = 20,
+    timeoutMs = 8000
+  ): Promise<OrionApiResult<OrionKiwixSearchResult[]>> {
+    return this.requestJson<OrionKiwixSearchResult[]>(
+      '/v1/kiwix/search',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, sha256, limit }) },
+      timeoutMs,
+      (raw) => {
+        if (!raw || typeof raw !== 'object' || !Array.isArray((raw as Record<string, unknown>).results)) return null;
+        return ((raw as Record<string, unknown>).results as unknown[]).filter((item): item is OrionKiwixSearchResult => {
+          if (!item || typeof item !== 'object') return false;
+          const value = item as Record<string, unknown>;
+          return typeof value.sha256 === 'string' && typeof value.path === 'string' &&
+            typeof value.title === 'string' && typeof value.snippet === 'string';
+        }) as OrionKiwixSearchResult[];
+      }
+    );
+  }
+
+  async readKiwixArticle(
+    sha256: string,
+    path: string,
+    timeoutMs = 12000
+  ): Promise<OrionApiResult<{ sha256: string; path: string; title: string; text: string; truncated: boolean; format: string }>> {
+    return this.requestJson(
+      '/v1/kiwix/article',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sha256, path }) },
+      timeoutMs,
+      (raw) => {
+        if (!raw || typeof raw !== 'object') return null;
+        const obj = raw as Record<string, unknown>;
+        if (typeof obj.sha256 !== 'string' || typeof obj.path !== 'string' ||
+            typeof obj.title !== 'string' || typeof obj.text !== 'string') return null;
+        return {
+          sha256: obj.sha256,
+          path: obj.path,
+          title: obj.title,
+          text: obj.text,
+          truncated: obj.truncated === true,
+          format: typeof obj.format === 'string' ? obj.format : 'text/plain',
         };
       }
     );
