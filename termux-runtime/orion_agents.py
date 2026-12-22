@@ -10,6 +10,7 @@ import fcntl
 import json
 import os
 import tempfile
+import threading
 import time
 import uuid
 import zlib
@@ -258,6 +259,49 @@ class OrionAgentSwarm:
     MAX_TEAM_FANOUT = 3
     MAX_TOTAL_CALLS = 16
     MAX_DEPTH = 2
+    MAX_WAITING_MISSIONS = 1
+    _mission_condition = threading.Condition()
+    _mission_active = False
+    _mission_waiting = 0
+
+    @classmethod
+    def mission_admission_status(cls):
+        with cls._mission_condition:
+            return {
+                "active": cls._mission_active,
+                "waiting": cls._mission_waiting,
+                "maximum_waiting": cls.MAX_WAITING_MISSIONS,
+                "policy": "one-active-one-waiting",
+            }
+
+    @classmethod
+    def _enter_mission(cls, timeout_seconds):
+        deadline = time.monotonic() + timeout_seconds
+        with cls._mission_condition:
+            if cls._mission_active or cls._mission_waiting:
+                if cls._mission_waiting >= cls.MAX_WAITING_MISSIONS:
+                    raise RuntimeError("Mission refusée : une mission est active et la file d'attente est pleine.")
+                cls._mission_waiting += 1
+                try:
+                    while cls._mission_active:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            raise TimeoutError("Délai d'admission de mission dépassé.")
+                        cls._mission_condition.wait(remaining)
+                    cls._mission_waiting -= 1
+                    cls._mission_active = True
+                except BaseException:
+                    cls._mission_waiting = max(0, cls._mission_waiting - 1)
+                    cls._mission_condition.notify_all()
+                    raise
+            else:
+                cls._mission_active = True
+
+    @classmethod
+    def _leave_mission(cls):
+        with cls._mission_condition:
+            cls._mission_active = False
+            cls._mission_condition.notify_all()
     ALLOWED_READ_ONLY_SKILLS = {
         "memory.search", "web.search", "document.read_selected",
         "reminder.list", "model.status", "device.status",
@@ -284,7 +328,8 @@ class OrionAgentSwarm:
                 "interrupted_tasks": sum(r["status"] == "INTERRUPTED" for r in rows),
                 "recovered_on_startup": self.recovered_interrupted_tasks,
                 "failed_tasks": sum(r["status"] == "FAILED" for r in rows),
-                "archived_tasks": self.store.archived_count()}
+                "archived_tasks": self.store.archived_count(),
+                "mission_admission": self.mission_admission_status()}
 
     def _persist(self, task):
         task["updated_at"] = int(time.time() * 1000)
@@ -421,7 +466,17 @@ class OrionAgentSwarm:
             self._persist(task)
             return {"agent_id":role.id,"status":"FAILED","output":task["output"],"task_id":task["id"]}
 
-    def run_mission(self, prompt, team_ids=None):
+    def run_mission(self, prompt, team_ids=None, admission_timeout_seconds=30.0):
+        """Admit one mission and at most one waiter across all swarm instances in this process."""
+        if not isinstance(admission_timeout_seconds, (int, float)) or not 0 < admission_timeout_seconds <= 300:
+            raise ValueError("Délai d'admission invalide.")
+        self._enter_mission(float(admission_timeout_seconds))
+        try:
+            return self._run_mission_unlocked(prompt, team_ids)
+        finally:
+            self._leave_mission()
+
+    def _run_mission_unlocked(self, prompt, team_ids=None):
         clean = str(prompt).strip()
         if not clean or len(clean)>5000: raise ValueError("Mission vide ou trop volumineuse.")
         selected = list(team_ids or self._select_teams(clean))
