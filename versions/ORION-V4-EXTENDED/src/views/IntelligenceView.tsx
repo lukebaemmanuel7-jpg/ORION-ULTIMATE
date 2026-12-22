@@ -49,7 +49,6 @@ interface ArchitectureOverviewProp {
 
   };
   externalResourceSlots: OrionExternalResourceSlot[];
-  missingMainDomains: { expectedCount: number; recoveredCount: number; note: string; slots?: readonly { id: string; ordinal: number; officialName: string | null; status: string; executable: boolean }[] };
   lifecycle: OrionLifecycleRecord[];
 }
 
@@ -1103,22 +1102,10 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                 </div>
               ))}
             </div>
-            <p className="mt-3 text-xs" style={{ color: 'var(--orion-warning)' }}>
-              32 domaines principaux : {architectureOverview.missingMainDomains.recoveredCount}/{architectureOverview.missingMainDomains.expectedCount} récupérés — {architectureOverview.missingMainDomains.note}
+            <p className="mt-3 text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+              Le brouillon maître définit les 32 domaines principaux. Le registre runtime indique uniquement les définitions effectivement enregistrées et validées dans cette instance.
+              {' '}Enregistrements runtime : {architectureOverview.mainDomainDefinitionStatus.registeredDomains}/{architectureOverview.mainDomainDefinitionStatus.expectedDomains} — {architectureOverview.mainDomainDefinitionStatus.validationStatus}.
             </p>
-            {architectureOverview.missingMainDomains.slots && (
-              <details className="mt-2 rounded-lg border p-3" style={{ borderColor: 'var(--orion-border)' }}>
-                <summary className="cursor-pointer text-xs font-semibold">Suivi individuel des 32 emplacements de fiches</summary>
-                <div className="mt-2 grid grid-cols-1 gap-1 sm:grid-cols-2">
-                  {architectureOverview.missingMainDomains.slots.map((slot) => (
-                    <div key={slot.id} className="flex justify-between gap-2 rounded px-2 py-1 text-xs" style={{ backgroundColor: 'var(--orion-bg)' }}>
-                      <span>{String(slot.ordinal).padStart(2, '0')}. {slot.officialName ?? slot.id}</span>
-                      <span className="font-mono-data" style={{ color: 'var(--orion-warning)' }}>{slot.status}</span>
-                    </div>
-                  ))}
-                </div>
-              </details>
-            )}
           </div>
 
           <div>
