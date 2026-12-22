@@ -772,6 +772,17 @@ export class OrionCore {
       this.activeCalls = 1;
     }
 
+    const specialistGroup = this.activateTransversalGroup(9);
+    if (!specialistGroup.ok) {
+      if (this.waitingCalls === 0) this.activeCalls = 0;
+      release();
+      return {
+        ...baseResult,
+        warnings: [...baseResult.warnings, specialistGroup.reason ?? 'Groupe spécialisé indisponible ; analyse locale non exécutée.'],
+        requiresQwen: true,
+      };
+    }
+
     let modelResult: OrionModelResult | null = null;
     try {
       modelResult = await this.modelGateway.generate({
@@ -792,6 +803,7 @@ export class OrionCore {
     } catch {
       modelResult = null;
     } finally {
+      this.suspendTransversalGroup(9);
       if (this.waitingCalls === 0) this.activeCalls = 0;
       release();
     }
