@@ -157,7 +157,7 @@ export async function searchDocumentPassagesHybrid(
   limit = 5
 ): Promise<OrionKnowledgeItem[]> {
   if (limit <= 0 || !query.trim()) return [];
-  const candidateLimit = Math.min(15, Math.max(limit * 3, limit));
+  const candidateLimit = Math.min(10, Math.max(limit * 2, limit));
   const lexical = searchDocumentPassages(documents, query, candidateLimit);
   if (lexical.length <= 1) return lexical.slice(0, limit);
 
