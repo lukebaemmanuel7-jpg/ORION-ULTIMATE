@@ -251,6 +251,7 @@ export const App: React.FC = () => {
       searchProvider: consentGatedSearchProvider,
       masterAgent,
       personalTaskManager: taskManagerRef.current!,
+      intelligentMemory: memoryStoreRef.current!,
       externalSearchEnabled: () => prefsRef.current.externalSearchEnabled,
       domainContextProvider: () => ({
         hasBackup: hasExportedBackupRef.current,
@@ -386,7 +387,7 @@ export const App: React.FC = () => {
         );
         return null;
       }
-      const result = memoryStoreRef.current!.remember({
+      const result = engine.core.rememberMemory({
         subject,
         predicate,
         value,
@@ -396,7 +397,11 @@ export const App: React.FC = () => {
         confidence: 0.95,
         tags: scope === 'mission' ? ['mission', 'explicite'] : ['utilisateur', 'explicite'],
       });
-      const snapshot = memoryStoreRef.current!.snapshot();
+      if (!result) {
+        notify('CORE a refusé l’écriture mémoire : gestionnaire indisponible ou autorisation absente.');
+        return null;
+      }
+      const snapshot = engine.core.getMemoryFacts();
       saveMemoryFacts(snapshot);
       setMemories(snapshot);
 
@@ -413,7 +418,7 @@ export const App: React.FC = () => {
       }
       return result;
     },
-    [notify]
+    [engine.core, notify]
   );
 
   const processMessage = useCallback(
@@ -532,7 +537,7 @@ export const App: React.FC = () => {
       try {
         const encrypted = await exportEncryptedDataArchive(
           {
-            memories: memoryStoreRef.current!.snapshot(),
+            memories: engine.core.getMemoryFacts(),
             knowledge: knowledgeRef.current,
             history: historyRef.current,
             tasks: engine.core.getPersonalTasks(),
@@ -581,8 +586,8 @@ export const App: React.FC = () => {
           policy
         );
 
-        memoryStoreRef.current!.restore(result.payload.memories);
-        const nextMemories = memoryStoreRef.current!.snapshot();
+        engine.core.restoreMemoryFacts(result.payload.memories);
+        const nextMemories = engine.core.getMemoryFacts();
         saveMemoryFacts(nextMemories);
         setMemories(nextMemories);
 
@@ -637,7 +642,7 @@ export const App: React.FC = () => {
     [notify, preferences, updatePreferences]
   );
 
-  const conflicts = useMemo(() => memoryStoreRef.current!.conflicts(), [memories]);
+  const conflicts = useMemo(() => engine.core.getMemoryConflicts(), [memories, engine.core]);
   const taskStats = useMemo(() => engine.core.getPersonalTaskStats(), [tasks, engine.core]);
   const capabilities = useMemo(
     () => getRegisteredCapabilities(voice.recognitionSupported, preferences.externalSearchEnabled),
@@ -1008,15 +1013,16 @@ export const App: React.FC = () => {
                 handleAddMemory(subject, predicate, value, content, 'manual:user', scope);
               }}
               onRemoveMemory={(id) => {
-                memoryStoreRef.current!.remove(id);
-                const next = memoryStoreRef.current!.snapshot();
+                engine.core.removeMemoryFact(id);
+                const next = engine.core.getMemoryFacts();
                 saveMemoryFacts(next);
                 setMemories(next);
               }}
               onClearMemories={() => {
-                memoryStoreRef.current!.clear();
-                saveMemoryFacts([]);
-                setMemories([]);
+                engine.core.clearMemoryFacts();
+                const next = engine.core.getMemoryFacts();
+                saveMemoryFacts(next);
+                setMemories(next);
                 notify('Mémoire utilisateur effacée.');
               }}
               onRemoveKnowledge={(index) => {
