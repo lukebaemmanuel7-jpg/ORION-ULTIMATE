@@ -37,7 +37,7 @@ describe('main domain 08 — multimodal interpretation', () => {
     expect(output.limitation).toContain('littérale');
   });
 
-  it('rejects missing authorization, forged provenance labels and single-modality fusion', () => {
+  it('rejects missing authorization, forged provenance labels and single-modality fusion', async () => {
     expect(() => handlers['main-domain-08:Contrôle de provenance'](
       { modalities: [{ ...modalities[0], authorized: false }] },
       { taskId: 'multi-3', requestedBy: 'core' }, domain,
@@ -46,9 +46,9 @@ describe('main domain 08 — multimodal interpretation', () => {
       { modalities: [{ ...modalities[0], provenance: 'unknown-source' }] },
       { taskId: 'multi-4', requestedBy: 'core' }, domain,
     )).toThrow('MODALITY_PROVENANCE_INVALID');
-    expect(() => handlers['main-domain-08:Fusion multimodale'](
+    await expect(handlers['main-domain-08:Fusion multimodale'](
       { modalities: [modalities[0]] },
       { taskId: 'multi-5', requestedBy: 'core' }, domain,
-    )).toThrow('MULTIPLE_MODALITIES_REQUIRED');
+    )).rejects.toThrow('MULTIPLE_MODALITIES_REQUIRED');
   });
 });
