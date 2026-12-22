@@ -100,6 +100,7 @@ Tests ajoutés ou actualisés :
 Les interfaces et mécanismes suivants sont maintenant reliés à CORE :
 
 - Le tableau Intelligence reçoit un snapshot unifié de supervision : état global, connexions, piliers, composants, domaines, groupes, capteurs, file d’attente, ressources, alertes et santé des passerelles.
+- Le gestionnaire des tâches personnelles est injecté dans CORE ; l’interface Tâches passe par ses méthodes CORE et la supervision expose les compteurs de tâches sans mélanger ces tâches aux missions Master Agent.
 - Les 32 emplacements de domaines, les 50 capacités et la matrice comparative des 14 sous-capacités sont consultables dans l’interface. Les 32 emplacements restent explicitement non définis.
 - L’interface expose également les 11 regroupements, les 11 rôles, les 14 états officiels, les enregistrements de cycle de vie, les 10 règles d’interaction, les 10 scénarios, les 12 cas exceptionnels et les 6 piliers.
 - Les fiches des 12 connexions suivent les 12 relations exactes du chapitre 16 du brouillon maître. Chaque fiche expose propriétaire, interface, protocole, schéma de données, permissions, dépendances, délai, gestion d’erreur, repli, identifiant de test et dernière vérification.
