@@ -31,6 +31,7 @@ import {
   OrionSubCapability,
 } from '../core/OrionArchitectureRegistry';
 import { ResourceEvaluation } from '../core/OrionResourceGuard';
+import type { OrionCapabilityTraceabilityRecord, OrionCapabilityTraceabilitySummary } from '../core/OrionCapabilityTraceability';
 import { formatBytes } from '../core/OrionStorage';
 
 interface ArchitectureOverviewProp {
@@ -44,6 +45,8 @@ interface ArchitectureOverviewProp {
   missingMainDomains: { expectedCount: number; recoveredCount: number; note: string };
   mainDomainSlots32?: readonly { id: string; ordinal: number; officialName: string | null; status: string }[];
   capabilities50?: readonly string[];
+  capabilityTraceability64?: readonly OrionCapabilityTraceabilityRecord[];
+  capabilityTraceabilitySummary?: OrionCapabilityTraceabilitySummary;
   comparativeSubCapabilities14?: readonly { id: number; label: string; orionNative: boolean; reportedState: string }[];
   scenarios?: readonly string[];
   exceptionalCases?: readonly string[];
@@ -1250,6 +1253,55 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                   </li>
                 ))}
               </ol>
+            </details>
+          )}
+
+          {architectureOverview.capabilityTraceability64 && architectureOverview.capabilityTraceabilitySummary && (
+            <details className="rounded-xl border p-4" style={{ borderColor: 'var(--orion-border)' }}>
+              <summary className="cursor-pointer text-sm font-semibold">
+                Registre canonique des 64 capacités — 50 phase 1 + 14 phase 2
+              </summary>
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {[
+                  { label: 'Total', value: architectureOverview.capabilityTraceabilitySummary.total },
+                  { label: 'Phase 1', value: architectureOverview.capabilityTraceabilitySummary.phase1 },
+                  { label: 'Phase 2', value: architectureOverview.capabilityTraceabilitySummary.phase2 },
+                  { label: 'En audit', value: architectureOverview.capabilityTraceabilitySummary.byStatus.audit_pending },
+                  { label: 'Tests liés', value: architectureOverview.capabilityTraceabilitySummary.linkedTests },
+                  { label: 'Preuves', value: architectureOverview.capabilityTraceabilitySummary.evidenceItems },
+                ].map((item) => (
+                  <div key={item.label} className="rounded-lg border p-2.5" style={{ borderColor: 'var(--orion-border)' }}>
+                    <div className="text-[11px]" style={{ color: 'var(--orion-text-muted)' }}>{item.label}</div>
+                    <div className="mt-1 font-mono-data text-lg font-semibold">{item.value}</div>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-3 text-xs" style={{ color: 'var(--orion-warning)' }}>
+                Les 64 entrées sont conservées comme exigences historiques. Le statut audit_pending est volontairement maintenu tant qu'une preuve de raccordement et les tests correspondants ne sont pas disponibles.
+              </p>
+              <div className="mt-3 max-h-96 space-y-1.5 overflow-y-auto">
+                {architectureOverview.capabilityTraceability64.map((item) => (
+                  <div key={item.id} className="rounded-lg border p-2.5 text-xs" style={{ borderColor: 'var(--orion-border)' }}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold">{String(item.id).padStart(2, '0')}. {item.label}</span>
+                      <span className="font-mono-data" style={{ color: 'var(--orion-warning)' }}>
+                        P{item.phase} · {item.status}
+                      </span>
+                    </div>
+                    <div className="mt-1" style={{ color: 'var(--orion-text-muted)' }}>{item.module}</div>
+                    {item.historicalLabel !== item.label && (
+                      <div className="mt-1" style={{ color: 'var(--orion-text-muted)' }}>
+                        Libellé du registre historique : {item.historicalLabel}
+                      </div>
+                    )}
+                    {item.comparativeLabel && (
+                      <div className="mt-1" style={{ color: 'var(--orion-text-muted)' }}>
+                        Matrice comparative : {item.comparativeLabel}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
             </details>
           )}
 
