@@ -92,7 +92,7 @@ Contrôle au minimum :
 12. Sécurité : aucune activation caméra/micro cachée, aucun secret dans les logs, aucun accès externe non autorisé.
 13. Vérifier que `archive/branch-snapshots/` est exclu des builds actifs et que les sources archivées ne sont pas décrites comme exécutables.
 14. Vérifier que `web-client/` reste un prototype isolé tant que son contrat CORE n'est pas implémenté.
-15. Vérifier que les extensions d'agents Termux restent désactivées par défaut.
+15. Vérifier que les extensions d'agents Termux restent désactivées par défaut ; auditer l'admission une mission active + une en attente, les expirations et la limite documentée au même processus Python.
 
 ## Étape 4 — Rapport obligatoire
 
@@ -116,3 +116,9 @@ Produis un rapport structuré avec :
   5. VALIDÉ SUR ENVIRONNEMENT CIBLE.
 
 Sois strict : un résultat non exécuté est NON TESTÉ ou BLOQUÉ, jamais PASS. Termine par une synthèse concise des éléments réellement validés et de ceux qui restent à vérifier sur le téléphone.
+
+
+## Éléments ajoutés à auditer dans cette version
+- Admission des missions Termux : une active, une en attente, refus de la troisième, timeout et libération en cas d'exception. La limite est locale au processus ; ne pas extrapoler à plusieurs processus.
+- Interface native Tâches : consultation, création et clôture via capacités CORE et confirmations à usage unique. Les échéances et rappels des tâches ne sont pas encore intégrés à l'écran.
+- Extraction/parsing des documents Android : enveloppée par le coordinateur des opérations lourdes CORE. Les workers WorkManager et les autres processus ne partagent pas cette instance.
