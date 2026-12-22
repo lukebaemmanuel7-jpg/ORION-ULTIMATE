@@ -54,7 +54,7 @@
   "externalBlockers": [
     "No .git repository or GitHub access (lukebaemmanuel7-jpg/ORION-ULTIMATE, orion-unified-build, ORION_BROUILLON_MAITRE.md, commits 9472e02 and 6101639 absent)",
     "Historical 686-test Python termux-runtime suite absent",
-    "Official sheets for the 32 main domains absent (not fabricated)",
+    "Runtime registration and validation of the 32 main domains remain pending",
     "Native Android Kotlin/Keystore/ML Kit OCR, Kiwix/ZIM archives, llama-server/.gguf, and physical Infinix X6725 unavailable"
   ]
 }
