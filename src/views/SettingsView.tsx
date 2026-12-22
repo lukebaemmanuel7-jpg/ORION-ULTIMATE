@@ -26,6 +26,7 @@ interface SettingsViewProps {
     policy: BackupConflictPolicy
   ) => Promise<void>;
   onTestHomeAssistant: () => Promise<void>;
+  onRunBackupSelfTest: () => Promise<void>;
   onTogglePersonalMemory: (enabled: boolean) => void;
   onToggleExternalSearch: (enabled: boolean) => void;
   onNavigate: (page: OrionPageId) => void;
@@ -41,6 +42,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onExportBackup,
   onImportBackup,
   onTestHomeAssistant,
+  onRunBackupSelfTest,
   onTogglePersonalMemory,
   onToggleExternalSearch,
   onNavigate,
@@ -68,6 +70,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [conflictPolicy, setConflictPolicy] =
     useState<BackupConflictPolicy>('REJECT_EXISTING');
   const [backupBusy, setBackupBusy] = useState(false);
+  const [backupSelfTestBusy, setBackupSelfTestBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleSaveToken = (event: React.FormEvent) => {
@@ -702,6 +705,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             Cette phrase secrète n’est jamais enregistrée. Conservez-la : elle sera indispensable
             pour restaurer vos données chiffrées au format ORIONBK1.
           </p>
+          <div className="rounded-xl border p-3 space-y-2" style={{ borderColor: 'var(--orion-border)' }}>
+            <div className="text-sm font-semibold">Auto-test isolé du cycle de sauvegarde</div>
+            <p className="text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+              Utilise uniquement des données fictives en mémoire : chiffrement, restauration, intégrité, phrase secrète et politiques de conflit. Ne modifie pas vos données.
+            </p>
+            <button type="button" disabled={backupSelfTestBusy} onClick={async () => {
+              setBackupSelfTestBusy(true);
+              try { await onRunBackupSelfTest(); }
+              finally { setBackupSelfTestBusy(false); }
+            }} className="rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-50" style={{ borderColor: 'var(--orion-border)' }}>
+              {backupSelfTestBusy ? 'Auto-test en cours…' : 'Exécuter l’auto-test'}
+            </button>
+          </div>
 
           {backupMode === 'IMPORT' && backupFile && (
             <div className="space-y-2 text-xs">
