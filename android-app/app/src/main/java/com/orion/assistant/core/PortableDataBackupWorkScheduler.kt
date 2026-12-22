@@ -316,6 +316,7 @@ class PortableDataBackupWorker(
 
         val dataRoot = context.filesDir.toPath().resolve("data")
         val snapshot = runCatching {
+            OrionHeavyTaskCoordinator().execute("data.snapshot.worker") {
             when {
                 !java.nio.file.Files.exists(dataRoot, java.nio.file.LinkOption.NOFOLLOW_LINKS) ->
                     PortableDataSnapshotResult(
@@ -353,6 +354,7 @@ class PortableDataBackupWorker(
                 PortableDataSnapshotStatus.IO_FAILURE,
                 detail = "Snapshot worker failed safely: ${it.javaClass.simpleName}."
             )
+            }
         }
 
         // A snapshot is not reported as successful until its complete manifest
