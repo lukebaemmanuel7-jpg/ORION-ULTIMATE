@@ -1734,7 +1734,7 @@ export class OrionCore {
     const missingRuntimeAdapters = Object.entries(this.mainDomainAdapterReadiness)
       .filter(([, ready]) => !ready)
       .map(([domainId]) => domainId);
-    const fullyOperationalDomains = ORION_MAIN_DOMAIN_DEFINITIONS.filter((domain) =>
+    const domainsWithHandlersAndRequiredAdapters = ORION_MAIN_DOMAIN_DEFINITIONS.filter((domain) =>
       domain.capabilities.every((capability) => Boolean(
         this.mainDomainCapabilityHandlers[domain.id + ':' + capability]
       )) &&
@@ -1744,7 +1744,7 @@ export class OrionCore {
       ...coverage,
       connectedDomains,
       capabilityHandlers,
-      fullyOperationalDomains,
+      domainsWithHandlersAndRequiredAdapters,
       missingRuntimeAdapters,
     };
   }
