@@ -1658,6 +1658,95 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // MODULES
     // ------------------------------------------------
 
+    private fun showTasks() {
+        page = "TÂCHES"
+        createBase("TÂCHES PERSONNELLES")
+        addTitle("GESTION LOCALE DES TÂCHES")
+
+        val stats = taskManager.stats()
+        addCard(
+            "SYNTHÈSE",
+            "Total : ${stats.total}\nEn attente : ${stats.pending}\nEn cours : ${stats.inProgress}\nTerminées : ${stats.completed}\nEn retard : ${stats.overdue}"
+        ) {}
+
+        content.addView(makeButton("＋ CRÉER UNE TÂCHE").apply {
+            setOnClickListener { showCreateTaskDialog() }
+        })
+
+        val tasks = taskManager.listTasks(limit = 100)
+        if (tasks.isEmpty()) {
+            addCard("AUCUNE TÂCHE", "Les tâches personnelles créées apparaîtront ici. Leur stockage est chiffré.") {}
+            return
+        }
+
+        tasks.forEach { task ->
+            val due = task.dueAtMillis?.let {
+                java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))
+            } ?: "Aucune échéance"
+            addCard(
+                task.title,
+                "État : ${task.state}\nPriorité : ${task.priority}\nÉchéance : $due" +
+                    if (task.description.isBlank()) "" else "\n\n${task.description.take(500)}"
+            ) {
+                if (task.state != com.orion.assistant.core.OrionTaskState.COMPLETED &&
+                    task.state != com.orion.assistant.core.OrionTaskState.CANCELLED
+                ) {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle(task.title)
+                        .setMessage("Marquer cette tâche comme terminée ?")
+                        .setNegativeButton("Garder") { _, _ -> }
+                        .setPositiveButton("Terminer") { _, _ ->
+                            confirmAutomationCapability(
+                                capabilityId = "tasks.complete",
+                                arguments = mapOf("id" to task.id),
+                                summary = "Terminer la tâche « ${task.title.take(100)} »."
+                            )
+                            showTasks()
+                        }
+                        .show()
+                }
+            }
+        }
+    }
+
+    private fun showCreateTaskDialog() {
+        val titleInput = EditText(this).apply {
+            hint = "Titre de la tâche"
+            maxLines = 2
+        }
+        val descriptionInput = EditText(this).apply {
+            hint = "Description (facultative)"
+            minLines = 2
+            maxLines = 5
+            gravity = Gravity.TOP
+        }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20f), dp(8f), dp(20f), 0)
+            addView(titleInput)
+            addView(descriptionInput)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Nouvelle tâche")
+            .setView(form)
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Continuer") { _, _ ->
+                val title = titleInput.text.toString().trim()
+                val description = descriptionInput.text.toString().trim()
+                if (title.isBlank() || title.length > 180 || description.length > 4_000) {
+                    Toast.makeText(this, "Titre ou description invalide.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                confirmAutomationCapability(
+                    capabilityId = "tasks.create",
+                    arguments = mapOf("title" to title, "description" to description),
+                    summary = "Créer la tâche « ${title.take(100)} » dans le stockage chiffré ORION."
+                )
+                showTasks()
+            }
+            .show()
+    }
+
     private fun showStatistics() {
         page = "STATISTIQUES"
         createBase("STATISTIQUES")
@@ -1740,6 +1829,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "Fiches de révision issues des connaissances enregistrées, évaluations indicatives et progression chiffrée.",
         ) {
             showLearning()
+        }
+
+        addCard(
+            "🗂 TÂCHES PERSONNELLES",
+            "Créer, consulter et terminer des tâches via les capacités protégées du CORE.",
+        ) {
+            showTasks()
         }
 
         addCard(
@@ -2872,12 +2968,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         else -> ""
                     }
                 }
-                val text = when (extension) {
-                    "docx", "xlsx", "pptx" ->
-                        OrionOfficeDocumentParser.extract(bytes, extension)
-                    "pdf" -> documentOcr.extractPdf(bytes)
-                    "jpg", "jpeg", "png", "webp" -> documentOcr.extractImageText(bytes)
-                    else -> com.orion.assistant.core.OrionTextDocumentPolicy.decode(bytes)
+                val text = orionCore.executeHeavyTask("document.extract") {
+                    when (extension) {
+                        "docx", "xlsx", "pptx" ->
+                            OrionOfficeDocumentParser.extract(bytes, extension)
+                        "pdf" -> documentOcr.extractPdf(bytes)
+                        "jpg", "jpeg", "png", "webp" -> documentOcr.extractImageText(bytes)
+                        else -> com.orion.assistant.core.OrionTextDocumentPolicy.decode(bytes)
+                    }
                 }
                 val saved = encryptedDataRepository.save(
                     OrionKnowledgeItem(
