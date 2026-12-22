@@ -18,6 +18,7 @@ import {
   OrionPageId,
 } from '../core/types';
 import { OrionModal } from '../components/OrionModal';
+import { KiwixLibraryPanel } from '../components/KiwixLibraryPanel';
 import { toSafeExternalUrl } from '../core/OrionApiAdapter';
 import {
   DEFAULT_STORAGE_RESERVE_MB,
@@ -30,6 +31,7 @@ interface ModulesViewProps {
   capabilities: OrionCapabilityDescriptor[];
   importingDocument: boolean;
   kiwixLibrary?: OrionKiwixLibrary;
+  bridgeToken?: string;
   availableStorageMb?: number | null;
   onNotify?: (message: string) => void;
   onNavigate: (page: OrionPageId) => void;
@@ -54,7 +56,7 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
   const [searchResults, setSearchResults] = useState<OrionKnowledgeItem[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [systemModalOpen, setSystemModalOpen] = useState(false);
-  const [kiwixModalOpen, setKiwixModalOpen] = useState(false);
+  const [kiwixModalOpen, setKiwixModalOpen] = useState(false);\n  const [remoteKiwixOpen, setRemoteKiwixOpen] = useState(false);
   const [kiwixQuery, setKiwixQuery] = useState('');
   const [kiwixTick, setKiwixTick] = useState(0);
   const [kiwixConsent, setKiwixConsent] = useState(false);
@@ -389,6 +391,14 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
           onClose={() => setKiwixModalOpen(false)}
           maxWidthClass="max-w-3xl"
         >
+          <button
+            type="button"
+            onClick={() => setRemoteKiwixOpen(true)}
+            className="mb-3 rounded-lg border px-3 py-2 text-xs font-semibold"
+            style={{ borderColor: 'var(--orion-border)' }}
+          >
+            Ouvrir la bibliothèque Termux connectée
+          </button>
           <input
             ref={zimFileInputRef}
             type="file"
@@ -550,6 +560,11 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
           </div>
         </OrionModal>
       )}
+      <KiwixLibraryPanel
+        open={remoteKiwixOpen}
+        onClose={() => setRemoteKiwixOpen(false)}
+        bridgeToken={bridgeToken}
+      />
     </div>
   );
 };
