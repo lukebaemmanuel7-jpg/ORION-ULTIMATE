@@ -305,6 +305,54 @@ export class OrionApiAdapter {
     );
   }
 
+  async ocrImage(
+    file: File,
+    timeoutMs = 60000
+  ): Promise<OrionApiResult<{ text: string; characters: number; truncated: boolean; engine: string; language: string }>> {
+    if (!['image/png', 'image/jpeg'].includes(file.type) || file.size < 1 || file.size > 5 * 1024 * 1024) {
+      return {
+        ok: false,
+        errorCode: 'INVALID_RESPONSE',
+        message: 'OCR Termux accepte les images PNG/JPEG de 5 Mio maximum.',
+        status: null,
+        retryable: false,
+      };
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+    }
+    const encoded = btoa(binary);
+    return this.requestJson(
+      '/v1/ocr',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mime_type: file.type,
+          file_name: file.name.slice(0, 180),
+          data: encoded,
+          user_approved: true,
+        }),
+      },
+      timeoutMs,
+      (raw) => {
+        if (!raw || typeof raw !== 'object') return null;
+        const obj = raw as Record<string, unknown>;
+        if (typeof obj.text !== 'string' || typeof obj.characters !== 'number') return null;
+        return {
+          text: obj.text,
+          characters: obj.characters,
+          truncated: obj.truncated === true,
+          engine: typeof obj.engine === 'string' ? obj.engine : 'tesseract-termux',
+          language: typeof obj.language === 'string' ? obj.language : 'unknown',
+        };
+      }
+    );
+  }
+
   async getKiwixStatus(timeoutMs = 3500): Promise<OrionApiResult<OrionKiwixStatusPayload>> {
     return this.requestJson<OrionKiwixStatusPayload>(
       '/v1/kiwix/status',
