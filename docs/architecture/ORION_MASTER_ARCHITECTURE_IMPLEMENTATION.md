@@ -127,7 +127,7 @@ Tests ajoutés ou étendus pour :
 - le pipeline de dépendances entre domaines ;
 - l’analyse approfondie locale avec consentement explicite.
 
-Les tests n’ont pas encore obtenu de résultat d’exécution. GitHub Actions crée les exécutions mais les tâches échouent avant de fournir un runner ; aucun PASS n’est revendiqué. La validation TypeScript, Vitest, build, Termux et appareil reste à obtenir.
+Les tests n’ont pas encore obtenu de résultat d’exécution. GitHub Actions crée les exécutions mais les exécutions échouent avant toute étape visible et sans journal exploitable ; la cause exacte n’est pas établie et aucun PASS n’est revendiqué. La validation TypeScript, Vitest, build, Termux et appareil reste à obtenir.
 
 Les 32 fiches officielles détaillées des domaines principaux restent absentes. Les connexions préparées, dégradées ou bloquées sont signalées comme telles et ne sont pas présentées comme opérationnelles.
 
