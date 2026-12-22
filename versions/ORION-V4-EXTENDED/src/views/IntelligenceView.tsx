@@ -31,6 +31,7 @@ import {
 } from '../core/OrionArchitectureRegistry';
 import { ResourceEvaluation } from '../core/OrionResourceGuard';
 import type { Phase1Capability, Phase2SubCapability } from '../core/OrionCapabilityTraceability';
+import type { OrionScenarioCoverageEntry, OrionExceptionCoverageEntry } from '../core/OrionScenarioCoverage';
 import { formatBytes } from '../core/OrionStorage';
 
 interface ArchitectureOverviewProp {
@@ -42,6 +43,10 @@ interface ArchitectureOverviewProp {
     phase1: readonly Phase1Capability[];
     phase2: readonly Phase2SubCapability[];
     summary: { phase1: number; phase2: number; total: number; validationPending: number };
+  scenarioCoverage: readonly OrionScenarioCoverageEntry[];
+  exceptionCoverage: readonly OrionExceptionCoverageEntry[];
+  scenarioCoverageSummary: { scenarios: number; exceptionIds: number; scenarioTestCases: number; exceptionTestCases: number; totalMappedTestCases: number; validationPending: number };
+
   };
   externalResourceSlots: OrionExternalResourceSlot[];
   missingMainDomains: { expectedCount: number; recoveredCount: number; note: string; slots?: readonly { id: string; ordinal: number; officialName: string | null; status: string; executable: boolean }[] };
@@ -985,6 +990,43 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
             borderColor: 'var(--orion-border)',
           }}
         >
+          <details className="rounded-xl border p-4" style={{ borderColor: 'var(--orion-border)' }}>
+            <summary className="cursor-pointer text-sm font-semibold">Couverture des 10 scénarios et 12 cas exceptionnels</summary>
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[
+                { label: 'Scénarios', value: architectureOverview.scenarioCoverageSummary.scenarios },
+                { label: 'Cas exceptionnels', value: architectureOverview.scenarioCoverageSummary.exceptionIds },
+                { label: 'Tests cartographiés', value: architectureOverview.scenarioCoverageSummary.totalMappedTestCases },
+                { label: 'En attente', value: architectureOverview.scenarioCoverageSummary.validationPending },
+              ].map((item) => (
+                <div key={item.label} className="rounded-lg border p-2" style={{ borderColor: 'var(--orion-border)' }}>
+                  <div className="text-[11px]" style={{ color: 'var(--orion-text-muted)' }}>{item.label}</div>
+                  <div className="font-mono-data text-lg font-semibold">{item.value}</div>
+                </div>
+              ))}
+            </div>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <div className="text-xs font-semibold">Scénarios fonctionnels</div>
+                {architectureOverview.scenarioCoverage.map((item) => (
+                  <div key={item.id} className="rounded px-2 py-1.5 text-xs" style={{ backgroundColor: 'var(--orion-bg)' }}>
+                    <div>{item.id}. {item.title}</div>
+                    <div className="mt-1 font-mono-data" style={{ color: 'var(--orion-warning)' }}>{item.validationStatus}</div>
+                  </div>
+                ))}
+              </div>
+              <div className="space-y-1">
+                <div className="text-xs font-semibold">Cas exceptionnels</div>
+                {architectureOverview.exceptionCoverage.map((item) => (
+                  <div key={item.ids.join('-')} className="rounded px-2 py-1.5 text-xs" style={{ backgroundColor: 'var(--orion-bg)' }}>
+                    <div>Cas {item.ids.join(', ')} — {item.title}</div>
+                    <div className="mt-1 font-mono-data" style={{ color: 'var(--orion-warning)' }}>{item.validationStatus}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </details>
+
           <details className="rounded-xl border p-4" style={{ borderColor: 'var(--orion-border)' }}>
             <summary className="cursor-pointer text-sm font-semibold">
               Traçabilité des capacités — {architectureOverview.capabilityTraceability.summary.total} exigences

@@ -39,6 +39,7 @@ import { OrionKiwixLibrary } from './OrionKiwixLibrary';
 import { OrionMainDomainRegistry } from './OrionMainDomainRegistry';
 import { searchDocumentPassagesHybrid } from './OrionRagIndex';
 import { ORION_PHASE1_CAPABILITIES, ORION_PHASE2_SUBCAPABILITIES, getOrionCapabilityTraceabilitySummary } from './OrionCapabilityTraceability';
+import { ORION_SCENARIO_COVERAGE, ORION_EXCEPTION_COVERAGE, getOrionScenarioCoverageSummary } from './OrionScenarioCoverage';
 import {
   OrionAgentTaskState,
   OrionAssistantReply,
@@ -375,6 +376,9 @@ export class OrionCore {
         phase2: ORION_PHASE2_SUBCAPABILITIES,
         summary: getOrionCapabilityTraceabilitySummary(),
       },
+      scenarioCoverage: ORION_SCENARIO_COVERAGE,
+      exceptionCoverage: ORION_EXCEPTION_COVERAGE,
+      scenarioCoverageSummary: getOrionScenarioCoverageSummary(),
       externalResourceSlots: EXTERNAL_RESOURCE_SLOTS,
       missingMainDomains: {
         ...MISSING_MAIN_DOMAINS_REPORT,

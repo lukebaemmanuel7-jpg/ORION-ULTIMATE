@@ -157,3 +157,5 @@ Les 32 fiches officielles des domaines principaux n'ont pas été retrouvées da
 - Le cycle de vie Qwen utilise une recherche de chemin parmi les transitions autorisées, afin de ne pas tenter directement des transitions impossibles depuis INDISPONIBLE ou EN_ATTENTE.
 - Le manifeste Kiwix indique le lecteur natif ORION / python-libzim facultatif ; aucun processus kiwix-serve n'est requis par cette passerelle.
 - Des tests ciblent ces contrats, la matrice exacte, les 32 emplacements et les transitions Qwen. Ils ont été ajoutés sans être exécutés.
+
+- Registre machine-readable ajouté pour les 10 scénarios et les 12 cas exceptionnels : 19 cas de test nommés et reliés au fichier de tests, tous en statut PENDING. Le panneau Intelligence expose cette couverture sans afficher de PASS anticipé.

@@ -149,6 +149,7 @@ describe('OrionMainDomainRegistry — registre strict des 32 fiches officielles'
     expect(overview.capabilityTraceability.summary).toEqual({
       phase1: 50, phase2: 14, total: 64, validationPending: 64,
     });
+    expect(overview.scenarioCoverageSummary).toMatchObject({ scenarios: 10, exceptionIds: 12, totalMappedTestCases: 19, validationPending: 19 });
   });
 
   it('returns defensive copies so external callers cannot mutate stored fiches', () => {
