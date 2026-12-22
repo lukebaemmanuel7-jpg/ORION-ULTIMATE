@@ -138,9 +138,17 @@ describe('OrionCore', () => {
     expect(core.getSupervisionSnapshot().memory).toMatchObject({ total: 2, personal: 1, mission: 1 });
 
     personalEnabled = false;
-    const restored = core.restoreMemoryFacts(memory.snapshot());
-    expect(restored.every((fact) => fact.scope === 'mission')).toBe(true);
-    expect(core.getSupervisionSnapshot().memory).toMatchObject({ total: 1, personal: 0, mission: 1 });
+    const currentFacts = memory.snapshot();
+    const existingPersonal = currentFacts.find((fact) => fact.scope === 'personal')!;
+    const importedPersonal = {
+      ...existingPersonal,
+      id: 'backup-personal-fact-not-consented',
+      subject: 'Préférence importée',
+    };
+    const restored = core.restoreMemoryFacts([...currentFacts, importedPersonal]);
+    expect(restored.some((fact) => fact.id === existingPersonal.id)).toBe(true);
+    expect(restored.some((fact) => fact.id === importedPersonal.id)).toBe(false);
+    expect(core.getSupervisionSnapshot().memory).toMatchObject({ total: 2, personal: 1, mission: 1 });
   });
 
   it('connects personal task operations to CORE and exposes their supervision counters', () => {
