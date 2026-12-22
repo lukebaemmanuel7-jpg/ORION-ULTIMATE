@@ -40,7 +40,7 @@
       "expected_path": "~/.orion/models/embedding-model.gguf",
       "expected_sha256": "",
       "status": "adapter_slot_prepared_resource_absent",
-      "endpoint": "http://127.0.0.1:8082/v1/embeddings"
+      "endpoint": "http://127.0.0.1:8083/v1/embeddings"
     }
   ],
   "runtimes": [
@@ -50,7 +50,17 @@
       "status": "external_resource_absent",
       "bind_host": "127.0.0.1",
       "chat_gateway_port": 8081,
-      "no_gpu_layers_on_infinix_default": true
+      "no_gpu_layers_on_infinix_default": true,
+      "model_upstream_port": 8082
+    },
+    {
+      "id": "llama-server-embeddings",
+      "executable_path": "~/.orion/bin/llama-server",
+      "status": "external_resource_absent",
+      "bind_host": "127.0.0.1",
+      "port": 8083,
+      "mode": "embedding",
+      "model_manifest_id": "orion-embedding-model"
     }
   ],
   "kiwix": {
