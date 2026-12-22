@@ -25,8 +25,10 @@ import {
   OFFICIAL_FUNCTIONAL_GROUPINGS,
   OFFICIAL_HISTORICAL_GAP_SHEETS,
   OFFICIAL_INTERNAL_ROLES,
+  OFFICIAL_LIFECYCLE_STATES,
   OrionConnectionProbe,
   OrionConnectionRecord,
+  OrionLifecycleRecord,
   OrionLifecycleManager,
   verifyConnectionRegistry,
 } from './OrionArchitectureRegistry';
@@ -35,6 +37,16 @@ import {
   ResourceEvaluation,
   ResourceSnapshot,
 } from './OrionResourceGuard';
+import {
+  buildOrionArchitectureManifest,
+  ORION_MAIN_DOMAIN_SLOTS,
+  ORION_OFFICIAL_50_CAPABILITIES,
+  ORION_COMPARATIVE_14_SUB_CAPABILITIES,
+  ORION_EXCEPTIONAL_CASES,
+  ORION_FUNCTIONAL_SCENARIOS,
+  ORION_PROTECTION_PILLARS,
+  ORION_INTERACTION_RULES,
+} from './OrionMasterArchitecture';
 import { OrionKiwixLibrary } from './OrionKiwixLibrary';
 import {
   OrionAgentTaskState,
@@ -50,6 +62,13 @@ import {
   OrionReplyState,
   OrionRuntimeProfile,
   OrionSearchProvider,
+  OrionPersonalTask,
+  OrionTaskPriority,
+  OrionTaskStatus,
+  OrionMemoryFact,
+  OrionMemoryHit,
+  OrionMemoryScope,
+  OrionMemoryWriteResult,
 } from './types';
 
 export const ORION_IDENTITY = 'Omniscient Responsive Information & Operations Network';
@@ -62,9 +81,89 @@ export interface OrionCoreAuditEntry {
     | 'specialized-domain'
     | 'conversation-pipeline'
     | 'orchestrated-mission'
+    | 'personal-task'
+    | 'memory'
     | 'rejected';
   outcome: 'SUCCESS' | 'BUSY' | 'ERROR' | 'UNAVAILABLE' | 'EMPTY';
   provider: string | null;
+}
+
+export interface OrionIntelligentMemoryPort {
+  remember(params: {
+    subject: string;
+    predicate: string;
+    value: string;
+    content: string;
+    source: string;
+    confidence?: number;
+    tags?: string[];
+    scope?: OrionMemoryScope;
+  }): OrionMemoryWriteResult;
+  search(query: string, limit?: number, options?: { scopes?: OrionMemoryScope[] }): OrionMemoryHit[];
+  conflicts(options?: { scopes?: OrionMemoryScope[] }): Array<[OrionMemoryFact, OrionMemoryFact]>;
+  remove(id: string): boolean;
+  clear(): void;
+  snapshot(): OrionMemoryFact[];
+  restore(items: OrionMemoryFact[]): void;
+}
+
+export interface OrionPersonalTaskStats {
+  total: number;
+  pending: number;
+  inProgress: number;
+  completed: number;
+  cancelled: number;
+  overdue: number;
+}
+
+export interface OrionPersonalTaskManagerPort {
+  add(params: {
+    title: string;
+    notes?: string;
+    priority?: OrionTaskPriority;
+    dueAtMillis?: number | null;
+    reminderLabel?: string | null;
+  }): OrionPersonalTask;
+  setStatus(id: string, status: OrionTaskStatus): OrionPersonalTask | null;
+  remove(id: string): boolean;
+  clear(): void;
+  restore(items: OrionPersonalTask[]): void;
+  snapshot(): OrionPersonalTask[];
+  stats(): OrionPersonalTaskStats;
+}
+
+export interface OrionDomainPipelineStep {
+  stepId: string;
+  domainId: OrionSpecializedDomainId;
+  dependsOn?: string[];
+  input?: Record<string, unknown>;
+  mapInput?: (completed: Readonly<Record<string, OrionDomainResult>>) => Record<string, unknown>;
+}
+
+export interface OrionDomainPipelineResult {
+  success: boolean;
+  results: Record<string, OrionDomainResult>;
+  executionOrder: string[];
+  failedStepId?: string;
+  errorCode?: string;
+}
+
+export interface OrionSupervisionSnapshot {
+  generatedAtMillis: number;
+  overall: 'HEALTHY' | 'DEGRADED' | 'CRITICAL';
+  connections: OrionConnectionRecord[];
+  pillars: OrionPillarStatus[];
+  lifecycle: OrionLifecycleRecord[];
+  domains: { total: number; idle: number; active: number; error: number };
+  groups: { total: number; available: number; idle: number; active: number; suspended: number };
+  sensors: OrionSensorState;
+  queue: { active: number; waiting: number; maxActive: 1; maxWaiting: 1 };
+  audit: { entries: number; lastEventAtMillis: number | null };
+  personalTasks: OrionPersonalTaskStats;
+  memory: { total: number; personal: number; mission: number; conflicts: number };
+  resources: ResourceEvaluation;
+  modelGatewayHealth: Record<string, OrionModelCandidateHealth>;
+  alerts: string[];
 }
 
 export interface OrionPillarStatus {
@@ -296,7 +395,10 @@ export class OrionCore {
   private readonly saveKnowledge: (item: OrionKnowledgeItem) => boolean;
   private readonly searchProvider: OrionSearchProvider;
   private readonly masterAgent: OrionMasterAgent;
+  private readonly personalTaskManager: OrionPersonalTaskManagerPort | null;
+  private readonly intelligentMemory: OrionIntelligentMemoryPort | null;
   private readonly externalSearchEnabled: () => boolean;
+  private readonly allowRetrievedKnowledgePersistence: () => boolean;
   private readonly maxHistoryMessages = 24;
   private readonly maxCharactersPerMessage = 1600;
   private readonly maxContextCharacters = 8000;
@@ -313,6 +415,7 @@ export class OrionCore {
   private activeCalls = 0;
   private waitingCalls = 0;
   private sequentialTail: Promise<void> = Promise.resolve();
+  private readonly resourceSuspendedGroups = new Map<number, boolean>();
 
   constructor(params: {
     modelGateway: OrionModelGateway;
@@ -321,7 +424,10 @@ export class OrionCore {
     saveKnowledge: (item: OrionKnowledgeItem) => boolean;
     searchProvider: OrionSearchProvider;
     masterAgent: OrionMasterAgent;
+    personalTaskManager?: OrionPersonalTaskManagerPort;
+    intelligentMemory?: OrionIntelligentMemoryPort;
     externalSearchEnabled?: () => boolean;
+    allowRetrievedKnowledgePersistence?: () => boolean;
     domainContextProvider?: () => OrionDomainContext;
   }) {
     this.modelGateway = params.modelGateway;
@@ -330,26 +436,191 @@ export class OrionCore {
     this.saveKnowledge = params.saveKnowledge;
     this.searchProvider = params.searchProvider;
     this.masterAgent = params.masterAgent;
+    this.personalTaskManager = params.personalTaskManager ?? null;
+    this.intelligentMemory = params.intelligentMemory ?? null;
     this.externalSearchEnabled = params.externalSearchEnabled ?? (() => true);
+    // Durable knowledge caching is opt-in; retrieval alone never authorizes storage.
+    this.allowRetrievedKnowledgePersistence = params.allowRetrievedKnowledgePersistence ?? (() => false);
     this.domainContextProvider = params.domainContextProvider ?? (() => ({}));
 
     this.lifecycleManager.register('orion-core', 'ORION-CORE', 'core', 'ACTIF');
+    this.lifecycleManager.register('core-supervisor', 'Supervision CORE', 'supervisor', 'ACTIF');
+    this.lifecycleManager.register('resource-guard', 'Garde-fou global de ressources', 'supervisor', 'ACTIF');
     this.lifecycleManager.register('engine-thoth', 'Moteur scientifique Thoth', 'engine', 'PRET');
     this.lifecycleManager.register('engine-qwen', 'Passerelle Qwen / llama-server', 'adapter', 'INDISPONIBLE');
-    this.lifecycleManager.register('memory-spaces', '6 espaces mémoire', 'memory', 'ACTIF');
+    this.lifecycleManager.register('api-adapter', 'Adaptateur API local', 'adapter', 'PRET');
+    this.lifecycleManager.register('search-engine', 'Recherche unifiée', 'engine', 'PRET');
+    this.lifecycleManager.register('document-pipeline', 'Analyse et indexation documentaire', 'engine', 'PRET');
+    this.lifecycleManager.register('task-manager', 'Gestionnaire de tâches personnelles', 'engine', this.personalTaskManager ? 'PRET' : 'ABSENT');
+    this.lifecycleManager.register('master-agent', 'Orchestrateur Master Agent', 'engine', 'PRET');
+    this.lifecycleManager.register('memory-spaces', '6 espaces mémoire CORE', 'memory', 'ACTIF');
+    this.lifecycleManager.register('intelligent-memory', 'Mémoire intelligente personnelle / mission', 'memory', this.intelligentMemory ? 'PRET' : 'ABSENT');
     this.lifecycleManager.register('specialized-domains', '10 domaines spécialisés', 'domain', 'PRET');
     this.lifecycleManager.register('transversal-groups', '12 groupes transversaux', 'group', 'ACTIF');
     this.lifecycleManager.register('main-domains-32', '32 domaines principaux', 'domain', 'ABSENT');
     this.lifecycleManager.register('kiwix-zim', 'Bibliothèque Kiwix / ZIM', 'adapter', 'NON_INSTALLE');
+    this.lifecycleManager.register('backup-engine', 'Sauvegarde chiffrée ORIONBK1', 'adapter', 'PRET');
+    for (const domain of this.domainsEngine.listDomains()) {
+      this.lifecycleManager.register(`domain:${domain.id}`, domain.name, 'domain', 'PRET');
+    }
+    for (const group of this.groupsManager.listGroups()) {
+      this.lifecycleManager.register(
+        `group:${group.id}`,
+        group.name,
+        'group',
+        group.classification === 'A' ? 'ACTIF' : group.classification === 'B' ? 'PRET' : 'SUSPENDU'
+      );
+    }
+  }
+
+  getMemoryFacts(): OrionMemoryFact[] {
+    return this.intelligentMemory?.snapshot() ?? [];
+  }
+
+  getMemoryConflicts(options?: { scopes?: OrionMemoryScope[] }): Array<[OrionMemoryFact, OrionMemoryFact]> {
+    return this.intelligentMemory?.conflicts(options) ?? [];
+  }
+
+  rememberMemory(params: {
+    subject: string;
+    predicate: string;
+    value: string;
+    content: string;
+    source: string;
+    confidence?: number;
+    tags?: string[];
+    scope?: OrionMemoryScope;
+  }): OrionMemoryWriteResult | null {
+    if (!this.intelligentMemory) {
+      this.recordAudit('memory', 'UNAVAILABLE', 'intelligent-memory');
+      return null;
+    }
+    const scope = params.scope === 'mission' ? 'mission' : 'personal';
+    if (scope === 'personal' && this.domainContextProvider().personalMemoryEnabled === false) {
+      this.recordAudit('memory', 'UNAVAILABLE', 'personal-memory-consent');
+      return null;
+    }
+    try {
+      const result = this.intelligentMemory.remember({ ...params, scope });
+      this.recordAudit('memory', 'SUCCESS', 'intelligent-memory');
+      return result;
+    } catch {
+      this.recordAudit('memory', 'ERROR', 'intelligent-memory');
+      return null;
+    }
+  }
+
+  removeMemoryFact(id: string): boolean {
+    if (!this.intelligentMemory) return false;
+    const removed = this.intelligentMemory.remove(id);
+    this.recordAudit('memory', removed ? 'SUCCESS' : 'ERROR', 'intelligent-memory');
+    return removed;
+  }
+
+  clearMemoryFacts(): void {
+    if (!this.intelligentMemory) return;
+    this.intelligentMemory.clear();
+    this.recordAudit('memory', 'SUCCESS', 'intelligent-memory');
+  }
+
+  restoreMemoryFacts(items: OrionMemoryFact[]): OrionMemoryFact[] {
+    if (!this.intelligentMemory) return [];
+    const personalMemoryEnabled = this.domainContextProvider().personalMemoryEnabled !== false;
+    const existing = this.intelligentMemory.snapshot();
+    const allowed = personalMemoryEnabled
+      ? items
+      : [
+          ...existing.filter((fact) => fact.scope !== 'mission'),
+          ...items.filter((fact) => fact.scope === 'mission'),
+        ];
+    this.intelligentMemory.restore(allowed);
+    this.recordAudit('memory', 'SUCCESS', 'intelligent-memory');
+    return this.intelligentMemory.snapshot();
+  }
+
+  getPersonalTasks(): OrionPersonalTask[] {
+    return this.personalTaskManager?.snapshot() ?? [];
+  }
+
+  getPersonalTaskStats(): OrionPersonalTaskStats {
+    return this.personalTaskManager?.stats() ?? {
+      total: 0,
+      pending: 0,
+      inProgress: 0,
+      completed: 0,
+      cancelled: 0,
+      overdue: 0,
+    };
+  }
+
+  addPersonalTask(params: {
+    title: string;
+    notes?: string;
+    priority?: OrionTaskPriority;
+    dueAtMillis?: number | null;
+    reminderLabel?: string | null;
+  }): OrionPersonalTask | null {
+    if (!this.personalTaskManager) {
+      this.recordAudit('personal-task', 'UNAVAILABLE', 'task-manager');
+      return null;
+    }
+    try {
+      const task = this.personalTaskManager.add(params);
+      this.recordAudit('personal-task', 'SUCCESS', 'task-manager');
+      return task;
+    } catch {
+      this.recordAudit('personal-task', 'ERROR', 'task-manager');
+      return null;
+    }
+  }
+
+  setPersonalTaskStatus(id: string, status: OrionTaskStatus): OrionPersonalTask | null {
+    if (!this.personalTaskManager) return null;
+    const task = this.personalTaskManager.setStatus(id, status);
+    this.recordAudit('personal-task', task ? 'SUCCESS' : 'ERROR', 'task-manager');
+    return task;
+  }
+
+  removePersonalTask(id: string): boolean {
+    if (!this.personalTaskManager) return false;
+    const removed = this.personalTaskManager.remove(id);
+    this.recordAudit('personal-task', removed ? 'SUCCESS' : 'ERROR', 'task-manager');
+    return removed;
+  }
+
+  clearPersonalTasks(): void {
+    if (!this.personalTaskManager) return;
+    this.personalTaskManager.clear();
+    this.recordAudit('personal-task', 'SUCCESS', 'task-manager');
+  }
+
+  restorePersonalTasks(items: OrionPersonalTask[]): OrionPersonalTask[] {
+    if (!this.personalTaskManager) return [];
+    this.personalTaskManager.restore(items);
+    this.recordAudit('personal-task', 'SUCCESS', 'task-manager');
+    return this.personalTaskManager.snapshot();
   }
 
   getArchitectureOverview() {
+    const specializedDomains = this.domainsEngine.listDomains();
+    const transversalGroups = this.groupsManager.listGroups();
     return {
       families: OFFICIAL_FUNCTIONAL_FAMILIES,
       groupings: OFFICIAL_FUNCTIONAL_GROUPINGS,
       roles: OFFICIAL_INTERNAL_ROLES,
+      lifecycleStates: OFFICIAL_LIFECYCLE_STATES,
       subCapabilities14: OFFICIAL_14_SUB_CAPABILITIES,
       fiftyCapabilitiesSections: FIFTY_CAPABILITIES_SECTIONS,
+      capabilities50: ORION_OFFICIAL_50_CAPABILITIES,
+      comparativeSubCapabilities14: ORION_COMPARATIVE_14_SUB_CAPABILITIES,
+      mainDomainSlots32: ORION_MAIN_DOMAIN_SLOTS,
+      specializedDomains,
+      transversalGroups,
+      manifest: buildOrionArchitectureManifest(specializedDomains, transversalGroups),
+      interactionRules: this.getInteractionRules(),
+      scenarios: ORION_FUNCTIONAL_SCENARIOS,
+      exceptionalCases: ORION_EXCEPTIONAL_CASES,
+      protectionPillars: ORION_PROTECTION_PILLARS,
       externalResourceSlots: EXTERNAL_RESOURCE_SLOTS,
       missingMainDomains: MISSING_MAIN_DOMAINS_REPORT,
       historicalGapSheets: OFFICIAL_HISTORICAL_GAP_SHEETS,
@@ -358,21 +629,141 @@ export class OrionCore {
   }
 
   verifyConnections(probe: Partial<OrionConnectionProbe>): OrionConnectionRecord[] {
+    const qwenLifecycle = this.lifecycleManager.get('engine-qwen');
     if (probe.modelReachable) {
-      this.lifecycleManager.transition('engine-qwen', 'ACTIF');
+      this.lifecycleManager.transition('engine-qwen', 'PRET');
     } else if (probe.bridgeReachable) {
+      if (qwenLifecycle?.state === 'INDISPONIBLE') {
+        this.lifecycleManager.transition('engine-qwen', 'PRET');
+      }
       this.lifecycleManager.transition('engine-qwen', 'EN_ATTENTE');
+    } else if (qwenLifecycle && qwenLifecycle.state !== 'INDISPONIBLE') {
+      if (qwenLifecycle.state === 'ACTIF' || qwenLifecycle.state === 'OCCUPE') {
+        this.lifecycleManager.transition('engine-qwen', 'PRET');
+      }
+      this.lifecycleManager.transition('engine-qwen', 'INDISPONIBLE');
     }
     return verifyConnectionRegistry({
       bridgeReachable: probe.bridgeReachable ?? false,
       modelReachable: probe.modelReachable ?? false,
       externalSearchEnabled: probe.externalSearchEnabled ?? this.externalSearchEnabled(),
       personalMemoryEnabled: probe.personalMemoryEnabled ?? true,
-      hasDomains: true,
-      hasGroups: true,
-      hasMemorySpaces: true,
+      hasDomains: probe.hasDomains ?? this.domainsEngine.listDomains().length === 10,
+      hasGroups: probe.hasGroups ?? this.groupsManager.listGroups().length === 12,
+      hasMemorySpaces: probe.hasMemorySpaces ?? this.memorySpaces.listPolicies().length === 6,
       hasBackupSupport: probe.hasBackupSupport ?? true,
     });
+  }
+
+  getSupervisionSnapshot(options?: {
+    probe?: Partial<OrionConnectionProbe>;
+    resourceOverrides?: Partial<Omit<ResourceSnapshot, 'activeHeavyTasks' | 'waitingHeavyTasks'>>;
+    modelGatewayHealth?: Record<string, OrionModelCandidateHealth>;
+    hasBackup?: boolean;
+    availableDiskMb?: number | null;
+  }): OrionSupervisionSnapshot {
+    const probe: OrionConnectionProbe = {
+      bridgeReachable: options?.probe?.bridgeReachable ?? false,
+      modelReachable: options?.probe?.modelReachable ?? false,
+      externalSearchEnabled: options?.probe?.externalSearchEnabled ?? this.externalSearchEnabled(),
+      personalMemoryEnabled: options?.probe?.personalMemoryEnabled ?? true,
+      hasDomains: this.domainsEngine.listDomains().length === 10,
+      hasGroups: this.groupsManager.listGroups().length === 12,
+      hasMemorySpaces: this.memorySpaces.listPolicies().length === 6,
+      hasBackupSupport: options?.probe?.hasBackupSupport ?? true,
+    };
+    const connections = this.verifyConnections(probe);
+    const domains = this.domainsEngine.listDomains();
+    const groups = this.groupsManager.listGroups();
+    const queue = this.getQueueStatus();
+    const resources = this.evaluateCurrentResources(options?.resourceOverrides);
+    const lifecycle = this.lifecycleManager.list();
+    const sensors = this.groupsManager.getSensors();
+    const pillars = this.getSixPillarsStatus({
+      hasBackup: options?.hasBackup,
+      personalMemoryEnabled: probe.personalMemoryEnabled,
+      externalSearchEnabled: probe.externalSearchEnabled,
+      bridgeReachable: probe.bridgeReachable,
+      modelReachable: probe.modelReachable,
+      availableRamMb: options?.resourceOverrides?.availableRamMb ?? null,
+      availableDiskMb: options?.availableDiskMb ?? options?.resourceOverrides?.availableStorageMb ?? null,
+    });
+
+    const memoryFacts = this.getMemoryFacts();
+    const memoryConflicts = this.getMemoryConflicts();
+    const memorySummary = {
+      total: memoryFacts.length,
+      personal: memoryFacts.filter((fact) => fact.scope !== 'mission').length,
+      mission: memoryFacts.filter((fact) => fact.scope === 'mission').length,
+      conflicts: memoryConflicts.length,
+    };
+    const pendingConnectionTests = connections.filter((connection) => connection.validationStatus !== 'PASSED').length;
+    const alerts = [
+      ...resources.alerts,
+      ...pillars.filter((pillar) => !pillar.healthy).map((pillar) => `${pillar.label} : ${pillar.detail}`),
+      ...(memorySummary.conflicts > 0 ? [`Mémoire : ${memorySummary.conflicts} conflit(s) à arbitrer.`] : []),
+      ...domains
+        .filter((domain) => domain.lastError !== null)
+        .map((domain) => `Domaine ${domain.name} : ${domain.lastError}`),
+      ...lifecycle
+        .filter((component) => component.state === 'EN_ERREUR')
+        .map((component) => `Composant ${component.label} en erreur : ${component.lastError ?? 'erreur non précisée'}`),
+      ...Object.entries(options?.modelGatewayHealth ?? {})
+        .filter(([, health]) => health.coolingDown)
+        .map(([id, health]) => `Passerelle ${id} en refroidissement jusqu’à ${new Date(health.retryAtMillis ?? Date.now()).toLocaleTimeString()}.`),
+      ...connections
+        .filter((connection) => connection.status !== 'OK')
+        .map((connection) => `${connection.destination} : ${connection.detail}`),
+      ...(pendingConnectionTests > 0
+        ? [`${pendingConnectionTests} tests de connexion restent à exécuter ou valider.`]
+        : []),
+    ];
+
+    const domainCounts = {
+      total: domains.length,
+      idle: domains.filter((domain) => domain.state === 'IDLE' && domain.lastError === null).length,
+      active: domains.filter((domain) => domain.state === 'ACTIVE').length,
+      error: domains.filter((domain) => domain.lastError !== null).length,
+    };
+    const groupCounts = {
+      total: groups.length,
+      available: groups.filter((group) => group.state === 'AVAILABLE').length,
+      idle: groups.filter((group) => group.state === 'IDLE').length,
+      active: groups.filter((group) => group.state === 'ACTIVE').length,
+      suspended: groups.filter((group) => group.state === 'SUSPENDED').length,
+    };
+    const critical =
+      pillars.some((pillar) => !pillar.healthy && (pillar.id === 'security' || pillar.id === 'resources')) ||
+      resources.mode === 'DEGRADED_SAFE' ||
+      domainCounts.error > 0 ||
+      queue.active > 1 ||
+      queue.waiting > 1;
+    const degraded =
+      alerts.length > 0 ||
+      resources.mode !== 'NORMAL' ||
+      connections.some((connection) => connection.status !== 'OK') ||
+      Object.values(options?.modelGatewayHealth ?? {}).some((health) => health.coolingDown);
+
+    return {
+      generatedAtMillis: Date.now(),
+      overall: critical ? 'CRITICAL' : degraded ? 'DEGRADED' : 'HEALTHY',
+      connections,
+      pillars,
+      lifecycle,
+      domains: domainCounts,
+      groups: groupCounts,
+      sensors,
+      queue,
+      audit: {
+        entries: this.auditLog.length,
+        lastEventAtMillis: this.auditLog[this.auditLog.length - 1]?.timestampMillis ?? null,
+      },
+      personalTasks: this.getPersonalTaskStats(),
+      memory: memorySummary,
+      resources,
+      modelGatewayHealth: { ...(options?.modelGatewayHealth ?? {}) },
+      alerts,
+    };
   }
 
   getLifecycleManager(): OrionLifecycleManager {
@@ -388,11 +779,48 @@ export class OrionCore {
   }
 
   evaluateCurrentResources(overrides?: Partial<ResourceSnapshot>): ResourceEvaluation {
+    const context = this.domainContextProvider();
     return this.resourceGuard.evaluateCurrentEnvironment({
+      ...(context.availableRamMb != null ? { availableRamMb: context.availableRamMb } : {}),
+      ...(context.availableStorageMb != null ? { availableStorageMb: context.availableStorageMb } : {}),
+      ...(context.cpuCores != null ? { cpuCores: context.cpuCores } : {}),
+      ...(context.batteryPercent !== undefined ? { batteryPercent: context.batteryPercent } : {}),
+      ...(context.thermalStatus ? { thermalStatus: context.thermalStatus } : {}),
+      networkAvailable: typeof navigator !== 'undefined' ? navigator.onLine : true,
+      ...overrides,
       activeHeavyTasks: this.activeCalls,
       waitingHeavyTasks: this.waitingCalls,
-      ...overrides,
     });
+  }
+
+  /**
+   * Apply reversible resource policy before admitting a heavy task.
+   * Only groups that were active are recorded; class A is never touched.
+   * Sensor-related group 7 is never auto-reactivated after suspension.
+   */
+  applyResourcePolicy(): ResourceEvaluation {
+    const evaluation = this.evaluateCurrentResources();
+    if (evaluation.mode === 'NORMAL') {
+      for (const [id, wasActive] of this.resourceSuspendedGroups.entries()) {
+        this.resourceSuspendedGroups.delete(id);
+        if (!wasActive || id === 7) continue;
+        const restored = this.groupsManager.activateGroup(id);
+        if (restored.ok) this.lifecycleManager.transition(`group:${id}`, 'ACTIF');
+      }
+      return evaluation;
+    }
+
+    for (const id of evaluation.suspendGroupIds) {
+      const group = this.groupsManager.listGroups().find((item) => item.id === id);
+      if (!group || group.state !== 'ACTIVE') continue;
+      this.resourceSuspendedGroups.set(id, true);
+      const suspended = this.groupsManager.suspendGroup(id);
+      if (suspended.ok) {
+        this.stopPerceptionSensorsForGroup(id);
+        this.lifecycleManager.transition(`group:${id}`, group.classification === 'B' ? 'PRET' : 'SUSPENDU');
+      }
+    }
+    return evaluation;
   }
 
   listSpecializedDomains(): OrionSpecializedDomainDescriptor[] {
@@ -404,8 +832,40 @@ export class OrionCore {
     input: Record<string, unknown>,
     ctxOverride?: OrionDomainContext
   ): OrionDomainResult {
+    const resourceState = this.applyResourcePolicy();
+    if (resourceState.mode === 'DEGRADED_SAFE') {
+      const descriptor = this.domainsEngine.getDomain(id);
+      this.recordAudit('specialized-domain', 'UNAVAILABLE', `resource-guard:${id}`);
+      return {
+        domainId: id,
+        domainName: descriptor?.name ?? id,
+        ok: false,
+        summary: 'Le garde-fou CORE a différé ce domaine en raison des ressources critiques.',
+        warnings: [...resourceState.alerts],
+        errorCode: 'RESOURCE_DEGRADED_SAFE',
+        requiresQwen: descriptor?.requiresQwenForDeepAnalysis ?? false,
+        deterministic: true,
+        returnedToIdle: true,
+      };
+    }
+
     // Activate transversal group 9 (Connaissances spécialisées et sciences) during domain execution
-    this.groupsManager.activateGroup(9);
+    const groupActivation = this.activateTransversalGroup(9);
+    if (!groupActivation.ok) {
+      this.recordAudit('specialized-domain', 'UNAVAILABLE', `orion-domain:${id}`);
+      return {
+        domainId: id,
+        domainName: this.domainsEngine.getDomain(id)?.name ?? id,
+        ok: false,
+        summary: groupActivation.reason ?? 'Le groupe transversal des connaissances spécialisées est indisponible.',
+        warnings: [],
+        errorCode: 'SPECIALIST_GROUP_UNAVAILABLE',
+        requiresQwen: this.domainsEngine.getDomain(id)?.requiresQwenForDeepAnalysis ?? false,
+        deterministic: true,
+        returnedToIdle: true,
+      };
+    }
+    this.lifecycleManager.transition(`domain:${id}`, 'ACTIF');
     try {
       const mergedCtx: OrionDomainContext = {
         ...this.domainContextProvider(),
@@ -415,8 +875,243 @@ export class OrionCore {
       this.recordAudit('specialized-domain', result.ok ? 'SUCCESS' : 'ERROR', `orion-domain:${id}`);
       return result;
     } finally {
-      this.groupsManager.suspendGroup(9);
+      this.lifecycleManager.transition(`domain:${id}`, 'PRET');
+      this.suspendTransversalGroup(9);
     }
+  }
+
+  async executeDomainPipeline(
+    steps: readonly OrionDomainPipelineStep[],
+    ctxOverride?: OrionDomainContext
+  ): Promise<OrionDomainPipelineResult> {
+    if (steps.length === 0 || steps.length > 10) {
+      return { success: false, results: {}, executionOrder: [], errorCode: 'INVALID_PIPELINE_SIZE' };
+    }
+
+    const stepIds = new Set<string>();
+    for (const step of steps) {
+      if (!step.stepId.trim() || stepIds.has(step.stepId)) {
+        return { success: false, results: {}, executionOrder: [], failedStepId: step.stepId, errorCode: 'DUPLICATE_OR_EMPTY_STEP_ID' };
+      }
+      stepIds.add(step.stepId);
+    }
+    for (let index = 0; index < steps.length; index++) {
+      const dependencies = steps[index].dependsOn ?? [];
+      if (dependencies.some((dependency) => !stepIds.has(dependency) || steps.findIndex((step) => step.stepId === dependency) >= index)) {
+        return {
+          success: false,
+          results: {},
+          executionOrder: [],
+          failedStepId: steps[index].stepId,
+          errorCode: 'DEPENDENCY_NOT_COMPLETED',
+        };
+      }
+    }
+
+    const resourcePolicy = this.applyResourcePolicy();
+    if (resourcePolicy.mode === 'DEGRADED_SAFE') {
+      this.recordAudit('rejected', 'UNAVAILABLE', 'resource-guard');
+      return { success: false, results: {}, executionOrder: [], errorCode: 'RESOURCE_DEGRADED_SAFE' };
+    }
+
+    let waitForTurn: Promise<void> | null = null;
+    if (this.activeCalls === 0) {
+      this.activeCalls = 1;
+    } else if (this.waitingCalls === 0) {
+      this.waitingCalls = 1;
+      waitForTurn = this.sequentialTail;
+    } else {
+      this.recordAudit('rejected', 'BUSY', 'orion-domain-pipeline');
+      return { success: false, results: {}, executionOrder: [], errorCode: 'QUEUE_FULL' };
+    }
+
+    let release!: () => void;
+    this.sequentialTail = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    if (waitForTurn) {
+      await waitForTurn;
+      this.waitingCalls = 0;
+      this.activeCalls = 1;
+    }
+
+    const results: Record<string, OrionDomainResult> = {};
+    const executionOrder: string[] = [];
+    try {
+      for (const step of steps) {
+        const dependencies = step.dependsOn ?? [];
+        if (dependencies.some((dependency) => !executionOrder.includes(dependency))) {
+          this.recordAudit('orchestrated-mission', 'ERROR', 'orion-domain-pipeline');
+          return {
+            success: false,
+            results,
+            executionOrder,
+            failedStepId: step.stepId,
+            errorCode: 'DEPENDENCY_NOT_COMPLETED',
+          };
+        }
+
+        let input: Record<string, unknown>;
+        try {
+          input = step.mapInput
+            ? step.mapInput(Object.freeze({ ...results }))
+            : { ...(step.input ?? {}) };
+        } catch {
+          this.recordAudit('orchestrated-mission', 'ERROR', 'orion-domain-pipeline');
+          return {
+            success: false,
+            results,
+            executionOrder,
+            failedStepId: step.stepId,
+            errorCode: 'INPUT_MAPPING_FAILED',
+          };
+        }
+
+        const result = this.invokeDomain(step.domainId, input, ctxOverride);
+        results[step.stepId] = result;
+        executionOrder.push(step.stepId);
+        if (!result.ok) {
+          this.recordAudit('orchestrated-mission', 'ERROR', 'orion-domain-pipeline');
+          return {
+            success: false,
+            results,
+            executionOrder,
+            failedStepId: step.stepId,
+            errorCode: result.errorCode ?? 'DOMAIN_STEP_FAILED',
+          };
+        }
+      }
+
+      this.recordAudit('orchestrated-mission', 'SUCCESS', 'orion-domain-pipeline');
+      return { success: true, results, executionOrder };
+    } finally {
+      if (this.waitingCalls === 0) this.activeCalls = 0;
+      release();
+    }
+  }
+
+  async invokeDomainWithLocalModel(
+    id: OrionSpecializedDomainId,
+    input: Record<string, unknown>,
+    explicitLocalModelConsent = false
+  ): Promise<OrionDomainResult> {
+    const descriptor = this.domainsEngine.getDomain(id);
+    const baseResult = this.invokeDomain(id, input);
+    if (!baseResult.ok || !descriptor?.requiresQwenForDeepAnalysis) return baseResult;
+
+    if (!explicitLocalModelConsent) {
+      return {
+        ...baseResult,
+        warnings: [...baseResult.warnings, 'Analyse approfondie non lancée : un accord explicite pour le traitement par le modèle local est requis.'],
+        requiresQwen: true,
+      };
+    }
+
+    const localOnlyRouter =
+      this.modelGateway instanceof OrionModelGatewayRouter &&
+      this.modelGateway.getCandidates().length > 0 &&
+      this.modelGateway.getCandidates().every((candidate) => candidate.requirements.localOnly);
+    if (!localOnlyRouter) {
+      return {
+        ...baseResult,
+        warnings: [...baseResult.warnings, 'Analyse approfondie refusée : aucune passerelle exclusivement locale n’est vérifiée.'],
+        requiresQwen: true,
+      };
+    }
+
+    const resourcePolicy = this.applyResourcePolicy();
+    if (resourcePolicy.mode === 'DEGRADED_SAFE') {
+      return {
+        ...baseResult,
+        warnings: [...baseResult.warnings, 'Analyse Qwen différée par le garde-fou de ressources ; le résultat déterministe reste disponible.'],
+        requiresQwen: true,
+      };
+    }
+
+    let waitForTurn: Promise<void> | null = null;
+    if (this.activeCalls === 0) {
+      this.activeCalls = 1;
+    } else if (this.waitingCalls === 0) {
+      this.waitingCalls = 1;
+      waitForTurn = this.sequentialTail;
+    } else {
+      return {
+        ...baseResult,
+        warnings: [...baseResult.warnings, 'File CORE saturée ; analyse Qwen non lancée. Le résultat déterministe est conservé.'],
+        requiresQwen: true,
+      };
+    }
+
+    let release!: () => void;
+    this.sequentialTail = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    if (waitForTurn) {
+      await waitForTurn;
+      this.waitingCalls = 0;
+      this.activeCalls = 1;
+    }
+
+    const specialistGroup = this.activateTransversalGroup(9);
+    if (!specialistGroup.ok) {
+      if (this.waitingCalls === 0) this.activeCalls = 0;
+      release();
+      return {
+        ...baseResult,
+        warnings: [...baseResult.warnings, specialistGroup.reason ?? 'Groupe spécialisé indisponible ; analyse locale non exécutée.'],
+        requiresQwen: true,
+      };
+    }
+
+    let modelResult: OrionModelResult | null = null;
+    this.markModelGatewayBusy();
+    try {
+      modelResult = await this.modelGateway.generate({
+        userMessage: [
+          `Domaine ORION : ${descriptor.name}.`,
+          'Analyse complémentaire locale à partir des seuls éléments ci-dessous.',
+          'Ne crée aucun fait, aucune source ni donnée manquante. Signale explicitement les incertitudes.',
+          'Ne remplace pas le résultat déterministe et ne prétends pas effectuer une action externe.',
+          `Entrée fournie : ${JSON.stringify(input).slice(0, 6000)}`,
+          `Résultat déterministe CORE : ${baseResult.summary.slice(0, 6000)}`,
+        ].join('\n'),
+        conversation: [],
+        memories: [],
+        knowledge: [],
+        languageHint: 'fr',
+        maxOutputCharacters: 4000,
+      });
+    } catch {
+      modelResult = null;
+    } finally {
+      this.markModelGatewayReady(Boolean(modelResult?.answer.trim()));
+      this.suspendTransversalGroup(9);
+      if (this.waitingCalls === 0) this.activeCalls = 0;
+      release();
+    }
+
+    if (!modelResult?.answer.trim()) {
+      return {
+        ...baseResult,
+        warnings: [...baseResult.warnings, 'Qwen local est indisponible ; le résultat déterministe est conservé sans analyse approfondie.'],
+        requiresQwen: true,
+      };
+    }
+
+    this.recordAudit('specialized-domain', 'SUCCESS', `orion-local-analysis:${id}`);
+    return {
+      ...baseResult,
+      summary: `${baseResult.summary}\n\nAnalyse complémentaire par modèle local (${modelResult.provider}) :\n${modelResult.answer.trim().slice(0, 4000)}`,
+      data: {
+        ...(baseResult.data ?? {}),
+        localModelAnalysis: modelResult.answer.trim().slice(0, 4000),
+        localModelProvider: modelResult.provider,
+      },
+      warnings: [...baseResult.warnings, 'Analyse complémentaire générée localement ; les points incertains doivent être vérifiés.'],
+      requiresQwen: false,
+      deterministic: false,
+      returnedToIdle: true,
+    };
   }
 
   listTransversalGroups(): OrionTransversalGroup[] {
@@ -428,15 +1123,38 @@ export class OrionCore {
   }
 
   setSensor(sensor: 'camera' | 'microphone', enabled: boolean, explicitUserConsent: boolean) {
+    if (enabled) {
+      const perceptionGroup = this.groupsManager.listGroups().find((group) => group.id === 7);
+      if (perceptionGroup?.state !== 'ACTIVE') {
+        return {
+          ok: false,
+          reason: 'Le groupe de perception 7 doit être activé explicitement avant tout capteur.',
+        };
+      }
+    }
     return this.groupsManager.setSensor(sensor, enabled, explicitUserConsent);
   }
 
   activateTransversalGroup(id: number, explicitUserConsent = false) {
-    return this.groupsManager.activateGroup(id, { explicitUserConsent });
+    const result = this.groupsManager.activateGroup(id, { explicitUserConsent });
+    if (result.ok && result.group && result.group.classification !== 'A') {
+      this.resourceSuspendedGroups.delete(id);
+      this.lifecycleManager.transition(`group:${id}`, 'ACTIF');
+    }
+    return result;
   }
 
   suspendTransversalGroup(id: number) {
-    return this.groupsManager.suspendGroup(id);
+    this.resourceSuspendedGroups.delete(id);
+    const result = this.groupsManager.suspendGroup(id);
+    if (result.ok && result.group) {
+      this.stopPerceptionSensorsForGroup(id);
+      this.lifecycleManager.transition(
+        `group:${id}`,
+        result.group.classification === 'B' ? 'PRET' : 'SUSPENDU'
+      );
+    }
+    return result;
   }
 
   listMemorySpacePolicies(): OrionMemorySpacePolicy[] {
@@ -445,6 +1163,42 @@ export class OrionCore {
 
   getMemorySpacesManager(): OrionMemorySpacesManager {
     return this.memorySpaces;
+  }
+
+  private stopPerceptionSensorsForGroup(id: number): void {
+    if (id !== 7) return;
+    this.groupsManager.setSensor('camera', false, false);
+    this.groupsManager.setSensor('microphone', false, false);
+  }
+
+  private markModelGatewayBusy(): void {
+    let state = this.lifecycleManager.get('engine-qwen')?.state;
+    if (state === 'EN_ERREUR') {
+      this.lifecycleManager.transition('engine-qwen', 'EN_RECUPERATION');
+      state = 'EN_RECUPERATION';
+    }
+    if (state === 'EN_RECUPERATION' || state === 'INDISPONIBLE' || state === 'EN_ATTENTE') {
+      this.lifecycleManager.transition('engine-qwen', 'PRET');
+      state = 'PRET';
+    }
+    if (state === 'PRET') {
+      this.lifecycleManager.transition('engine-qwen', 'ACTIF');
+      state = 'ACTIF';
+    }
+    if (state === 'ACTIF') {
+      this.lifecycleManager.transition('engine-qwen', 'OCCUPE');
+    }
+  }
+
+  private markModelGatewayReady(success: boolean): void {
+    const state = this.lifecycleManager.get('engine-qwen')?.state;
+    if (state !== 'OCCUPE' && state !== 'ACTIF') return;
+    if (success) {
+      this.lifecycleManager.transition('engine-qwen', 'PRET');
+      return;
+    }
+    this.lifecycleManager.transition('engine-qwen', 'EN_ERREUR', 'Aucune réponse exploitable du moteur local.');
+    this.lifecycleManager.transition('engine-qwen', 'INDISPONIBLE');
   }
 
   private recordAudit(
@@ -472,18 +1226,7 @@ export class OrionCore {
   }
 
   getInteractionRules(): Array<{ id: number; title: string; enforcedBy: string }> {
-    return [
-      { id: 1, title: 'Circuit central d’exécution CORE', enforcedBy: 'OrionCore.respond / invokeDomain' },
-      { id: 2, title: 'Coopération multi-domaines', enforcedBy: 'OrionMasterAgent DAG' },
-      { id: 3, title: 'Partage selon les permissions', enforcedBy: 'OrionMemorySpaces + consentements' },
-      { id: 4, title: 'Arbitrage des conflits', enforcedBy: 'OrionIntelligentMemory (détection contradictions)' },
-      { id: 5, title: 'Isolation des erreurs et repli', enforcedBy: 'try/finally IDLE + fallback CORE' },
-      { id: 6, title: 'Priorité et ressources', enforcedBy: 'File séquentielle 1 active / 1 en attente' },
-      { id: 7, title: 'Contrôle des actions externes', enforcedBy: 'Passerelle loopback + consentement recherche' },
-      { id: 8, title: 'Communication et traçabilité', enforcedBy: 'Journal d’audit sans texte utilisateur' },
-      { id: 9, title: 'Apprentissage contrôlé', enforcedBy: 'Mémoire expérientielle explicite' },
-      { id: 10, title: 'Continuité et récupération', enforcedBy: 'Sauvegarde chiffrée ORIONBK1 + orion-recover' },
-    ];
+    return ORION_INTERACTION_RULES.map((rule) => ({ ...rule }));
   }
 
   getSixPillarsStatus(ctx?: {
@@ -545,10 +1288,52 @@ export class OrionCore {
     originalRequest: string,
     options?: { signal?: AbortSignal }
   ): Promise<OrionMasterAgentResult> {
-    const plan = buildAgentPlan(originalRequest);
-    const result = await this.masterAgent.execute(originalRequest.trim(), plan, options);
-    this.recordAudit('orchestrated-mission', result.success ? 'SUCCESS' : 'ERROR', 'orion-master-agent');
-    return result;
+    const resourcePolicy = this.applyResourcePolicy();
+    if (resourcePolicy.mode === 'DEGRADED_SAFE') {
+      this.recordAudit('rejected', 'UNAVAILABLE', 'resource-guard');
+      return {
+        success: false,
+        taskResults: {},
+        executionOrder: [],
+        errorCode: 'RESOURCE_DEGRADED_SAFE',
+      };
+    }
+
+    let waitForTurn: Promise<void> | null = null;
+    if (this.activeCalls === 0) {
+      this.activeCalls = 1;
+    } else if (this.waitingCalls === 0) {
+      this.waitingCalls = 1;
+      waitForTurn = this.sequentialTail;
+    } else {
+      this.recordAudit('rejected', 'BUSY', 'orion-master-agent');
+      return {
+        success: false,
+        taskResults: {},
+        executionOrder: [],
+        errorCode: 'QUEUE_FULL',
+      };
+    }
+
+    let release!: () => void;
+    this.sequentialTail = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    if (waitForTurn) {
+      await waitForTurn;
+      this.waitingCalls = 0;
+      this.activeCalls = 1;
+    }
+
+    try {
+      const plan = buildAgentPlan(originalRequest);
+      const result = await this.masterAgent.execute(originalRequest.trim(), plan, options);
+      this.recordAudit('orchestrated-mission', result.success ? 'SUCCESS' : 'ERROR', 'orion-master-agent');
+      return result;
+    } finally {
+      if (this.waitingCalls === 0) this.activeCalls = 0;
+      release();
+    }
   }
 
   async respond(
@@ -578,13 +1363,17 @@ export class OrionCore {
       };
     }
 
-    // Deterministic specialized domain routing under CORE authority (10 official domains).
-    this.groupsManager.activateGroup(9);
+    // Natural-language specialist routing delegates each actual invocation back through CORE.
+    const specialistResources = this.applyResourcePolicy();
     let domainResult: OrionDomainResult | null = null;
-    try {
-      domainResult = this.domainsEngine.tryHandleNaturalPrompt(normalized, this.domainContextProvider());
-    } finally {
-      this.groupsManager.suspendGroup(9);
+    if (specialistResources.mode !== 'DEGRADED_SAFE') {
+      domainResult = this.domainsEngine.tryHandleNaturalPrompt(
+        normalized,
+        this.domainContextProvider(),
+        (domainId, domainInput, domainContext) => this.invokeDomain(domainId, domainInput, domainContext)
+      );
+    } else {
+      this.recordAudit('specialized-domain', 'UNAVAILABLE', 'resource-guard-specialist-routing');
     }
     if (domainResult) {
       this.recordAudit(
@@ -597,6 +1386,17 @@ export class OrionCore {
         state: domainResult.ok ? OrionReplyState.MODEL_ANSWER : OrionReplyState.PROVIDER_ERROR,
         provider: `orion-domain:${domainResult.domainId}`,
         model: domainResult.domainName,
+        references: [],
+      };
+    }
+
+    // Resource policy is applied before admission; CORE remains available in degraded-safe mode.
+    const resourcePolicy = this.applyResourcePolicy();
+    if (resourcePolicy.mode === 'DEGRADED_SAFE') {
+      this.recordAudit('rejected', 'UNAVAILABLE', 'resource-guard');
+      return {
+        text: `Le CORE est en mode de sécurité dégradé : ${resourcePolicy.alerts.join(' ')} La demande lourde est différée ; les fonctions locales légères restent disponibles.`,
+        state: OrionReplyState.PROVIDER_ERROR,
         references: [],
       };
     }
@@ -718,17 +1518,19 @@ export class OrionCore {
             })
             .slice(0, this.retrievalLimit);
 
-          const persistedKeys = new Set(localKnowledge.map(normalizeKnowledgeIdentity));
-          const onlineSet = new Set(onlineKnowledge);
-          for (const item of knowledge) {
-            if (onlineSet.has(item)) {
-              const id = normalizeKnowledgeIdentity(item);
-              if (!persistedKeys.has(id)) {
-                persistedKeys.add(id);
-                try {
-                  this.saveKnowledge(item);
-                } catch {
-                  // Ignore storage failures during retrieval caching
+          if (this.allowRetrievedKnowledgePersistence()) {
+            const persistedKeys = new Set(localKnowledge.map(normalizeKnowledgeIdentity));
+            const onlineSet = new Set(onlineKnowledge);
+            for (const item of knowledge) {
+              if (onlineSet.has(item)) {
+                const id = normalizeKnowledgeIdentity(item);
+                if (!persistedKeys.has(id)) {
+                  persistedKeys.add(id);
+                  try {
+                    this.saveKnowledge(item);
+                  } catch {
+                    // Retrieval remains available even if explicitly approved caching fails.
+                  }
                 }
               }
             }
@@ -744,6 +1546,7 @@ export class OrionCore {
           if (retrieval?.state !== OrionAgentTaskState.SUCCESS) {
             return { success: false, content: '', retryable: false };
           }
+          this.markModelGatewayBusy();
           try {
             modelState.result = await this.modelGateway.generate({
               userMessage: normalized,
@@ -760,6 +1563,8 @@ export class OrionCore {
           } catch {
             providerFailed = true;
             return { success: false, content: '', retryable: false };
+          } finally {
+            this.markModelGatewayReady(Boolean(modelState.result?.answer.trim()));
           }
         },
       },

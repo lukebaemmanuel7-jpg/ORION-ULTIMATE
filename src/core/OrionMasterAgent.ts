@@ -265,8 +265,8 @@ export class OrionMasterAgent {
     this.specialists = { ...specialists };
     this.maxTasks = options?.maxTasks ?? 32;
     this.maxAttempts = Math.max(1, Math.min(5, options?.maxAttempts ?? 2));
-    // Canonical ORION rule: heavy tasks run sequentially by default to preserve device memory/CPU.
-    this.maxParallelism = Math.max(1, Math.min(8, options?.maxParallelism ?? 1));
+    // Canonical ORION rule: one active specialist task globally. Keep the option for API compatibility, but never parallelize execution.
+    this.maxParallelism = 1;
     this.maxInstructionCharacters = options?.maxInstructionCharacters ?? 8192;
     this.maxResultCharacters = options?.maxResultCharacters ?? 16384;
   }

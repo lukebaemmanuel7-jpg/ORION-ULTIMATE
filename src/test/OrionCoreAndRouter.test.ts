@@ -1,17 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   OrionCore,
+  OrionPersonalTaskManagerPort,
+  OrionIntelligentMemoryPort,
   OrionModelCandidate,
   OrionModelGatewayRouter,
   evaluateModelCandidate,
   extractExplicitMemoryText,
 } from '../core/OrionCore';
 import { OrionMasterAgent, createBuiltInSpecialists } from '../core/OrionMasterAgent';
+import { OrionTaskManager } from '../core/OrionTaskManager';
+import { OrionIntelligentMemory } from '../core/OrionIntelligentMemory';
 import {
   OrionKnowledgeItem,
   OrionReplyState,
   OrionRuntimeProfile,
   OrionTurnRole,
+  OrionModelGateway,
 } from '../core/types';
 
 function makeCore(options: {
@@ -21,9 +26,14 @@ function makeCore(options: {
   localKnowledge?: OrionKnowledgeItem[];
   onlineKnowledge?: OrionKnowledgeItem[];
   saveSpy?: (item: OrionKnowledgeItem) => boolean;
+  allowRetrievedKnowledgePersistence?: () => boolean;
+  domainContextProvider?: () => { availableRamMb?: number | null; availableStorageMb?: number | null; cpuCores?: number; thermalStatus?: 'nominal' | 'warm' | 'hot' | 'critical' };
+  modelGatewayOverride?: OrionModelGateway;
+  personalTaskManager?: OrionPersonalTaskManagerPort;
+  intelligentMemory?: OrionIntelligentMemoryPort;
   captureRequest?: (req: unknown) => void;
 }) {
-  const gateway = {
+  const defaultGateway = {
     generate: vi.fn(async (req: unknown) => {
       options.captureRequest?.(req);
       if (options.throwError) throw new Error('boom');
@@ -31,6 +41,7 @@ function makeCore(options: {
       return { answer: options.answer, provider: 'mock-provider', model: 'mock-model' };
     }),
   };
+  const gateway: OrionModelGateway = options.modelGatewayOverride ?? defaultGateway;
 
   const searchProvider = {
     id: 'mock-search',
@@ -52,6 +63,10 @@ function makeCore(options: {
     saveKnowledge,
     searchProvider,
     masterAgent: new OrionMasterAgent(specialists),
+    personalTaskManager: options.personalTaskManager,
+    intelligentMemory: options.intelligentMemory,
+    allowRetrievedKnowledgePersistence: options.allowRetrievedKnowledgePersistence,
+    domainContextProvider: options.domainContextProvider,
   });
 
   return { core, gateway, searchProvider, saveKnowledge };
@@ -80,6 +95,340 @@ describe('extractExplicitMemoryText', () => {
 });
 
 describe('OrionCore', () => {
+  it('routes explicit memory writes and backup restore through CORE consent checks', () => {
+    let personalEnabled = false;
+    const memory = new OrionIntelligentMemory();
+    const { core } = makeCore({
+      answer: 'OK',
+      intelligentMemory: memory,
+      domainContextProvider: () => ({ personalMemoryEnabled: personalEnabled }),
+    });
+
+    const denied = core.rememberMemory({
+      subject: 'Préférence',
+      predicate: 'langue',
+      value: 'français',
+      content: 'La langue de réponse préférée est le français.',
+      source: 'manual:user',
+      scope: 'personal',
+    });
+    expect(denied).toBeNull();
+    expect(memory.snapshot()).toHaveLength(0);
+
+    const missionFact = core.rememberMemory({
+      subject: 'Projet',
+      predicate: 'état',
+      value: 'en cours',
+      content: 'Le projet de validation est en cours.',
+      source: 'manual:user',
+      scope: 'mission',
+    });
+    expect(missionFact).not.toBeNull();
+
+    personalEnabled = true;
+    const personalFact = core.rememberMemory({
+      subject: 'Préférence',
+      predicate: 'langue',
+      value: 'français',
+      content: 'La langue de réponse préférée est le français.',
+      source: 'manual:user',
+      scope: 'personal',
+    });
+    expect(personalFact).not.toBeNull();
+    expect(core.getSupervisionSnapshot().memory).toMatchObject({ total: 2, personal: 1, mission: 1 });
+
+    personalEnabled = false;
+    const currentFacts = memory.snapshot();
+    const existingPersonal = currentFacts.find((fact) => fact.scope === 'personal')!;
+    const importedPersonal = {
+      ...existingPersonal,
+      id: 'backup-personal-fact-not-consented',
+      subject: 'Préférence importée',
+    };
+    const restored = core.restoreMemoryFacts([...currentFacts, importedPersonal]);
+    expect(restored.some((fact) => fact.id === existingPersonal.id)).toBe(true);
+    expect(restored.some((fact) => fact.id === importedPersonal.id)).toBe(false);
+    expect(core.getSupervisionSnapshot().memory).toMatchObject({ total: 2, personal: 1, mission: 1 });
+  });
+
+  it('connects personal task operations to CORE and exposes their supervision counters', () => {
+    const manager = new OrionTaskManager();
+    const { core } = makeCore({ answer: 'OK', personalTaskManager: manager });
+    expect(core.getLifecycleManager().get('task-manager')?.state).toBe('PRET');
+
+    const created = core.addPersonalTask({
+      title: 'Préparer les tests Termux',
+      priority: 'high',
+      notes: 'Vérifier les raccordements ORION.',
+    });
+    expect(created?.title).toBe('Préparer les tests Termux');
+    expect(core.getPersonalTasks()).toHaveLength(1);
+
+    const updated = core.setPersonalTaskStatus(created!.id, 'in_progress');
+    expect(updated?.status).toBe('in_progress');
+    expect(core.getSupervisionSnapshot().personalTasks).toMatchObject({
+      total: 1,
+      inProgress: 1,
+      pending: 0,
+    });
+
+    expect(core.removePersonalTask(created!.id)).toBe(true);
+    expect(core.getPersonalTasks()).toHaveLength(0);
+    core.clearPersonalTasks();
+  });
+
+  it('exposes a live supervision snapshot for connected components and degraded dependencies', () => {
+    const { core } = makeCore({ answer: 'OK' });
+    const snapshot = core.getSupervisionSnapshot({
+      probe: {
+        bridgeReachable: false,
+        modelReachable: false,
+        externalSearchEnabled: false,
+        personalMemoryEnabled: false,
+      },
+      hasBackup: true,
+      modelGatewayHealth: {
+        qwen: { consecutiveFailures: 2, coolingDown: true, retryAtMillis: Date.now() + 5000 },
+      },
+    });
+
+    expect(snapshot.overall).toBe('DEGRADED');
+    expect(snapshot.domains).toEqual({ total: 10, idle: 10, active: 0, error: 0 });
+    expect(snapshot.groups.total).toBe(12);
+    expect(snapshot.sensors).toEqual({ camera: false, microphone: false });
+    expect(snapshot.queue).toEqual({ active: 0, waiting: 0, maxActive: 1, maxWaiting: 1 });
+    expect(snapshot.connections).toHaveLength(12);
+    expect(snapshot.connections.find((item) => item.id === 'core-to-domains')?.status).toBe('DEGRADE');
+    expect(snapshot.connections.find((item) => item.id === 'domains-to-domains')?.status).toBe('OK');
+    expect(snapshot.lifecycle.some((item) => item.componentId === 'core-supervisor')).toBe(true);
+    expect(snapshot.lifecycle.find((item) => item.componentId === 'task-manager')?.state).toBe('ABSENT');
+    expect(snapshot.alerts.some((alert) => alert.includes('refroidissement'))).toBe(true);
+  });
+
+  it('applies resource suspension reversibly without touching permanent class A groups', () => {
+    let constrained = true;
+    const { core } = makeCore({
+      answer: 'OK',
+      domainContextProvider: () => constrained
+        ? { availableRamMb: 600, availableStorageMb: 300, cpuCores: 4, thermalStatus: 'nominal' }
+        : { availableRamMb: 3000, availableStorageMb: 8000, cpuCores: 8, thermalStatus: 'nominal' },
+    });
+
+    expect(core.activateTransversalGroup(5).ok).toBe(true);
+    expect(core.activateTransversalGroup(8).ok).toBe(true);
+    expect(core.setSensor('camera', true, true).ok).toBe(false);
+    expect(core.activateTransversalGroup(7, true).ok).toBe(true);
+    expect(core.setSensor('camera', true, true).ok).toBe(true);
+    expect(core.setSensor('microphone', true, true).ok).toBe(true);
+    const constrainedState = core.applyResourcePolicy();
+    expect(constrainedState.mode).toBe('DEGRADED_SAFE');
+    expect(core.listTransversalGroups().find((group) => group.id === 1)?.state).toBe('AVAILABLE');
+    expect(core.listTransversalGroups().find((group) => group.id === 5)?.state).toBe('IDLE');
+    expect(core.listTransversalGroups().find((group) => group.id === 8)?.state).toBe('SUSPENDED');
+    expect(core.listTransversalGroups().find((group) => group.id === 7)?.state).toBe('SUSPENDED');
+    expect(core.getSensors()).toEqual({ camera: false, microphone: false });
+    const blockedDomain = core.invokeDomain('energy', {
+      dailyWh: 600,
+      autonomyDays: 2,
+      systemVoltage: 12,
+      peakSunHours: 5,
+    });
+    expect(blockedDomain.ok).toBe(false);
+    expect(blockedDomain.errorCode).toBe('RESOURCE_DEGRADED_SAFE');
+
+    constrained = false;
+    core.applyResourcePolicy();
+    expect(core.listTransversalGroups().find((group) => group.id === 5)?.state).toBe('ACTIVE');
+    expect(core.listTransversalGroups().find((group) => group.id === 8)?.state).toBe('ACTIVE');
+    expect(core.listTransversalGroups().find((group) => group.id === 7)?.state).toBe('SUSPENDED');
+    expect(core.getSensors()).toEqual({ camera: false, microphone: false });
+    expect(core.listTransversalGroups().filter((group) => group.classification === 'A').every((group) => group.state === 'AVAILABLE')).toBe(true);
+  });
+
+  it('shares the one-active/one-waiting queue between conversations and orchestrated missions', async () => {
+    const { core } = makeCore({ answer: 'Réponse conversationnelle' });
+    let finishMission!: (value: { success: boolean; taskResults: Record<string, never>; executionOrder: string[] }) => void;
+    const internals = core as unknown as {
+      masterAgent: {
+        execute: (...args: unknown[]) => Promise<{ success: boolean; taskResults: Record<string, never>; executionOrder: string[] }>;
+      };
+    };
+    internals.masterAgent.execute = vi.fn(() => new Promise<{ success: boolean; taskResults: Record<string, never>; executionOrder: string[] }>((resolve) => {
+      finishMission = resolve;
+    }));
+
+    const mission = core.orchestrateRequest('Mission de test');
+    expect(core.getQueueStatus()).toMatchObject({ active: 1, waiting: 0 });
+
+    const conversation = core.respond('Explique le fonctionnement du système', []);
+    expect(core.getQueueStatus()).toMatchObject({ active: 1, waiting: 1 });
+
+    const rejected = await core.orchestrateRequest('Troisième tâche');
+    expect(rejected.success).toBe(false);
+    expect(rejected.errorCode).toBe('QUEUE_FULL');
+    const rejectedPipeline = await core.executeDomainPipeline([
+      {
+        stepId: 'solar',
+        domainId: 'energy',
+        input: { dailyWh: 600, autonomyDays: 2, systemVoltage: 12, peakSunHours: 5 },
+      },
+    ]);
+    expect(rejectedPipeline.success).toBe(false);
+    expect(rejectedPipeline.errorCode).toBe('QUEUE_FULL');
+
+    finishMission({ success: true, taskResults: {}, executionOrder: [] });
+    expect((await mission).success).toBe(true);
+    expect((await conversation).state).toBe(OrionReplyState.MODEL_ANSWER);
+    expect(core.getQueueStatus()).toMatchObject({ active: 0, waiting: 0 });
+  });
+
+  it('requires an explicit action and a verified local-only gateway for deep domain analysis', async () => {
+    const localModel = {
+      generate: vi.fn(async () => ({
+        answer: 'Analyse locale : les limites et hypothèses sont signalées.',
+        provider: 'qwen-local',
+      })),
+    };
+    const router = new OrionModelGatewayRouter([
+      {
+        id: 'qwen-local',
+        label: 'Qwen local',
+        gateway: localModel,
+        requirements: {
+          minimumAvailableRamBytes: 0,
+          minimumAvailableStorageBytes: 0,
+          minimumCpuCores: 1,
+          requiresNetwork: false,
+          localOnly: true,
+          preferred: true,
+        },
+      },
+    ]);
+    const { core } = makeCore({ answer: 'OK', modelGatewayOverride: router });
+    const input = { text: 'Contrat avec renouvellement automatique et clause de résiliation.' };
+
+    const withoutConsent = await core.invokeDomainWithLocalModel('legal_intelligence', input, false);
+    expect(withoutConsent.ok).toBe(true);
+    expect(withoutConsent.requiresQwen).toBe(true);
+    expect(localModel.generate).not.toHaveBeenCalled();
+
+    const withConsent = await core.invokeDomainWithLocalModel('legal_intelligence', input, true);
+    expect(withConsent.ok).toBe(true);
+    expect(withConsent.requiresQwen).toBe(false);
+    expect(withConsent.summary).toContain('Analyse complémentaire par modèle local');
+    expect(localModel.generate).toHaveBeenCalledTimes(1);
+    expect(core.listSpecializedDomains().find((domain) => domain.id === 'legal_intelligence')?.state).toBe('IDLE');
+    expect(core.getLifecycleManager().get('engine-qwen')?.state).toBe('PRET');
+  });
+
+  it('routes natural-language specialist work back through CORE lifecycle management', async () => {
+    const { core, gateway } = makeCore({ answer: 'unused' });
+    const reply = await core.respond(
+      'Dimensionnement solaire 600 Wh pour 2 jours, 12V et 5h soleil',
+      []
+    );
+
+    expect(reply.text).toContain('Dimensionnement énergétique');
+    expect(gateway.generate).not.toHaveBeenCalled();
+    expect(core.getLifecycleManager().get('domain:energy')?.state).toBe('PRET');
+    expect(core.listTransversalGroups().find((group) => group.id === 9)?.state).toBe('IDLE');
+  });
+
+  it('routes domain-to-domain dependencies sequentially through CORE', async () => {
+    const { core } = makeCore({ answer: 'OK' });
+    const result = await core.executeDomainPipeline([
+      {
+        stepId: 'solar-sizing',
+        domainId: 'energy',
+        input: { dailyWh: 600, autonomyDays: 2, systemVoltage: 12, peakSunHours: 5 },
+      },
+      {
+        stepId: 'continuity-risk',
+        domainId: 'risk_continuity',
+        dependsOn: ['solar-sizing'],
+        mapInput: (completed) => {
+          const batteryWh = Number(completed['solar-sizing'].data?.batteryWh ?? 0);
+          return {
+            name: 'Continuité du système solaire',
+            likelihood: batteryWh > 1000 ? 2 : 3,
+            impact: 4,
+          };
+        },
+      },
+    ]);
+
+    expect(result.success).toBe(true);
+    expect(result.executionOrder).toEqual(['solar-sizing', 'continuity-risk']);
+    expect(result.results['solar-sizing'].ok).toBe(true);
+    expect(result.results['continuity-risk'].ok).toBe(true);
+    expect(core.listTransversalGroups().find((group) => group.id === 9)?.state).toBe('IDLE');
+    expect(core.getLifecycleManager().get('domain:energy')?.state).toBe('PRET');
+    expect(core.getLifecycleManager().get('domain:risk_continuity')?.state).toBe('PRET');
+  });
+
+  it('rejects a domain pipeline whose dependency has not completed', async () => {
+    const { core } = makeCore({ answer: 'OK' });
+    const result = await core.executeDomainPipeline([
+      {
+        stepId: 'first',
+        domainId: 'energy',
+        dependsOn: ['later'],
+        input: { dailyWh: 600, autonomyDays: 2, systemVoltage: 12, peakSunHours: 5 },
+      },
+      {
+        stepId: 'later',
+        domainId: 'risk_continuity',
+        input: { name: 'test', likelihood: 2, impact: 3 },
+      },
+    ]);
+    expect(result.success).toBe(false);
+    expect(result.errorCode).toBe('DEPENDENCY_NOT_COMPLETED');
+    expect(result.executionOrder).toEqual([]);
+  });
+
+  it('surfaces isolated specialist failures in the supervision snapshot', () => {
+    const { core } = makeCore({ answer: 'OK' });
+    const failed = core.invokeDomain('energy', {
+      dailyWh: -100,
+      autonomyDays: 2,
+      systemVoltage: 12,
+      peakSunHours: 5,
+    });
+    expect(failed.ok).toBe(false);
+
+    const snapshot = core.getSupervisionSnapshot({ hasBackup: true });
+    expect(snapshot.domains.error).toBe(1);
+    expect(snapshot.alerts.some((alert) => alert.includes('Gestion énergétique'))).toBe(true);
+    expect(snapshot.overall).toBe('CRITICAL');
+  });
+
+  it('tracks Qwen lifecycle correctly as ready, waiting or unavailable', () => {
+    const { core } = makeCore({ answer: 'OK' });
+    core.verifyConnections({
+      bridgeReachable: true,
+      modelReachable: true,
+      externalSearchEnabled: true,
+      personalMemoryEnabled: true,
+      hasDomains: true,
+      hasGroups: true,
+      hasMemorySpaces: true,
+      hasBackupSupport: true,
+    });
+    expect(core.getLifecycleManager().get('engine-qwen')?.state).toBe('PRET');
+
+    core.verifyConnections({
+      bridgeReachable: false,
+      modelReachable: false,
+      externalSearchEnabled: true,
+      personalMemoryEnabled: true,
+      hasDomains: true,
+      hasGroups: true,
+      hasMemorySpaces: true,
+      hasBackupSupport: true,
+    });
+    expect(core.getLifecycleManager().get('engine-qwen')?.state).toBe('INDISPONIBLE');
+  });
+
   it('returns EMPTY_INPUT for blank messages', async () => {
     const { core, gateway } = makeCore({ answer: 'ignored' });
     const reply = await core.respond('   ', []);
@@ -109,7 +458,7 @@ describe('OrionCore', () => {
     expect(captured!.conversation.every((t) => t.content.length <= 1600)).toBe(true);
   });
 
-  it('skips online search for short greetings and deduplicates persisted online hits', async () => {
+  it('skips short-greeting search and never persists retrieved hits without opt-in', async () => {
     const greet = makeCore({
       answer: null,
       onlineKnowledge: [
@@ -146,6 +495,23 @@ describe('OrionCore', () => {
     const reply = await search.core.respond('Explique la constellation Orion', []);
     expect(reply.state).toBe(OrionReplyState.MODEL_ANSWER);
     expect(reply.references.length).toBe(2);
+    expect(search.saveKnowledge).not.toHaveBeenCalled();
+  });
+
+  it('persists deduplicated online knowledge only after explicit opt-in', async () => {
+    const search = makeCore({
+      answer: 'Réponse synthétisée',
+      allowRetrievedKnowledgePersistence: () => true,
+      localKnowledge: [
+        { title: 'Local', content: 'Déjà présent', source: 'https://example.com/local' },
+      ],
+      onlineKnowledge: [
+        { title: 'Fresh web hit', content: 'Nouvelle information', source: 'https://example.com/fresh' },
+      ],
+    });
+
+    const reply = await search.core.respond('Explique une notion scientifique', []);
+    expect(reply.state).toBe(OrionReplyState.MODEL_ANSWER);
     expect(search.saveKnowledge).toHaveBeenCalledTimes(1);
     expect(search.saveKnowledge).toHaveBeenCalledWith(
       expect.objectContaining({ title: 'Fresh web hit' })

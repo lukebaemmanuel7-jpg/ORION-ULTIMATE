@@ -70,6 +70,30 @@ describe('OrionMasterAgent', () => {
     expect(result.executionOrder).toEqual(['t1', 't2', 't3']);
   });
 
+  it('enforces one active specialist task even when a higher parallelism is requested', async () => {
+    let active = 0;
+    let maximumActive = 0;
+    const worker = async () => {
+      active++;
+      maximumActive = Math.max(maximumActive, active);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      active--;
+      return { success: true, content: 'done' };
+    };
+    const agent = new OrionMasterAgent({ worker }, { maxParallelism: 8 });
+    const result = await agent.execute('Sequential policy', {
+      tasks: [
+        { id: 't1', agentId: 'worker', instruction: 'first' },
+        { id: 't2', agentId: 'worker', instruction: 'second' },
+        { id: 't3', agentId: 'worker', instruction: 'third' },
+      ],
+    });
+
+    expect(result.success).toBe(true);
+    expect(maximumActive).toBe(1);
+    expect(result.executionOrder).toEqual(['t1', 't2', 't3']);
+  });
+
   it('rejects cyclic dependency graphs without executing any task', async () => {
     const spy = vi.fn(async () => ({ success: true, content: 'ok' }));
     const agent = new OrionMasterAgent({ worker: spy });

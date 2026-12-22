@@ -942,8 +942,14 @@ export class OrionSpecializedDomainEngine {
   /**
    * Lightweight natural-language routing for deterministic specialized domain queries inside CORE.
    */
-  tryHandleNaturalPrompt(message: string, ctx: OrionDomainContext = {}): OrionDomainResult | null {
+  tryHandleNaturalPrompt(
+    message: string,
+    ctx: OrionDomainContext = {},
+    invoker?: (id: OrionSpecializedDomainId, input: Record<string, unknown>, context: OrionDomainContext) => OrionDomainResult
+  ): OrionDomainResult | null {
     const lower = message.toLowerCase();
+    const invoke: (id: OrionSpecializedDomainId, input: Record<string, unknown>, context: OrionDomainContext) => OrionDomainResult =
+      invoker ?? ((id: OrionSpecializedDomainId, input: Record<string, unknown>, context: OrionDomainContext) => this.invoke(id, input, context));
 
     // Solar / energy sizing: e.g. "dimensionnement solaire 600 Wh 2 jours 12V"
     if (/solaire|panneau|batterie|autonomie/.test(lower) && /\d+\s*wh/i.test(message)) {
@@ -952,7 +958,7 @@ export class OrionSpecializedDomainEngine {
       const voltMatch = message.match(/(\d+(?:[.,]\d+)?)\s*v\b/i);
       const sunMatch = message.match(/(\d+(?:[.,]\d+)?)\s*h(?:eures?)?\s*(?:de\s*)?soleil/i);
       if (whMatch) {
-        return this.invoke(
+        return invoke(
           'energy',
           {
             dailyWh: Number(whMatch[1].replace(',', '.')),
@@ -967,7 +973,7 @@ export class OrionSpecializedDomainEngine {
 
     // Hardware diagnostic prompt
     if (/(diagnostic|etat|état)\s+(mat[eé]riel|android|infinix|termux|appareil)/i.test(lower)) {
-      return this.invoke('equipment_hardware', {}, ctx);
+      return invoke('equipment_hardware', {}, ctx);
     }
 
     // Break-even prompt: "seuil rentabilité fixes 1000 prix 25 coût 10"
@@ -976,7 +982,7 @@ export class OrionSpecializedDomainEngine {
       const priceMatch = message.match(/prix\s*:?\s*(\d+(?:[.,]\d+)?)/i);
       const costMatch = message.match(/co[uû]t(?:\s+variable)?\s*:?\s*(\d+(?:[.,]\d+)?)/i);
       if (fixedMatch && priceMatch && costMatch) {
-        return this.invoke(
+        return invoke(
           'business_entrepreneurship',
           {
             fixedCosts: Number(fixedMatch[1].replace(',', '.')),
@@ -991,14 +997,14 @@ export class OrionSpecializedDomainEngine {
     // JSON validation prompt
     const jsonMatch = message.match(/(?:valide|v[eé]rifie)\s+(?:ce\s+)?json\s*:?\s*(\{[\s\S]*\}|\[[\s\S]*\])/i);
     if (jsonMatch) {
-      return this.invoke('software_dev', { mode: 'json', json: jsonMatch[1] }, ctx);
+      return invoke('software_dev', { mode: 'json', json: jsonMatch[1] }, ctx);
     }
 
     // Sleep tracking prompt: "sommeil 6, 7, 6.5, 8 heures"
     if (/sommeil/i.test(lower) && /\d/.test(lower)) {
       const nums = message.match(/\d+(?:[.,]\d+)?/g)?.map((s) => Number(s.replace(',', '.'))) ?? [];
       if (nums.length >= 2 && nums.every((n) => n >= 0 && n <= 24)) {
-        return this.invoke('sport_performance', { sleepHours: nums }, ctx);
+        return invoke('sport_performance', { sleepHours: nums }, ctx);
       }
     }
 
@@ -1007,7 +1013,7 @@ export class OrionSpecializedDomainEngine {
       const areaMatch = message.match(/(\d+(?:[.,]\d+)?)\s*m(?:2|²)/i);
       const cropMatch = lower.match(/\b(tomate|ma[iï]s|riz|manioc|haricot|oignon)\b/);
       if (areaMatch) {
-        return this.invoke(
+        return invoke(
           'agriculture_food',
           {
             crop: cropMatch ? cropMatch[1] : 'tomate',
@@ -1023,7 +1029,7 @@ export class OrionSpecializedDomainEngine {
       const pMatch = message.match(/probabilit[eé]\s*:?\s*(\d+)/i);
       const iMatch = message.match(/impact\s*:?\s*(\d+)/i);
       if (pMatch && iMatch) {
-        return this.invoke(
+        return invoke(
           'risk_continuity',
           {
             name: message.slice(0, 80),
@@ -1037,13 +1043,13 @@ export class OrionSpecializedDomainEngine {
 
     // Collective knowledge audit prompt
     if (/(audit|v[eé]rifie|doublons?)\s+(?:des\s+|de\s+la\s+|les\s+)?connaissances?/i.test(lower)) {
-      return this.invoke('collective_knowledge', {}, ctx);
+      return invoke('collective_knowledge', {}, ctx);
     }
 
     // Legal clause check prompt: "analyse clause : ..."
     const legalMatch = message.match(/(?:analyse|v[eé]rifie)\s+(?:cette\s+|la\s+)?clause\s*:?\s*(.+)/i);
     if (legalMatch && legalMatch[1].trim().length >= 8) {
-      return this.invoke('legal_intelligence', { text: legalMatch[1].trim() }, ctx);
+      return invoke('legal_intelligence', { text: legalMatch[1].trim() }, ctx);
     }
 
     return null;

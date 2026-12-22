@@ -12,6 +12,7 @@ import {
   OrionCoreAuditEntry,
   OrionModelCandidate,
   OrionPillarStatus,
+  OrionSupervisionSnapshot,
 } from '../core/OrionCore';
 import {
   OrionDomainResult,
@@ -36,9 +37,17 @@ interface ArchitectureOverviewProp {
   families: OrionFunctionalFamily[];
   groupings: OrionFunctionalGrouping[];
   roles: OrionInternalRole[];
+  lifecycleStates?: readonly string[];
   subCapabilities14: OrionSubCapability[];
+  fiftyCapabilitiesSections?: readonly { code: string; label: string; range: string; count: number }[];
   externalResourceSlots: OrionExternalResourceSlot[];
   missingMainDomains: { expectedCount: number; recoveredCount: number; note: string };
+  mainDomainSlots32?: Array<{ id: string; ordinal: number; officialName: string | null; status: string }>;
+  capabilities50?: readonly string[];
+  comparativeSubCapabilities14?: readonly { id: number; label: string; orionNative: boolean; reportedState: string }[];
+  scenarios?: readonly string[];
+  exceptionalCases?: readonly string[];
+  protectionPillars?: readonly string[];
   lifecycle: OrionLifecycleRecord[];
 }
 
@@ -58,7 +67,9 @@ interface IntelligenceViewProps {
   architectureOverview?: ArchitectureOverviewProp;
   connections?: OrionConnectionRecord[];
   resourceEvaluation?: ResourceEvaluation | null;
+  supervision?: OrionSupervisionSnapshot | null;
   onInvokeDomain?: (id: OrionSpecializedDomainId, input: Record<string, unknown>) => OrionDomainResult;
+  onInvokeDomainWithModel?: (id: OrionSpecializedDomainId, input: Record<string, unknown>) => Promise<OrionDomainResult>;
   onToggleGroup?: (id: number, active: boolean, explicitConsent: boolean) => void;
   onToggleSensor?: (sensor: 'camera' | 'microphone', enabled: boolean) => void;
   candidates: OrionModelCandidate[];
@@ -115,7 +126,9 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
   architectureOverview,
   connections = [],
   resourceEvaluation = null,
+  supervision = null,
   onInvokeDomain,
+  onInvokeDomainWithModel,
   onToggleGroup,
   onToggleSensor,
   candidates,
@@ -128,6 +141,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
   const [domainInputText, setDomainInputText] = useState<string>(DEFAULT_DOMAIN_INPUTS.energy);
   const [domainOutput, setDomainOutput] = useState<OrionDomainResult | null>(null);
   const [domainInputError, setDomainInputError] = useState<string | null>(null);
+  const [domainAnalysisRunning, setDomainAnalysisRunning] = useState(false);
 
   const handleSelectDomain = (id: OrionSpecializedDomainId) => {
     setSelectedDomain(id);
@@ -149,6 +163,25 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
       setDomainOutput(res);
     } catch (err) {
       setDomainInputError(err instanceof Error ? `JSON invalide : ${err.message}` : 'Paramètres invalides.');
+    }
+  };
+
+  const handleRunDomainWithModel = async () => {
+    if (!onInvokeDomainWithModel || domainAnalysisRunning) return;
+    setDomainInputError(null);
+    try {
+      const parsed: unknown = JSON.parse(domainInputText);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        setDomainInputError('Les paramètres doivent être un objet JSON valide.');
+        return;
+      }
+      setDomainAnalysisRunning(true);
+      const res = await onInvokeDomainWithModel(selectedDomain, parsed as Record<string, unknown>);
+      setDomainOutput(res);
+    } catch (err) {
+      setDomainInputError(err instanceof Error ? `Analyse locale impossible : ${err.message}` : 'Analyse locale impossible.');
+    } finally {
+      setDomainAnalysisRunning(false);
     }
   };
 
@@ -175,6 +208,86 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
           Vérifier
         </button>
       </div>
+
+      {supervision && (
+        <section
+          className="rounded-2xl border p-5 space-y-4"
+          style={{
+            backgroundColor: 'var(--orion-panel)',
+            borderColor: 'var(--orion-border)',
+          }}
+          aria-live="polite"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-display text-base font-semibold">Supervision CORE</h3>
+              <p className="mt-1 text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+                État calculé à partir des composants, connexions, ressources et contrôles disponibles.
+              </p>
+            </div>
+            <span
+              className="rounded-full border px-3 py-1 text-xs font-semibold"
+              style={{
+                borderColor:
+                  supervision.overall === 'HEALTHY'
+                    ? 'var(--orion-success)'
+                    : supervision.overall === 'CRITICAL'
+                      ? 'var(--orion-danger)'
+                      : 'var(--orion-warning)',
+                color:
+                  supervision.overall === 'HEALTHY'
+                    ? 'var(--orion-success)'
+                    : supervision.overall === 'CRITICAL'
+                      ? 'var(--orion-danger)'
+                      : 'var(--orion-warning)',
+              }}
+            >
+              {supervision.overall === 'HEALTHY'
+                ? 'NOMINAL'
+                : supervision.overall === 'CRITICAL'
+                  ? 'CRITIQUE'
+                  : 'DÉGRADÉ'}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+            {[
+              { label: 'Connexions OK', value: `${supervision.connections.filter((item) => item.status === 'OK').length}/${supervision.connections.length}` },
+              { label: 'Domaines au repos', value: `${supervision.domains.idle}/${supervision.domains.total}` },
+              { label: 'Groupes actifs', value: `${supervision.groups.active}/${supervision.groups.total}` },
+              { label: 'Composants suivis', value: String(supervision.lifecycle.length) },
+              { label: 'Événements d’audit', value: String(supervision.audit.entries) },
+              { label: 'Tâches personnelles', value: `${supervision.personalTasks.pending} en attente · ${supervision.personalTasks.inProgress} active(s)` },
+              { label: 'Faits mémoire', value: `${supervision.memory.total} · ${supervision.memory.conflicts} conflit(s)` },
+            ].map((item) => (
+              <div key={item.label} className="rounded-xl border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+                <div className="text-xs" style={{ color: 'var(--orion-text-muted)' }}>{item.label}</div>
+                <div className="mt-1 font-mono-data text-lg font-semibold">{item.value}</div>
+              </div>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+            <span>File : {supervision.queue.active}/1 active · {supervision.queue.waiting}/1 en attente</span>
+            <span>Caméra : {supervision.sensors.camera ? 'active' : 'OFF'}</span>
+            <span>Micro : {supervision.sensors.microphone ? 'actif' : 'OFF'}</span>
+            <span>Contrôle : {supervision.resources.mode}</span>
+          </div>
+          {supervision.alerts.length > 0 && (
+            <div className="space-y-1 rounded-xl border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+              <div className="text-xs font-semibold" style={{ color: 'var(--orion-warning)' }}>
+                Points à surveiller ({supervision.alerts.length})
+              </div>
+              <ul className="space-y-1 text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+                {supervision.alerts.slice(0, 8).map((alert, index) => (
+                  <li key={index}>• {alert}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <p className="text-[11px]" style={{ color: 'var(--orion-text-muted)' }}>
+            Dernière consolidation : {new Date(supervision.generatedAtMillis).toLocaleTimeString()}
+          </p>
+        </section>
+      )}
 
       {/* Engine Status Cards */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -563,6 +676,21 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                   <Play className="h-3.5 w-3.5" />
                   Exécuter via CORE
                 </button>
+                {specializedDomains.find((domain) => domain.id === selectedDomain)?.requiresQwenForDeepAnalysis && onInvokeDomainWithModel && (
+                  <button
+                    type="button"
+                    onClick={() => void handleRunDomainWithModel()}
+                    disabled={domainAnalysisRunning}
+                    className="flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap disabled:opacity-50"
+                    style={{
+                      borderColor: 'var(--orion-accent)',
+                      color: 'var(--orion-accent)',
+                    }}
+                    title="Le clic autorise l’envoi des seules données de ce domaine au modèle configuré exclusivement local." aria-label="Autoriser l’analyse approfondie avec le modèle local"
+                  >
+                    {domainAnalysisRunning ? 'Analyse locale…' : 'Autoriser analyse Qwen locale'}
+                  </button>
+                )}
               </div>
               <textarea
                 value={domainInputText}
@@ -676,7 +804,11 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                       key={sensor}
                       type="button"
                       onClick={() => onToggleSensor?.(sensor, !active)}
-                      className="rounded-lg border px-2.5 py-1 font-mono-data text-xs font-semibold"
+                      disabled={!active && transversalGroups.find((group) => group.id === 7)?.state !== 'ACTIVE'}
+                      title={!active && transversalGroups.find((group) => group.id === 7)?.state !== 'ACTIVE'
+                        ? 'Activez d’abord le groupe de perception 7 avec consentement explicite.'
+                        : 'L’activation du capteur exige votre action explicite.'}
+                      className="rounded-lg border px-2.5 py-1 font-mono-data text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40"
                       style={{
                         borderColor: active ? 'var(--orion-warning)' : 'var(--orion-border)',
                         color: active ? 'var(--orion-warning)' : 'var(--orion-text-muted)',
@@ -743,7 +875,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                             color: isActive ? 'var(--orion-warning)' : 'var(--orion-accent)',
                           }}
                         >
-                          {isActive ? 'Suspendre' : 'Activer'}
+                          {isActive ? 'Suspendre' : group.sensitiveSensor ? 'Activer avec consentement' : 'Activer'}
                         </button>
                       )}
                     </div>
@@ -934,7 +1066,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
             className="font-display text-base font-semibold"
             style={{ color: 'var(--orion-accent)' }}
           >
-            Registre vérifiable des connexions ({connections.filter((c) => c.status === 'OK').length}/{connections.length} OK)
+            Registre des connexions ({connections.filter((c) => c.status === 'OK').length}/{connections.length} disponibles · {connections.filter((c) => c.validationStatus !== 'PASSED').length} validations en attente)
           </h3>
           <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {connections.map((conn) => (
@@ -951,7 +1083,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                   <span
                     style={{
                       color:
-                        conn.status === 'OK'
+                        conn.status === 'OK' && conn.validationStatus === 'PASSED'
                           ? 'var(--orion-success)'
                           : 'var(--orion-warning)',
                     }}
@@ -962,6 +1094,22 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                 <p className="mt-1" style={{ color: 'var(--orion-text-muted)' }}>
                   {conn.detail}
                 </p>
+                <details className="mt-2 border-t pt-2" style={{ borderColor: 'var(--orion-border)' }}>
+                  <summary className="cursor-pointer font-semibold">Contrat technique · {conn.testId}</summary>
+                  <div className="mt-2 space-y-1.5 leading-relaxed" style={{ color: 'var(--orion-text-muted)' }}>
+                    <p><strong>Propriétaire :</strong> {conn.owner}</p>
+                    <p><strong>Interface :</strong> {conn.interface}</p>
+                    <p><strong>Protocole :</strong> {conn.protocol}</p>
+                    <p><strong>Schéma :</strong> <span className="font-mono-data">{conn.dataSchema}</span></p>
+                    <p><strong>Permissions :</strong> {conn.permissions.join(', ') || 'Aucune permission supplémentaire'}</p>
+                    <p><strong>Dépendances :</strong> {conn.dependencies.join(', ') || 'Aucune'}</p>
+                    <p><strong>Délai :</strong> {conn.timeoutMs === null ? 'Non applicable' : `${conn.timeoutMs} ms`}</p>
+                    <p><strong>Gestion des erreurs :</strong> {conn.errorPolicy}</p>
+                    <p><strong>Repli :</strong> {conn.fallback}</p>
+                    <p><strong>Validation du test :</strong> <span className="font-mono-data">{conn.validationStatus}</span> · {conn.testId}</p>
+                    <p><strong>Dernière vérification de disponibilité :</strong> {new Date(conn.lastCheckedAtMillis).toLocaleTimeString()}</p>
+                  </div>
+                </details>
               </div>
             ))}
           </div>
@@ -1007,6 +1155,175 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
               32 domaines principaux : {architectureOverview.missingMainDomains.recoveredCount}/{architectureOverview.missingMainDomains.expectedCount} récupérés — {architectureOverview.missingMainDomains.note}
             </p>
           </div>
+
+          <details className="rounded-xl border p-4" style={{ borderColor: 'var(--orion-border)' }}>
+            <summary className="cursor-pointer text-sm font-semibold">
+              11 regroupements, 11 rôles et 14 états du cycle de vie
+            </summary>
+            <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <h5 className="text-xs font-semibold" style={{ color: 'var(--orion-accent)' }}>Regroupements fonctionnels</h5>
+                <div className="mt-2 space-y-2">
+                  {architectureOverview.groupings.map((item) => (
+                    <div key={item.id} className="rounded-lg border p-2.5 text-xs" style={{ borderColor: 'var(--orion-border)' }}>
+                      <div className="font-semibold">{item.id}. {item.name}</div>
+                      <div className="mt-1" style={{ color: 'var(--orion-text-muted)' }}>{item.primaryOwner} · {item.status}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <h5 className="text-xs font-semibold" style={{ color: 'var(--orion-accent)' }}>Rôles internes</h5>
+                <div className="mt-2 space-y-2">
+                  {architectureOverview.roles.map((item) => (
+                    <div key={item.id} className="rounded-lg border p-2.5 text-xs" style={{ borderColor: 'var(--orion-border)' }}>
+                      <div className="font-semibold">{item.label} · <span className="font-mono-data">{item.id}</span></div>
+                      <div className="mt-1" style={{ color: 'var(--orion-text-muted)' }}>{item.authority}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <h5 className="text-xs font-semibold" style={{ color: 'var(--orion-accent)' }}>États officiels</h5>
+                <ol className="mt-2 grid grid-cols-2 gap-1 text-xs">
+                  {(architectureOverview.lifecycleStates ?? []).map((state, index) => (
+                    <li key={state} className="rounded-md border p-2 font-mono-data" style={{ borderColor: 'var(--orion-border)' }}>
+                      {String(index + 1).padStart(2, '0')} · {state}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+              <div>
+                <h5 className="text-xs font-semibold" style={{ color: 'var(--orion-accent)' }}>Composants suivis</h5>
+                <div className="mt-2 max-h-80 space-y-1.5 overflow-y-auto">
+                  {architectureOverview.lifecycle.map((item) => (
+                    <div key={item.componentId} className="flex items-start justify-between gap-2 rounded-md border p-2 text-xs" style={{ borderColor: 'var(--orion-border)' }}>
+                      <span>{item.label}</span>
+                      <span className="shrink-0 font-mono-data" style={{ color: item.state === 'EN_ERREUR' ? 'var(--orion-danger)' : 'var(--orion-text-muted)' }}>{item.state}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </details>
+
+          {architectureOverview.mainDomainSlots32 && (
+            <details className="rounded-xl border p-4" style={{ borderColor: 'var(--orion-border)' }}>
+              <summary className="cursor-pointer text-sm font-semibold">
+                Registre des 32 domaines principaux — définitions officielles à confirmer
+              </summary>
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {architectureOverview.mainDomainSlots32.map((slot) => (
+                  <div key={slot.id} className="rounded-lg border p-2.5 text-xs" style={{ borderColor: 'var(--orion-border)' }}>
+                    <div className="font-mono-data font-semibold">
+                      {String(slot.ordinal).padStart(2, '0')} · {slot.officialName ?? 'Domaine à identifier'}
+                    </div>
+                    <div className="mt-1" style={{ color: 'var(--orion-warning)' }}>
+                      {slot.status} — aucune mission fictive attribuée
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
+
+          {architectureOverview.fiftyCapabilitiesSections && (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
+              {architectureOverview.fiftyCapabilitiesSections.map((section) => (
+                <div key={section.code} className="rounded-lg border p-2.5 text-xs" style={{ borderColor: 'var(--orion-border)' }}>
+                  <div className="font-semibold">{section.code}. {section.label}</div>
+                  <div className="mt-1 font-mono-data" style={{ color: 'var(--orion-text-muted)' }}>{section.range} · {section.count}</div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {architectureOverview.capabilities50 && (
+            <details className="rounded-xl border p-4" style={{ borderColor: 'var(--orion-border)' }}>
+              <summary className="cursor-pointer text-sm font-semibold">
+                Référentiel des 50 capacités ({architectureOverview.capabilities50.length})
+              </summary>
+              <ol className="mt-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+                {architectureOverview.capabilities50.map((capability, index) => (
+                  <li key={capability} className="rounded-lg border p-2.5" style={{ borderColor: 'var(--orion-border)' }}>
+                    <span className="mr-2 font-mono-data opacity-60">{index + 1}.</span>{capability}
+                  </li>
+                ))}
+              </ol>
+            </details>
+          )}
+
+          <details className="rounded-xl border p-4" style={{ borderColor: 'var(--orion-border)' }}>
+            <summary className="cursor-pointer text-sm font-semibold">
+              Suivi des 14 sous-capacités techniques
+            </summary>
+            <p className="mt-2 text-[11px]" style={{ color: 'var(--orion-text-muted)' }}>
+              États hérités du registre de travail ; ils ne remplacent pas la validation des comportements par tests.
+            </p>
+            <div className="mt-3 space-y-2">
+              {architectureOverview.subCapabilities14.map((item) => (
+                <div key={item.id} className="rounded-lg border p-2.5 text-xs" style={{ borderColor: 'var(--orion-border)' }}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold">{item.id}. {item.label}</span>
+                    <span className="font-mono-data" style={{ color: item.status === 'CONSTRUIT_ET_TESTE' ? 'var(--orion-success)' : 'var(--orion-warning)' }}>{item.status}</span>
+                  </div>
+                  <div className="mt-1" style={{ color: 'var(--orion-text-muted)' }}>{item.owner} · {item.providedBy}</div>
+                </div>
+              ))}
+            </div>
+          </details>
+
+          {architectureOverview.comparativeSubCapabilities14 && (
+            <details className="rounded-xl border p-4" style={{ borderColor: 'var(--orion-border)' }}>
+              <summary className="cursor-pointer text-sm font-semibold">
+                Matrice comparative des 14 sous-capacités
+              </summary>
+              <div className="mt-3 space-y-2">
+                {architectureOverview.comparativeSubCapabilities14.map((item) => (
+                  <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5 text-xs" style={{ borderColor: 'var(--orion-border)' }}>
+                    <span>{item.id}. {item.label}</span>
+                    <span className="font-mono-data" style={{ color: item.orionNative ? 'var(--orion-success)' : 'var(--orion-warning)' }}>
+                      {item.reportedState}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
+
+          {(architectureOverview.scenarios || architectureOverview.exceptionalCases || architectureOverview.protectionPillars) && (
+            <details className="rounded-xl border p-4" style={{ borderColor: 'var(--orion-border)' }}>
+              <summary className="cursor-pointer text-sm font-semibold">
+                Scénarios, cas exceptionnels et piliers de protection
+              </summary>
+              <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                {architectureOverview.scenarios && (
+                  <div>
+                    <h5 className="text-xs font-semibold" style={{ color: 'var(--orion-accent)' }}>10 scénarios</h5>
+                    <ol className="mt-2 space-y-1 text-xs">
+                      {architectureOverview.scenarios.map((item, index) => <li key={item}>{index + 1}. {item}</li>)}
+                    </ol>
+                  </div>
+                )}
+                {architectureOverview.exceptionalCases && (
+                  <div>
+                    <h5 className="text-xs font-semibold" style={{ color: 'var(--orion-accent)' }}>12 cas exceptionnels</h5>
+                    <ol className="mt-2 space-y-1 text-xs">
+                      {architectureOverview.exceptionalCases.map((item, index) => <li key={item}>{index + 1}. {item}</li>)}
+                    </ol>
+                  </div>
+                )}
+                {architectureOverview.protectionPillars && (
+                  <div>
+                    <h5 className="text-xs font-semibold" style={{ color: 'var(--orion-accent)' }}>6 piliers</h5>
+                    <ol className="mt-2 space-y-1 text-xs">
+                      {architectureOverview.protectionPillars.map((item, index) => <li key={item}>{index + 1}. {item}</li>)}
+                    </ol>
+                  </div>
+                )}
+              </div>
+            </details>
+          )}
 
           <div>
             <h4 className="font-display text-sm font-semibold" style={{ color: 'var(--orion-accent)' }}>

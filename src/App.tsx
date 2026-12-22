@@ -250,6 +250,8 @@ export const App: React.FC = () => {
       saveKnowledge: persistKnowledgeItem,
       searchProvider: consentGatedSearchProvider,
       masterAgent,
+      personalTaskManager: taskManagerRef.current!,
+      intelligentMemory: memoryStoreRef.current!,
       externalSearchEnabled: () => prefsRef.current.externalSearchEnabled,
       domainContextProvider: () => ({
         hasBackup: hasExportedBackupRef.current,
@@ -269,6 +271,20 @@ export const App: React.FC = () => {
         knowledgeItems: knowledgeRef.current,
         personalMemoryEnabled: prefsRef.current.personalMemoryEnabled,
         externalSearchEnabled: prefsRef.current.externalSearchEnabled,
+        permissionGranted: (permission) => {
+          switch (permission) {
+            case 'READ_FILES':
+            case 'READ_MEMORY':
+              return true;
+            case 'NETWORK':
+              return prefsRef.current.externalSearchEnabled && (typeof navigator !== 'undefined' ? navigator.onLine : false);
+            case 'WRITE_MEMORY':
+            case 'WRITE_FILES':
+              return true;
+            default:
+              return false;
+          }
+        },
       }),
     });
 
@@ -371,7 +387,7 @@ export const App: React.FC = () => {
         );
         return null;
       }
-      const result = memoryStoreRef.current!.remember({
+      const result = engine.core.rememberMemory({
         subject,
         predicate,
         value,
@@ -381,7 +397,11 @@ export const App: React.FC = () => {
         confidence: 0.95,
         tags: scope === 'mission' ? ['mission', 'explicite'] : ['utilisateur', 'explicite'],
       });
-      const snapshot = memoryStoreRef.current!.snapshot();
+      if (!result) {
+        notify('CORE a refusé l’écriture mémoire : gestionnaire indisponible ou autorisation absente.');
+        return null;
+      }
+      const snapshot = engine.core.getMemoryFacts();
       saveMemoryFacts(snapshot);
       setMemories(snapshot);
 
@@ -398,7 +418,7 @@ export const App: React.FC = () => {
       }
       return result;
     },
-    [notify]
+    [engine.core, notify]
   );
 
   const processMessage = useCallback(
@@ -517,10 +537,10 @@ export const App: React.FC = () => {
       try {
         const encrypted = await exportEncryptedDataArchive(
           {
-            memories: memoryStoreRef.current!.snapshot(),
+            memories: engine.core.getMemoryFacts(),
             knowledge: knowledgeRef.current,
             history: historyRef.current,
-            tasks: taskManagerRef.current!.snapshot(),
+            tasks: engine.core.getPersonalTasks(),
             experiential: engine.core.getMemorySpacesManager().snapshotExperiential(),
             privateVault: engine.core.getMemorySpacesManager().snapshotVaultForEncryptedBackup(),
             preferences,
@@ -544,7 +564,7 @@ export const App: React.FC = () => {
         notify(err instanceof Error ? err.message : 'Échec de la sauvegarde.');
       }
     },
-    [notify, preferences]
+    [engine.core, notify, preferences]
   );
 
   const handleImportBackup = useCallback(
@@ -555,10 +575,10 @@ export const App: React.FC = () => {
           bytes,
           passphrase,
           {
-            memories: memoryStoreRef.current!.snapshot(),
+            memories: engine.core.getMemoryFacts(),
             knowledge: knowledgeRef.current,
             history: historyRef.current,
-            tasks: taskManagerRef.current!.snapshot(),
+            tasks: engine.core.getPersonalTasks(),
             experiential: engine.core.getMemorySpacesManager().snapshotExperiential(),
             privateVault: engine.core.getMemorySpacesManager().snapshotVaultForEncryptedBackup(),
             preferences,
@@ -566,8 +586,8 @@ export const App: React.FC = () => {
           policy
         );
 
-        memoryStoreRef.current!.restore(result.payload.memories);
-        const nextMemories = memoryStoreRef.current!.snapshot();
+        engine.core.restoreMemoryFacts(result.payload.memories);
+        const nextMemories = engine.core.getMemoryFacts();
         saveMemoryFacts(nextMemories);
         setMemories(nextMemories);
 
@@ -580,8 +600,7 @@ export const App: React.FC = () => {
         setHistory(result.payload.history);
 
         if (result.payload.tasks) {
-          taskManagerRef.current!.restore(result.payload.tasks);
-          const nextTasks = taskManagerRef.current!.snapshot();
+          const nextTasks = engine.core.restorePersonalTasks(result.payload.tasks);
           savePersonalTasks(nextTasks);
           setTasks(nextTasks);
         }
@@ -620,11 +639,11 @@ export const App: React.FC = () => {
         notify(err instanceof Error ? err.message : 'Échec de la restauration.');
       }
     },
-    [notify, preferences, updatePreferences]
+    [engine.core, notify, preferences, updatePreferences]
   );
 
-  const conflicts = useMemo(() => memoryStoreRef.current!.conflicts(), [memories]);
-  const taskStats = useMemo(() => taskManagerRef.current!.stats(), [tasks]);
+  const conflicts = useMemo(() => engine.core.getMemoryConflicts(), [memories, engine.core]);
+  const taskStats = useMemo(() => engine.core.getPersonalTaskStats(), [tasks, engine.core]);
   const capabilities = useMemo(
     () => getRegisteredCapabilities(voice.recognitionSupported, preferences.externalSearchEnabled),
     [voice.recognitionSupported, preferences.externalSearchEnabled, isOnline]
@@ -668,6 +687,46 @@ export const App: React.FC = () => {
       notify("La synthèse vocale n'est pas disponible sur ce navigateur.");
     }
   }, [notify, voice]);
+
+  const supervision = engine.core.getSupervisionSnapshot({
+    probe: {
+      bridgeReachable: runtimeSnapshot.bridgeReachable,
+      modelReachable: runtimeSnapshot.modelReachable,
+      externalSearchEnabled: preferences.externalSearchEnabled,
+      personalMemoryEnabled: preferences.personalMemoryEnabled,
+      hasBackupSupport: true,
+    },
+    hasBackup: hasExportedBackup,
+    availableDiskMb: bridgeStatus?.storage.freeMb ??
+      (runtimeProfile?.availableStorageBytes != null
+        ? Math.round(runtimeProfile.availableStorageBytes / (1024 * 1024))
+        : null),
+    resourceOverrides: {
+      ...(bridgeStatus?.memory.availableMb != null
+        ? { availableRamMb: bridgeStatus.memory.availableMb }
+        : runtimeProfile?.availableRamBytes != null
+          ? { availableRamMb: Math.round(runtimeProfile.availableRamBytes / (1024 * 1024)) }
+          : {}),
+      ...(bridgeStatus?.memory.totalMb != null
+        ? { totalRamMb: bridgeStatus.memory.totalMb }
+        : runtimeProfile?.totalRamBytes != null
+          ? { totalRamMb: Math.round(runtimeProfile.totalRamBytes / (1024 * 1024)) }
+          : {}),
+      ...(bridgeStatus?.storage.freeMb != null
+        ? { availableStorageMb: bridgeStatus.storage.freeMb }
+        : runtimeProfile?.availableStorageBytes != null
+          ? { availableStorageMb: Math.round(runtimeProfile.availableStorageBytes / (1024 * 1024)) }
+          : {}),
+      ...(bridgeStatus?.cpuCores != null
+        ? { cpuCores: bridgeStatus.cpuCores }
+        : runtimeProfile?.cpuCores != null
+          ? { cpuCores: runtimeProfile.cpuCores }
+          : {}),
+      batteryPercent: runtimeProfile?.batteryPercent ?? null,
+      networkAvailable: isOnline,
+    },
+    modelGatewayHealth: engine.router.healthSnapshot(),
+  });
 
   return (
     <div
@@ -847,15 +906,7 @@ export const App: React.FC = () => {
               runtimeSnapshot={runtimeSnapshot}
               runtimeProfile={runtimeProfile}
               bridgeStatus={bridgeStatus}
-              pillars={engine.core.getSixPillarsStatus({
-                hasBackup: hasExportedBackup,
-                personalMemoryEnabled: preferences.personalMemoryEnabled,
-                externalSearchEnabled: preferences.externalSearchEnabled,
-                bridgeReachable: runtimeSnapshot.bridgeReachable,
-                modelReachable: runtimeSnapshot.modelReachable,
-                availableRamMb: bridgeStatus?.memory.availableMb ?? null,
-                availableDiskMb: bridgeStatus?.storage.freeMb ?? null,
-              })}
+              pillars={supervision.pillars}
               specializedDomains={engine.core.listSpecializedDomains()}
               transversalGroups={engine.core.listTransversalGroups()}
               memorySpaces={engine.core.listMemorySpacePolicies()}
@@ -870,33 +921,9 @@ export const App: React.FC = () => {
               interactionRules={engine.core.getInteractionRules()}
               auditLog={engine.core.getAuditLog()}
               architectureOverview={engine.core.getArchitectureOverview()}
-              connections={engine.core.verifyConnections({
-                bridgeReachable: runtimeSnapshot.bridgeReachable,
-                modelReachable: runtimeSnapshot.modelReachable,
-                externalSearchEnabled: preferences.externalSearchEnabled,
-                personalMemoryEnabled: preferences.personalMemoryEnabled,
-                hasBackupSupport: true,
-              })}
-              resourceEvaluation={engine.core.evaluateCurrentResources({
-                availableRamMb:
-                  bridgeStatus?.memory.availableMb ??
-                  (runtimeProfile?.availableRamBytes != null
-                    ? Math.round(runtimeProfile.availableRamBytes / (1024 * 1024))
-                    : 1800),
-                totalRamMb:
-                  bridgeStatus?.memory.totalMb ??
-                  (runtimeProfile?.totalRamBytes != null
-                    ? Math.round(runtimeProfile.totalRamBytes / (1024 * 1024))
-                    : 4096),
-                availableStorageMb:
-                  bridgeStatus?.storage.freeMb ??
-                  (runtimeProfile?.availableStorageBytes != null
-                    ? Math.round(runtimeProfile.availableStorageBytes / (1024 * 1024))
-                    : 2048),
-                cpuCores: bridgeStatus?.cpuCores ?? runtimeProfile?.cpuCores ?? 4,
-                batteryPercent: runtimeProfile?.batteryPercent ?? null,
-                networkAvailable: isOnline,
-              })}
+              connections={supervision.connections}
+              resourceEvaluation={supervision.resources}
+              supervision={supervision}
               onInvokeDomain={(id, input) => {
                 const res = engine.core.invokeDomain(id, input);
                 bumpCoreUi();
@@ -904,6 +931,16 @@ export const App: React.FC = () => {
                   res.ok
                     ? `Domaine « ${res.domainName} » exécuté via CORE (retour IDLE).`
                     : `Domaine « ${res.domainName} » : ${res.errorCode ?? 'erreur'}.`
+                );
+                return res;
+              }}
+              onInvokeDomainWithModel={async (id, input) => {
+                const res = await engine.core.invokeDomainWithLocalModel(id, input, true);
+                bumpCoreUi();
+                notify(
+                  res.requiresQwen
+                    ? `Domaine « ${res.domainName} » : résultat déterministe conservé ; analyse Qwen locale indisponible ou non autorisée.`
+                    : `Analyse locale complémentaire terminée pour « ${res.domainName} ».`
                 );
                 return res;
               }}
@@ -976,15 +1013,16 @@ export const App: React.FC = () => {
                 handleAddMemory(subject, predicate, value, content, 'manual:user', scope);
               }}
               onRemoveMemory={(id) => {
-                memoryStoreRef.current!.remove(id);
-                const next = memoryStoreRef.current!.snapshot();
+                engine.core.removeMemoryFact(id);
+                const next = engine.core.getMemoryFacts();
                 saveMemoryFacts(next);
                 setMemories(next);
               }}
               onClearMemories={() => {
-                memoryStoreRef.current!.clear();
-                saveMemoryFacts([]);
-                setMemories([]);
+                engine.core.clearMemoryFacts();
+                const next = engine.core.getMemoryFacts();
+                saveMemoryFacts(next);
+                setMemories(next);
                 notify('Mémoire utilisateur effacée.');
               }}
               onRemoveKnowledge={(index) => {
@@ -1034,29 +1072,30 @@ export const App: React.FC = () => {
               tasks={tasks}
               stats={taskStats}
               onAddTask={(params) => {
-                taskManagerRef.current!.add(params);
-                const next = taskManagerRef.current!.snapshot();
-                savePersonalTasks(next);
-                setTasks(next);
-                notify('Tâche personnelle ajoutée.');
+                const created = engine.core.addPersonalTask(params);
+                const updated = engine.core.getPersonalTasks();
+                savePersonalTasks(updated);
+                setTasks(updated);
+                if (created) notify('Tâche personnelle ajoutée via CORE.');
+                else notify('Le gestionnaire de tâches CORE est indisponible ou les paramètres sont invalides.');
               }}
               onSetStatus={(id, status) => {
-                taskManagerRef.current!.setStatus(id, status);
-                const next = taskManagerRef.current!.snapshot();
-                savePersonalTasks(next);
-                setTasks(next);
+                engine.core.setPersonalTaskStatus(id, status);
+                const updated = engine.core.getPersonalTasks();
+                savePersonalTasks(updated);
+                setTasks(updated);
               }}
               onRemoveTask={(id) => {
-                taskManagerRef.current!.remove(id);
-                const next = taskManagerRef.current!.snapshot();
-                savePersonalTasks(next);
-                setTasks(next);
+                engine.core.removePersonalTask(id);
+                const updated = engine.core.getPersonalTasks();
+                savePersonalTasks(updated);
+                setTasks(updated);
               }}
               onClearTasks={() => {
-                taskManagerRef.current!.clear();
+                engine.core.clearPersonalTasks();
                 savePersonalTasks([]);
                 setTasks([]);
-                notify('Tâches personnelles effacées.');
+                notify('Tâches personnelles effacées via CORE.');
               }}
             />
           )}
