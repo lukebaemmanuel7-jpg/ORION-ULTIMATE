@@ -225,3 +225,64 @@ export function createOrionMainDomain04Handlers(
   }
   return handlers;
 }
+
+const DOMAIN_05_INSTRUCTIONS: Readonly<Record<string, string>> = {
+  'Dialogue': 'Produire une réponse conversationnelle directe et cohérente avec la demande. Répondre au besoin exprimé, signaler les limites et ne pas inventer d’actions, de souvenirs ou de sources.',
+  'Synthèse': 'Extraire les idées essentielles, préserver les faits, les nuances et les réserves. Organiser la synthèse selon l’objectif et ne pas ajouter de contenu absent de la source.',
+  'Reformulation': 'Réécrire le contenu pour améliorer la clarté, la fluidité ou le registre demandé, sans modifier le sens, les faits, les engagements ou le niveau de certitude.',
+  'Présentation adaptée': 'Choisir une structure et un niveau de détail adaptés au format demandé. Préserver les informations importantes, rendre les limites visibles et éviter toute mise en forme qui déforme le sens.',
+};
+
+function createDomain05Handler(
+  modelGateway: OrionModelGateway,
+  capability: string,
+): OrionMainDomainCapabilityHandler {
+  return async (input, context) => {
+    const source = readMessage(input);
+    if (context.signal?.aborted) throw new Error('ABORTED');
+    const requestedFormat = typeof input.format === 'string' ? input.format.slice(0, 120) : 'format clair adapté à la demande';
+    const requestedTone = typeof input.tone === 'string' ? input.tone.slice(0, 120) : 'naturel, précis et respectueux';
+    const response = await modelGateway.generate({
+      userMessage: [
+        'Tu es l’exécutant de communication conversationnelle du domaine 5 d’ORION.',
+        'CORE t’a transmis un contenu à présenter. Tu ne modifies pas les faits validés, les permissions ou les décisions de CORE.',
+        'Capacité : ' + capability,
+        DOMAIN_05_INSTRUCTIONS[capability],
+        'Format demandé : ' + requestedFormat,
+        'Ton demandé : ' + requestedTone,
+        'Ne prétends jamais qu’une action a été effectuée si le contenu source ne le confirme pas.',
+        'Ne crée aucune mémoire, ne contacte aucun tiers et ne déclenche aucune action externe.',
+        'Contenu transmis par CORE :',
+        source,
+      ].join('\\n\\n'),
+      conversation: [],
+      memories: [],
+      knowledge: [],
+      languageHint: 'fr',
+      maxOutputCharacters: 8_000,
+    });
+    if (context.signal?.aborted) throw new Error('ABORTED');
+    if (!response?.answer.trim()) throw new Error('COMMUNICATION_ENGINE_UNAVAILABLE');
+    return {
+      capability,
+      communicationEngine: response.provider,
+      model: response.model ?? null,
+      presentation: response.answer.trim(),
+      sourcePreserved: true,
+      persistence: 'NONE',
+      externalAction: 'NONE',
+      requiresCoreValidation: true,
+    };
+  };
+}
+
+/** Complete Qwen-backed handlers for all capabilities of main domain 05. */
+export function createOrionMainDomain05Handlers(
+  modelGateway: OrionModelGateway,
+): OrionMainDomainCapabilityHandlers {
+  const handlers: Record<string, OrionMainDomainCapabilityHandler> = {};
+  for (const capability of Object.keys(DOMAIN_05_INSTRUCTIONS)) {
+    handlers['main-domain-05:' + capability] = createDomain05Handler(modelGateway, capability);
+  }
+  return handlers;
+}
