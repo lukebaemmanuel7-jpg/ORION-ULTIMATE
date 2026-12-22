@@ -105,6 +105,7 @@ export interface OrionSupervisionSnapshot {
   groups: { total: number; available: number; idle: number; active: number; suspended: number };
   sensors: OrionSensorState;
   queue: { active: number; waiting: number; maxActive: 1; maxWaiting: 1 };
+  audit: { entries: number; lastEventAtMillis: number | null };
   resources: ResourceEvaluation;
   modelGatewayHealth: Record<string, OrionModelCandidateHealth>;
   alerts: string[];
@@ -554,6 +555,10 @@ export class OrionCore {
       groups: groupCounts,
       sensors,
       queue,
+      audit: {
+        entries: this.auditLog.length,
+        lastEventAtMillis: this.auditLog[this.auditLog.length - 1]?.timestampMillis ?? null,
+      },
       resources,
       modelGatewayHealth: { ...(options?.modelGatewayHealth ?? {}) },
       alerts,
