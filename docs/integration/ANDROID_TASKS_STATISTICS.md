@@ -11,6 +11,6 @@ Limites : l'écran natif de gestion des tâches et les rappels ne sont pas racco
 ## Interface native — mise à jour
 - Un écran « Tâches personnelles » est désormais accessible depuis la page Modules.
 - Il affiche les compteurs et les tâches locales, permet de créer une tâche et de demander sa clôture.
-- Les mutations passent par `tasks.create` et `tasks.complete` dans le registre CORE, avec confirmation ponctuelle liée aux arguments exacts.
+- Les mutations passent par `tasks.create` et `tasks.complete` dans le registre CORE, avec confirmation ponctuelle liée aux arguments exacts. Le formulaire accepte une échéance relative facultative en minutes.
 - Le stockage reste celui d'`AndroidEncryptedOrionTaskStore`.
-- Les échéances et rappels liés aux tâches ne sont pas encore exposés dans ce formulaire ; l'écran Rappels existant reste séparé.
+- Les rappels associés aux tâches ne sont pas encore planifiés automatiquement ; l'écran Rappels existant reste séparé. Les échéances facultatives sont enregistrées dans `dueAtMillis` et apparaissent dans la liste.
