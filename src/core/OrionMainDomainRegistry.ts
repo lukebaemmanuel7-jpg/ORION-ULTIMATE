@@ -32,6 +32,8 @@ export interface OrionMainDomainDefinition {
 
 export interface OrionMainDomainRegistrySnapshot {
   expectedCount: 32;
+  sourceScope: 'HISTORICAL_SOURCE_RECORDS_ONLY';
+  catalogSpecificationsAvailable: number;
   specificationsRecovered: number;
   specificationsMissing: number;
   executableDomains: 0;
@@ -175,6 +177,8 @@ export class OrionMainDomainRegistry {
     const specificationsRecovered = this.definitions.size;
     return {
       expectedCount: 32,
+      sourceScope: 'HISTORICAL_SOURCE_RECORDS_ONLY',
+      catalogSpecificationsAvailable: ORION_MAIN_DOMAIN_DEFINITIONS.length,
       specificationsRecovered,
       specificationsMissing: 32 - specificationsRecovered,
       executableDomains: 0,

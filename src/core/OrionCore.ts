@@ -14,6 +14,7 @@ import {
 } from './OrionTransversalGroups';
 import {
   OrionMemorySpacePolicy,
+  type OrionMemorySpaceId,
   OrionMemorySpacesManager,
 } from './OrionMemorySpaces';
 import {
@@ -50,6 +51,18 @@ import {
 } from './OrionMasterArchitecture';
 import { OrionKiwixLibrary } from './OrionKiwixLibrary';
 import { ORION_MAIN_DOMAIN_DEFINITIONS, ORION_MAIN_DOMAIN_CATALOG_SUMMARY } from './OrionMainDomainCatalog';
+import {
+  ORION_MAIN_DOMAIN_RUNTIME_CONTRACTS,
+  ORION_GROUPING_RUNTIME_CONTRACTS,
+  ORION_MEMORY_RUNTIME_CONTRACTS,
+  ORION_CONNECTION_INTEGRATION_EXPECTATIONS,
+  ORION_QWEN_LLAMA_RUNTIME_CONTRACT,
+  ORION_OFFICIAL_INTERFACE_CONTRACT,
+  buildOrionSpecializedDomainRuntimeContracts,
+  getOrionMainDomainRuntimeContract,
+  getOrionGroupingRuntimeContract,
+  validateOrionRuntimeArchitecture,
+} from './OrionArchitectureRuntime';
 import {
   ORION_ROLE_CONTRACTS,
   ORION_FAMILY_CONTRACTS,
@@ -447,6 +460,7 @@ export class OrionCore {
   private readonly retrievalLimit = 5;
   private readonly maxAuditEntries = 60;
   private readonly auditLog: OrionCoreAuditEntry[] = [];
+  private latestConnectionRecords: OrionConnectionRecord[] = [];
   private readonly domainsEngine = new OrionSpecializedDomainEngine();
   private readonly groupsManager = new OrionTransversalGroupsManager();
   private readonly memorySpaces = new OrionMemorySpacesManager();
@@ -475,7 +489,16 @@ export class OrionCore {
     mainDomainRegistry?: OrionMainDomainRegistry;
   }) {
     this.modelGateway = params.modelGateway;
-    this.searchMemory = params.searchMemory;
+    this.searchMemory = (query, limit) => {
+      if (!this.intelligentMemory) return params.searchMemory(query, limit);
+      const personalMemoryEnabled = this.domainContextProvider().personalMemoryEnabled !== false;
+      const personal = this.memorySpaces.searchSpace('personal', query, 'core', {
+        personalMemoryEnabled,
+        limit,
+      });
+      const operational = this.memorySpaces.searchSpace('operational', query, 'core', { limit });
+      return [...personal, ...operational].slice(0, limit);
+    };
     this.searchLocalKnowledge = params.searchLocalKnowledge;
     this.saveKnowledge = params.saveKnowledge;
     this.searchProvider = params.searchProvider;
@@ -487,6 +510,44 @@ export class OrionCore {
     // Durable knowledge caching is opt-in; retrieval alone never authorizes storage.
     this.allowRetrievedKnowledgePersistence = params.allowRetrievedKnowledgePersistence ?? (() => false);
     this.domainContextProvider = params.domainContextProvider ?? (() => ({}));
+
+    // Bind the six memory spaces to their existing stores through one permission-aware facade.
+    if (this.intelligentMemory) {
+      this.memorySpaces.bindBackend('personal', 'OrionIntelligentMemory:personal', {
+        search: (query, limit) => this.intelligentMemory?.search(query, limit, { scopes: ['personal'] }).map((hit) => ({
+          id: hit.fact.id,
+          title: hit.fact.subject + ' — ' + hit.fact.predicate,
+          content: hit.fact.content,
+          source: hit.fact.source,
+        })) ?? [],
+      });
+      this.memorySpaces.bindBackend('operational', 'OrionIntelligentMemory:mission', {
+        search: (query, limit) => this.intelligentMemory?.search(query, limit, { scopes: ['mission'] }).map((hit) => ({
+          id: hit.fact.id,
+          title: hit.fact.subject + ' — ' + hit.fact.predicate,
+          content: hit.fact.content,
+          source: hit.fact.source,
+        })) ?? [],
+      });
+    }
+    this.memorySpaces.bindBackend('knowledge', 'OrionRagIndex/local knowledge store', {
+      search: (query, limit) => this.searchLocalKnowledge(query, limit),
+    });
+    this.memorySpaces.bindBackend('system', 'OrionCore.auditLog', {
+      search: (query, limit) => {
+        const needle = query.trim().toLowerCase();
+        return this.auditLog
+          .filter((entry) => !needle || [entry.route, entry.outcome, entry.provider ?? ''].join(' ').toLowerCase().includes(needle))
+          .slice(-limit)
+          .map((entry, index) => ({
+            id: 'core-audit-' + entry.timestampMillis + '-' + index,
+            title: entry.route + ' — ' + entry.outcome,
+            content: 'Événement technique CORE; fournisseur=' + (entry.provider ?? 'aucun'),
+            source: 'OrionCore.auditLog',
+            createdAtMillis: entry.timestampMillis,
+          }));
+      },
+    });
 
     this.lifecycleManager.register('orion-core', 'ORION-CORE', 'core', 'ACTIF');
     this.lifecycleManager.register('core-supervisor', 'Supervision CORE', 'supervisor', 'ACTIF');
@@ -516,6 +577,29 @@ export class OrionCore {
         group.classification === 'A' ? 'ACTIF' : group.classification === 'B' ? 'PRET' : 'SUSPENDU'
       );
     }
+
+    // Global lifecycle coverage: catalogued components are visible without being falsely marked executable.
+    for (const family of OFFICIAL_FUNCTIONAL_FAMILIES) {
+      this.lifecycleManager.register(`family:${family.code}`, family.name, 'family', 'DISPONIBLE');
+    }
+    for (const domain of ORION_MAIN_DOMAIN_RUNTIME_CONTRACTS) {
+      this.lifecycleManager.register(`main-domain:${domain.id}`, domain.name, 'domain', domain.lifecycleInitialState);
+    }
+    for (const grouping of ORION_GROUPING_RUNTIME_CONTRACTS) {
+      this.lifecycleManager.register(`grouping:${grouping.id}`, grouping.name, 'group', 'DISPONIBLE');
+    }
+    for (const memory of ORION_MEMORY_RUNTIME_CONTRACTS) {
+      this.lifecycleManager.register(
+        `memory:${memory.id}`,
+        memory.label,
+        'memory',
+        memory.id === 'private_vault' ? 'SUSPENDU' : memory.id === 'system' ? 'ACTIF' : 'DISPONIBLE'
+      );
+    }
+    for (const connection of ORION_CONNECTION_INTEGRATION_EXPECTATIONS) {
+      this.lifecycleManager.register(`connection:${connection.id}`, connection.id, 'adapter', 'DISPONIBLE');
+    }
+    this.lifecycleManager.register('ui-shell', 'Interface officielle ORION', 'ui', 'ACTIF');
   }
 
   getMemoryFacts(): OrionMemoryFact[] {
@@ -646,7 +730,81 @@ export class OrionCore {
     return this.personalTaskManager.snapshot();
   }
 
+  private syncGlobalLifecycle(): void {
+    const moveTo = (componentId: string, target: OrionLifecycleRecord['state']): void => {
+      let current = this.lifecycleManager.get(componentId);
+      if (!current || current.state === target) return;
+      if (current.state === 'EN_ERREUR' && target !== 'EN_RECUPERATION') {
+        const recovery = this.lifecycleManager.transition(componentId, 'EN_RECUPERATION');
+        if (!recovery.ok) return;
+        const ready = this.lifecycleManager.transition(componentId, 'PRET');
+        if (!ready.ok) return;
+        current = ready.record ?? this.lifecycleManager.get(componentId);
+      }
+      if (target === 'EN_ATTENTE' && current &&
+          (current.state === 'DISPONIBLE' || current.state === 'SUSPENDU' || current.state === 'INDISPONIBLE')) {
+        const ready = this.lifecycleManager.transition(componentId, 'PRET');
+        if (!ready.ok) return;
+      }
+      this.lifecycleManager.transition(componentId, target);
+    };
+
+    for (const group of this.groupsManager.listGroups()) {
+      const target: OrionLifecycleRecord['state'] =
+        group.state === 'ACTIVE' ? 'ACTIF' :
+        group.classification === 'A' ? 'ACTIF' :
+        group.classification === 'B' ? 'PRET' : 'SUSPENDU';
+      moveTo(`group:${group.id}`, target);
+    }
+
+    for (const domain of this.domainsEngine.listDomains()) {
+      const target: OrionLifecycleRecord['state'] =
+        domain.state === 'ACTIVE' ? 'ACTIF' : domain.state === 'ERROR' ? 'EN_ERREUR' : 'PRET';
+      moveTo(`domain:${domain.id}`, target);
+    }
+
+    const memoryCoverage = this.memorySpaces.getBackendCoverage();
+    for (const memory of ORION_MEMORY_RUNTIME_CONTRACTS) {
+      const backendConnected = memoryCoverage.find((entry) => entry.space === memory.id)?.connected === true;
+      const target: OrionLifecycleRecord['state'] =
+        memory.id === 'private_vault'
+          ? this.memorySpaces.isVaultUnlocked() ? 'PRET' : 'SUSPENDU'
+          : memory.id === 'system' ? 'ACTIF' : backendConnected ? 'PRET' : 'INDISPONIBLE';
+      moveTo(`memory:${memory.id}`, target);
+    }
+
+    for (const domain of ORION_MAIN_DOMAIN_RUNTIME_CONTRACTS) {
+      moveTo(`main-domain:${domain.id}`, 'DISPONIBLE');
+    }
+    for (const family of OFFICIAL_FUNCTIONAL_FAMILIES) {
+      moveTo(`family:${family.code}`, 'DISPONIBLE');
+    }
+    for (const grouping of ORION_GROUPING_RUNTIME_CONTRACTS) {
+      moveTo(`grouping:${grouping.id}`, 'DISPONIBLE');
+    }
+
+    for (const connection of this.latestConnectionRecords) {
+      const target: OrionLifecycleRecord['state'] =
+        connection.status === 'OK' ? 'PRET' :
+        connection.status === 'DEGRADE' ? 'EN_ATTENTE' :
+        connection.status === 'BLOQUE' ? 'SUSPENDU' :
+        connection.status === 'ABSENT' ? 'INDISPONIBLE' : 'DISPONIBLE';
+      const current = this.lifecycleManager.get(`connection:${connection.id}`);
+      if (current && current.state !== target) {
+        if (target === 'EN_ATTENTE' && (current.state === 'DISPONIBLE' || current.state === 'SUSPENDU')) {
+          this.lifecycleManager.transition(`connection:${connection.id}`, 'PRET');
+        }
+        if (target === 'PRET' && current.state === 'EN_ERREUR') {
+          this.lifecycleManager.transition(`connection:${connection.id}`, 'EN_RECUPERATION');
+        }
+        moveTo(`connection:${connection.id}`, target);
+      }
+    }
+    moveTo('ui-shell', 'ACTIF');
+  }
+
   getArchitectureOverview() {
+    this.syncGlobalLifecycle();
     const specializedDomains = this.domainsEngine.listDomains();
     const transversalGroups = this.groupsManager.listGroups();
     const mainDomainDefinitionStatus = this.mainDomainRegistry.getSnapshot();
@@ -677,7 +835,22 @@ export class OrionCore {
       mainDomainHistoricalSourceRecords: this.mainDomainRegistry.list(),
       mainDomainHistoricalSourceStatus: mainDomainDefinitionStatus,
       specializedDomains,
+      specializedDomainRuntimeContracts: buildOrionSpecializedDomainRuntimeContracts(specializedDomains),
       transversalGroups,
+      runtimeArchitecture: {
+        validation: validateOrionRuntimeArchitecture(specializedDomains.length),
+        mainDomains: ORION_MAIN_DOMAIN_RUNTIME_CONTRACTS,
+        specializedDomains: buildOrionSpecializedDomainRuntimeContracts(specializedDomains),
+        groupings: ORION_GROUPING_RUNTIME_CONTRACTS,
+        memories: ORION_MEMORY_RUNTIME_CONTRACTS,
+        memoryBackendCoverage: this.memorySpaces.getBackendCoverage(),
+        memoryFacadeComplete: this.memorySpaces.hasCompleteBackendCoverage(),
+        memoryAccessRoutedByCore: false,
+        connections: ORION_CONNECTION_INTEGRATION_EXPECTATIONS,
+        connectionObservations: [...this.latestConnectionRecords],
+        qwenLlama: ORION_QWEN_LLAMA_RUNTIME_CONTRACT,
+        officialInterface: ORION_OFFICIAL_INTERFACE_CONTRACT,
+      },
       manifest: buildOrionArchitectureManifest(specializedDomains, transversalGroups),
       interactionRules: this.getInteractionRules(),
       scenarios: ORION_FUNCTIONAL_SCENARIOS,
@@ -737,7 +910,7 @@ export class OrionCore {
     options?: { syncLifecycle?: boolean }
   ): OrionConnectionRecord[] {
     if (options?.syncLifecycle !== false) this.syncQwenLifecycleFromProbe(probe);
-    return verifyConnectionRegistry({
+    const records = verifyConnectionRegistry({
       bridgeReachable: probe.bridgeReachable ?? false,
       modelReachable: probe.modelReachable ?? false,
       externalSearchEnabled: probe.externalSearchEnabled ?? this.externalSearchEnabled(),
@@ -746,7 +919,17 @@ export class OrionCore {
       hasGroups: probe.hasGroups ?? this.groupsManager.listGroups().length === 12,
       hasMemorySpaces: probe.hasMemorySpaces ?? this.memorySpaces.listPolicies().length === 6,
       hasBackupSupport: probe.hasBackupSupport ?? true,
+      hasMainDomainCatalog: ORION_MAIN_DOMAIN_RUNTIME_CONTRACTS.length === 32,
+      executableMainDomains: 0,
+      hasUnifiedMemoryFacade: this.memorySpaces.hasCompleteBackendCoverage(),
+      hasMemoryAccessRouted: false,
+      hasArchitectureDashboard: true,
+      hasGlobalAccessEnforcement: false,
+      hasGlobalLifecycle: false,
     });
+    this.latestConnectionRecords = records;
+    this.syncGlobalLifecycle();
+    return records;
   }
 
   getSupervisionSnapshot(options?: {
@@ -1322,6 +1505,27 @@ export class OrionCore {
 
   getRoleContract(roleId: OrionInternalRoleId) {
     return getOrionRoleContract(roleId);
+  }
+
+  getMainDomainRuntimeContract(domainId: string) {
+    return getOrionMainDomainRuntimeContract(domainId);
+  }
+
+  getFunctionalGroupingRuntimeContract(groupingId: number) {
+    return getOrionGroupingRuntimeContract(groupingId);
+  }
+
+  getMemoryBackendCoverage() {
+    return this.memorySpaces.getBackendCoverage();
+  }
+
+  searchMemorySpace(
+    space: OrionMemorySpaceId,
+    query: string,
+    caller: 'user' | 'core' | 'llm' | 'external_search' = 'core',
+    options?: { personalMemoryEnabled?: boolean; limit?: number }
+  ): OrionKnowledgeItem[] {
+    return this.memorySpaces.searchSpace(space, query, caller, options);
   }
 
   getDataEntityContract(entityId: string): OrionDataEntityContract | null {

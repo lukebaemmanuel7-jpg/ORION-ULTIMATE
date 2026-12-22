@@ -41,6 +41,8 @@ describe('OrionMainDomainRegistry — récupération stricte des 32 fiches', () 
     expect(registry.list()).toEqual([]);
     expect(registry.getSnapshot()).toEqual({
       expectedCount: 32,
+      sourceScope: 'HISTORICAL_SOURCE_RECORDS_ONLY',
+      catalogSpecificationsAvailable: 32,
       specificationsRecovered: 0,
       specificationsMissing: 32,
       executableDomains: 0,

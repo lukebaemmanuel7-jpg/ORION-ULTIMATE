@@ -1076,6 +1076,8 @@ export const App: React.FC = () => {
 
           {page === 'MODULES' && (
             <ModulesView
+              architectureOverview={engine.core.getArchitectureOverview()}
+              bridgeStatus={bridgeStatus}
               capabilities={capabilities}
               importingDocument={importingDocument}
               kiwixLibrary={engine.core.getKiwixLibrary()}

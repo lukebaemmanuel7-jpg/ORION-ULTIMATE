@@ -152,3 +152,19 @@ Le fichier `src/core/OrionArchitectureContracts.ts` formalise les exigences de s
 La fonction `evaluateOrionDataAccess()` applique les contrôles déclarés pour le rôle appelant, la sensibilité, l'accès LLM, la recherche externe, le consentement, les extraits approuvés et le coffre privé. Ces contrats sont exposés dans `OrionCore.getArchitectureOverview()` et inclus dans le manifeste architectural.
 
 **Limite explicite :** les contrats et politiques sont maintenant définis dans le code, mais cela ne prouve pas que chaque composant métier applique déjà toutes les décisions à chaque point d'entrée. Le raccordement exhaustif des contrôles, l'intégration des politiques d'exception au superviseur runtime et les tests restent à effectuer. Aucun test n'a été lancé dans le cadre de cette modification.
+
+## 13. Consolidation runtime du 22/12/2026
+
+Le détail de la mise à jour des domaines, spécialisations, regroupements, cycle de vie, six mémoires, connexions, Qwen/llama.cpp et interface officielle est documenté dans `ORION_RUNTIME_ARCHITECTURE_CONSOLIDATION.md`.
+
+Les points techniques importants sont :
+- les 32 domaines V1 disposent maintenant de contrats runtime enrichis, mais restent `SPECIFICATION_ONLY` sans exécuteur déclaré ;
+- les dix domaines spécialisés conservent l'activation à la demande et le retour à `IDLE`, sans prétendre à un déchargement physique ;
+- les onze regroupements disposent d'une association explicite aux domaines, marquée en revue utilisateur ;
+- CORE enregistre globalement les composants dans le gestionnaire des quatorze états et synchronise les états observables de plusieurs catégories ;
+- les six mémoires disposent d'une façade et de backends reliés; certains chemins historiques restent à migrer vers cette façade ;
+- les douze connexions déclarent explicitement les raccordements partiels au lieu de les présenter tous comme opérationnels ;
+- la topologie réelle est bridge Termux sur `127.0.0.1:8080`, puis llama.cpp sur `127.0.0.1:8081` par défaut ;
+- la page Modules expose un tableau de bord architectural vivant, avec les limites d'exécution affichées.
+
+Aucun test, build ou GitHub Actions n'a été lancé pendant cette consolidation.

@@ -18,6 +18,8 @@ import {
   OrionPageId,
 } from '../core/types';
 import { OrionModal } from '../components/OrionModal';
+import type { OrionCore } from '../core/OrionCore';
+import type { BridgeStatusPayload } from '../core/OrionApiAdapter';
 import { toSafeExternalUrl } from '../core/OrionApiAdapter';
 import {
   DEFAULT_STORAGE_RESERVE_MB,
@@ -27,6 +29,8 @@ import {
 } from '../core/OrionKiwixLibrary';
 
 interface ModulesViewProps {
+  architectureOverview: ReturnType<OrionCore['getArchitectureOverview']>;
+  bridgeStatus?: BridgeStatusPayload | null;
   capabilities: OrionCapabilityDescriptor[];
   importingDocument: boolean;
   kiwixLibrary?: OrionKiwixLibrary;
@@ -38,6 +42,8 @@ interface ModulesViewProps {
 }
 
 export const ModulesView: React.FC<ModulesViewProps> = ({
+  architectureOverview,
+  bridgeStatus = null,
   capabilities,
   importingDocument,
   kiwixLibrary,
@@ -208,9 +214,231 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
       <div>
         <h2 className="font-display text-2xl font-bold">Architecture ORION</h2>
         <p className="mt-1 text-sm" style={{ color: 'var(--orion-text-muted)' }}>
-          Modules connectés au CORE et orchestrés selon les autorisations disponibles.
+          Vue de référence et état réel des raccordements connus par CORE.
         </p>
       </div>
+
+      <section
+        className="space-y-4 rounded-2xl border p-4"
+        style={{ backgroundColor: 'var(--orion-panel)', borderColor: 'var(--orion-border)' }}
+        aria-label="Tableau de bord de l'architecture ORION"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-display text-lg font-semibold" style={{ color: 'var(--orion-accent)' }}>
+              Référentiel architectural vivant
+            </h3>
+            <p className="text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+              Les statuts distinguent les spécifications, les raccordements et les exécutions démontrées.
+            </p>
+          </div>
+          <span className="rounded-full border px-3 py-1 text-xs" style={{ borderColor: 'var(--orion-border)' }}>
+            CORE · {architectureOverview.runtimeArchitecture.validation.valid ? 'Structure cohérente' : 'Vérification requise'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {[
+            ['Familles', architectureOverview.families.length],
+            ['Domaines principaux', architectureOverview.runtimeArchitecture.mainDomains.length],
+            ['Domaines spécialisés', architectureOverview.specializedDomains.length],
+            ['Groupes transversaux', architectureOverview.transversalGroups.length],
+            ['Regroupements', architectureOverview.runtimeArchitecture.groupings.length],
+            ['États de cycle de vie', architectureOverview.lifecycleStates.length],
+            ['Espaces mémoire', architectureOverview.runtimeArchitecture.memories.length],
+            ['Connexions', architectureOverview.runtimeArchitecture.connections.length],
+          ].map(([label, value]) => (
+            <div key={String(label)} className="rounded-xl border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+              <div className="font-display text-2xl font-bold tabular-nums">{value}</div>
+              <div className="text-xs" style={{ color: 'var(--orion-text-muted)' }}>{label}</div>
+            </div>
+          ))}
+        </div>
+
+        <details className="rounded-xl border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+          <summary className="cursor-pointer font-semibold">8 familles et 32 domaines principaux</summary>
+          <div className="mt-3 space-y-3">
+            {architectureOverview.families.map((family) => (
+              <div key={family.id} className="rounded-lg border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+                <div className="flex items-center justify-between gap-2">
+                  <strong>{family.id}. {family.name}</strong>
+                  <span className="text-xs tabular-nums" style={{ color: 'var(--orion-text-muted)' }}>
+                    {architectureOverview.mainDomains32.filter((domain) => domain.familyId === family.id).length} domaines
+                  </span>
+                </div>
+                <div className="mt-2 space-y-2">
+                  {architectureOverview.runtimeArchitecture.mainDomains
+                    .filter((domain) => domain.familyId === family.id)
+                    .map((domain) => (
+                      <div key={domain.id} className="border-t pt-2" style={{ borderColor: 'var(--orion-border)' }}>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                          <span>{domain.ordinal}. {domain.name}</span>
+                          <span className="text-xs" style={{ color: 'var(--orion-text-muted)' }}>Spécification · exécuteur à raccorder</span>
+                        </div>
+                        <p className="mt-1 text-xs" style={{ color: 'var(--orion-text-muted)' }}>{domain.mission}</p>
+                        <p className="mt-1 text-xs">Responsabilités : {domain.responsibilities.join(' · ')}</p>
+                        <p className="mt-1 text-xs">Capacités : {domain.capabilities.join(' · ')}</p>
+                        <p className="mt-1 text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+                          Entrées : {domain.inputContract.join(', ')} · Sorties : {domain.outputContract.join(', ')}
+                        </p>
+                        <p className="mt-1 text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+                          Mode : {domain.executionMode} · Risque : {domain.riskClass} · Dépendances : {domain.dependencies.join(', ') || 'aucune déclarée'}
+                        </p>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </details>
+
+        <details className="rounded-xl border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+          <summary className="cursor-pointer font-semibold">10 domaines spécialisés — activation à la demande</summary>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {architectureOverview.specializedDomains.map((domain) => (
+              <div key={domain.id} className="rounded-lg border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+                <div className="flex items-center justify-between gap-2">
+                  <strong className="text-sm">{domain.name}</strong>
+                  <span className="text-xs" style={{ color: 'var(--orion-text-muted)' }}>{domain.state}</span>
+                </div>
+                <p className="mt-1 text-xs" style={{ color: 'var(--orion-text-muted)' }}>{domain.description}</p>
+                <p className="mt-2 text-xs">Activation : à la demande · Retour au repos après invocation.</p>
+                <p className="mt-1 text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+                  Permissions : {domain.permissions.join(', ') || 'aucune permission spéciale déclarée'}.
+                </p>
+                <p className="mt-1 text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+                  Analyse approfondie via Qwen : {domain.requiresQwenForDeepAnalysis ? 'possible si runtime local disponible' : 'non requise'}.
+                </p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+            Le retour à IDLE est géré par le moteur; le déchargement physique du code n'est pas démontré.
+          </p>
+        </details>
+
+        <details className="rounded-xl border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+          <summary className="cursor-pointer font-semibold">11 regroupements fonctionnels</summary>
+          <div className="mt-3 space-y-2">
+            {architectureOverview.runtimeArchitecture.groupings.map((group) => (
+              <div key={group.id} className="rounded-lg border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+                <strong className="text-sm">{group.id}. {group.name}</strong>
+                <p className="mt-1 text-xs" style={{ color: 'var(--orion-text-muted)' }}>{group.primaryOwner}</p>
+                <p className="mt-1 text-xs">{group.purpose}</p>
+                <p className="mt-1 text-xs">Responsabilités : {group.responsibilities.join(' · ')}</p>
+                <p className="mt-1 text-xs">Entrées : {group.inputs.join(', ')} · Sorties : {group.outputs.join(', ')}</p>
+                <p className="mt-1 text-xs">Domaines associés : {group.domainIds.map((id) => id.replace('main-domain-', '')).join(', ') || 'À définir'}.</p>
+                <p className="mt-1 text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+                  Contraintes : {group.constraints.join(' · ')}. Association dérivée du catalogue, à valider.
+                </p>
+              </div>
+            ))}
+          </div>
+        </details>
+
+        <details className="rounded-xl border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+          <summary className="cursor-pointer font-semibold">12 groupes transversaux et cycle de vie</summary>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {architectureOverview.transversalGroups.map((group) => (
+              <div key={group.id} className="rounded-lg border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+                <strong className="text-sm">Groupe {group.id} · {group.name}</strong>
+                <p className="mt-1 text-xs">{group.classification} · {group.state}</p>
+                <p className="mt-1 text-xs" style={{ color: 'var(--orion-text-muted)' }}>{group.mission}</p>
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {architectureOverview.lifecycleStates.map((state) => (
+              <span key={state} className="rounded-full border px-2 py-1 text-xs" style={{ borderColor: 'var(--orion-border)' }}>{state}</span>
+            ))}
+          </div>
+          <p className="mt-2 text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+            Le gestionnaire suit désormais les familles, domaines catalogués, spécialisations, groupes, regroupements, mémoires, connexions et l'interface.
+          </p>
+          <div className="mt-3 max-h-64 space-y-1 overflow-y-auto rounded-lg border p-2" style={{ borderColor: 'var(--orion-border)' }}>
+            {architectureOverview.lifecycle.map((record) => (
+              <div key={record.componentId} className="flex flex-wrap items-center justify-between gap-2 border-b py-1 text-xs last:border-b-0" style={{ borderColor: 'var(--orion-border)' }}>
+                <span>{record.label} <span style={{ color: 'var(--orion-text-muted)' }}>({record.componentId})</span></span>
+                <strong>{record.state}</strong>
+              </div>
+            ))}
+          </div>
+        </details>
+
+        <details className="rounded-xl border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+          <summary className="cursor-pointer font-semibold">6 espaces mémoire et raccordement des stockages</summary>
+          <div className="mt-3 space-y-2">
+            {architectureOverview.runtimeArchitecture.memories.map((memory) => {
+              const coverage = architectureOverview.runtimeArchitecture.memoryBackendCoverage.find((item) => item.space === memory.id);
+              return (
+                <div key={memory.id} className="rounded-lg border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+                  <div className="flex items-center justify-between gap-2">
+                    <strong className="text-sm">{memory.label}</strong>
+                    <span className="text-xs">
+                      {coverage?.connected
+                        ? memory.persistenceEvidence === 'NOT_PROVEN_HERE'
+                          ? 'Gestionnaire présent · persistance à vérifier'
+                          : 'Backend relié'
+                        : 'Backend manquant'}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs" style={{ color: 'var(--orion-text-muted)' }}>{memory.backingStore}</p>
+                  <p className="mt-1 text-xs">{memory.notes}</p>
+                </div>
+              );
+            })}
+          </div>
+          <p className="mt-3 text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+            Façade six backends : {architectureOverview.runtimeArchitecture.memoryFacadeComplete ? 'connectée' : 'incomplète'}.
+            Tous les chemins CORE utilisent la façade : {architectureOverview.runtimeArchitecture.memoryAccessRoutedByCore ? 'oui' : 'pas encore'}.
+          </p>
+        </details>
+
+        <details className="rounded-xl border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+          <summary className="cursor-pointer font-semibold">12 connexions et raccordements</summary>
+          <div className="mt-3 space-y-2">
+            {architectureOverview.runtimeArchitecture.connections.map((connection) => {
+              const observed = architectureOverview.runtimeArchitecture.connectionObservations.find(
+                (record) => record.id === connection.id,
+              );
+              return (
+                <div key={connection.id} className="rounded-lg border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+                  <div className="flex items-center justify-between gap-2">
+                    <strong className="text-sm">{connection.id}</strong>
+                    <span className="text-xs">
+                      {observed?.status ?? connection.currentStatus}
+                      {' · '}
+                      {observed?.validationStatus ?? 'NON_SONDE'}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs" style={{ color: 'var(--orion-text-muted)' }}>{connection.source} → {connection.destination}</p>
+                  <p className="mt-1 text-xs">Vérifié : {connection.verifiedScope}</p>
+                  <p className="mt-1 text-xs" style={{ color: 'var(--orion-text-muted)' }}>À faire : {connection.missingWork}</p>
+                  {observed && <p className="mt-1 text-xs">{observed.detail}</p>}
+                </div>
+              );
+            })}
+          </div>
+        </details>
+
+        <details className="rounded-xl border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+          <summary className="cursor-pointer font-semibold">Qwen / llama.cpp et interface officielle</summary>
+          <div className="mt-3 space-y-2 text-xs">
+            <p><strong>Bridge Termux :</strong> {architectureOverview.runtimeArchitecture.qwenLlama.bridgeEndpoint}</p>
+            <p><strong>Serveur llama.cpp :</strong> {architectureOverview.runtimeArchitecture.qwenLlama.llamaServerEndpoint}</p>
+            <p><strong>API :</strong> {architectureOverview.runtimeArchitecture.qwenLlama.bridgeGenerationEndpoint} via le bridge, puis relais vers llama-server.</p>
+            <p><strong>Repli :</strong> CORE natif et services déterministes lorsque le runtime local est indisponible.</p>
+            <p><strong>État bridge :</strong> {bridgeStatus ? bridgeStatus.status : 'aucune observation récente'}.</p>
+            <p><strong>Modèle :</strong> {bridgeStatus ? bridgeStatus.modelReady ? 'prêt selon le bridge' : 'indisponible selon le bridge' : 'non confirmé'}.</p>
+            <p><strong>Verrou séquentiel :</strong> {bridgeStatus ? bridgeStatus.sequentialLock ? 'actif' : 'désactivé' : 'non confirmé'} · inférence : {bridgeStatus ? bridgeStatus.sequentialBusy ? 'occupée' : 'libre' : 'non confirmée'}.</p>
+            <p><strong>Ressources runtime :</strong> RAM disponible {bridgeStatus?.memory.availableMb ?? '—'} Mo · stockage libre {bridgeStatus?.storage.freeMb ?? '—'} Mo · CPU {bridgeStatus?.cpuCores ?? '—'} cœurs.</p>
+            <p><strong>Interface :</strong> PWA Jarvis sombre/bleue; tableau architectural partiel, panneaux de santé et commandes à approfondir.</p>
+            <p style={{ color: 'var(--orion-text-muted)' }}>
+              Le bundle Web ne démarre pas lui-même llama-server et ne contient pas les fichiers GGUF.
+            </p>
+          </div>
+        </details>
+      </section>
 
       <input
         ref={fileInputRef}

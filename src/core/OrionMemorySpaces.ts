@@ -15,6 +15,7 @@ export interface OrionMemorySpacePolicy {
   requiresUserConsent: boolean;
   requiresExplicitUnlock: boolean;
   autoInjectIntoLlm: boolean;
+  allowExternalSearch: boolean;
   requiresProvenance: boolean;
   retentionRule: string;
   backingStore: string;
@@ -41,6 +42,7 @@ export const MEMORY_SPACE_POLICIES: Record<OrionMemorySpaceId, OrionMemorySpaceP
     requiresUserConsent: true,
     requiresExplicitUnlock: false,
     autoInjectIntoLlm: true,
+    allowExternalSearch: false,
     requiresProvenance: true,
     retentionRule: 'Persistée localement jusqu’à suppression explicite par l’utilisateur.',
     backingStore: 'OrionIntelligentMemory (scope: personal)',
@@ -52,6 +54,7 @@ export const MEMORY_SPACE_POLICIES: Record<OrionMemorySpaceId, OrionMemorySpaceP
     requiresUserConsent: false,
     requiresExplicitUnlock: false,
     autoInjectIntoLlm: true,
+    allowExternalSearch: false,
     requiresProvenance: true,
     retentionRule: 'Isolée par portée mission ; purgeable indépendamment de la mémoire personnelle.',
     backingStore: 'OrionIntelligentMemory (scope: mission)',
@@ -63,6 +66,7 @@ export const MEMORY_SPACE_POLICIES: Record<OrionMemorySpaceId, OrionMemorySpaceP
     requiresUserConsent: false,
     requiresExplicitUnlock: false,
     autoInjectIntoLlm: false,
+    allowExternalSearch: false,
     requiresProvenance: true,
     retentionRule: 'Conservée localement avec horodatage et source de validation.',
     backingStore: 'OrionMemorySpacesManager (experiential)',
@@ -74,6 +78,7 @@ export const MEMORY_SPACE_POLICIES: Record<OrionMemorySpaceId, OrionMemorySpaceP
     requiresUserConsent: false,
     requiresExplicitUnlock: false,
     autoInjectIntoLlm: true,
+    allowExternalSearch: false,
     requiresProvenance: true,
     retentionRule: 'Persistée localement ; dédupliquée par source et contrôlée par le domaine 6.',
     backingStore: 'OrionRagIndex / knowledgeItems',
@@ -85,6 +90,7 @@ export const MEMORY_SPACE_POLICIES: Record<OrionMemorySpaceId, OrionMemorySpaceP
     requiresUserConsent: false,
     requiresExplicitUnlock: false,
     autoInjectIntoLlm: false,
+    allowExternalSearch: false,
     requiresProvenance: true,
     retentionRule: 'Tampon circulaire borné en mémoire (max 60 entrées d’audit).',
     backingStore: 'OrionCore.auditLog',
@@ -96,6 +102,7 @@ export const MEMORY_SPACE_POLICIES: Record<OrionMemorySpaceId, OrionMemorySpaceP
     requiresUserConsent: true,
     requiresExplicitUnlock: true,
     autoInjectIntoLlm: false,
+    allowExternalSearch: false,
     requiresProvenance: true,
     retentionRule: 'Verrouillé par défaut ; jamais transmis à Qwen ni aux moteurs distants.',
     backingStore: 'OrionMemorySpacesManager (vault isolé)',
@@ -107,8 +114,19 @@ export interface OrionMemoryAccessResult {
   reason?: string;
 }
 
+export interface OrionMemorySpaceBackend {
+  search(query: string, limit: number): OrionKnowledgeItem[];
+}
+
+export interface OrionMemoryBackendCoverage {
+  space: OrionMemorySpaceId;
+  connected: boolean;
+  owner: string;
+}
+
 export class OrionMemorySpacesManager {
   private readonly records = new Map<OrionMemorySpaceId, OrionMemorySpaceRecord[]>();
+  private readonly backends = new Map<OrionMemorySpaceId, { owner: string; backend: OrionMemorySpaceBackend }>();
   private vaultUnlocked = false;
 
   constructor() {
@@ -118,6 +136,29 @@ export class OrionMemorySpacesManager {
 
   listPolicies(): OrionMemorySpacePolicy[] {
     return Object.values(MEMORY_SPACE_POLICIES);
+  }
+
+  bindBackend(space: Exclude<OrionMemorySpaceId, 'experiential' | 'private_vault'>, owner: string, backend: OrionMemorySpaceBackend): void {
+    if (!owner.trim()) throw new Error('Le propriétaire du backend mémoire est obligatoire.');
+    this.backends.set(space, { owner: owner.trim(), backend });
+  }
+
+  getBackendCoverage(): OrionMemoryBackendCoverage[] {
+    return (Object.keys(MEMORY_SPACE_POLICIES) as OrionMemorySpaceId[]).map((space) => {
+      if (space === 'experiential' || space === 'private_vault') {
+        return { space, connected: this.records.has(space), owner: 'OrionMemorySpacesManager' };
+      }
+      const binding = this.backends.get(space);
+      return {
+        space,
+        connected: Boolean(binding),
+        owner: binding?.owner ?? 'BACKEND_NOT_BOUND',
+      };
+    });
+  }
+
+  hasCompleteBackendCoverage(): boolean {
+    return this.getBackendCoverage().every((entry) => entry.connected);
   }
 
   isVaultUnlocked(): boolean {
@@ -167,6 +208,13 @@ export class OrionMemorySpacesManager {
       return {
         allowed: false,
         reason: `L’espace « ${policy.label} » n’est pas injecté automatiquement dans le modèle linguistique.`,
+      };
+    }
+
+    if (caller === 'external_search' && !policy.allowExternalSearch) {
+      return {
+        allowed: false,
+        reason: `L’espace « ${policy.label} » ne peut pas être transmis à la recherche externe.`,
       };
     }
 
@@ -235,22 +283,35 @@ export class OrionMemorySpacesManager {
   }
 
   searchSpace(
-    space: 'experiential' | 'private_vault',
+    space: OrionMemorySpaceId,
     query: string,
-    caller: 'user' | 'core' | 'llm' | 'external_search' = 'user'
+    caller: 'user' | 'core' | 'llm' | 'external_search' = 'user',
+    options?: { personalMemoryEnabled?: boolean; limit?: number }
   ): OrionKnowledgeItem[] {
-    const check = this.canAccess(space, { operation: 'read', caller });
+    const check = this.canAccess(space, {
+      operation: 'read',
+      caller,
+      personalMemoryEnabled: options?.personalMemoryEnabled,
+    });
     if (!check.allowed) return [];
-    const q = query.trim().toLowerCase();
-    return (this.records.get(space) ?? [])
-      .filter((r) => !q || r.title.toLowerCase().includes(q) || r.content.toLowerCase().includes(q))
-      .map((r) => ({
-        id: r.id,
-        title: r.title,
-        content: r.content,
-        source: r.source,
-        createdAtMillis: r.createdAtMillis,
-      }));
+
+    if (space === 'experiential' || space === 'private_vault') {
+      const q = query.trim().toLowerCase();
+      return (this.records.get(space) ?? [])
+        .filter((r) => !q || r.title.toLowerCase().includes(q) || r.content.toLowerCase().includes(q))
+        .slice(0, options?.limit ?? 20)
+        .map((r) => ({
+          id: r.id,
+          title: r.title,
+          content: r.content,
+          source: r.source,
+          createdAtMillis: r.createdAtMillis,
+        }));
+    }
+
+    const binding = this.backends.get(space);
+    if (!binding) return [];
+    return binding.backend.search(query, options?.limit ?? 20).slice(0, options?.limit ?? 20);
   }
 
   listRecords(

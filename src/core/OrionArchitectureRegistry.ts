@@ -522,6 +522,13 @@ export interface OrionConnectionProbe {
   hasMemorySpaces: boolean;
   hasBackupSupport: boolean;
   hasResourceGuard?: boolean;
+  hasMainDomainCatalog?: boolean;
+  executableMainDomains?: number;
+  hasUnifiedMemoryFacade?: boolean;
+  hasMemoryAccessRouted?: boolean;
+  hasArchitectureDashboard?: boolean;
+  hasGlobalAccessEnforcement?: boolean;
+  hasGlobalLifecycle?: boolean;
 }
 
 export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConnectionRecord[] {
@@ -530,7 +537,14 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
     record: Omit<OrionConnectionRecord, 'lastCheckedAtMillis' | 'validationStatus'>
   ): OrionConnectionRecord => ({ ...record, validationStatus: 'PENDING', lastCheckedAtMillis: now });
 
-  const domainStatus = probe.hasDomains ? 'DEGRADE' : 'ABSENT';
+  const mainDomainCatalogAvailable = probe.hasMainDomainCatalog === true;
+  const mainDomainExecutorsComplete = (probe.executableMainDomains ?? 0) >= 32;
+  const domainStatus = mainDomainCatalogAvailable
+    ? probe.hasDomains && mainDomainExecutorsComplete ? 'OK' : 'DEGRADE'
+    : probe.hasDomains ? 'DEGRADE' : 'ABSENT';
+  const memoryStatus = probe.hasMemorySpaces
+    ? probe.hasUnifiedMemoryFacade === true && probe.hasMemoryAccessRouted === true ? 'OK' : 'DEGRADE'
+    : 'ABSENT';
   const modelStatus = probe.modelReachable
     ? 'OK'
     : probe.bridgeReachable
@@ -560,19 +574,23 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
       origin: 'CORE',
       destination: '32 domaines principaux et 10 domaines spécialisés',
       owner: 'OrionCore / OrionSpecializedDomainEngine',
-      interface: 'listSpecializedDomains() / invokeDomain() / registre des emplacements principaux',
-      protocol: 'Appels TypeScript typés avec retour IDLE garanti',
-      dataSchema: 'OrionSpecializedDomainDescriptor / OrionMainDomainSlot',
+      interface: 'getMainDomainRuntimeContract() / listSpecializedDomains() / invokeDomain() / executeDomainPipeline()',
+      protocol: 'Appels TypeScript typés ; retour IDLE garanti pour les domaines spécialisés',
+      dataSchema: 'OrionMainDomainRuntimeContract / OrionSpecializedDomainDescriptor / OrionDomainResult',
       permissions: ['CORE_INTERNAL', 'DOMAIN_PERMISSION_CHECK'],
-      dependencies: ['OrionSpecializedDomainEngine', 'OrionMasterArchitecture'],
+      dependencies: ['OrionSpecializedDomainEngine', 'OrionArchitectureRuntime', 'OrionMasterArchitecture'],
       timeoutMs: null,
       errorPolicy: 'Isoler l’erreur du domaine et conserver CORE disponible.',
       fallback: 'Thoth déterministe et réponses CORE autonomes',
       testId: 'core.specialized-domain-routing',
       status: domainStatus,
-      detail: probe.hasDomains
-        ? 'Les 10 domaines spécialisés sont raccordés ; les 32 domaines principaux restent des emplacements sans fiches officielles.'
-        : 'Moteur de domaines absent.',
+      detail: mainDomainCatalogAvailable
+        ? probe.hasDomains
+          ? 'Les 10 domaines spécialisés disposent de handlers ; les 32 domaines principaux sont catalogués et contractualisés, mais aucun exécuteur principal n’est encore déclaré raccordé.'
+          : 'Les 32 domaines principaux sont catalogués, mais le moteur des 10 domaines spécialisés est absent et les exécuteurs principaux restent à raccorder.'
+        : probe.hasDomains
+          ? 'Les 10 domaines spécialisés disposent de handlers ; la disponibilité du catalogue des 32 domaines principaux n’est pas confirmée par ce contrôle.'
+          : 'Catalogue principal et moteur spécialisé non détectés.',
     }),
     connection({
       id: 'core-to-groups',
@@ -607,8 +625,8 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
       errorPolicy: 'Le groupe est remis en veille même si le domaine échoue.',
       fallback: 'Refus sûr si le groupe spécialisé est indisponible',
       testId: 'core.domain-group-lifecycle',
-      status: probe.hasDomains && probe.hasGroups ? 'OK' : 'ABSENT',
-      detail: 'Chaque invocation spécialisée active temporairement le groupe 9 et le remet au repos.',
+      status: probe.hasDomains && probe.hasGroups ? 'DEGRADE' : 'ABSENT',
+      detail: 'Les invocations spécialisées activent temporairement le groupe 9 et le remettent au repos ; la sélection des groupes requis par chaque domaine n’est pas encore intégrée.',
     }),
     connection({
       id: 'domains-to-domains',
@@ -624,8 +642,8 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
       errorPolicy: 'Ne pas exécuter les étapes dépendantes après échec amont.',
       fallback: 'Exécuter uniquement les étapes indépendantes validées',
       testId: 'core.domain-pipeline-dependencies',
-      status: 'OK',
-      detail: 'CORE peut chaîner les domaines spécialisés séquentiellement ; les dépendances et conversions de résultats sont explicites, sans transfert d’autorité entre domaines.',
+      status: 'DEGRADE',
+      detail: 'CORE peut chaîner les domaines spécialisés séquentiellement ; le pipeline DAG n’est pas encore étendu aux 32 domaines principaux, dont les exécuteurs restent à raccorder.',
     }),
     connection({
       id: 'domains-to-tools',
@@ -691,18 +709,22 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
       origin: '6 espaces mémoire',
       destination: 'CORE',
       owner: 'OrionMemorySpacesManager / OrionIntelligentMemory',
-      interface: 'listPolicies() / search() / record() avec consentement',
+      interface: 'listPolicies() / bindBackend() / searchSpace() / record() avec consentement',
       protocol: 'Appels locaux typés ; coffre privé isolé',
-      dataSchema: 'OrionMemorySpaceRecord / OrionMemoryFact',
+      dataSchema: 'OrionMemorySpacePolicy / OrionKnowledgeItem / OrionMemoryFact',
       permissions: ['READ_MEMORY', 'WRITE_MEMORY', 'PRIVATE_VAULT_AUTH'],
       dependencies: ['OrionMemorySpacesManager', 'OrionIntelligentMemory'],
       timeoutMs: null,
       errorPolicy: 'Mode dégradé sans mémoire ; aucune injection du coffre privé dans le LLM.',
       fallback: 'Conversation sans mémoire personnelle',
       testId: 'memory.spaces-isolation-and-consent',
-      status: probe.hasMemorySpaces ? 'OK' : 'ABSENT',
+      status: memoryStatus,
       detail: probe.hasMemorySpaces
-        ? `Six espaces raccordés ; mémoire personnelle ${probe.personalMemoryEnabled ? 'autorisée' : 'en pause'} ; coffre privé isolé.`
+        ? probe.hasUnifiedMemoryFacade && probe.hasMemoryAccessRouted
+          ? `Six espaces mémoire et chemins de lecture raccordés à CORE ; mémoire personnelle ${probe.personalMemoryEnabled ? 'autorisée' : 'en pause'} ; coffre privé isolé.`
+          : probe.hasUnifiedMemoryFacade
+            ? `Les six backends sont reliés à la façade mémoire, mais tous les chemins d'accès ne l'utilisent pas encore ; mémoire personnelle ${probe.personalMemoryEnabled ? 'autorisée' : 'en pause'} ; coffre privé exclu du LLM et de la recherche externe.`
+            : `Six politiques mémoire présentes, mais les backends restent répartis entre plusieurs gestionnaires ; mémoire personnelle ${probe.personalMemoryEnabled ? 'autorisée' : 'en pause'} ; coffre privé exclu du LLM et de la recherche externe.`
         : 'Gestionnaire mémoire absent.',
     }),
     connection({
@@ -719,8 +741,10 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
       errorPolicy: 'Afficher l’état réel et notifier les erreurs sans simuler un succès.',
       fallback: 'Fonctions locales disponibles et état de diagnostic',
       testId: 'ui.core.control-plane',
-      status: 'OK',
-      detail: 'Messagerie, domaines, groupes, capteurs, mémoire et supervision sont raccordés à CORE.',
+      status: probe.hasArchitectureDashboard === false ? 'DEGRADE' : 'OK',
+      detail: probe.hasArchitectureDashboard === false
+        ? 'La messagerie et les vues fonctionnelles appellent CORE ; le tableau de bord architectural unifié et ses états détaillés restent à intégrer.'
+        : 'La messagerie et le tableau d’architecture sont raccordés à CORE ; les états observés sont affichés sans simuler les exécutions manquantes.',
     }),
     connection({
       id: 'security-to-operations',
@@ -736,8 +760,10 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
       errorPolicy: 'Refus par défaut des opérations privées ou irréversibles non autorisées.',
       fallback: 'Mode lecture seule ou refus sûr',
       testId: 'security.authorization-and-private-data',
-      status: probe.hasBackupSupport ? 'OK' : 'DEGRADE',
-      detail: 'Contrôles de permission et coffre privé isolé ; disponibilité de la sauvegarde signalée séparément.',
+      status: probe.hasBackupSupport && probe.hasGlobalAccessEnforcement === true ? 'OK' : 'DEGRADE',
+      detail: probe.hasGlobalAccessEnforcement === true
+        ? 'Contrôles d’accès globaux raccordés ; disponibilité de la sauvegarde signalée séparément.'
+        : 'Contrats de permission et protections présents ; application uniforme à tous les points d’entrée non démontrée.',
     }),
     connection({
       id: 'resource-guard-to-components',
@@ -753,8 +779,10 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
       errorPolicy: 'Préserver CORE et les groupes A ; ne jamais réactiver automatiquement le groupe capteur 7.',
       fallback: 'Mode dégradé sûr et fonctions locales légères',
       testId: 'resource-guard.policy-and-restoration',
-      status: probe.hasResourceGuard === false ? 'ABSENT' : 'OK',
-      detail: 'Le garde-fou partage les seuils de ressources avec conversations et missions ; les groupes non vitaux sont suspendus de façon réversible.',
+      status: probe.hasResourceGuard === false ? 'ABSENT' : probe.hasGlobalLifecycle === true ? 'OK' : 'DEGRADE',
+      detail: probe.hasGlobalLifecycle === true
+        ? 'Le cycle de vie global est raccordé aux composants et le garde-fou applique les transitions réversibles.'
+        : 'Le garde-fou de ressources existe ; son raccordement au cycle de vie de tous les domaines, mémoires, adaptateurs et vues reste incomplet.',
     }),
   ];
 }

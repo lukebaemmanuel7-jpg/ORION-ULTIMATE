@@ -96,6 +96,24 @@ describe('extractExplicitMemoryText', () => {
 });
 
 describe('OrionCore', () => {
+  it('exposes the consolidated runtime architecture and global lifecycle registry', () => {
+    const { core } = makeCore({ intelligentMemory: new OrionIntelligentMemory() });
+    const overview = core.getArchitectureOverview();
+
+    expect(overview.runtimeArchitecture.validation.valid).toBe(true);
+    expect(overview.runtimeArchitecture.mainDomains).toHaveLength(32);
+    expect(overview.runtimeArchitecture.specializedDomains).toHaveLength(10);
+    expect(overview.runtimeArchitecture.groupings).toHaveLength(11);
+    expect(overview.runtimeArchitecture.memories).toHaveLength(6);
+    expect(overview.runtimeArchitecture.connections).toHaveLength(12);
+    expect(overview.runtimeArchitecture.memoryFacadeComplete).toBe(true);
+    expect(overview.runtimeArchitecture.memoryAccessRoutedByCore).toBe(false);
+    expect(overview.lifecycle.filter((item) => item.componentId.startsWith('main-domain:'))).toHaveLength(32);
+    expect(overview.lifecycle.filter((item) => item.componentId.startsWith('connection:'))).toHaveLength(12);
+    expect(core.getMainDomainRuntimeContract('main-domain-01')?.executionStatus).toBe('SPECIFICATION_ONLY');
+    expect(core.getFunctionalGroupingRuntimeContract(1)?.responsibilities.length).toBeGreaterThan(0);
+  });
+
   it('routes explicit memory writes and backup restore through CORE consent checks', () => {
     let personalEnabled = false;
     const memory = new OrionIntelligentMemory();
@@ -200,7 +218,7 @@ describe('OrionCore', () => {
     expect(snapshot.queue).toEqual({ active: 0, waiting: 0, maxActive: 1, maxWaiting: 1 });
     expect(snapshot.connections).toHaveLength(12);
     expect(snapshot.connections.find((item) => item.id === 'core-to-domains')?.status).toBe('DEGRADE');
-    expect(snapshot.connections.find((item) => item.id === 'domains-to-domains')?.status).toBe('OK');
+    expect(snapshot.connections.find((item) => item.id === 'domains-to-domains')?.status).toBe('DEGRADE');
     expect(snapshot.lifecycle.some((item) => item.componentId === 'core-supervisor')).toBe(true);
     expect(snapshot.lifecycle.find((item) => item.componentId === 'task-manager')?.state).toBe('ABSENT');
     expect(snapshot.alerts.some((alert) => alert.includes('refroidissement'))).toBe(true);
