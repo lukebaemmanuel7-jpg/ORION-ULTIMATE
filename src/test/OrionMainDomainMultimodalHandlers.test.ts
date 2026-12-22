@@ -17,8 +17,8 @@ describe('main domain 08 — multimodal interpretation', () => {
     expect(Object.keys(handlers)).toHaveLength(domain.capabilities.length);
   });
 
-  it('fuses at least two authorized modalities and preserves each provenance', () => {
-    const output = handlers['main-domain-08:Fusion multimodale'](
+  it('fuses at least two authorized modalities and preserves each provenance', async () => {
+    const output = await handlers['main-domain-08:Fusion multimodale'](
       { modalities }, { taskId: 'multi-1', requestedBy: 'core' }, domain,
     ) as Record<string, unknown>;
     expect(output).toMatchObject({
@@ -29,8 +29,8 @@ describe('main domain 08 — multimodal interpretation', () => {
     expect(output.alignedEvidence).toHaveLength(2);
   });
 
-  it('extracts literal cross-modal matches without claiming semantic equivalence', () => {
-    const output = handlers['main-domain-08:Extraction croisée'](
+  it('extracts literal cross-modal matches without claiming semantic equivalence', async () => {
+    const output = await handlers['main-domain-08:Extraction croisée'](
       { modalities, terms: 'Orion,2026,absent' }, { taskId: 'multi-2', requestedBy: 'core' }, domain,
     ) as { matches: Array<{ term: string; foundIn: unknown[] }>; limitation: string };
     expect(output.matches.map((item) => item.foundIn.length)).toEqual([2, 1, 0]);
