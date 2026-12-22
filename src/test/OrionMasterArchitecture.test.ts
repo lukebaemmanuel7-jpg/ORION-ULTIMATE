@@ -2,6 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { OrionSpecializedDomainEngine } from '../core/OrionSpecializedDomains';
 import { OrionTransversalGroupsManager } from '../core/OrionTransversalGroups';
 import {
+  ORION_ROLE_CONTRACTS,
+  ORION_DATA_ENTITY_CATALOG,
+  ORION_FAMILY_SUBDOMAIN_INDEX,
+  ORION_ARCHITECTURE_GOVERNANCE_CONTRACTS,
+  validateOrionArchitectureContracts,
+  evaluateOrionDataAccess,
+} from '../core/OrionArchitectureContracts';
+import {
   buildOrionArchitectureManifest,
   ORION_COMPARATIVE_14_SUB_CAPABILITIES,
   ORION_MAIN_DOMAIN_DEFINITIONS,
@@ -56,6 +64,34 @@ describe('ORION master architecture manifest', () => {
     expect(ORION_FUNCTIONAL_SCENARIOS).toHaveLength(10);
     expect(ORION_EXCEPTIONAL_CASES).toHaveLength(12);
     expect(ORION_PROTECTION_PILLARS).toHaveLength(6);
+  });
+
+  it('defines complete contracts for all internal roles and data entities', () => {
+    const validation = validateOrionArchitectureContracts();
+    expect(validation.valid).toBe(true);
+    expect(validation.errors).toEqual([]);
+    expect(ORION_ROLE_CONTRACTS).toHaveLength(11);
+    expect(ORION_DATA_ENTITY_CATALOG).toHaveLength(35);
+    expect(ORION_FAMILY_SUBDOMAIN_INDEX).toHaveLength(32);
+    expect(ORION_ARCHITECTURE_GOVERNANCE_CONTRACTS).toHaveLength(12);
+    expect(ORION_ROLE_CONTRACTS.find((role) => role.id === 'core')?.mayDelegate).toBe(true);
+    expect(ORION_ROLE_CONTRACTS.filter((role) => role.id !== 'core')
+      .every((role) => !role.authority.includes('Autorité centrale unique'))).toBe(true);
+  });
+
+  it('enforces private and sensitive data boundaries', () => {
+    expect(evaluateOrionDataAccess('memory', 'privee_protegee', {
+      callerRole: 'engine', purpose: 'llm', unlockedPrivateVault: true, explicitConsent: true,
+    }).allowed).toBe(false);
+    expect(evaluateOrionDataAccess('permission', 'confidentielle', {
+      callerRole: 'specialist_agent', purpose: 'read',
+    }).allowed).toBe(false);
+    expect(evaluateOrionDataAccess('source', 'publique', {
+      callerRole: 'engine', purpose: 'llm',
+    }).allowed).toBe(true);
+    expect(evaluateOrionDataAccess('diagnostic', 'interne', {
+      callerRole: 'supervisor', purpose: 'write',
+    }).allowed).toBe(false);
   });
 
   it('exposes 32 designed main-domain specifications without claiming execution', () => {
