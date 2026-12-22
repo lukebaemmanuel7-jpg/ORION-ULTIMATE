@@ -51,6 +51,15 @@ export interface OrionKiwixArticlePayload {
   path: string;
 }
 
+export interface OrionOcrPayload {
+  text: string;
+  characters: number;
+  truncated: boolean;
+  engine: string;
+  language: string;
+  temporary_image_deleted: boolean;
+}
+
 export interface BridgeDevicePayload {
   android: { model: string | null; androidVersion: string | null; abi: string | null };
   battery: { available: boolean; percentage?: number | null; temperatureCelsius?: number | null; reason?: string };
@@ -405,6 +414,34 @@ export class OrionApiAdapter {
         };
       }
     );
+  }
+
+  async recognizeImage(
+    mimeType: 'image/png' | 'image/jpeg',
+    base64Data: string,
+    userApproved: boolean,
+    timeoutMs = 60000
+  ): Promise<OrionApiResult<OrionOcrPayload>> {
+    if (!userApproved || !base64Data || base64Data.length > 7 * 1024 * 1024) {
+      return { ok: false, errorCode: 'INVALID_RESPONSE', message: "Approbation explicite ou image invalide.", status: null, retryable: false };
+    }
+    return this.requestJson('/v1/ocr', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mime_type: mimeType, data: base64Data, user_approved: true }),
+    }, timeoutMs, (raw) => {
+      if (!raw || typeof raw !== 'object') return null;
+      const value = raw as Record<string, unknown>;
+      if (typeof value.text !== 'string' || typeof value.characters !== 'number') return null;
+      return {
+        text: value.text.slice(0, 64000),
+        characters: value.characters,
+        truncated: value.truncated === true,
+        engine: typeof value.engine === 'string' ? value.engine : 'tesseract-termux',
+        language: typeof value.language === 'string' ? value.language : '',
+        temporary_image_deleted: value.temporary_image_deleted === true,
+      };
+    });
   }
 
   async fetchDeviceInfo(timeoutMs = 3500): Promise<OrionApiResult<BridgeDevicePayload>> {
