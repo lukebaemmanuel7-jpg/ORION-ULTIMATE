@@ -369,7 +369,7 @@ export class OrionCore {
       exceptionCoverage: ORION_EXCEPTION_COVERAGE,
       scenarioCoverageSummary: getOrionScenarioCoverageSummary(),
       externalResourceSlots: EXTERNAL_RESOURCE_SLOTS,
-            mainDomainDefinitions: this.mainDomainRegistry.list(),
+      mainDomainDefinitions: this.mainDomainRegistry.list(),
       mainDomainDefinitionStatus,
       historicalSourceGaps: ORION_HISTORICAL_SOURCE_GAPS,
       lifecycle: this.lifecycleManager.list(),
