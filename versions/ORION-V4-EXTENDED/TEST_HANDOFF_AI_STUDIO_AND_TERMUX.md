@@ -57,7 +57,7 @@ Le manifeste `qwen-models.example.json` est un exemple non opérationnel. Ne pas
 Scénarios : configuration absente/invalide, mauvais jeton, empreinte erronée, port occupé, RAM sous le seuil, sélection du modèle principal, bascule vers fallback, échec d'inférence, arrêt propre et absence de processus enfant orphelin. Relever RAM, stockage, PID, ports et journaux sans publier les jetons.
 
 ## Limites connues à ne pas confondre avec des tests échoués
-- Les 32 fiches officielles des domaines restent absentes (0/32) ; ne pas les reconstruire de mémoire.
+- Les 32 domaines principaux relèvent du brouillon maître récupéré ; ne pas créer de fichiers ou d'identités fictifs pour les représenter.
 - Les routes Kiwix et recherche Web sont maintenant raccordées au pont V4 actif ; elles doivent être validées de bout en bout. Le lecteur ZIM nécessite python-libzim en option.
 - OCR et télémétrie sont raccordés au pont actif ; la disponibilité réelle de Termux:API, des zones thermiques et de Tesseract reste dépendante de l'appareil et doit être testée.
 - Aucun service embeddings ni modèle embeddings n'est fourni sur le port 8083 ; le RAG doit conserver son repli lexical.
