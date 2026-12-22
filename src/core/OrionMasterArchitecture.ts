@@ -15,6 +15,8 @@ import {
   ORION_DATA_ENTITY_CATALOG,
   ORION_FAMILY_SUBDOMAIN_INDEX,
   ORION_ARCHITECTURE_GOVERNANCE_CONTRACTS,
+  ORION_SCENARIO_CONTRACTS,
+  ORION_EXCEPTIONAL_CASE_POLICIES,
   validateOrionArchitectureContracts,
 } from './OrionArchitectureContracts';
 import {
@@ -170,6 +172,8 @@ export interface OrionArchitectureManifest {
   roleContracts: typeof ORION_ROLE_CONTRACTS;
   dataEntities: typeof ORION_DATA_ENTITY_CATALOG;
   governanceContracts: typeof ORION_ARCHITECTURE_GOVERNANCE_CONTRACTS;
+  scenarioContracts: typeof ORION_SCENARIO_CONTRACTS;
+  exceptionalCasePolicies: typeof ORION_EXCEPTIONAL_CASE_POLICIES;
   mainDomains: readonly OrionMainDomainDefinition[];
   specializedDomains: readonly OrionSpecializedDomainDescriptor[];
   transversalGroups: readonly OrionTransversalGroup[];
@@ -215,6 +219,8 @@ export function buildOrionArchitectureManifest(
     roleContracts: ORION_ROLE_CONTRACTS,
     dataEntities: ORION_DATA_ENTITY_CATALOG,
     governanceContracts: ORION_ARCHITECTURE_GOVERNANCE_CONTRACTS,
+    scenarioContracts: ORION_SCENARIO_CONTRACTS,
+    exceptionalCasePolicies: ORION_EXCEPTIONAL_CASE_POLICIES,
     mainDomains: ORION_MAIN_DOMAIN_DEFINITIONS,
     specializedDomains,
     transversalGroups,
