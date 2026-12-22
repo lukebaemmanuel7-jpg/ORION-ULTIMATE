@@ -1,5 +1,7 @@
 import json
 import tempfile
+import threading
+import time
 import unittest
 import uuid
 import sys
@@ -220,3 +222,55 @@ class AgentSwarmTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_mission_admission_allows_one_active_and_one_waiting(self):
+        entered = threading.Event()
+        release = threading.Event()
+        errors = []
+        reports = []
+
+        class BlockingModel:
+            def generate(self, prompt):
+                if "REVUE INDÉPENDANTE QA-01" in prompt:
+                    return "ORION_QA_VERDICT_V1\\n" + json.dumps({"verdict":"PASS","findings":[]})
+                entered.set()
+                if not release.wait(4):
+                    raise TimeoutError("test release timed out")
+                return "Livrable contrôlé."
+
+        with tempfile.TemporaryDirectory() as root:
+            swarm_a = OrionAgentSwarm(BlockingModel(), root, FakeCipher())
+            swarm_b = OrionAgentSwarm(BlockingModel(), root, FakeCipher())
+
+            def run(swarm):
+                try:
+                    reports.append(swarm.run_mission("Mission de contrôle", ["core-01"], admission_timeout_seconds=3))
+                except Exception as exc:
+                    errors.append(exc)
+
+            first = threading.Thread(target=run, args=(swarm_a,))
+            first.start()
+            self.assertTrue(entered.wait(2), "La première mission n'a pas démarré.")
+
+            second = threading.Thread(target=run, args=(swarm_b,))
+            second.start()
+            deadline = time.monotonic() + 2
+            while time.monotonic() < deadline and self.__class__ is not None:
+                if OrionAgentSwarm.mission_admission_status()["waiting"] == 1:
+                    break
+                time.sleep(0.01)
+            self.assertEqual(OrionAgentSwarm.mission_admission_status()["waiting"], 1)
+            with self.assertRaises(RuntimeError):
+                swarm_a.run_mission("Troisième mission", ["core-01"], admission_timeout_seconds=0.2)
+
+            release.set()
+            first.join(4)
+            second.join(4)
+            self.assertFalse(first.is_alive())
+            self.assertFalse(second.is_alive())
+            self.assertEqual(errors, [])
+            self.assertEqual(len(reports), 2)
+            self.assertTrue(all(report["status"] == "COMPLETED" for report in reports))
+            self.assertEqual(OrionAgentSwarm.mission_admission_status()["active"], False)
+            self.assertEqual(OrionAgentSwarm.mission_admission_status()["waiting"], 0)
