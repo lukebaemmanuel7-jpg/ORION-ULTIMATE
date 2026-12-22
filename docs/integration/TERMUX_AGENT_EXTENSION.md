@@ -13,7 +13,7 @@ Ce module est **présent mais non activé** dans le runtime Termux unifié. Il n
 
 
 ## Admission et concurrence — mise à jour
-- Le point d'entrée `run_mission` applique désormais une admission partagée entre toutes les instances `OrionAgentSwarm` du même processus.
+- Le point d'entrée `run_mission` applique une admission partagée entre toutes les instances `OrionAgentSwarm` du même processus Python.
 - Politique : une mission active, au plus une mission en attente ; toute troisième demande est refusée immédiatement.
 - L'attente est bornée à 30 secondes par défaut (paramètre configurable jusqu'à 300 secondes) ; le délai expiré libère son emplacement.
 - Le verrou est libéré dans un bloc `finally`, y compris en cas d'erreur ou d'interruption.
