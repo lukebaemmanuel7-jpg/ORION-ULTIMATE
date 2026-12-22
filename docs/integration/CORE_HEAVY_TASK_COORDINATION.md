@@ -21,3 +21,6 @@ Le verrou et ses métriques résident maintenant dans le compagnon de `OrionHeav
 - préparation et livraison des lots de synchronisation fédérée.
 
 La limite reste une tâche active et une seule en attente ; le surplus est refusé. La portée est le processus Android courant, pas un verrou distribué entre plusieurs processus ou appareils. Le résultat `BUSY` de la livraison de synchronisation signale un refus d'admission, pas une livraison ni une nouvelle tentative déjà planifiée.
+
+
+Le worker de snapshot automatique retourne maintenant `Result.retry()` lorsque l'admission du coordinateur est saturée ou interrompue ; un refus de file n'est donc pas comptabilisé comme une défaillance d'E/S du snapshot.
