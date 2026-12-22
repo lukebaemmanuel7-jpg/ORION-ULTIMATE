@@ -859,7 +859,7 @@ export class OrionCore {
     } catch {
       modelResult = null;
     } finally {
-      this.markModelGatewayReady();
+      this.markModelGatewayReady(Boolean(modelResult?.answer.trim()));
       this.suspendTransversalGroup(9);
       if (this.waitingCalls === 0) this.activeCalls = 0;
       release();
@@ -932,7 +932,11 @@ export class OrionCore {
 
   private markModelGatewayBusy(): void {
     let state = this.lifecycleManager.get('engine-qwen')?.state;
-    if (state === 'INDISPONIBLE' || state === 'EN_ATTENTE') {
+    if (state === 'EN_ERREUR') {
+      this.lifecycleManager.transition('engine-qwen', 'EN_RECUPERATION');
+      state = 'EN_RECUPERATION';
+    }
+    if (state === 'EN_RECUPERATION' || state === 'INDISPONIBLE' || state === 'EN_ATTENTE') {
       this.lifecycleManager.transition('engine-qwen', 'PRET');
       state = 'PRET';
     }
@@ -945,11 +949,15 @@ export class OrionCore {
     }
   }
 
-  private markModelGatewayReady(): void {
+  private markModelGatewayReady(success: boolean): void {
     const state = this.lifecycleManager.get('engine-qwen')?.state;
-    if (state === 'OCCUPE' || state === 'ACTIF') {
+    if (state !== 'OCCUPE' && state !== 'ACTIF') return;
+    if (success) {
       this.lifecycleManager.transition('engine-qwen', 'PRET');
+      return;
     }
+    this.lifecycleManager.transition('engine-qwen', 'EN_ERREUR', 'Aucune réponse exploitable du moteur local.');
+    this.lifecycleManager.transition('engine-qwen', 'INDISPONIBLE');
   }
 
   private recordAudit(
@@ -1315,7 +1323,7 @@ export class OrionCore {
             providerFailed = true;
             return { success: false, content: '', retryable: false };
           } finally {
-            this.markModelGatewayReady();
+            this.markModelGatewayReady(Boolean(modelState.result?.answer.trim()));
           }
         },
       },
