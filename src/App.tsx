@@ -36,6 +36,7 @@ import {
   exportEncryptedDataArchive,
   importEncryptedDataArchive,
 } from './core/OrionDataBackup';
+import { parseImportedDocument } from './core/OrionDocumentParser';
 import {
   createOrionBrowserHardwareAdapter,
   createOrionBrowserNetworkAdapter,
