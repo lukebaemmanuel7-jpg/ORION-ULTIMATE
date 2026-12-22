@@ -36,7 +36,6 @@ import {
   exportEncryptedDataArchive,
   importEncryptedDataArchive,
 } from './core/OrionDataBackup';
-import { parseImportedDocument } from './core/OrionDocumentParser';
 import {
   createOrionBrowserHardwareAdapter,
   createOrionBrowserNetworkAdapter,
@@ -605,20 +604,32 @@ export const App: React.FC = () => {
       setImportingDocument(true);
       notify('Import du document en cours…');
       try {
-        const doc = await parseImportedDocument(file);
-        const saved = persistKnowledgeItem(doc);
-        if (!saved) {
-          notify('Document déjà présent dans la base de connaissances.');
-        } else {
-          notify('Document enregistré dans la base de connaissances ORION.');
+        const outcome = await engine.core.executeMainDomainCapability(
+          'main-domain-15',
+          'Lecture documentaire',
+          { file },
+          { taskId: 'document-import-' + Date.now(), requestedBy: 'core' }
+        );
+        if (!outcome.ok) throw new Error(outcome.summary);
+        const parsed = outcome.output as { title?: unknown; content?: unknown; source?: unknown } | undefined;
+        if (!parsed || typeof parsed.title !== 'string' || typeof parsed.content !== 'string' || typeof parsed.source !== 'string') {
+          throw new Error('CORE_DOCUMENT_RESULT_INVALID');
         }
+        const saved = persistKnowledgeItem({
+          title: parsed.title,
+          content: parsed.content,
+          source: parsed.source,
+          createdAtMillis: Date.now(),
+        });
+        if (!saved) notify('Document déjà présent dans la base de connaissances.');
+        else notify('Document analysé par le domaine 15, validé par CORE et enregistré dans la base de connaissances.');
       } catch (err) {
         notify(err instanceof Error ? err.message : "Échec de l'importation du document.");
       } finally {
         setImportingDocument(false);
       }
     },
-    [notify, persistKnowledgeItem]
+    [engine.core, notify, persistKnowledgeItem]
   );
 
   const handleExportBackup = useCallback(
