@@ -504,6 +504,7 @@ export class OrionCore {
   private readonly kiwixLibrary = new OrionKiwixLibrary();
   private readonly mainDomainRegistry: OrionMainDomainRegistry;
   private readonly mainDomainCapabilityHandlers: OrionMainDomainCapabilityHandlers;
+  private readonly mainDomainAdapterReadiness: Readonly<Record<string, boolean>>;
   private readonly mainDomainAuthorizer?: OrionMainDomainAuthorizer;
   private readonly domainContextProvider: () => OrionDomainContext;
   private activeCalls = 0;
@@ -550,6 +551,15 @@ export class OrionCore {
     this.searchProvider = params.searchProvider;
     this.masterAgent = params.masterAgent;
     this.mainDomainRegistry = params.mainDomainRegistry ?? new OrionMainDomainRegistry();
+    this.mainDomainAdapterReadiness = {
+      'main-domain-07': Boolean(params.visualRuntimeAdapter),
+      'main-domain-18': Boolean(params.systemRuntimeAdapter),
+      'main-domain-19': Boolean(params.networkRuntimeAdapter),
+      'main-domain-20': Boolean(params.hardwareRuntimeAdapter),
+      'main-domain-26': Boolean(params.mobilityRuntimeAdapter),
+      'main-domain-27': Boolean(params.homeRuntimeAdapter),
+      'main-domain-32': Boolean(params.resilienceRuntimeAdapter),
+    };
     this.mainDomainCapabilityHandlers = {
       ...createOrionMainDomain01Handlers(this.modelGateway),
       ...createOrionMainDomain02Handlers(this.modelGateway),
@@ -1721,7 +1731,22 @@ export class OrionCore {
       ))
     ).length;
     const capabilityHandlers = Object.keys(this.mainDomainCapabilityHandlers).length;
-    return { ...coverage, connectedDomains, capabilityHandlers };
+    const missingRuntimeAdapters = Object.entries(this.mainDomainAdapterReadiness)
+      .filter(([, ready]) => !ready)
+      .map(([domainId]) => domainId);
+    const fullyOperationalDomains = ORION_MAIN_DOMAIN_DEFINITIONS.filter((domain) =>
+      domain.capabilities.every((capability) => Boolean(
+        this.mainDomainCapabilityHandlers[domain.id + ':' + capability]
+      )) &&
+      this.mainDomainAdapterReadiness[domain.id] !== false
+    ).length;
+    return {
+      ...coverage,
+      connectedDomains,
+      capabilityHandlers,
+      fullyOperationalDomains,
+      missingRuntimeAdapters,
+    };
   }
 
   async executeMainDomainCapability(
