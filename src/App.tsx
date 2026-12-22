@@ -386,10 +386,10 @@ export const App: React.FC = () => {
       appendHistory(`ORION: ${answer}`);
       if (speakNextAssistantTurnRef.current) {
         speakNextAssistantTurnRef.current = false;
-        voice.speak(answer);
+        void handleSpeakText(answer);
       }
     },
-    [appendHistory, voice]
+    [appendHistory, handleSpeakText]
   );
 
   const handleAddMemory = useCallback(
@@ -701,23 +701,57 @@ export const App: React.FC = () => {
     [notify, updatePreferences]
   );
 
-  const handleStartVoiceListening = useCallback(() => {
+  const handleStartVoiceListening = useCallback(async () => {
     const perceptionGroup = engine.core.listTransversalGroups().find((group) => group.id === 7);
     const microphoneEnabled = engine.core.getSensors().microphone;
     if (perceptionGroup?.state !== 'ACTIVE' || !microphoneEnabled) {
       notify('Activez explicitement le groupe de perception 7 et le microphone avant de lancer la reconnaissance vocale.');
       return;
     }
-    const ok = voice.startListening();
-    if (!ok) notify('Reconnaissance vocale indisponible sur ce navigateur.');
+    voice.markAnalyzing();
+    const outcome = await engine.core.executeMainDomainCapability(
+      'main-domain-06',
+      'Reconnaissance vocale',
+      { explicitUserConsent: true, language: 'fr-FR' },
+      { taskId: 'voice-recognition-' + Date.now(), requestedBy: 'core' }
+    );
+    if (!outcome.ok) {
+      voice.stop();
+      notify(outcome.summary);
+      return;
+    }
+    const output = outcome.output as { transcript?: unknown } | undefined;
+    if (typeof output?.transcript === 'string' && output.transcript.trim()) {
+      voice.deliverTranscript(output.transcript);
+    } else {
+      voice.stop();
+      notify('La reconnaissance vocale n’a fourni aucune transcription exploitable.');
+    }
   }, [engine.core, notify, voice]);
 
+  const handleStopVoice = useCallback(async () => {
+    await engine.core.executeMainDomainCapability(
+      'main-domain-06',
+      'Contrôle de session',
+      { command: 'stop' },
+      { taskId: 'voice-stop-' + Date.now(), requestedBy: 'core' }
+    );
+    voice.stop();
+  }, [engine.core, voice]);
+
+  const handleSpeakText = useCallback(async (text: string) => {
+    const outcome = await engine.core.executeMainDomainCapability(
+      'main-domain-06',
+      'Synthèse vocale',
+      { text, language: 'fr-FR' },
+      { taskId: 'voice-synthesis-' + Date.now(), requestedBy: 'core' }
+    );
+    if (!outcome.ok) notify(outcome.summary);
+  }, [engine.core, notify]);
+
   const handleSpeakGreeting = useCallback(() => {
-    const ok = voice.speak('ORION est opérationnel. En attente de vos instructions.');
-    if (!ok) {
-      notify("La synthèse vocale n'est pas disponible sur ce navigateur.");
-    }
-  }, [notify, voice]);
+    void handleSpeakText('ORION est opérationnel. En attente de vos instructions.');
+  }, [handleSpeakText]);
 
   const supervision = engine.core.getSupervisionSnapshot({
     syncLifecycle: false,
@@ -920,9 +954,9 @@ export const App: React.FC = () => {
               recognitionSupported={voice.recognitionSupported}
               synthesisSupported={voice.synthesisSupported}
               onStartListening={handleStartVoiceListening}
-              onStopVoice={voice.stop}
+              onStopVoice={handleStopVoice}
               onTestSpeech={() => {
-                voice.speak('Le système vocal est prêt.');
+                void handleSpeakText('Le système vocal est prêt.');
               }}
             />
           )}
