@@ -112,6 +112,27 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
     });
     expect(offline).toHaveLength(12);
     expect(offline.every((connection) => connection.validationStatus === 'PENDING')).toBe(true);
+    expect(offline.map((connection) => connection.id)).toEqual([
+      'core-to-families',
+      'core-to-specialized-domains',
+      'core-to-main-domains',
+      'core-to-transversal-groups',
+      'core-to-thoth-engine',
+      'core-to-qwen-adapter',
+      'memory-to-core',
+      'core-to-external-search',
+      'ui-to-core',
+      'security-to-operations',
+      'core-to-kiwix',
+      'diagnostics-to-components',
+    ]);
+    expect(offline.every((connection) =>
+      Boolean(connection.origin && connection.destination && connection.protocol &&
+        connection.owner && connection.fallback && connection.detail)
+    )).toBe(true);
+    expect(offline.find((connection) => connection.id === 'core-to-kiwix')?.protocol)
+      .not.toContain('kiwix-serve');
+
     expect(offline.find((c) => c.id === 'core-to-qwen-adapter')?.status).toBe('ABSENT');
     expect(offline.find((c) => c.id === 'core-to-main-domains')?.status).toBe('ABSENT');
     expect(offline.find((c) => c.id === 'core-to-external-search')?.status).toBe('BLOQUE');
