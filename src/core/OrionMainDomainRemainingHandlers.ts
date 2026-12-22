@@ -115,7 +115,7 @@ export function createOrionMainDomain22Handlers(model: OrionModelGateway): Orion
       ].join('');
       return {
         capability: 'Production média',
-        artifact: { filename: 'orion-composition.svg', mediaType: 'image/svg+xml', content: svg, width, height },
+        artifact: { filename: 'orion-composition.svg', mediaType: 'image/svg+xml', content: svg, dataUrl: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), width, height },
         generationMethod: 'deterministic-safe-svg-template',
         sourceBrief: brief || null,
         persistence: 'NONE',
