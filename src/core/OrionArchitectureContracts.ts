@@ -1,6 +1,7 @@
 import {
   DATA_SENSITIVITY_RULES,
   OFFICIAL_FUNCTIONAL_FAMILIES,
+  OFFICIAL_FUNCTIONAL_GROUPINGS,
   OFFICIAL_INTERNAL_ROLES,
   type OrionDataSensitivity,
 } from './OrionArchitectureRegistry';
@@ -276,6 +277,131 @@ export const ORION_FAMILY_SUBDOMAIN_INDEX: readonly OrionFamilySubdomainIndexEnt
     name: domain.name,
     origin: 'CURRENT_DOMAIN_CATALOG',
     implementationStatus: domain.implementationStatus,
+  }));
+
+export interface OrionFamilyContract {
+  readonly familyId: number;
+  readonly code: string;
+  readonly name: string;
+  readonly mission: string;
+  readonly domainIds: readonly string[];
+  readonly responsibilities: readonly string[];
+  readonly inputs: readonly string[];
+  readonly outputs: readonly string[];
+  readonly permissions: readonly string[];
+  readonly origin: 'FAMILY_CATALOG_DERIVED';
+  readonly validationStatus: 'PENDING_USER_REVIEW';
+}
+
+const FAMILY_MISSIONS: Record<number, {
+  mission: string;
+  responsibilities: readonly string[];
+  inputs: readonly string[];
+  outputs: readonly string[];
+}> = {
+  1: {
+    mission: 'Assurer la compréhension, le raisonnement, l’analyse et l’adaptation des traitements.',
+    responsibilities: ['Qualifier les demandes', 'Structurer les problèmes', 'Évaluer la cohérence', 'Préparer les analyses pour arbitrage CORE'],
+    inputs: ['Messages', 'Contexte autorisé', 'Données de tâche'],
+    outputs: ['Intentions', 'Analyses', 'Hypothèses', 'Résultats argumentés'],
+  },
+  2: {
+    mission: 'Gérer les échanges avec l’utilisateur et les modalités de perception explicitement autorisées.',
+    responsibilities: ['Présenter les réponses', 'Gérer les sessions vocales autorisées', 'Traiter les images fournies', 'Signaler les états des capteurs'],
+    inputs: ['Messages', 'Audio explicitement activé', 'Images fournies'],
+    outputs: ['Réponses', 'Transcriptions', 'Analyses visuelles', 'États de session'],
+  },
+  3: {
+    mission: 'Organiser les tâches, missions, échéances et flux de travail demandés.',
+    responsibilities: ['Décomposer les objectifs', 'Gérer les priorités', 'Suivre les dépendances', 'Préparer les rappels autorisés'],
+    inputs: ['Objectifs', 'Échéances', 'Contraintes', 'Disponibilités autorisées'],
+    outputs: ['Tâches', 'Plannings', 'États d’avancement', 'Alertes de conflit'],
+  },
+  4: {
+    mission: 'Rechercher, évaluer, structurer et maintenir les connaissances avec provenance.',
+    responsibilities: ['Rechercher des sources', 'Vérifier fiabilité et fraîcheur', 'Indexer les documents', 'Proposer les mises à jour soumises à approbation'],
+    inputs: ['Questions', 'Documents', 'Sources', 'Bibliothèque autorisée'],
+    outputs: ['Résultats sourcés', 'Documents indexés', 'Connaissances qualifiées', 'Rapports de lacunes'],
+  },
+  5: {
+    mission: 'Concevoir et superviser les logiciels, systèmes, réseaux et équipements autorisés.',
+    responsibilities: ['Analyser le code', 'Diagnostiquer les systèmes', 'Contrôler les connexions', 'Préserver l’intégrité des appareils et données'],
+    inputs: ['Code', 'Configurations', 'Métriques système', 'Contrats techniques'],
+    outputs: ['Modifications proposées', 'Diagnostics', 'États de connexion', 'Plans de maintenance'],
+  },
+  6: {
+    mission: 'Produire des contenus et modèles créatifs ou techniques selon un brief explicite.',
+    responsibilities: ['Préparer des contenus', 'Concevoir des médias', 'Définir des modèles', 'Distinguer simulation et observation'],
+    inputs: ['Briefs', 'Références autorisées', 'Hypothèses', 'Paramètres'],
+    outputs: ['Contenus', 'Visuels', 'Modèles', 'Résultats simulés'],
+  },
+  7: {
+    mission: 'Fournir une assistance informative liée à la vie personnelle et à l’environnement autorisé.',
+    responsibilities: ['Analyser les informations fournies', 'Préparer des déplacements', 'Aider à organiser les environnements', 'Respecter la confidentialité des données personnelles'],
+    inputs: ['Demandes', 'Données volontairement fournies', 'Localisation autorisée', 'Mesures environnementales'],
+    outputs: ['Synthèses', 'Plans indicatifs', 'Itinéraires', 'Alertes et recommandations prudentes'],
+  },
+  8: {
+    mission: 'Analyser les ressources économiques et les données, et soutenir la continuité du système.',
+    responsibilities: ['Calculer des indicateurs', 'Comparer des scénarios', 'Contrôler la qualité des données', 'Préparer sauvegardes et reprise'],
+    inputs: ['Données économiques', 'Jeux de données autorisés', 'État système', 'Politiques de continuité'],
+    outputs: ['Analyses', 'Indicateurs', 'Rapports de qualité', 'Plans de sauvegarde et reprise'],
+  },
+};
+
+export const ORION_FAMILY_CONTRACTS: readonly OrionFamilyContract[] =
+  OFFICIAL_FUNCTIONAL_FAMILIES.map((family) => {
+    const detail = FAMILY_MISSIONS[family.id];
+    return {
+      familyId: family.id,
+      code: family.code,
+      name: family.name,
+      mission: detail.mission,
+      domainIds: ORION_FAMILY_SUBDOMAIN_INDEX
+        .filter((entry) => entry.familyId === family.id)
+        .map((entry) => entry.domainId),
+      responsibilities: detail.responsibilities,
+      inputs: detail.inputs,
+      outputs: detail.outputs,
+      permissions: ['CORE_ROUTED', 'LEAST_PRIVILEGE', 'DECLARED_DOMAIN_PERMISSIONS'],
+      origin: 'FAMILY_CATALOG_DERIVED',
+      validationStatus: 'PENDING_USER_REVIEW',
+    };
+  });
+
+export interface OrionFunctionalGroupingContract {
+  readonly id: number;
+  readonly name: string;
+  readonly primaryOwner: string;
+  readonly purpose: string;
+  readonly responsibilities: readonly string[];
+  readonly inputs: readonly string[];
+  readonly outputs: readonly string[];
+  readonly constraints: readonly string[];
+  readonly implementationStatus: 'CONTRACT_DEFINED';
+}
+
+const GROUPING_DETAILS: Record<number, Omit<OrionFunctionalGroupingContract, 'id' | 'name' | 'primaryOwner' | 'implementationStatus'>> = {
+  1: { purpose: 'Organiser et transmettre les connaissances utiles à l’apprentissage.', responsibilities: ['Indexer les connaissances', 'Préparer des explications', 'Préserver les sources'], inputs: ['Documents', 'Questions', 'Sources'], outputs: ['Fiches de connaissance', 'Synthèses pédagogiques'], constraints: ['Provenance obligatoire', 'Aucune écriture durable sans approbation'] },
+  2: { purpose: 'Conduire les recherches documentaires et scientifiques.', responsibilities: ['Rechercher', 'Comparer les sources', 'Vérifier les unités et méthodes'], inputs: ['Questions', 'Sources', 'Données'], outputs: ['Résultats sourcés', 'Analyses scientifiques'], constraints: ['Ne pas inventer de source', 'Distinguer hypothèse et observation'] },
+  3: { purpose: 'Coordonner la sécurité, la cybersécurité et la gestion des risques.', responsibilities: ['Évaluer les risques', 'Contrôler les permissions', 'Préparer les mesures de continuité'], inputs: ['Événements', 'Politiques', 'État des composants'], outputs: ['Décisions de refus', 'Diagnostics', 'Plans de réduction des risques'], constraints: ['CORE conserve l’autorité', 'Refus par défaut des actions protégées'] },
+  4: { purpose: 'Maintenir les systèmes, infrastructures et équipements autorisés.', responsibilities: ['Diagnostiquer', 'Préparer les opérations', 'Vérifier les résultats'], inputs: ['Métriques', 'Configurations', 'État matériel'], outputs: ['Diagnostics', 'Plans de maintenance'], constraints: ['Aucune opération destructive sans confirmation', 'Capteurs désactivés par défaut'] },
+  5: { purpose: 'Analyser les ressources économiques, énergétiques et décisionnelles.', responsibilities: ['Calculer les indicateurs', 'Comparer les scénarios', 'Documenter les hypothèses'], inputs: ['Données économiques', 'Paramètres énergétiques', 'Critères'], outputs: ['Calculs', 'Comparaisons', 'Scénarios'], constraints: ['Pas de transaction', 'Hypothèses et incertitudes visibles'] },
+  6: { purpose: 'Soutenir les communications, relations et collaborations.', responsibilities: ['Préparer les échanges', 'Structurer les réunions', 'Coordonner les contributions'], inputs: ['Objectifs', 'Participants fournis', 'Documents autorisés'], outputs: ['Ordres du jour', 'Synthèses', 'Propositions'], constraints: ['Aucune communication externe sans confirmation'] },
+  7: { purpose: 'Organiser l’assistance et les tâches quotidiennes.', responsibilities: ['Structurer les tâches', 'Suivre les échéances', 'Signaler les conflits'], inputs: ['Demandes', 'Priorités', 'Dates'], outputs: ['Listes de tâches', 'Plannings', 'Alertes'], constraints: ['Une tâche active et une en attente au maximum'] },
+  8: { purpose: 'Traiter les informations de santé, sport et alimentation dans un cadre informatif.', responsibilities: ['Résumer les données fournies', 'Présenter des informations générales', 'Signaler les limites'], inputs: ['Données volontairement fournies', 'Objectifs déclarés'], outputs: ['Synthèses', 'Suivis indicatifs'], constraints: ['Aucun diagnostic ni prescription', 'Respect des données personnelles'] },
+  9: { purpose: 'Coordonner la création, la robotique et les simulations.', responsibilities: ['Préparer les modèles', 'Organiser la production', 'Vérifier les hypothèses'], inputs: ['Brief', 'Paramètres', 'Contraintes'], outputs: ['Contenus', 'Modèles', 'Résultats simulés'], constraints: ['Aucune commande physique autonome', 'Simulation distinguée du réel'] },
+  10: { purpose: 'Coordonner environnement, domotique et mobilité.', responsibilities: ['Analyser les conditions', 'Préparer les itinéraires', 'Contrôler les autorisations des équipements'], inputs: ['Données environnementales', 'Destination', 'État des équipements'], outputs: ['Analyses', 'Itinéraires', 'Scénarios domotiques'], constraints: ['Localisation partagée volontairement', 'Aucune surveillance cachée'] },
+  11: { purpose: 'Anticiper les besoins et préparer des propositions sous contrôle CORE.', responsibilities: ['Détecter les échéances', 'Identifier les lacunes', 'Proposer des actions pertinentes'], inputs: ['Contexte autorisé', 'Tâches', 'État des ressources'], outputs: ['Alertes', 'Propositions', 'Plans préparatoires'], constraints: ['Pas d’action externe autonome', 'Pas d’apprentissage durable sans approbation'] },
+};
+
+export const ORION_FUNCTIONAL_GROUPING_CONTRACTS: readonly OrionFunctionalGroupingContract[] =
+  OFFICIAL_FUNCTIONAL_GROUPINGS.map((grouping) => ({
+    id: grouping.id,
+    name: grouping.name,
+    primaryOwner: grouping.primaryOwner,
+    ...GROUPING_DETAILS[grouping.id],
+    implementationStatus: 'CONTRACT_DEFINED',
   }));
 
 export interface OrionArchitectureGovernanceContract {
