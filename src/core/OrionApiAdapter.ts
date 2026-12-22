@@ -309,7 +309,9 @@ export class OrionApiAdapter {
     file: File,
     timeoutMs = 60000
   ): Promise<OrionApiResult<{ text: string; characters: number; truncated: boolean; engine: string; language: string }>> {
-    if (!['image/png', 'image/jpeg'].includes(file.type) || file.size < 1 || file.size > 5 * 1024 * 1024) {
+    const extension = file.name.toLowerCase().split('.').pop() ?? '';
+    const mimeType = file.type || (extension === 'png' ? 'image/png' : ['jpg', 'jpeg'].includes(extension) ? 'image/jpeg' : '');
+    if (!['image/png', 'image/jpeg'].includes(mimeType) || file.size < 1 || file.size > 5 * 1024 * 1024) {
       return {
         ok: false,
         errorCode: 'INVALID_RESPONSE',
@@ -331,7 +333,7 @@ export class OrionApiAdapter {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          mime_type: file.type,
+          mime_type: mimeType,
           file_name: file.name.slice(0, 180),
           data: encoded,
           user_approved: true,
