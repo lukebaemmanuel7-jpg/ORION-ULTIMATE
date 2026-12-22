@@ -44,3 +44,12 @@ Les fichiers absents de la branche de référence ont été ajoutés à son arbr
 
 ## Validation
 Aucun test, lint, build, APK, installation Android ou essai matériel n'a été exécuté pendant cette consolidation. Les nouveaux tests Kotlin/Termux sont présents, mais non exécutés. La présence des fichiers ne prouve pas leur compilation ni leur fonctionnement. Les dossiers `docs/testing/AI_STUDIO_READINESS.md` et `docs/testing/AI_STUDIO_PROMPT.md` sont les points d'entrée de la campagne AI Studio. Le build du sous-projet `web-client/` doit être vérifié séparément.
+
+
+## Derniers raccordements — avant campagne AI Studio
+- Admission des missions Termux : verrou partagé entre instances Python du même processus, une mission active + une en attente, rejet de la troisième et timeout ; extension toujours dormante et non raccordée au CORE.
+- Tâches Android : écran natif de consultation/création/clôture, échéances relatives, rappels Android liés à la tâche par la capacité CORE `tasks.attach_reminder`, annulation du rappel à la clôture.
+- Coordinateur Android : état et verrou partagés entre toutes les instances du processus ; génération Qwen, extraction de documents, sauvegarde/restauration manuelle, snapshots automatiques WorkManager, préparation et livraison de synchronisation.
+- Synchronisation : un refus d'admission de livraison renvoie `BUSY`, qui ne signifie ni livraison ni nouvelle tentative déjà planifiée.
+- Client Web secondaire : conservé comme prototype isolé ; aucun contrat API/CORE n'a été inventé.
+- Validation : aucun test, lint, build, APK, installation ou essai matériel n'a été exécuté après ces modifications. AI Studio reste l'environnement de campagne, puis les contrôles matériels restent obligatoires.
