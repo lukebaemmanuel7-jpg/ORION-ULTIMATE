@@ -32,6 +32,11 @@ Cette arborescence est une copie de travail autonome de la V4 présente sur `mai
 | Essais Infinix X6725 | Non effectués |
 | Application Android native | En attente |
 
+## Correctif de sécurité ajouté pendant la reprise
+- `OrionApiAdapter` désactive désormais le suivi automatique des redirections HTTP (`redirect: 'error'`) afin d'empêcher qu'une requête authentifiée relaie son jeton Bearer vers une autre origine.
+- Test Vitest dédié ajouté : `src/test/OrionApiAdapter.security.test.ts`.
+- État de validation : correctif et test déposés sur la branche ; exécution Vitest/TypeScript non effectuée dans cet environnement GitHub. Le test doit encore être exécuté dans le clone local avant de considérer le correctif validé.
+
 ## Dépendances et sécurité
 - La passerelle Qwen exige un fichier actif `~/.orion/qwen-models.json`, des chemins GGUF existants et les SHA-256 réels correspondants. `qwen-models.example.json` est un modèle de configuration, jamais une configuration opérationnelle.
 - Le service embeddings attendu sur loopback port 8083 n'est pas installé. Le proxy répondra indisponible tant qu'il ne sera pas présent ; aucun vecteur fictif n'est généré.
