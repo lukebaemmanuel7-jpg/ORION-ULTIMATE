@@ -40,6 +40,7 @@ import { parseImportedDocument } from './core/OrionDocumentParser';
 import { searchDocumentPassages } from './core/OrionRagIndex';
 import { OrionEmbeddingAdapter } from './core/OrionEmbeddingAdapter';
 import { TermuxWebResearchProvider } from './core/TermuxWebResearchProvider';
+import { TermuxKiwixSearchProvider } from './core/TermuxKiwixSearchProvider';
 import { BridgeStatusPayload } from './core/OrionApiAdapter';
 import {
   TermuxQwenModelGateway,
@@ -210,17 +211,24 @@ export const App: React.FC = () => {
   }, []);
 
   const engine = useMemo(() => {
-    const searchEngine = new OrionUnifiedSearchEngine([
+    const externalSearchEngine = new OrionUnifiedSearchEngine([
       new WikipediaSearchProvider(),
       new TermuxWebResearchProvider(() => prefsRef.current.termuxBridgeToken),
+    ]);
+    const searchEngine = new OrionUnifiedSearchEngine([
+      new TermuxKiwixSearchProvider(() => prefsRef.current.termuxBridgeToken),
+      {
+        id: 'consented-external-search',
+        label: 'Recherche externe autorisée',
+        search: (query, limit, signal) => prefsRef.current.externalSearchEnabled
+          ? externalSearchEngine.search(query, limit, signal)
+          : Promise.resolve([]),
+      },
     ]);
     const consentGatedSearchProvider: OrionSearchProvider = {
       id: searchEngine.id,
       label: searchEngine.label,
-      search: (query, limit, signal) => {
-        if (!prefsRef.current.externalSearchEnabled) return Promise.resolve([]);
-        return searchEngine.search(query, limit, signal);
-      },
+      search: (query, limit, signal) => searchEngine.search(query, limit, signal),
     };
     const localGateway = new TermuxQwenModelGateway(() => prefsRef.current.termuxBridgeToken);
     const embeddingAdapter = new OrionEmbeddingAdapter(() => prefsRef.current.termuxBridgeToken);
