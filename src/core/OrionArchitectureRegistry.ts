@@ -520,6 +520,7 @@ export interface OrionConnectionRecord {
   fallback: string;
   testId: string;
   status: 'OK' | 'DEGRADE' | 'ABSENT' | 'BLOQUE' | 'PREPAREE';
+  validationStatus: 'PENDING' | 'PASSED' | 'FAILED';
   detail: string;
   lastCheckedAtMillis: number;
 }
@@ -539,8 +540,8 @@ export interface OrionConnectionProbe {
 export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConnectionRecord[] {
   const now = Date.now();
   const connection = (
-    record: Omit<OrionConnectionRecord, 'lastCheckedAtMillis'>
-  ): OrionConnectionRecord => ({ ...record, lastCheckedAtMillis: now });
+    record: Omit<OrionConnectionRecord, 'lastCheckedAtMillis' | 'validationStatus'>
+  ): OrionConnectionRecord => ({ ...record, validationStatus: 'PENDING', lastCheckedAtMillis: now });
 
   const domainStatus = probe.hasDomains ? 'DEGRADE' : 'ABSENT';
   const modelStatus = probe.modelReachable
