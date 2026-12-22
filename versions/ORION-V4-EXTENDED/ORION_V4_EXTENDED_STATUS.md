@@ -132,3 +132,9 @@ Les 32 fiches officielles des domaines principaux n'ont pas été retrouvées da
 - Tests ajoutés mais non exécutés : `termux-widget/tests/test_orion_termux_extensions.py` couvre la façade Kiwix/recherche avec dépendances simulées. Il reste à compléter les tests HTTP de bout en bout dans les deux environnements.
 
 - CORE interroge désormais aussi les archives ZIM locales vérifiées via `TermuxKiwixSearchProvider`. Cette recherche locale reste disponible indépendamment du consentement de recherche externe ; Wikipédia et la recherche Web Termux restent derrière le réglage de confidentialité externe.
+
+## Télémétrie Android et OCR — raccordement du pont
+- Le pont actif expose maintenant `GET /v1/device` avec les propriétés Android disponibles via `getprop`, la batterie via Termux:API, les zones thermiques sysfs en lecture seule, la RAM, le stockage et le nombre de cœurs. Chaque champ peut rester indisponible si Android/Termux ne l'expose pas.
+- Le pont expose `POST /v1/ocr` : authentification Bearer, approbation explicite obligatoire, PNG/JPEG seulement, image plafonnée à 5 Mio, Tesseract facultatif, langue fra/eng, fichier temporaire privé et suppression avant réponse de succès.
+- Les adaptateurs TypeScript proposent `fetchDeviceInfo()` et `recognizeImage()`. Aucun traitement caméra/microphone continu n'est ajouté ; l'OCR ne s'active qu'à la demande et aucune image n'est conservée volontairement.
+- Ces routes restent à tester sur l'appareil réel, notamment permissions sysfs, Termux:API, disponibilité Tesseract et suppression du fichier temporaire.
