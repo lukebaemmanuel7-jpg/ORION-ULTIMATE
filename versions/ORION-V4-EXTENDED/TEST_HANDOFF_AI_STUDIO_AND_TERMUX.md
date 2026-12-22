@@ -90,3 +90,16 @@ Aucune fusion dans `main`, aucune installation sur le runtime principal et aucun
 
 - `GET /v1/device` : vérifier que les champs non accessibles sont explicitement indisponibles, sans valeurs simulées.
 - `POST /v1/ocr` : tester refus sans `user_approved=true`, formats autres que PNG/JPEG, signatures invalides, image trop grande, Tesseract absent, délais dépassés et suppression du fichier temporaire après succès/échec.
+
+
+## Vérification complémentaire du serveur embeddings
+- Ne pas activer le manifeste tant que le GGUF exact n'est pas présent.
+- Copier embeddings-model.example.json vers ~/.orion/embeddings-model.json, conserver enabled=false jusqu'à validation locale du modèle et de la configuration.
+- Après activation explicite, exécuter bin/orion-embeddings start, vérifier le PID, le journal et l'écoute loopback 127.0.0.1:8083, puis tester /v1/embeddings via la passerelle ORION.
+- Tester SHA-256 incorrect, taille incorrecte, fichier absent, binaire absent, port occupé et arrêt propre.
+
+## Vérification du module Android natif preview
+- Ouvrir android-native/ comme projet Gradle isolé avec Android SDK 35 et JDK 17.
+- Compiler et installer uniquement sur un appareil ou émulateur de test.
+- Vérifier que l'app ne demande ni caméra ni microphone, que l'accès WebView reste limité à loopback HTTP et HTTPS, que l'UI locale est accessible uniquement quand le serveur Web local tourne, et que les balayements tactiles naviguent correctement.
+- Ce preview ne valide pas la reconnaissance gestuelle par caméra, l'intégration native Termux, ni une livraison APK de production.
