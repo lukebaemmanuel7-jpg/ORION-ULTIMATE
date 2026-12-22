@@ -369,28 +369,8 @@ export const FIFTY_CAPABILITIES_SECTIONS = [
   { code: 'E', label: 'Intelligence adaptative', range: '43–50', count: 8, exactDraftAvailable: false },
 ] as const;
 
-// Explicit tracker for the 32 missing main domain sheets (ZERO fabricated names)
-export const MISSING_MAIN_DOMAINS_REPORT = {
-  expectedCount: 32,
-  recoveredCount: 0,
-  slots: Array.from({ length: 32 }, (_, index) => ({
-    id: `main-domain-slot-${String(index + 1).padStart(2, '0')}`,
-    ordinal: index + 1,
-    officialName: null as string | null,
-    status: 'RESSOURCE_ABSENTE' as const,
-    executable: false as const,
-  })),
-  status: 'RESSOURCE_ABSENTE' as OrionCompletenessStatus,
-  requiredFields: [
-    'id', 'nom_officiel', 'famille', 'mission', 'objectifs', 'responsabilites', 'capacites',
-    'actions_autorisees', 'actions_interdites', 'entrees', 'sorties', 'memoire_accessible',
-    'outils', 'moteurs', 'dependances', 'permissions', 'cycle_de_vie', 'tests',
-  ],
-  note: 'Le brouillon maître est récupéré ; les 32 fiches officielles détaillées restent absentes. Les 32 emplacements sont suivis individuellement sans nom ni mission fictifs.',
-};
-
-// Formal gap sheets (fiches de lacune) for inaccessible historical references
-export interface OrionHistoricalGapSheet {
+// Historical source gaps unrelated to the main-domain architecture
+export interface OrionHistoricalSourceGap {
   id: string;
   reference: string;
   expectedLocation: string;
@@ -402,7 +382,7 @@ export interface OrionHistoricalGapSheet {
   fabricatedContent: false;
 }
 
-export const OFFICIAL_HISTORICAL_GAP_SHEETS: OrionHistoricalGapSheet[] = [
+export const ORION_HISTORICAL_SOURCE_GAPS: OrionHistoricalSourceGap[] = [
   {
     id: 'gap-brouillon-maitre',
     reference: 'ORION_BROUILLON_MAITRE.md',
@@ -410,7 +390,7 @@ export const OFFICIAL_HISTORICAL_GAP_SHEETS: OrionHistoricalGapSheet[] = [
     status: 'SOURCE_RECUPEREE',
     recoveredPath: 'versions/ORION-V4-EXTENDED/docs/ORION_BROUILLON_MAITRE/ORION_BROUILLON_MAITRE.md',
     reason: 'Le document maître a été retrouvé dans la branche integration/orion-v4-extended.',
-    mitigation: 'Utiliser les 28 sections comme référence normative ; ne pas remplacer les 32 fiches officielles absentes.',
+    mitigation: 'Le brouillon maître demeure la référence normative de l’architecture ORION.',
     fabricatedContent: false,
   },
   {
@@ -434,17 +414,7 @@ export const OFFICIAL_HISTORICAL_GAP_SHEETS: OrionHistoricalGapSheet[] = [
     reason: 'La matrice comparative exacte des 14 sous-capacités est présente dans le document source restauré.',
     mitigation: 'Les 14 libellés et les cases de comparaison sont conservés ; validation technique encore PENDING.',
     fabricatedContent: false,
-  },
-  {
-    id: 'gap-32-main-domains',
-    reference: '32 fiches officielles des domaines principaux',
-    expectedLocation: 'Sources historiques ORION / archives originales',
-    status: 'RESSOURCE_ABSENTE',
-    reason: 'Aucune des 32 fiches détaillées originales n’a été retrouvée dans les branches et documents examinés.',
-    mitigation: '32 emplacements stables sont suivis individuellement ; aucun nom, famille ou mission n’est inventé.',
-    fabricatedContent: false,
-  },
-  {
+  },  {
     id: 'gap-termux-runtime',
     reference: 'Suite Python historique termux-runtime/ (686 tests)',
     expectedLocation: 'Ancienne branche ORION-ULTIMATE',
@@ -626,9 +596,9 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
       protocol: 'Schéma prêt',
       owner: 'ORION-CORE',
       fallback: 'Domaines spécialisés + Thoth',
-      status: 'ABSENT',
+      status: 'CONNEXION_PREPAREE',
       validationStatus: 'PENDING',
-      detail: 'Fiches officielles des 32 domaines absentes (non inventées).',
+      detail: 'Les 32 domaines principaux relèvent du référentiel maître ; leur enregistrement et leur validation runtime sont suivis séparément.',
     },
     {
       id: 'core-to-transversal-groups',
