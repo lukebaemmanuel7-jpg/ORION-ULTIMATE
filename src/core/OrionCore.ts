@@ -100,6 +100,7 @@ import { createOrionMainDomain08Handlers } from './OrionMainDomainMultimodalHand
 import { createOrionMainDomain09Handlers } from './OrionMainDomainTaskHandlers';
 import { createOrionMainDomain10Handlers } from './OrionMainDomainPlanningHandlers';
 import { createOrionMainDomain11Handlers } from './OrionMainDomainProjectHandlers';
+import { createOrionMainDomain12Handlers } from './OrionMainDomainAssistanceHandlers';
 import {
   OrionAgentTaskState,
   OrionAssistantReply,
@@ -542,6 +543,7 @@ export class OrionCore {
       ...createOrionMainDomain08Handlers(),
       ...createOrionMainDomain10Handlers(),
       ...createOrionMainDomain11Handlers(this.modelGateway),
+      ...createOrionMainDomain12Handlers(this.modelGateway),
       ...createOrionMainDomain09Handlers({
         list: () => this.getPersonalTasks(),
         stats: () => this.getPersonalTaskStats(),
@@ -574,13 +576,15 @@ export class OrionCore {
         (domain.id === 'main-domain-09') ||
         (domain.id === 'main-domain-10') ||
         (domain.id === 'main-domain-11' && (typeof input.project === 'string' || typeof input.message === 'string')) ||
+        (domain.id === 'main-domain-12' && (typeof input.request === 'string' || typeof input.message === 'string')) ||
         (domain.id === 'main-domain-09' && (
           (capability === 'Liste de tâches' && (input.action !== 'create' || input.explicitUserConsent === true)) ||
           capability === 'Priorisation' ||
           (capability === 'Suivi d’avancement' && (input.status === undefined || input.explicitUserConsent === true))
         )) ||
         domain.id === 'main-domain-10' ||
-        domain.id === 'main-domain-11'
+        domain.id === 'main-domain-11' ||
+        domain.id === 'main-domain-12'
       ) &&
       domain.capabilities.includes(capability) &&
       context.requestedBy === 'core' &&
