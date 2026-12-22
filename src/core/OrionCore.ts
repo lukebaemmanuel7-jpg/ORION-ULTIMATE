@@ -40,6 +40,9 @@ import {
   ORION_MAIN_DOMAIN_SLOTS,
   ORION_OFFICIAL_50_CAPABILITIES,
   ORION_COMPARATIVE_14_SUB_CAPABILITIES,
+  ORION_EXCEPTIONAL_CASES,
+  ORION_FUNCTIONAL_SCENARIOS,
+  ORION_PROTECTION_PILLARS,
 } from './OrionMasterArchitecture';
 import { OrionKiwixLibrary } from './OrionKiwixLibrary';
 import {
@@ -364,6 +367,11 @@ export class OrionCore {
       specializedDomains,
       transversalGroups,
       manifest: buildOrionArchitectureManifest(specializedDomains, transversalGroups),
+      connections: this.verifyConnections({}),
+      interactionRules: this.getInteractionRules(),
+      scenarios: ORION_FUNCTIONAL_SCENARIOS,
+      exceptionalCases: ORION_EXCEPTIONAL_CASES,
+      protectionPillars: ORION_PROTECTION_PILLARS,
       externalResourceSlots: EXTERNAL_RESOURCE_SLOTS,
       missingMainDomains: MISSING_MAIN_DOMAINS_REPORT,
       historicalGapSheets: OFFICIAL_HISTORICAL_GAP_SHEETS,
