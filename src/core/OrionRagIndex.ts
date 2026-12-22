@@ -143,3 +143,53 @@ export function searchDocumentPassages(
 
   return results;
 }
+
+
+/**
+ * Hybrid retrieval: lexical candidate selection followed by optional local
+ * embedding reranking. If the embedding model is absent or fails, the lexical
+ * result is returned unchanged.
+ */
+export async function searchDocumentPassagesHybrid(
+  documents: OrionKnowledgeItem[],
+  query: string,
+  embedTexts: (texts: string[]) => Promise<number[][] | null>,
+  limit = 5
+): Promise<OrionKnowledgeItem[]> {
+  if (limit <= 0 || !query.trim()) return [];
+  const candidateLimit = Math.min(15, Math.max(limit * 3, limit));
+  const lexical = searchDocumentPassages(documents, query, candidateLimit);
+  if (lexical.length <= 1) return lexical.slice(0, limit);
+
+  try {
+    const vectors = await embedTexts([
+      query.trim().slice(0, 8192),
+      ...lexical.map((item) => item.content.slice(0, 8192)),
+    ]);
+    if (!vectors || vectors.length !== lexical.length + 1) return lexical.slice(0, limit);
+    const dimensions = vectors[0]?.length ?? 0;
+    if (!dimensions || vectors.some((vector) =>
+      vector.length !== dimensions ||
+      vector.some((value) => !Number.isFinite(value))
+    )) return lexical.slice(0, limit);
+
+    const queryVector = vectors[0];
+    const norm = (vector: number[]) => Math.sqrt(vector.reduce((sum, value) => sum + value * value, 0));
+    const queryNorm = norm(queryVector);
+    if (!queryNorm) return lexical.slice(0, limit);
+
+    const ranked = lexical.map((item, index) => {
+      const vector = vectors[index + 1];
+      const vectorNorm = norm(vector);
+      const dot = vector.reduce((sum, value, position) => sum + value * queryVector[position], 0);
+      const semanticScore = vectorNorm ? dot / (queryNorm * vectorNorm) : -1;
+      return { item, semanticScore, lexicalOrder: index };
+    });
+    return ranked
+      .sort((a, b) => b.semanticScore - a.semanticScore || a.lexicalOrder - b.lexicalOrder)
+      .slice(0, limit)
+      .map((entry) => entry.item);
+  } catch {
+    return lexical.slice(0, limit);
+  }
+}
