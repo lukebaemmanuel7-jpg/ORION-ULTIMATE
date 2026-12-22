@@ -202,13 +202,14 @@ export function createOrionMainDomain31Handlers(): OrionMainDomainCapabilityHand
       if (!Array.isArray(input.rows) || input.rows.length > 20_000) throw new Error('DATA_ROWS_REQUIRED');
       const rows = input.rows as unknown[];
       const invalidRows = rows.map((row, index) => ({ row, index })).filter(({ row }) => !row || typeof row !== 'object' || Array.isArray(row)).map(({ index }) => index);
-      const duplicateKeys = new Set<string>();
       const seen = new Set<string>();
+      let duplicateRowCount = 0;
       for (const row of rows) if (row && typeof row === 'object' && !Array.isArray(row)) {
         const key = JSON.stringify(row);
-        if (seen.has(key)) duplicateKeys.add(key); else seen.add(key);
+        if (seen.has(key)) duplicateRowCount++;
+        else seen.add(key);
       }
-      return { rowCount: rows.length, invalidRows, duplicateRowCount: duplicateKeys.size, provenanceProvided: typeof input.source === 'string' && Boolean(input.source), source: typeof input.source === 'string' ? input.source : null, requiresCoreValidation: true };
+      return { rowCount: rows.length, invalidRows, duplicateRowCount, provenanceProvided: typeof input.source === 'string' && Boolean(input.source), source: typeof input.source === 'string' ? input.source : null, requiresCoreValidation: true };
     },
   };
 }
