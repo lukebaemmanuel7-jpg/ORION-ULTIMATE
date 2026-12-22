@@ -27,6 +27,7 @@ const NETWORK_ALLOWLIST = new Set([
   'library.kiwix.org',
   'download.kiwix.org',
   'router.project-osrm.org',
+  'valhalla1.openstreetmap.de',
   'photon.komoot.io',
 ]);
 
@@ -302,6 +303,35 @@ export function createOrionOpenStreetMapMobilityAdapter(externalSearchEnabled: (
       };
       const [from, to] = await Promise.all([geocode(origin), geocode(destination)]);
       abortIfNeeded(signal);
+      const requestedMode = (preferences ?? '').toLowerCase();
+      const mode = requestedMode.includes('marche') || requestedMode.includes('walk') ? 'pedestrian'
+        : requestedMode.includes('vélo') || requestedMode.includes('velo') || requestedMode.includes('bicycle') ? 'bicycle'
+        : requestedMode.includes('transport') || requestedMode.includes('transit') ? 'transit' : 'driving';
+      if (mode === 'transit') throw new Error('TRANSIT_PROVIDER_NOT_CONFIGURED: données GTFS ou fournisseur de transport requis');
+      if (mode !== 'driving') {
+        const routeUrl = new URL('https://valhalla1.openstreetmap.de/route');
+        routeUrl.searchParams.set('json', JSON.stringify({
+          locations: [{ lat: from.latitude, lon: from.longitude }, { lat: to.latitude, lon: to.longitude }],
+          costing: mode, units: 'kilometers',
+          directions_options: { units: 'kilometers', language: 'fr-FR' },
+        }));
+        const response = await boundedFetch(routeUrl, signal, 12_000);
+        if (!response.ok) throw new Error('ROUTE_PROVIDER_UNAVAILABLE');
+        const body = await response.json() as { trip?: { summary?: { length?: number; time?: number }; legs?: Array<{ maneuvers?: Array<{ instruction?: string; length?: number; time?: number }> }> } };
+        if (!body.trip?.summary) throw new Error('ROUTE_NOT_FOUND');
+        const steps = (body.trip.legs ?? []).flatMap((leg) => leg.maneuvers ?? []).slice(0, 100).map((step) => ({
+          road: null, distanceMeters: typeof step.length === 'number' ? step.length * 1000 : null,
+          durationSeconds: step.time ?? null, maneuver: step.instruction ?? null,
+        }));
+        return {
+          provider: 'OpenStreetMap Photon + Valhalla',
+          origin: from.label || origin, destination: to.label || destination,
+          distanceMeters: (body.trip.summary.length ?? 0) * 1000,
+          durationSeconds: body.trip.summary.time ?? null,
+          mode, preferences: preferences ?? null, steps,
+          locationDataSentToExternalProvider: true, persistence: 'NONE', estimateOnly: true,
+        };
+      }
       const routeUrl = new URL('https://router.project-osrm.org/route/v1/driving/' + from.longitude + ',' + from.latitude + ';' + to.longitude + ',' + to.latitude);
       routeUrl.searchParams.set('overview', 'false');
       routeUrl.searchParams.set('steps', 'true');
