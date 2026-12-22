@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import binascii
 import hmac
 import http.server
 import ipaddress
@@ -301,8 +302,8 @@ class BridgeConfig:
         web_dir: Optional[str],
         llm_base_url: str,
         orion_home: str,
-        embedding_base_url: str = "http://127.0.0.1:8083",
         llm_timeout_s: float = 60.0,
+        embedding_base_url: str = "http://127.0.0.1:8083",
     ) -> None:
         self.host = host
         self.port = port
@@ -681,7 +682,7 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
                 return
             try:
                 image_bytes = base64.b64decode(encoded, validate=True)
-            except (ValueError, base64.binascii.Error):
+            except (ValueError, binascii.Error):
                 self._send_json(400, {"error": "INVALID_BASE64"}, origin)
                 return
             if not image_bytes or len(image_bytes) > 5 * 1024 * 1024:
