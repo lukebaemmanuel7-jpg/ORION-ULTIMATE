@@ -200,6 +200,8 @@ export interface OrionDataEntityContract {
   readonly externalSearch: 'NEVER' | 'PUBLIC_ONLY' | 'EXPLICITLY_AUTHORIZED';
 }
 
+const SENSITIVITY_ORDER = Object.keys(DATA_SENSITIVITY_RULES) as OrionDataSensitivity[];
+
 const data = (
   id: string,
   label: string,
@@ -213,7 +215,7 @@ const data = (
   provenanceRequired = true,
 ): OrionDataEntityContract => ({
   id, label, requiredFields, optionalFields, ownerRole, defaultSensitivity,
-  allowedSensitivities: Object.keys(DATA_SENSITIVITY_RULES) as OrionDataSensitivity[],
+  allowedSensitivities: SENSITIVITY_ORDER.slice(SENSITIVITY_ORDER.indexOf(defaultSensitivity)),
   provenanceRequired, retention, llmAccess, externalSearch,
 });
 
