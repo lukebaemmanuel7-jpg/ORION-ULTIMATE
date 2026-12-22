@@ -35,6 +35,12 @@ import {
   ResourceEvaluation,
   ResourceSnapshot,
 } from './OrionResourceGuard';
+import {
+  buildOrionArchitectureManifest,
+  ORION_MAIN_DOMAIN_SLOTS,
+  ORION_OFFICIAL_50_CAPABILITIES,
+  ORION_COMPARATIVE_14_SUB_CAPABILITIES,
+} from './OrionMasterArchitecture';
 import { OrionKiwixLibrary } from './OrionKiwixLibrary';
 import {
   OrionAgentTaskState,
@@ -344,12 +350,20 @@ export class OrionCore {
   }
 
   getArchitectureOverview() {
+    const specializedDomains = this.domainsEngine.listDomains();
+    const transversalGroups = this.groupsManager.listGroups();
     return {
       families: OFFICIAL_FUNCTIONAL_FAMILIES,
       groupings: OFFICIAL_FUNCTIONAL_GROUPINGS,
       roles: OFFICIAL_INTERNAL_ROLES,
       subCapabilities14: OFFICIAL_14_SUB_CAPABILITIES,
       fiftyCapabilitiesSections: FIFTY_CAPABILITIES_SECTIONS,
+      capabilities50: ORION_OFFICIAL_50_CAPABILITIES,
+      comparativeSubCapabilities14: ORION_COMPARATIVE_14_SUB_CAPABILITIES,
+      mainDomainSlots32: ORION_MAIN_DOMAIN_SLOTS,
+      specializedDomains,
+      transversalGroups,
+      manifest: buildOrionArchitectureManifest(specializedDomains, transversalGroups),
       externalResourceSlots: EXTERNAL_RESOURCE_SLOTS,
       missingMainDomains: MISSING_MAIN_DOMAINS_REPORT,
       historicalGapSheets: OFFICIAL_HISTORICAL_GAP_SHEETS,
