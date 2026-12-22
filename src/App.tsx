@@ -256,7 +256,7 @@ export const App: React.FC = () => {
       bridge: () => bridgeStatusRef.current,
     };
     const systemRuntimeAdapter = createOrionBrowserSystemAdapter(runtimeSnapshotProvider);
-    const networkRuntimeAdapter = createOrionBrowserNetworkAdapter();
+    const networkRuntimeAdapter = createOrionBrowserNetworkAdapter(() => prefsRef.current.externalSearchEnabled);
     const hardwareRuntimeAdapter = createOrionBrowserHardwareAdapter(
       runtimeSnapshotProvider,
       () => coreInstance?.getSensors() ?? { camera: false, microphone: false },
