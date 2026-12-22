@@ -104,6 +104,7 @@ import { createOrionMainDomain12Handlers } from './OrionMainDomainAssistanceHand
 import { createOrionMainDomain13Handlers } from './OrionMainDomainResearchHandlers';
 import { createOrionMainDomain14Handlers } from './OrionMainDomainScientificHandlers';
 import { createOrionMainDomain15Handlers } from './OrionMainDomainDocumentHandlers';
+import { createOrionMainDomain16Handlers } from './OrionMainDomainKnowledgeHandlers';
 import {
   OrionAgentTaskState,
   OrionAssistantReply,
@@ -549,6 +550,11 @@ export class OrionCore {
       ...createOrionMainDomain12Handlers(this.modelGateway),
       ...createOrionMainDomain14Handlers(this.modelGateway),
       ...createOrionMainDomain15Handlers(),
+      ...createOrionMainDomain16Handlers({
+        searchLocal: (query, limit) => this.searchLocalKnowledge(query, limit),
+        searchProvider: this.searchProvider,
+        externalSearchEnabled: () => this.externalSearchEnabled(),
+      }),
       ...createOrionMainDomain13Handlers({
         searchProvider: this.searchProvider,
         searchLocal: (query, limit) => this.searchLocalKnowledge(query, limit),
@@ -590,6 +596,7 @@ export class OrionCore {
         (domain.id === 'main-domain-13' && typeof input.query === 'string') ||
         (domain.id === 'main-domain-14' && (capability === 'Vérification dimensionnelle' || typeof input.problem === 'string' || typeof input.message === 'string')) ||
         (domain.id === 'main-domain-15' && (typeof input.content === 'string' || input.data !== undefined || Array.isArray(input.rows))) ||
+        (domain.id === 'main-domain-16' && (typeof input.query === 'string' || Array.isArray(input.items))) ||
         (domain.id === 'main-domain-09' && (
           (capability === 'Liste de tâches' && (input.action !== 'create' || input.explicitUserConsent === true)) ||
           capability === 'Priorisation' ||
@@ -602,7 +609,10 @@ export class OrionCore {
           capability === 'Recherche documentaire' || this.externalSearchEnabled()
         )) ||
         domain.id === 'main-domain-14' ||
-        domain.id === 'main-domain-15'
+        domain.id === 'main-domain-15' ||
+        (domain.id === 'main-domain-16' && (
+          capability !== 'Veille' || this.externalSearchEnabled()
+        ))
       ) &&
       domain.capabilities.includes(capability) &&
       context.requestedBy === 'core' &&
