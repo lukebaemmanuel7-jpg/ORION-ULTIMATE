@@ -39,6 +39,7 @@ interface ArchitectureOverviewProp {
   roles: OrionInternalRole[];
   lifecycleStates?: readonly string[];
   subCapabilities14: OrionSubCapability[];
+  fiftyCapabilitiesSections?: readonly { code: string; label: string; range: string; count: number }[];
   externalResourceSlots: OrionExternalResourceSlot[];
   missingMainDomains: { expectedCount: number; recoveredCount: number; note: string };
   mainDomainSlots32?: Array<{ id: string; ordinal: number; officialName: string | null; status: string }>;
@@ -1218,6 +1219,17 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
             </details>
           )}
 
+          {architectureOverview.fiftyCapabilitiesSections && (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
+              {architectureOverview.fiftyCapabilitiesSections.map((section) => (
+                <div key={section.code} className="rounded-lg border p-2.5 text-xs" style={{ borderColor: 'var(--orion-border)' }}>
+                  <div className="font-semibold">{section.code}. {section.label}</div>
+                  <div className="mt-1 font-mono-data" style={{ color: 'var(--orion-text-muted)' }}>{section.range} · {section.count}</div>
+                </div>
+              ))}
+            </div>
+          )}
+
           {architectureOverview.capabilities50 && (
             <details className="rounded-xl border p-4" style={{ borderColor: 'var(--orion-border)' }}>
               <summary className="cursor-pointer text-sm font-semibold">
@@ -1232,6 +1244,26 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
               </ol>
             </details>
           )}
+
+          <details className="rounded-xl border p-4" style={{ borderColor: 'var(--orion-border)' }}>
+            <summary className="cursor-pointer text-sm font-semibold">
+              Suivi des 14 sous-capacités techniques
+            </summary>
+            <p className="mt-2 text-[11px]" style={{ color: 'var(--orion-text-muted)' }}>
+              États hérités du registre de travail ; ils ne remplacent pas la validation des comportements par tests.
+            </p>
+            <div className="mt-3 space-y-2">
+              {architectureOverview.subCapabilities14.map((item) => (
+                <div key={item.id} className="rounded-lg border p-2.5 text-xs" style={{ borderColor: 'var(--orion-border)' }}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold">{item.id}. {item.label}</span>
+                    <span className="font-mono-data" style={{ color: item.status === 'CONSTRUIT_ET_TESTE' ? 'var(--orion-success)' : 'var(--orion-warning)' }}>{item.status}</span>
+                  </div>
+                  <div className="mt-1" style={{ color: 'var(--orion-text-muted)' }}>{item.owner} · {item.providedBy}</div>
+                </div>
+              ))}
+            </div>
+          </details>
 
           {architectureOverview.comparativeSubCapabilities14 && (
             <details className="rounded-xl border p-4" style={{ borderColor: 'var(--orion-border)' }}>
