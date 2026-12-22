@@ -102,6 +102,7 @@ export function createOrionMainDomain06Handlers(
     if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
       throw new Error('SPEECH_SYNTHESIS_UNAVAILABLE');
     }
+    cancelSpeech?.();
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = typeof input.language === 'string' ? input.language.slice(0, 20) : 'fr-FR';
