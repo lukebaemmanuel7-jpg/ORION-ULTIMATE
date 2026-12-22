@@ -8,9 +8,9 @@ Valider exactement cette copie `versions/ORION-V4-EXTENDED/` dans deux environne
 La branche source est `integration/orion-v4-extended`. La V4 originale et `main` ne doivent pas être modifiées par ces essais.
 
 ## Import dans Google AI Studio
-- Importer le dossier `versions/ORION-V4-EXTENDED/` ou l'archive de cette branche, et travailler dans une copie de test.
+- Source exacte : branche `integration/orion-v4-extended` du dépôt `lukebaemmanuel7-jpg/ORION-ULTIMATE`, dossier `versions/ORION-V4-EXTENDED/`. Importer cette copie dans AI Studio et travailler sur une copie de test.
 - Ne pas importer seulement le sous-dossier `termux-widget/` : l'application Web, les modules CORE, les tests et les manifestes font partie du périmètre.
-- Vérifier que le dossier contient `package.json`, `src/`, `termux-widget/`, `tests/` et `docs/`.
+- Vérifier que le dossier contient `package.json`, `src/`, `termux-widget/`, `src/test/`, `termux-widget/tests/` et `docs/`.
 - Installer les dépendances, puis exécuter dans ce dossier :
   ```bash
   npm install
@@ -56,7 +56,7 @@ Scénarios : configuration absente/invalide, mauvais jeton, empreinte erronée, 
 
 ## Limites connues à ne pas confondre avec des tests échoués
 - Les 32 fiches officielles des domaines restent absentes (0/32) ; ne pas les reconstruire de mémoire.
-- Les modules Kiwix et recherche Web sont importés, mais leurs routes ne sont pas encore raccordées au pont V4 actif.
+- Les routes Kiwix et recherche Web sont maintenant raccordées au pont V4 actif ; elles doivent être validées de bout en bout. Le lecteur ZIM nécessite python-libzim en option.
 - OCR et télémétrie étendue restent dans la référence expérimentale, pas dans le serveur actif.
 - Aucun service embeddings ni modèle embeddings n'est fourni sur le port 8083 ; le RAG doit conserver son repli lexical.
 - Aucun modèle GGUF, binaire llama-server, archive ZIM ou configuration active n'est inclus.
