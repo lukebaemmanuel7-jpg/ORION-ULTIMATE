@@ -6,8 +6,8 @@ describe('main domain 11 — project management', () => {
   const domain = ORION_MAIN_DOMAIN_DEFINITIONS[10];
   const modelGateway = {
     generate: vi.fn(async () => ({ answer: 'Analyse structurée.', provider: 'qwen-local', model: 'qwen-test' })),
-  } as never;
-  const handlers = createOrionMainDomain11Handlers(modelGateway);
+  };
+  const handlers = createOrionMainDomain11Handlers(modelGateway as never);
   const context = { taskId: 'project-test', requestedBy: 'core' as const };
 
   it('registers every catalog capability', () => {
