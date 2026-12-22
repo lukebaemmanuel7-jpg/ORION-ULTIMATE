@@ -875,6 +875,7 @@ export const App: React.FC = () => {
                 }
                 return engine.searchEngine.search(query, 5);
               }}
+              bridgeToken={preferences.termuxBridgeToken}
             />
           )}
 
