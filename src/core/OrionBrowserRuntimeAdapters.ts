@@ -44,14 +44,14 @@ function allowedUrl(raw: string): URL | null {
     return null;
   }
 }
-async function boundedFetch(url: URL, signal?: AbortSignal, timeoutMs = 5_000): Promise<Response> {
+async function boundedFetch(url: URL, signal?: AbortSignal, timeoutMs = 5_000, method: 'GET' | 'HEAD' = 'GET'): Promise<Response> {
   abortIfNeeded(signal);
   const controller = new AbortController();
   const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs);
   const relay = () => controller.abort();
   signal?.addEventListener('abort', relay, { once: true });
   try {
-    return await fetch(url.toString(), { method: 'GET', redirect: 'error', credentials: 'omit', cache: 'no-store', signal: controller.signal });
+    return await fetch(url.toString(), { method, redirect: 'error', credentials: 'omit', cache: 'no-store', signal: controller.signal });
   } finally {
     globalThis.clearTimeout(timer);
     signal?.removeEventListener('abort', relay);
@@ -121,7 +121,7 @@ export function createOrionBrowserNetworkAdapter(externalSearchEnabled: () => bo
     if (!url) throw new Error('NETWORK_TARGET_NOT_AUTHORIZED');
     const started = Date.now();
     try {
-      const response = await boundedFetch(url, signal, 4_000);
+      const response = await boundedFetch(url, signal, 4_000, 'HEAD');
       return { target: url.origin, reachable: response.ok, httpStatus: response.status, elapsedMs: Date.now() - started };
     } catch (error) {
       abortIfNeeded(signal);
