@@ -80,9 +80,52 @@ export function createOrionMainDomain22Handlers(model: OrionModelGateway): Orion
   ]));
 }
 export function createOrionMainDomain23Handlers(model: OrionModelGateway): OrionMainDomainCapabilityHandlers {
-  return Object.fromEntries(['Modélisation', 'Simulation', 'Analyse de sensibilité'].map((capability) => [
-    'main-domain-23:' + capability, modelHandler(model, '23', capability),
-  ]));
+  return {
+    'main-domain-23:Modélisation': modelHandler(model, '23', 'Modélisation'),
+    'main-domain-23:Simulation': (input) => {
+      const initialValue = Number(input.initialValue);
+      const ratePerStep = Number(input.ratePerStep);
+      const steps = Number(input.steps);
+      const modelType = input.modelType === 'compound-growth' ? 'compound-growth' : 'linear-growth';
+      if (![initialValue, ratePerStep, steps].every(Number.isFinite) ||
+          steps < 1 || steps > 1_000 || !Number.isInteger(steps)) throw new Error('SIMULATION_PARAMETERS_INVALID');
+      if (modelType === 'compound-growth' && ratePerStep <= -1) throw new Error('COMPOUND_RATE_INVALID');
+      const values = [initialValue];
+      for (let index = 1; index <= steps; index++) {
+        const previous = values[index - 1];
+        values.push(modelType === 'compound-growth'
+          ? previous * (1 + ratePerStep)
+          : previous + ratePerStep);
+      }
+      return {
+        modelType, initialValue, ratePerStep, steps, values,
+        finalValue: values[values.length - 1],
+        resultType: 'SIMULATED_NOT_OBSERVED',
+        assumptions: 'Discrete steps; fixed rate; no stochastic effects.',
+        requiresCoreValidation: true,
+      };
+    },
+    'main-domain-23:Analyse de sensibilité': (input) => {
+      const initialValue = Number(input.initialValue);
+      const steps = Number(input.steps);
+      if (!Number.isFinite(initialValue) || !Number.isInteger(steps) || steps < 1 || steps > 1_000 ||
+          !Array.isArray(input.rateVariations) || input.rateVariations.length > 100) {
+        throw new Error('SENSITIVITY_PARAMETERS_INVALID');
+      }
+      const rateVariations = input.rateVariations.map(Number);
+      if (rateVariations.some((rate) => !Number.isFinite(rate))) throw new Error('SENSITIVITY_RATES_INVALID');
+      const scenarios = rateVariations.map((ratePerStep) => ({
+        ratePerStep,
+        finalValue: initialValue + ratePerStep * steps,
+      }));
+      return {
+        modelType: 'linear-growth',
+        initialValue, steps, scenarios,
+        resultType: 'SIMULATED_NOT_OBSERVED',
+        requiresCoreValidation: true,
+      };
+    },
+  };
 }
 export function createOrionMainDomain24Handlers(model: OrionModelGateway): OrionMainDomainCapabilityHandlers {
   return Object.fromEntries(['Conception de séquences', 'Automatisation logicielle', 'Supervision de systèmes robotisés'].map((capability) => [
