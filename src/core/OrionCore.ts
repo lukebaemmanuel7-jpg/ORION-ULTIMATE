@@ -1595,6 +1595,8 @@ export class OrionCore {
           reason: 'Le groupe de perception 7 doit être activé explicitement avant tout capteur.',
         };
       }
+    } else if (sensor === 'microphone') {
+      this.stopVoiceSessionImmediately();
     }
     return this.groupsManager.setSensor(sensor, enabled, explicitUserConsent);
   }
@@ -1629,8 +1631,22 @@ export class OrionCore {
     return this.memorySpaces;
   }
 
+  private stopVoiceSessionImmediately(): void {
+    const handler = this.mainDomainCapabilityHandlers['main-domain-06:Contrôle de session'];
+    const domain = ORION_MAIN_DOMAIN_DEFINITIONS.find((item) => item.id === 'main-domain-06');
+    if (!handler || !domain) return;
+    void Promise.resolve(handler(
+      { command: 'stop' },
+      { taskId: 'core-emergency-voice-stop-' + Date.now(), requestedBy: 'core' },
+      domain,
+    )).catch(() => {
+      this.recordAudit('main-domain', 'ERROR', 'orion-main-domain-06:forced-stop');
+    });
+  }
+
   private stopPerceptionSensorsForGroup(id: number): void {
     if (id !== 7) return;
+    this.stopVoiceSessionImmediately();
     this.groupsManager.setSensor('camera', false, false);
     this.groupsManager.setSensor('microphone', false, false);
   }
