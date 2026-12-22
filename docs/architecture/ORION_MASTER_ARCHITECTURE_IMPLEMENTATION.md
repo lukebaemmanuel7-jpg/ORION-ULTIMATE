@@ -111,7 +111,7 @@ Les interfaces et mécanismes suivants sont maintenant reliés à CORE :
 - Les domaines qui demandent une analyse approfondie peuvent solliciter le routeur exclusivement local via `invokeDomainWithLocalModel`. Le clic explicite dans l’interface autorise le traitement des seules données de ce domaine ; aucun coffre privé ni historique mémoire n’est injecté.
 - Les connexions moteur↔adaptateur distinguent moteur joignable, passerelle seule joignable et adaptateur présent mais runtime absent.
 - Le garde-fou est appliqué avant les travaux lourds. Conversations, missions Master Agent et analyses locales partagent une seule file CORE (1 active + 1 en attente).
-- Les groupes B/C actifs peuvent être suspendus par politique de ressources puis restaurés lorsque les ressources redeviennent suffisantes. Les groupes A ne sont jamais suspendus ; le groupe caméra 7 n’est jamais réactivé automatiquement.
+- Les groupes B/C actifs peuvent être suspendus par politique de ressources puis restaurés lorsque les ressources redeviennent suffisantes. Les groupes A ne sont jamais suspendus ; la suspension du groupe de perception 7 coupe immédiatement caméra et microphone, et ce groupe n’est jamais réactivé automatiquement. L’activation des capteurs exige d’abord le groupe 7 actif puis un consentement explicite.
 - Les contrôles de permissions des domaines spécialisés sont raccordés au contexte d’exécution de l’application.
 
 La relation domaine↔domaine est maintenant opérationnelle au travers de CORE ; elle ne constitue pas une autorisation d’appels directs entre domaines. La relation domaine↔moteur utilise Qwen uniquement sur action explicite et lorsque le routeur est exclusivement local.
