@@ -22,6 +22,7 @@ function makeCore(options: {
   onlineKnowledge?: OrionKnowledgeItem[];
   saveSpy?: (item: OrionKnowledgeItem) => boolean;
   allowRetrievedKnowledgePersistence?: () => boolean;
+  domainContextProvider?: () => { availableRamMb?: number | null; availableStorageMb?: number | null; cpuCores?: number; thermalStatus?: 'nominal' | 'warm' | 'hot' | 'critical' };
   captureRequest?: (req: unknown) => void;
 }) {
   const gateway = {
@@ -54,6 +55,7 @@ function makeCore(options: {
     searchProvider,
     masterAgent: new OrionMasterAgent(specialists),
     allowRetrievedKnowledgePersistence: options.allowRetrievedKnowledgePersistence,
+    domainContextProvider: options.domainContextProvider,
   });
 
   return { core, gateway, searchProvider, saveKnowledge };
@@ -107,6 +109,58 @@ describe('OrionCore', () => {
     expect(snapshot.connections.find((item) => item.id === 'core-to-main-domains')?.status).toBe('ABSENT');
     expect(snapshot.lifecycle.some((item) => item.componentId === 'core-supervisor')).toBe(true);
     expect(snapshot.alerts.some((alert) => alert.includes('refroidissement'))).toBe(true);
+  });
+
+  it('applies resource suspension reversibly without touching permanent class A groups', () => {
+    let constrained = true;
+    const { core } = makeCore({
+      answer: 'OK',
+      domainContextProvider: () => constrained
+        ? { availableRamMb: 600, availableStorageMb: 300, cpuCores: 4, thermalStatus: 'nominal' }
+        : { availableRamMb: 3000, availableStorageMb: 8000, cpuCores: 8, thermalStatus: 'nominal' },
+    });
+
+    expect(core.activateTransversalGroup(5).ok).toBe(true);
+    expect(core.activateTransversalGroup(8).ok).toBe(true);
+    const constrainedState = core.applyResourcePolicy();
+    expect(constrainedState.mode).toBe('DEGRADED_SAFE');
+    expect(core.listTransversalGroups().find((group) => group.id === 1)?.state).toBe('AVAILABLE');
+    expect(core.listTransversalGroups().find((group) => group.id === 5)?.state).toBe('IDLE');
+    expect(core.listTransversalGroups().find((group) => group.id === 8)?.state).toBe('SUSPENDED');
+
+    constrained = false;
+    core.applyResourcePolicy();
+    expect(core.listTransversalGroups().find((group) => group.id === 5)?.state).toBe('ACTIVE');
+    expect(core.listTransversalGroups().find((group) => group.id === 8)?.state).toBe('ACTIVE');
+    expect(core.listTransversalGroups().filter((group) => group.classification === 'A').every((group) => group.state === 'AVAILABLE')).toBe(true);
+  });
+
+  it('shares the one-active/one-waiting queue between conversations and orchestrated missions', async () => {
+    const { core } = makeCore({ answer: 'Réponse conversationnelle' });
+    let finishMission!: (value: { success: boolean; taskResults: Record<string, never>; executionOrder: string[] }) => void;
+    const internals = core as unknown as {
+      masterAgent: {
+        execute: (...args: unknown[]) => Promise<{ success: boolean; taskResults: Record<string, never>; executionOrder: string[] }>;
+      };
+    };
+    internals.masterAgent.execute = vi.fn(() => new Promise((resolve) => {
+      finishMission = resolve;
+    }));
+
+    const mission = core.orchestrateRequest('Mission de test');
+    expect(core.getQueueStatus()).toMatchObject({ active: 1, waiting: 0 });
+
+    const conversation = core.respond('Explique le fonctionnement du système', []);
+    expect(core.getQueueStatus()).toMatchObject({ active: 1, waiting: 1 });
+
+    const rejected = await core.orchestrateRequest('Troisième tâche');
+    expect(rejected.success).toBe(false);
+    expect(rejected.errorCode).toBe('QUEUE_FULL');
+
+    finishMission({ success: true, taskResults: {}, executionOrder: [] });
+    expect((await mission).success).toBe(true);
+    expect((await conversation).state).toBe(OrionReplyState.MODEL_ANSWER);
+    expect(core.getQueueStatus()).toMatchObject({ active: 0, waiting: 0 });
   });
 
   it('tracks Qwen lifecycle correctly as ready, waiting or unavailable', () => {
