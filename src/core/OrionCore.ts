@@ -307,6 +307,7 @@ export class OrionCore {
   private readonly searchProvider: OrionSearchProvider;
   private readonly masterAgent: OrionMasterAgent;
   private readonly externalSearchEnabled: () => boolean;
+  private readonly allowRetrievedKnowledgePersistence: () => boolean;
   private readonly maxHistoryMessages = 24;
   private readonly maxCharactersPerMessage = 1600;
   private readonly maxContextCharacters = 8000;
@@ -332,6 +333,7 @@ export class OrionCore {
     searchProvider: OrionSearchProvider;
     masterAgent: OrionMasterAgent;
     externalSearchEnabled?: () => boolean;
+    allowRetrievedKnowledgePersistence?: () => boolean;
     domainContextProvider?: () => OrionDomainContext;
   }) {
     this.modelGateway = params.modelGateway;
@@ -341,6 +343,8 @@ export class OrionCore {
     this.searchProvider = params.searchProvider;
     this.masterAgent = params.masterAgent;
     this.externalSearchEnabled = params.externalSearchEnabled ?? (() => true);
+    // Durable knowledge caching is opt-in; retrieval alone never authorizes storage.
+    this.allowRetrievedKnowledgePersistence = params.allowRetrievedKnowledgePersistence ?? (() => false);
     this.domainContextProvider = params.domainContextProvider ?? (() => ({}));
 
     this.lifecycleManager.register('orion-core', 'ORION-CORE', 'core', 'ACTIF');
@@ -730,17 +734,19 @@ export class OrionCore {
             })
             .slice(0, this.retrievalLimit);
 
-          const persistedKeys = new Set(localKnowledge.map(normalizeKnowledgeIdentity));
-          const onlineSet = new Set(onlineKnowledge);
-          for (const item of knowledge) {
-            if (onlineSet.has(item)) {
-              const id = normalizeKnowledgeIdentity(item);
-              if (!persistedKeys.has(id)) {
-                persistedKeys.add(id);
-                try {
-                  this.saveKnowledge(item);
-                } catch {
-                  // Ignore storage failures during retrieval caching
+          if (this.allowRetrievedKnowledgePersistence()) {
+            const persistedKeys = new Set(localKnowledge.map(normalizeKnowledgeIdentity));
+            const onlineSet = new Set(onlineKnowledge);
+            for (const item of knowledge) {
+              if (onlineSet.has(item)) {
+                const id = normalizeKnowledgeIdentity(item);
+                if (!persistedKeys.has(id)) {
+                  persistedKeys.add(id);
+                  try {
+                    this.saveKnowledge(item);
+                  } catch {
+                    // Retrieval remains available even if explicitly approved caching fails.
+                  }
                 }
               }
             }
