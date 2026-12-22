@@ -685,10 +685,19 @@ export class OrionCore {
       availableDiskMb: options?.availableDiskMb ?? options?.resourceOverrides?.availableStorageMb ?? null,
     });
 
+    const memoryFacts = this.getMemoryFacts();
+    const memoryConflicts = this.getMemoryConflicts();
+    const memorySummary = {
+      total: memoryFacts.length,
+      personal: memoryFacts.filter((fact) => fact.scope !== 'mission').length,
+      mission: memoryFacts.filter((fact) => fact.scope === 'mission').length,
+      conflicts: memoryConflicts.length,
+    };
     const pendingConnectionTests = connections.filter((connection) => connection.validationStatus !== 'PASSED').length;
     const alerts = [
       ...resources.alerts,
       ...pillars.filter((pillar) => !pillar.healthy).map((pillar) => `${pillar.label} : ${pillar.detail}`),
+      ...(memorySummary.conflicts > 0 ? [`Mémoire : ${memorySummary.conflicts} conflit(s) à arbitrer.`] : []),
       ...domains
         .filter((domain) => domain.lastError !== null)
         .map((domain) => `Domaine ${domain.name} : ${domain.lastError}`),
@@ -746,12 +755,7 @@ export class OrionCore {
         lastEventAtMillis: this.auditLog[this.auditLog.length - 1]?.timestampMillis ?? null,
       },
       personalTasks: this.getPersonalTaskStats(),
-      memory: {
-        total: this.getMemoryFacts().length,
-        personal: this.getMemoryFacts().filter((fact) => fact.scope !== 'mission').length,
-        mission: this.getMemoryFacts().filter((fact) => fact.scope === 'mission').length,
-        conflicts: this.getMemoryConflicts().length,
-      },
+      memory: memorySummary,
       resources,
       modelGatewayHealth: { ...(options?.modelGatewayHealth ?? {}) },
       alerts,
