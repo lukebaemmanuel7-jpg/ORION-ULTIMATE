@@ -929,6 +929,16 @@ export const App: React.FC = () => {
                 );
                 return res;
               }}
+              onInvokeDomainWithModel={async (id, input) => {
+                const res = await engine.core.invokeDomainWithLocalModel(id, input, true);
+                bumpCoreUi();
+                notify(
+                  res.requiresQwen
+                    ? `Domaine « ${res.domainName} » : résultat déterministe conservé ; analyse Qwen locale indisponible ou non autorisée.`
+                    : `Analyse locale complémentaire terminée pour « ${res.domainName} ».`
+                );
+                return res;
+              }}
               onToggleGroup={(id, active, explicitConsent) => {
                 const res = active
                   ? engine.core.activateTransversalGroup(id, explicitConsent)
