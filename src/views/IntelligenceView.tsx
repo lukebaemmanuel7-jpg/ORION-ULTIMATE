@@ -12,6 +12,7 @@ import {
   OrionCoreAuditEntry,
   OrionModelCandidate,
   OrionPillarStatus,
+  OrionSupervisionSnapshot,
 } from '../core/OrionCore';
 import {
   OrionDomainResult,
@@ -58,6 +59,7 @@ interface IntelligenceViewProps {
   architectureOverview?: ArchitectureOverviewProp;
   connections?: OrionConnectionRecord[];
   resourceEvaluation?: ResourceEvaluation | null;
+  supervision?: OrionSupervisionSnapshot | null;
   onInvokeDomain?: (id: OrionSpecializedDomainId, input: Record<string, unknown>) => OrionDomainResult;
   onToggleGroup?: (id: number, active: boolean, explicitConsent: boolean) => void;
   onToggleSensor?: (sensor: 'camera' | 'microphone', enabled: boolean) => void;
@@ -115,6 +117,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
   architectureOverview,
   connections = [],
   resourceEvaluation = null,
+  supervision = null,
   onInvokeDomain,
   onToggleGroup,
   onToggleSensor,
@@ -175,6 +178,83 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
           Vérifier
         </button>
       </div>
+
+      {supervision && (
+        <section
+          className="rounded-2xl border p-5 space-y-4"
+          style={{
+            backgroundColor: 'var(--orion-panel)',
+            borderColor: 'var(--orion-border)',
+          }}
+          aria-live="polite"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-display text-base font-semibold">Supervision CORE</h3>
+              <p className="mt-1 text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+                État calculé à partir des composants, connexions, ressources et contrôles disponibles.
+              </p>
+            </div>
+            <span
+              className="rounded-full border px-3 py-1 text-xs font-semibold"
+              style={{
+                borderColor:
+                  supervision.overall === 'HEALTHY'
+                    ? 'var(--orion-success)'
+                    : supervision.overall === 'CRITICAL'
+                      ? 'var(--orion-danger)'
+                      : 'var(--orion-warning)',
+                color:
+                  supervision.overall === 'HEALTHY'
+                    ? 'var(--orion-success)'
+                    : supervision.overall === 'CRITICAL'
+                      ? 'var(--orion-danger)'
+                      : 'var(--orion-warning)',
+              }}
+            >
+              {supervision.overall === 'HEALTHY'
+                ? 'NOMINAL'
+                : supervision.overall === 'CRITICAL'
+                  ? 'CRITIQUE'
+                  : 'DÉGRADÉ'}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[
+              { label: 'Connexions OK', value: `${supervision.connections.filter((item) => item.status === 'OK').length}/${supervision.connections.length}` },
+              { label: 'Domaines au repos', value: `${supervision.domains.idle}/${supervision.domains.total}` },
+              { label: 'Groupes actifs', value: `${supervision.groups.active}/${supervision.groups.total}` },
+              { label: 'Composants suivis', value: String(supervision.lifecycle.length) },
+            ].map((item) => (
+              <div key={item.label} className="rounded-xl border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+                <div className="text-xs" style={{ color: 'var(--orion-text-muted)' }}>{item.label}</div>
+                <div className="mt-1 font-mono-data text-lg font-semibold">{item.value}</div>
+              </div>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+            <span>File : {supervision.queue.active}/1 active · {supervision.queue.waiting}/1 en attente</span>
+            <span>Caméra : {supervision.sensors.camera ? 'active' : 'OFF'}</span>
+            <span>Micro : {supervision.sensors.microphone ? 'actif' : 'OFF'}</span>
+            <span>Contrôle : {supervision.resources.mode}</span>
+          </div>
+          {supervision.alerts.length > 0 && (
+            <div className="space-y-1 rounded-xl border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+              <div className="text-xs font-semibold" style={{ color: 'var(--orion-warning)' }}>
+                Points à surveiller ({supervision.alerts.length})
+              </div>
+              <ul className="space-y-1 text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+                {supervision.alerts.slice(0, 8).map((alert, index) => (
+                  <li key={index}>• {alert}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <p className="text-[11px]" style={{ color: 'var(--orion-text-muted)' }}>
+            Dernière consolidation : {new Date(supervision.generatedAtMillis).toLocaleTimeString()}
+          </p>
+        </section>
+      )}
 
       {/* Engine Status Cards */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
