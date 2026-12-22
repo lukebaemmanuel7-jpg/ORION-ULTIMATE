@@ -88,7 +88,7 @@ export function createOrionMainDomain23Handlers(model: OrionModelGateway): Orion
       const steps = Number(input.steps);
       const modelType = input.modelType === 'compound-growth' ? 'compound-growth' : 'linear-growth';
       if (![initialValue, ratePerStep, steps].every(Number.isFinite) ||
-          steps < 1 || steps > 1_000 || !Number.isInteger(steps)) throw new Error('SIMULATION_PARAMETERS_INVALID');
+          steps < 1 || steps > 1_000 || !Number.isInteger(steps) || Math.abs(initialValue) > 1e12 || Math.abs(ratePerStep) > 10) throw new Error('SIMULATION_PARAMETERS_INVALID');
       if (modelType === 'compound-growth' && ratePerStep <= -1) throw new Error('COMPOUND_RATE_INVALID');
       const values = [initialValue];
       for (let index = 1; index <= steps; index++) {
@@ -113,7 +113,7 @@ export function createOrionMainDomain23Handlers(model: OrionModelGateway): Orion
         throw new Error('SENSITIVITY_PARAMETERS_INVALID');
       }
       const rateVariations = input.rateVariations.map(Number);
-      if (rateVariations.some((rate) => !Number.isFinite(rate))) throw new Error('SENSITIVITY_RATES_INVALID');
+      if (rateVariations.some((rate) => !Number.isFinite(rate) || Math.abs(rate) > 10)) throw new Error('SENSITIVITY_RATES_INVALID');
       const scenarios = rateVariations.map((ratePerStep) => ({
         ratePerStep,
         finalValue: initialValue + ratePerStep * steps,
@@ -206,7 +206,7 @@ export function createOrionMainDomain29Handlers(model: OrionModelGateway): Orion
       const principal = Number(input.principal);
       const rate = Number(input.annualRate);
       const years = Number(input.years);
-      if (![principal, rate, years].every(Number.isFinite) || principal < 0 || rate < 0 || years < 0 || years > 100) throw new Error('FINANCIAL_PARAMETERS_INVALID');
+      if (![principal, rate, years].every(Number.isFinite) || principal < 0 || principal > 1e15 || rate < 0 || rate > 10 || years < 0 || years > 100) throw new Error('FINANCIAL_PARAMETERS_INVALID');
       const simple = principal * (1 + rate * years);
       const compound = principal * Math.pow(1 + rate, years);
       return { principal, annualRate: rate, years, simpleInterestTotal: simple, compoundTotal: compound, assumptions: 'Rate entered as decimal; annual compounding; no fees or taxes.', transactionPerformed: false, requiresCoreValidation: true };
@@ -245,7 +245,7 @@ export function createOrionMainDomain31Handlers(): OrionMainDomainCapabilityHand
     'main-domain-31:Analyse statistique': (input) => {
       if (!Array.isArray(input.values) || input.values.length < 1 || input.values.length > 100_000) throw new Error('NUMERIC_VALUES_REQUIRED');
       const values = input.values.map(Number);
-      if (values.some((value) => !Number.isFinite(value))) throw new Error('NUMERIC_VALUES_INVALID');
+      if (values.some((value) => !Number.isFinite(value) || Math.abs(value) > 1e12)) throw new Error('NUMERIC_VALUES_INVALID');
       const sorted = [...values].sort((a, b) => a - b);
       const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
       const median = sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
