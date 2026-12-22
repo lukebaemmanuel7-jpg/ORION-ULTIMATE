@@ -27,6 +27,7 @@ import {
   OFFICIAL_LIFECYCLE_STATES,
   OrionConnectionProbe,
   OrionConnectionRecord,
+  type OrionDataSensitivity,
   OrionLifecycleRecord,
   OrionLifecycleManager,
   verifyConnectionRegistry,
