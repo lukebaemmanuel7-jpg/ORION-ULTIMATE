@@ -53,7 +53,6 @@ import {
   ORION_FAMILY_SUBDOMAIN_INDEX,
   ORION_ARCHITECTURE_GOVERNANCE_CONTRACTS,
   validateOrionArchitectureContracts,
-  evaluateOrionDataAccess,
 } from './OrionArchitectureContracts';
 import { OrionMainDomainRegistry } from './OrionMainDomainRegistry';
 import { ORION_CAPABILITY_TRACEABILITY, getOrionCapabilityTraceabilitySummary } from './OrionCapabilityTraceability';
@@ -653,9 +652,6 @@ export class OrionCore {
       comparativeSubCapabilities14: ORION_COMPARATIVE_14_SUB_CAPABILITIES,
       mainDomains32: ORION_MAIN_DOMAIN_DEFINITIONS,
       mainDomainCatalogSummary: ORION_MAIN_DOMAIN_CATALOG_SUMMARY,
-      getFamilySubdomains: (familyId: number) =>
-        ORION_FAMILY_SUBDOMAIN_INDEX.filter((entry) => entry.familyId === familyId),
-      evaluateDataAccess: evaluateOrionDataAccess,
       mainDomainHistoricalSourceRecords: this.mainDomainRegistry.list(),
       mainDomainHistoricalSourceStatus: mainDomainDefinitionStatus,
       specializedDomains,
