@@ -527,7 +527,7 @@ export class OrionApiAdapter {
   async searchWeb(
     query: string,
     limit = 5,
-    timeoutMs = 3500
+    timeoutMs = 8500
   ): Promise<OrionApiResult<OrionWebResearchPayload>> {
     const clean = query.trim().slice(0, 240);
     if (clean.length < 2 || !Number.isInteger(limit) || limit < 1 || limit > 5) {
