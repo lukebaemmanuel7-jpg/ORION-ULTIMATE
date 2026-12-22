@@ -21,6 +21,7 @@ function makeCore(options: {
   localKnowledge?: OrionKnowledgeItem[];
   onlineKnowledge?: OrionKnowledgeItem[];
   saveSpy?: (item: OrionKnowledgeItem) => boolean;
+  allowRetrievedKnowledgePersistence?: () => boolean;
   captureRequest?: (req: unknown) => void;
 }) {
   const gateway = {
@@ -52,6 +53,7 @@ function makeCore(options: {
     saveKnowledge,
     searchProvider,
     masterAgent: new OrionMasterAgent(specialists),
+    allowRetrievedKnowledgePersistence: options.allowRetrievedKnowledgePersistence,
   });
 
   return { core, gateway, searchProvider, saveKnowledge };
@@ -109,7 +111,7 @@ describe('OrionCore', () => {
     expect(captured!.conversation.every((t) => t.content.length <= 1600)).toBe(true);
   });
 
-  it('skips online search for short greetings and deduplicates persisted online hits', async () => {
+  it('skips short-greeting search and never persists retrieved hits without opt-in', async () => {
     const greet = makeCore({
       answer: null,
       onlineKnowledge: [
@@ -146,6 +148,23 @@ describe('OrionCore', () => {
     const reply = await search.core.respond('Explique la constellation Orion', []);
     expect(reply.state).toBe(OrionReplyState.MODEL_ANSWER);
     expect(reply.references.length).toBe(2);
+    expect(search.saveKnowledge).not.toHaveBeenCalled();
+  });
+
+  it('persists deduplicated online knowledge only after explicit opt-in', async () => {
+    const search = makeCore({
+      answer: 'Réponse synthétisée',
+      allowRetrievedKnowledgePersistence: () => true,
+      localKnowledge: [
+        { title: 'Local', content: 'Déjà présent', source: 'https://example.com/local' },
+      ],
+      onlineKnowledge: [
+        { title: 'Fresh web hit', content: 'Nouvelle information', source: 'https://example.com/fresh' },
+      ],
+    });
+
+    const reply = await search.core.respond('Explique une notion scientifique', []);
+    expect(reply.state).toBe(OrionReplyState.MODEL_ANSWER);
     expect(search.saveKnowledge).toHaveBeenCalledTimes(1);
     expect(search.saveKnowledge).toHaveBeenCalledWith(
       expect.objectContaining({ title: 'Fresh web hit' })
