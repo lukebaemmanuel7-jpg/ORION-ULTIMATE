@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class OrionHeavyTaskCoordinatorTest {
     @Test fun independentCallersNeverRunHeavyWorkConcurrently() {
         val gate=OrionHeavyTaskCoordinator(); val active=AtomicInteger(); val max=AtomicInteger()
+        val completedBefore = gate.status()["completed"] as Long
         val start=CountDownLatch(2); val pool=Executors.newFixedThreadPool(2)
         try {
             val jobs=(0..1).map { n -> pool.submit<Int> {
@@ -19,7 +20,7 @@ class OrionHeavyTaskCoordinatorTest {
                 gate.execute("task-$n") { val a=active.incrementAndGet(); max.updateAndGet { maxOf(it,a) }; try { Thread.sleep(25); n } finally { active.decrementAndGet() } }
             } }
             jobs.forEach { assertTrue(it.get(3,TimeUnit.SECONDS) in 0..1) }
-            assertEquals(1,max.get()); assertEquals(2L,gate.status()["completed"])
+            assertEquals(1,max.get()); assertEquals(completedBefore + 2L,gate.status()["completed"])
             assertFalse(gate.status()["active"] as Boolean); assertEquals(1,gate.status()["maximum_waiting"])
         } finally { pool.shutdownNow() }
     }
