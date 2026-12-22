@@ -1772,6 +1772,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 dueDelayMinutes?.let {
                     arguments["dueAtMillis"] = (System.currentTimeMillis() + it * 60_000L).toString()
                 }
+                reminderDelayMinutes?.let {
+                    // Bind the reminder choice to the same one-time user approval as task creation.
+                    arguments["reminderDelayMinutes"] = it.toString()
+                }
                 confirmAutomationCapability(
                     capabilityId = "tasks.create",
                     arguments = arguments,
