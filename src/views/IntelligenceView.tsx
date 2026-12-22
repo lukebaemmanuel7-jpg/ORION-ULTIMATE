@@ -1082,6 +1082,21 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                 <p className="mt-1" style={{ color: 'var(--orion-text-muted)' }}>
                   {conn.detail}
                 </p>
+                <details className="mt-2 border-t pt-2" style={{ borderColor: 'var(--orion-border)' }}>
+                  <summary className="cursor-pointer font-semibold">Contrat technique · {conn.testId}</summary>
+                  <div className="mt-2 space-y-1.5 leading-relaxed" style={{ color: 'var(--orion-text-muted)' }}>
+                    <p><strong>Propriétaire :</strong> {conn.owner}</p>
+                    <p><strong>Interface :</strong> {conn.interface}</p>
+                    <p><strong>Protocole :</strong> {conn.protocol}</p>
+                    <p><strong>Schéma :</strong> <span className="font-mono-data">{conn.dataSchema}</span></p>
+                    <p><strong>Permissions :</strong> {conn.permissions.join(', ') || 'Aucune permission supplémentaire'}</p>
+                    <p><strong>Dépendances :</strong> {conn.dependencies.join(', ') || 'Aucune'}</p>
+                    <p><strong>Délai :</strong> {conn.timeoutMs === null ? 'Non applicable' : `${conn.timeoutMs} ms`}</p>
+                    <p><strong>Gestion des erreurs :</strong> {conn.errorPolicy}</p>
+                    <p><strong>Repli :</strong> {conn.fallback}</p>
+                    <p><strong>Vérification :</strong> {new Date(conn.lastCheckedAtMillis).toLocaleTimeString()}</p>
+                  </div>
+                </details>
               </div>
             ))}
           </div>
