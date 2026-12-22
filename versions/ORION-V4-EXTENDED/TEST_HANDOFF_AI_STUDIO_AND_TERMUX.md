@@ -87,3 +87,6 @@ Aucune fusion dans `main`, aucune installation sur le runtime principal et aucun
 - Vérifier chaque route sans jeton, avec jeton invalide, avec origine non autorisée, avec corps trop volumineux et avec champs malformés.
 - Dans l'interface Web, ouvrir le panneau « bibliothèque Termux connectée » et confirmer que les fonctions locales historiques de catalogue ZIM restent accessibles séparément.
 - Vérifier que la recherche externe reste désactivée quand le paramètre de confidentialité est désactivé et que la recherche Termux n'enregistre aucune connaissance sans approbation.
+
+- `GET /v1/device` : vérifier que les champs non accessibles sont explicitement indisponibles, sans valeurs simulées.
+- `POST /v1/ocr` : tester refus sans `user_approved=true`, formats autres que PNG/JPEG, signatures invalides, image trop grande, Tesseract absent, délais dépassés et suppression du fichier temporaire après succès/échec.
