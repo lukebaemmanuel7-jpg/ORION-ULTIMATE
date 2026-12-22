@@ -366,6 +366,9 @@ export function evaluateOrionDataAccess(
     callerRole: OrionInternalRoleId;
     purpose: 'read' | 'write' | 'llm' | 'external_search';
     explicitConsent?: boolean;
+    approvedExcerpt?: boolean;
+    externalSearchAuthorized?: boolean;
+    personalMemoryEnabled?: boolean;
     unlockedPrivateVault?: boolean;
   }
 ): { allowed: boolean; reason?: string } {
@@ -375,14 +378,32 @@ export function evaluateOrionDataAccess(
   if (entity.id === 'memory' && sensitivity === 'privee_protegee' && !context.unlockedPrivateVault) {
     return { allowed: false, reason: 'PRIVATE_VAULT_LOCKED' };
   }
-  if (sensitivity === 'privee_protegee' && context.callerRole === 'engine') {
-    return { allowed: false, reason: 'PRIVATE_DATA_NEVER_AVAILABLE_TO_ENGINES' };
+  if (entity.id === 'memory' && sensitivity === 'personnelle' && context.personalMemoryEnabled !== true) {
+    return { allowed: false, reason: 'PERSONAL_MEMORY_DISABLED_OR_UNCONFIRMED' };
   }
-  if (context.purpose === 'llm' && entity.llmAccess === 'NEVER') {
-    return { allowed: false, reason: 'LLM_ACCESS_FORBIDDEN' };
+  if (sensitivity === 'privee_protegee' && context.callerRole !== 'core' && context.callerRole !== 'manager') {
+    return { allowed: false, reason: 'PRIVATE_DATA_ROLE_FORBIDDEN' };
   }
-  if (context.purpose === 'external_search' && entity.externalSearch === 'NEVER') {
-    return { allowed: false, reason: 'EXTERNAL_SEARCH_FORBIDDEN' };
+  if (context.purpose === 'llm') {
+    if (entity.llmAccess === 'NEVER') return { allowed: false, reason: 'LLM_ACCESS_FORBIDDEN' };
+    if (entity.llmAccess === 'POLICY_GATED' && !context.explicitConsent) {
+      return { allowed: false, reason: 'LLM_POLICY_CONSENT_REQUIRED' };
+    }
+    if (entity.llmAccess === 'APPROVED_EXCERPT_ONLY' && !context.approvedExcerpt) {
+      return { allowed: false, reason: 'APPROVED_EXCERPT_REQUIRED' };
+    }
+    if (sensitivity === 'confidentielle' || sensitivity === 'sensible' || sensitivity === 'privee_protegee') {
+      return { allowed: false, reason: 'SENSITIVE_DATA_NOT_INJECTED_TO_LLM' };
+    }
+  }
+  if (context.purpose === 'external_search') {
+    if (entity.externalSearch === 'NEVER') return { allowed: false, reason: 'EXTERNAL_SEARCH_FORBIDDEN' };
+    if (entity.externalSearch === 'PUBLIC_ONLY' && sensitivity !== 'publique') {
+      return { allowed: false, reason: 'PUBLIC_DATA_ONLY' };
+    }
+    if (entity.externalSearch === 'EXPLICITLY_AUTHORIZED' && !context.externalSearchAuthorized) {
+      return { allowed: false, reason: 'EXTERNAL_SEARCH_AUTHORIZATION_REQUIRED' };
+    }
   }
   if ((sensitivity === 'confidentielle' || sensitivity === 'sensible' || sensitivity === 'privee_protegee') &&
       context.callerRole !== 'core' && !context.explicitConsent) {
@@ -390,6 +411,9 @@ export function evaluateOrionDataAccess(
   }
   if (context.purpose === 'write' && context.callerRole === 'supervisor') {
     return { allowed: false, reason: 'SUPERVISOR_READ_ONLY' };
+  }
+  if (context.purpose === 'write' && context.callerRole !== 'core' && context.callerRole !== entity.ownerRole) {
+    return { allowed: false, reason: 'DATA_OWNER_ROLE_REQUIRED' };
   }
   return { allowed: true };
 }
