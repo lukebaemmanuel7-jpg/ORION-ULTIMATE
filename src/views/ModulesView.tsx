@@ -30,6 +30,7 @@ import {
 
 interface ModulesViewProps {
   architectureOverview: ReturnType<OrionCore['getArchitectureOverview']>;
+  interfaceRoutes: Array<{ id: string; title: string }>;
   bridgeStatus?: BridgeStatusPayload | null;
   capabilities: OrionCapabilityDescriptor[];
   importingDocument: boolean;
@@ -43,6 +44,7 @@ interface ModulesViewProps {
 
 export const ModulesView: React.FC<ModulesViewProps> = ({
   architectureOverview,
+  interfaceRoutes,
   bridgeStatus = null,
   capabilities,
   importingDocument,
@@ -255,6 +257,49 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
             </div>
           ))}
         </div>
+
+        <section className="rounded-xl border p-4 space-y-3" style={{ borderColor: 'var(--orion-border)', backgroundColor: 'var(--orion-panel)' }} aria-label="Interfaces de l'application ORION">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-semibold">Interfaces raccordées à l’application</h3>
+            <span className="text-xs" style={{ color: 'var(--orion-text-muted)' }}>{interfaceRoutes.length} vues déclarées dans le shell React</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {interfaceRoutes.map((route) => (
+              <button key={route.id} type="button" onClick={() => onNavigate(route.id as OrionPageId)}
+                className="rounded-lg border p-2 text-left text-xs transition-colors"
+                style={{ borderColor: 'var(--orion-border)', backgroundColor: 'var(--orion-bg)' }}>
+                <span className="block font-semibold">{route.title}</span>
+                <span style={{ color: 'var(--orion-text-muted)' }}>{route.id}</span>
+              </button>
+            ))}
+          </div>
+          <p className="text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+            Cette liste vérifie les routes déclarées dans le shell principal. Elle ne prétend pas valider chaque interaction interne ni les interfaces natives Android.
+          </p>
+        </section>
+
+        <section className="rounded-xl border p-4 space-y-3" style={{ borderColor: 'var(--orion-border)', backgroundColor: 'var(--orion-panel)' }} aria-label="État des six espaces mémoire">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-semibold">Six espaces mémoire — raccordement des backends</h3>
+            <span className="text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+              {architectureOverview.runtimeArchitecture.memoryBackendCoverage.filter((space) => space.connected).length}/6 connectés
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {architectureOverview.runtimeArchitecture.memoryBackendCoverage.map((space) => (
+              <div key={space.space} className="rounded-lg border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+                <div className="flex items-center justify-between gap-2 text-sm">
+                  <strong>{space.space}</strong>
+                  <span>{space.connected ? 'Backend présent' : 'Backend absent'}</span>
+                </div>
+                <div className="mt-1 text-xs" style={{ color: 'var(--orion-text-muted)' }}>{space.owner}</div>
+              </div>
+            ))}
+          </div>
+          <p className="text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+            Un backend déclaré connecté ne suffit pas à démontrer l’intégrité des données, la persistance après redémarrage ou l’application complète des permissions.
+          </p>
+        </section>
 
         <section className="rounded-xl border p-4 space-y-3" style={{ borderColor: 'var(--orion-border)', backgroundColor: 'var(--orion-panel)' }} aria-label="Raccordement réel des domaines CORE">
           <div className="flex flex-wrap items-center justify-between gap-2">
