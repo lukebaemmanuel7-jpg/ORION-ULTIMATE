@@ -38,6 +38,7 @@ from urllib.parse import unquote, urlparse
 
 MAX_BODY_BYTES = 262_144  # 256 Kio max pour les requêtes de chat
 MAX_LLM_RESPONSE_BYTES = 1_048_576  # 1 Mio max depuis llama-server
+MAX_EMBEDDING_RESPONSE_BYTES = 1_048_576
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8080
 DEFAULT_LLM_HOST = "127.0.0.1"
@@ -169,6 +170,25 @@ def read_disk_mb(path: str) -> Dict[str, Optional[int]]:
         return {"totalMb": None, "freeMb": None}
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def check_embedding_reachable(embedding_url: str, token: str = "", timeout: float = 0.8) -> bool:
+    for probe_path in ("/health", "/v1/models"):
+        req = urllib.request.Request(f"{embedding_url.rstrip('/')}{probe_path}", method="GET")
+        if token:
+            req.add_header("Authorization", "Bearer " + token)
+        try:
+            with urllib.request.build_opener(_NoRedirect()).open(req, timeout=timeout) as resp:
+                if 200 <= resp.status < 300:
+                    return True
+        except Exception:
+            continue
+    return False
+
+
 def check_llm_reachable(llm_url: str, token: str = "", timeout: float = 0.8) -> bool:
     for probe_path in ("/health", "/v1/models"):
         req = urllib.request.Request(f"{llm_url.rstrip('/')}{probe_path}", method="GET")
@@ -279,6 +299,7 @@ class BridgeConfig:
         web_dir: Optional[str],
         llm_base_url: str,
         orion_home: str,
+        embedding_base_url: str = "http://127.0.0.1:8083",
         llm_timeout_s: float = 60.0,
     ) -> None:
         self.host = host
@@ -287,6 +308,7 @@ class BridgeConfig:
         self.runtime_id = runtime_id.strip() or "termux-local"
         self.web_dir = os.path.realpath(web_dir) if web_dir else None
         self.llm_base_url = llm_base_url.rstrip("/")
+        self.embedding_base_url = embedding_base_url.rstrip("/")
         self.orion_home = orion_home
         self.llm_timeout_s = llm_timeout_s
         self.inference_lock = threading.Lock()
@@ -421,10 +443,18 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
             path = self._parse_path()
             origin = self.headers.get("Origin")
 
-            if path in ("/health", "/v1/status", "/v1/device", "/v1/kiwix/status"):
+            if path in ("/health", "/v1/status", "/v1/device", "/v1/kiwix/status", "/v1/embeddings/health"):
                 if not self._check_origin_or_reject(origin):
                     return
                 if not self._require_auth(origin):
+                    return
+                if path == "/v1/embeddings/health":
+                    ready = check_embedding_reachable(config.embedding_base_url, config.token)
+                    self._send_json(200, {
+                        "status": "ok",
+                        "embeddingReady": ready,
+                        "provider": "local-loopback" if ready else "lexical-fallback",
+                    }, origin)
                     return
                 if path == "/v1/device":
                     self._send_json(200, {
@@ -503,6 +533,9 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
                 return
             if path == "/v1/research":
                 self._handle_research_post(origin)
+                return
+            if path == "/v1/embeddings":
+                self._handle_embeddings_post(origin)
                 return
 
             if path != "/v1/chat/completions":
@@ -604,6 +637,76 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
                     )
             finally:
                 config.inference_lock.release()
+
+        def _handle_embeddings_post(self, origin: Optional[str]) -> None:
+            if not self._check_origin_or_reject(origin):
+                return
+            if not self._require_auth(origin):
+                return
+            raw_length = self.headers.get("Content-Length", "0")
+            try:
+                content_length = int(raw_length)
+            except ValueError:
+                self._send_json(400, {"error": "BAD_LENGTH"}, origin)
+                return
+            if content_length < 1 or content_length > 128 * 1024:
+                self._send_json(413, {"error": "PAYLOAD_TOO_LARGE"}, origin)
+                return
+            try:
+                payload = json.loads(self.rfile.read(content_length).decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                self._send_json(400, {"error": "INVALID_JSON"}, origin)
+                return
+            if not isinstance(payload, dict):
+                self._send_json(400, {"error": "INVALID_CONTRACT"}, origin)
+                return
+            raw_input = payload.get("input")
+            inputs = [raw_input] if isinstance(raw_input, str) else raw_input
+            if not isinstance(inputs, list) or not 1 <= len(inputs) <= 16:
+                self._send_json(400, {"error": "INVALID_INPUT"}, origin)
+                return
+            if any(not isinstance(item, str) or not item.strip() or len(item) > 8192 for item in inputs):
+                self._send_json(400, {"error": "INVALID_INPUT"}, origin)
+                return
+            clean_payload = {
+                "model": str(payload.get("model") or "orion-embedding-local")[:128],
+                "input": inputs,
+            }
+            req = urllib.request.Request(
+                f"{config.embedding_base_url}/v1/embeddings",
+                data=json.dumps(clean_payload).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": "Bearer " + config.token,
+                },
+                method="POST",
+            )
+            try:
+                with urllib.request.build_opener(_NoRedirect()).open(req, timeout=12) as response:
+                    raw = response.read(MAX_EMBEDDING_RESPONSE_BYTES + 1)
+                if len(raw) > MAX_EMBEDDING_RESPONSE_BYTES:
+                    raise ValueError("Réponse d'embeddings trop volumineuse.")
+                parsed = json.loads(raw.decode("utf-8"))
+                data = parsed.get("data") if isinstance(parsed, dict) else None
+                if not isinstance(data, list) or len(data) != len(inputs):
+                    raise ValueError("Contrat de réponse embeddings invalide.")
+                for item in data:
+                    vector = item.get("embedding") if isinstance(item, dict) else None
+                    if not isinstance(vector, list) or not 1 <= len(vector) <= 8192:
+                        raise ValueError("Vecteur embeddings invalide.")
+                    if any(isinstance(value, bool) or not isinstance(value, (int, float)) or not __import__("math").isfinite(value) for value in vector):
+                        raise ValueError("Valeur de vecteur embeddings invalide.")
+                self._send_json(200, parsed, origin)
+            except urllib.error.HTTPError as err:
+                self._send_json(503, {
+                    "error": "EMBEDDING_UNAVAILABLE",
+                    "message": f"Moteur embeddings local indisponible (HTTP {err.code}).",
+                }, origin)
+            except Exception:
+                self._send_json(503, {
+                    "error": "EMBEDDING_UNAVAILABLE",
+                    "message": "Moteur embeddings local absent ou incompatible; RAG lexical conservé.",
+                }, origin)
 
         def _handle_research_post(self, origin: Optional[str]) -> None:
             if not self._check_origin_or_reject(origin):
@@ -851,6 +954,10 @@ def build_server(config: BridgeConfig, allow_non_loopback: bool = False) -> Tupl
         raise ValueError(
             f"URL moteur local non-loopback refusée par sécurité ({config.llm_base_url})."
         )
+    if not allow_non_loopback and not is_loopback_url(config.embedding_base_url):
+        raise ValueError(
+            f"URL embeddings non-loopback refusée par sécurité ({config.embedding_base_url})."
+        )
     handler_cls = create_handler(config)
     server = http.server.ThreadingHTTPServer((config.host, config.port), handler_cls)
     server.daemon_threads = True
@@ -881,6 +988,7 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
             f"http://{os.environ.get('ORION_LLM_HOST', DEFAULT_LLM_HOST)}:{os.environ.get('ORION_LLM_PORT', DEFAULT_LLM_PORT)}",
         ),
     )
+    parser.add_argument("--embedding-url", default=os.environ.get("ORION_EMBEDDING_URL", "http://127.0.0.1:8083"))
     parser.add_argument("--orion-home", default=os.environ.get("ORION_HOME", os.path.expanduser("~/.orion")))
     parser.add_argument("--allow-non-loopback", action="store_true")
     return parser.parse_args(argv)
@@ -903,6 +1011,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         runtime_id=runtime_id,
         web_dir=args.web_dir,
         llm_base_url=args.llm_url,
+        embedding_base_url=args.embedding_url,
         orion_home=args.orion_home,
     )
 
