@@ -198,6 +198,10 @@ export interface OrionArchitectureManifest {
     capabilities: 50;
     comparativeSubCapabilities: 14;
     lifecycleStates: 14;
+    interactionRules: 10;
+    scenarios: 10;
+    exceptionalCases: 12;
+    protectionPillars: 6;
   };
   families: typeof OFFICIAL_FUNCTIONAL_FAMILIES;
   mainDomains: readonly OrionMainDomainSlot[];
@@ -210,6 +214,10 @@ export interface OrionArchitectureManifest {
   subCapabilities: typeof OFFICIAL_14_SUB_CAPABILITIES;
   comparativeSubCapabilities: typeof ORION_COMPARATIVE_14_SUB_CAPABILITIES;
   externalResources: typeof EXTERNAL_RESOURCE_SLOTS;
+  interactionRules: typeof ORION_INTERACTION_RULES;
+  scenarios: typeof ORION_FUNCTIONAL_SCENARIOS;
+  exceptionalCases: typeof ORION_EXCEPTIONAL_CASES;
+  protectionPillars: typeof ORION_PROTECTION_PILLARS;
   mainDomainsStatus: OrionCompletenessStatus;
 }
 
@@ -230,6 +238,10 @@ export function buildOrionArchitectureManifest(
       capabilities: 50,
       comparativeSubCapabilities: 14,
       lifecycleStates: 14,
+      interactionRules: 10,
+      scenarios: 10,
+      exceptionalCases: 12,
+      protectionPillars: 6,
     },
     families: OFFICIAL_FUNCTIONAL_FAMILIES,
     mainDomains: ORION_MAIN_DOMAIN_SLOTS,
@@ -242,6 +254,10 @@ export function buildOrionArchitectureManifest(
     subCapabilities: OFFICIAL_14_SUB_CAPABILITIES,
     comparativeSubCapabilities: ORION_COMPARATIVE_14_SUB_CAPABILITIES,
     externalResources: EXTERNAL_RESOURCE_SLOTS,
+    interactionRules: ORION_INTERACTION_RULES,
+    scenarios: ORION_FUNCTIONAL_SCENARIOS,
+    exceptionalCases: ORION_EXCEPTIONAL_CASES,
+    protectionPillars: ORION_PROTECTION_PILLARS,
     mainDomainsStatus: 'RESSOURCE_ABSENTE',
   };
 }
@@ -259,6 +275,10 @@ export function validateOrionArchitectureManifest(
   if (manifest.capabilities.length !== manifest.counts.capabilities) errors.push('CAPABILITY_COUNT_MISMATCH');
   if (manifest.subCapabilities.length !== manifest.counts.comparativeSubCapabilities) errors.push('SUB_CAPABILITY_COUNT_MISMATCH');
   if (manifest.comparativeSubCapabilities.length !== manifest.counts.comparativeSubCapabilities) errors.push('COMPARATIVE_MATRIX_COUNT_MISMATCH');
+  if (manifest.interactionRules.length !== manifest.counts.interactionRules) errors.push('INTERACTION_RULE_COUNT_MISMATCH');
+  if (manifest.scenarios.length !== manifest.counts.scenarios) errors.push('SCENARIO_COUNT_MISMATCH');
+  if (manifest.exceptionalCases.length !== manifest.counts.exceptionalCases) errors.push('EXCEPTIONAL_CASE_COUNT_MISMATCH');
+  if (manifest.protectionPillars.length !== manifest.counts.protectionPillars) errors.push('PROTECTION_PILLAR_COUNT_MISMATCH');
   if (manifest.mainDomains.some((slot, index) =>
     slot.ordinal !== index + 1 ||
     slot.officialName !== null ||
@@ -269,6 +289,6 @@ export function validateOrionArchitectureManifest(
   if (new Set(manifest.mainDomains.map((slot) => slot.id)).size !== manifest.counts.mainDomains) {
     errors.push('MAIN_DOMAIN_SLOT_ID_COLLISION');
   }
-  if (manifest.scenarios.length !== manifest.counts.scenarios) errors.push('SCENARIO_COUNT_MISMATCH');\n  if (manifest.exceptionalCases.length !== manifest.counts.exceptionalCases) errors.push('EXCEPTIONAL_CASE_COUNT_MISMATCH');\n  if (manifest.protectionPillars.length !== manifest.counts.protectionPillars) errors.push('PROTECTION_PILLAR_COUNT_MISMATCH');\n  if (manifest.capabilities.length !== new Set(manifest.capabilities).size) errors.push('DUPLICATE_CAPABILITY_LABEL');
+  if (manifest.capabilities.length !== new Set(manifest.capabilities).size) errors.push('DUPLICATE_CAPABILITY_LABEL');
   return errors;
 }
