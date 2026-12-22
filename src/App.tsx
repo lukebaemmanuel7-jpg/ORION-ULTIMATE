@@ -669,6 +669,45 @@ export const App: React.FC = () => {
     }
   }, [notify, voice]);
 
+  const supervision = engine.core.getSupervisionSnapshot({
+    probe: {
+      bridgeReachable: runtimeSnapshot.bridgeReachable,
+      modelReachable: runtimeSnapshot.modelReachable,
+      externalSearchEnabled: preferences.externalSearchEnabled,
+      personalMemoryEnabled: preferences.personalMemoryEnabled,
+      hasBackupSupport: true,
+    },
+    hasBackup: hasExportedBackup,
+    availableDiskMb: bridgeStatus?.storage.freeMb ?? runtimeProfile?.availableStorageBytes != null
+      ? (bridgeStatus?.storage.freeMb ?? Math.round((runtimeProfile?.availableStorageBytes ?? 0) / (1024 * 1024)))
+      : null,
+    resourceOverrides: {
+      ...(bridgeStatus?.memory.availableMb != null
+        ? { availableRamMb: bridgeStatus.memory.availableMb }
+        : runtimeProfile?.availableRamBytes != null
+          ? { availableRamMb: Math.round(runtimeProfile.availableRamBytes / (1024 * 1024)) }
+          : {}),
+      ...(bridgeStatus?.memory.totalMb != null
+        ? { totalRamMb: bridgeStatus.memory.totalMb }
+        : runtimeProfile?.totalRamBytes != null
+          ? { totalRamMb: Math.round(runtimeProfile.totalRamBytes / (1024 * 1024)) }
+          : {}),
+      ...(bridgeStatus?.storage.freeMb != null
+        ? { availableStorageMb: bridgeStatus.storage.freeMb }
+        : runtimeProfile?.availableStorageBytes != null
+          ? { availableStorageMb: Math.round(runtimeProfile.availableStorageBytes / (1024 * 1024)) }
+          : {}),
+      ...(bridgeStatus?.cpuCores != null
+        ? { cpuCores: bridgeStatus.cpuCores }
+        : runtimeProfile?.cpuCores != null
+          ? { cpuCores: runtimeProfile.cpuCores }
+          : {}),
+      batteryPercent: runtimeProfile?.batteryPercent ?? null,
+      networkAvailable: isOnline,
+    },
+    modelGatewayHealth: engine.router.healthSnapshot(),
+  });
+
   return (
     <div
       className="flex min-h-screen w-full"
@@ -847,15 +886,7 @@ export const App: React.FC = () => {
               runtimeSnapshot={runtimeSnapshot}
               runtimeProfile={runtimeProfile}
               bridgeStatus={bridgeStatus}
-              pillars={engine.core.getSixPillarsStatus({
-                hasBackup: hasExportedBackup,
-                personalMemoryEnabled: preferences.personalMemoryEnabled,
-                externalSearchEnabled: preferences.externalSearchEnabled,
-                bridgeReachable: runtimeSnapshot.bridgeReachable,
-                modelReachable: runtimeSnapshot.modelReachable,
-                availableRamMb: bridgeStatus?.memory.availableMb ?? null,
-                availableDiskMb: bridgeStatus?.storage.freeMb ?? null,
-              })}
+              pillars={supervision.pillars}
               specializedDomains={engine.core.listSpecializedDomains()}
               transversalGroups={engine.core.listTransversalGroups()}
               memorySpaces={engine.core.listMemorySpacePolicies()}
@@ -870,33 +901,9 @@ export const App: React.FC = () => {
               interactionRules={engine.core.getInteractionRules()}
               auditLog={engine.core.getAuditLog()}
               architectureOverview={engine.core.getArchitectureOverview()}
-              connections={engine.core.verifyConnections({
-                bridgeReachable: runtimeSnapshot.bridgeReachable,
-                modelReachable: runtimeSnapshot.modelReachable,
-                externalSearchEnabled: preferences.externalSearchEnabled,
-                personalMemoryEnabled: preferences.personalMemoryEnabled,
-                hasBackupSupport: true,
-              })}
-              resourceEvaluation={engine.core.evaluateCurrentResources({
-                availableRamMb:
-                  bridgeStatus?.memory.availableMb ??
-                  (runtimeProfile?.availableRamBytes != null
-                    ? Math.round(runtimeProfile.availableRamBytes / (1024 * 1024))
-                    : 1800),
-                totalRamMb:
-                  bridgeStatus?.memory.totalMb ??
-                  (runtimeProfile?.totalRamBytes != null
-                    ? Math.round(runtimeProfile.totalRamBytes / (1024 * 1024))
-                    : 4096),
-                availableStorageMb:
-                  bridgeStatus?.storage.freeMb ??
-                  (runtimeProfile?.availableStorageBytes != null
-                    ? Math.round(runtimeProfile.availableStorageBytes / (1024 * 1024))
-                    : 2048),
-                cpuCores: bridgeStatus?.cpuCores ?? runtimeProfile?.cpuCores ?? 4,
-                batteryPercent: runtimeProfile?.batteryPercent ?? null,
-                networkAvailable: isOnline,
-              })}
+              connections={supervision.connections}
+              resourceEvaluation={supervision.resources}
+              supervision={supervision}
               onInvokeDomain={(id, input) => {
                 const res = engine.core.invokeDomain(id, input);
                 bumpCoreUi();
