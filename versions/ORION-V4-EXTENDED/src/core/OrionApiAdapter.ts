@@ -148,6 +148,8 @@ export class OrionApiAdapter {
         ...init,
         headers,
         signal: controller.signal,
+        // Never forward the pairing Bearer token through an HTTP redirect.
+        redirect: 'error',
       });
 
       if (response.status === 401) {
