@@ -47,7 +47,7 @@ export interface OrionMainDomainRuntimeContract {
   readonly lifecycleOnCompletion: 'PRET' | 'SUSPENDU' | 'ARRETE';
   readonly failurePolicy: string;
   readonly acceptanceCriteria: readonly string[];
-  readonly executorId: null;
+  readonly executorId: string;
   readonly executionStatus: OrionMainDomainExecutionStatus;
   readonly validationStatus: 'PENDING_USER_REVIEW';
 }
@@ -127,8 +127,8 @@ export const ORION_MAIN_DOMAIN_RUNTIME_CONTRACTS: readonly OrionMainDomainRuntim
       ...DOMAIN_ACCEPTANCE_CRITERIA,
       'Capacités spécifiques à couvrir : ' + domain.capabilities.join(' ; '),
     ],
-    executorId: null,
-    executionStatus: 'SPECIFICATION_ONLY',
+    executorId: 'orion-main-domain:' + domain.id,
+    executionStatus: 'ROUTE_PREPARED',
     validationStatus: 'PENDING_USER_REVIEW',
   }));
 

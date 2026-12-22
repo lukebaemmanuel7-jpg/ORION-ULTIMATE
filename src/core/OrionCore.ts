@@ -578,7 +578,15 @@ export class OrionCore {
     this.lifecycleManager.register('intelligent-memory', 'Mémoire intelligente personnelle / mission', 'memory', this.intelligentMemory ? 'PRET' : 'ABSENT');
     this.lifecycleManager.register('specialized-domains', '10 domaines spécialisés', 'domain', 'PRET');
     this.lifecycleManager.register('transversal-groups', '12 groupes transversaux', 'group', 'ACTIF');
-    this.lifecycleManager.register('main-domains-32', 'Catalogue des 32 domaines (spécifications uniquement)', 'domain', 'DISPONIBLE');
+    this.lifecycleManager.register('main-domains-32', '32 exécutants principaux — capacités à raccorder', 'domain', 'DISPONIBLE');
+    for (const domain of ORION_MAIN_DOMAIN_DEFINITIONS) {
+      this.lifecycleManager.register(
+        'main-domain-executor:' + domain.id,
+        'Exécutant — ' + domain.name,
+        'domain',
+        'DISPONIBLE'
+      );
+    }
     this.lifecycleManager.register('kiwix-zim', 'Bibliothèque Kiwix / ZIM', 'adapter', 'NON_INSTALLE');
     this.lifecycleManager.register('backup-engine', 'Sauvegarde chiffrée ORIONBK1', 'adapter', 'PRET');
     for (const domain of this.domainsEngine.listDomains()) {
