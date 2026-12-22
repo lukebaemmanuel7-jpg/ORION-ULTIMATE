@@ -54,7 +54,6 @@ import {
   ORION_ARCHITECTURE_GOVERNANCE_CONTRACTS,
   ORION_SCENARIO_CONTRACTS,
   ORION_EXCEPTIONAL_CASE_POLICIES,
-  resolveOrionExceptionalCase,
   validateOrionArchitectureContracts,
 } from './OrionArchitectureContracts';
 import { OrionMainDomainRegistry } from './OrionMainDomainRegistry';
@@ -665,7 +664,6 @@ export class OrionCore {
       interactionRules: this.getInteractionRules(),
       scenarios: ORION_FUNCTIONAL_SCENARIOS,
       exceptionalCases: ORION_EXCEPTIONAL_CASES,
-      exceptionalCaseResolver: resolveOrionExceptionalCase,
       protectionPillars: ORION_PROTECTION_PILLARS,
       externalResourceSlots: EXTERNAL_RESOURCE_SLOTS,
 
