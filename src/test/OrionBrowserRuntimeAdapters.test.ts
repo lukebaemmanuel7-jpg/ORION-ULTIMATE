@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createOrionBrowserHardwareAdapter,
   createOrionBrowserNetworkAdapter,
   createOrionBrowserResilienceAdapter,
   createOrionBrowserSystemAdapter,
   createOrionOpenStreetMapMobilityAdapter,
+  createOrionHomeAssistantAdapter,
 } from '../core/OrionBrowserRuntimeAdapters';
 
 const profile = {
@@ -59,6 +60,37 @@ describe('CORE browser runtime adapters', () => {
   it('requires external-search permission before sending route locations to third parties', async () => {
     const adapter = createOrionOpenStreetMapMobilityAdapter(() => false);
     await expect(adapter.planRoute({ origin: 'Kinshasa', destination: 'Matadi' })).rejects.toThrow('EXTERNAL_SEARCH_DISABLED');
+  });
+
+  it('reads Home Assistant entities with a session-scoped token and never exposes the token', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify([
+      { entity_id: 'light.living_room', state: 'on', last_changed: '2026-12-22T10:00:00Z', attributes: { friendly_name: 'Salon', brightness: 180, access_token: 'must-not-leak' } },
+      { entity_id: 'sensor.temperature', state: '24', attributes: { unit_of_measurement: '°C', friendly_name: 'Température' } },
+    ]), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const adapter = createOrionHomeAssistantAdapter(() => ({
+      baseUrl: 'http://homeassistant.local:8123', accessToken: 'session-secret-token',
+    }));
+    expect(adapter).toBeDefined();
+    const result = await adapter!.inspectHome({}) as { entities: Array<{ entityId: string; attributes: Record<string, unknown> }> };
+    expect(result.entities).toHaveLength(2);
+    expect(result.entities[0].attributes).toMatchObject({ friendly_name: 'Salon', brightness: 180 });
+    expect(result.entities[0].attributes).not.toHaveProperty('access_token');
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({
+      headers: { Authorization: 'Bearer session-secret-token' }, redirect: 'error', credentials: 'omit',
+    });
+    vi.unstubAllGlobals();
+  });
+
+  it('rejects insecure non-local Home Assistant URLs and malformed entity identifiers', async () => {
+    const insecure = createOrionHomeAssistantAdapter(() => ({
+      baseUrl: 'http://home.example.com:8123', accessToken: 'secret',
+    }));
+    await expect(insecure!.inspectHome({})).rejects.toThrow('HOME_ASSISTANT_NOT_CONFIGURED');
+    const local = createOrionHomeAssistantAdapter(() => ({
+      baseUrl: 'http://homeassistant.local:8123', accessToken: 'secret',
+    }));
+    await expect(local!.diagnoseAvailability({ deviceId: '../config' })).rejects.toThrow('HOME_ASSISTANT_ENTITY_ID_INVALID');
   });
 
   it('prepares backup and restore plans without writing or restoring data', async () => {
