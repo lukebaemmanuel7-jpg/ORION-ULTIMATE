@@ -498,6 +498,12 @@ export class OrionCore {
     const alerts = [
       ...resources.alerts,
       ...pillars.filter((pillar) => !pillar.healthy).map((pillar) => `${pillar.label} : ${pillar.detail}`),
+      ...domains
+        .filter((domain) => domain.lastError !== null)
+        .map((domain) => `Domaine ${domain.name} : ${domain.lastError}`),
+      ...lifecycle
+        .filter((component) => component.state === 'EN_ERREUR')
+        .map((component) => `Composant ${component.label} en erreur : ${component.lastError ?? 'erreur non précisée'}`),
       ...connections
         .filter((connection) => connection.status !== 'OK')
         .map((connection) => `${connection.destination} : ${connection.detail}`),
