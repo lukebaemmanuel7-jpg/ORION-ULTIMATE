@@ -561,7 +561,7 @@ export class OrionCore {
     ctxOverride?: OrionDomainContext
   ): OrionDomainResult {
     // Activate transversal group 9 (Connaissances spécialisées et sciences) during domain execution
-    const groupActivation = this.groupsManager.activateGroup(9);
+    const groupActivation = this.activateTransversalGroup(9);
     if (!groupActivation.ok) {
       this.recordAudit('specialized-domain', 'UNAVAILABLE', `orion-domain:${id}`);
       return {
@@ -587,7 +587,7 @@ export class OrionCore {
       return result;
     } finally {
       this.lifecycleManager.transition(`domain:${id}`, 'PRET');
-      this.groupsManager.suspendGroup(9);
+      this.suspendTransversalGroup(9);
     }
   }
 
@@ -604,11 +604,22 @@ export class OrionCore {
   }
 
   activateTransversalGroup(id: number, explicitUserConsent = false) {
-    return this.groupsManager.activateGroup(id, { explicitUserConsent });
+    const result = this.groupsManager.activateGroup(id, { explicitUserConsent });
+    if (result.ok && result.group && result.group.classification !== 'A') {
+      this.lifecycleManager.transition(`group:${id}`, 'ACTIF');
+    }
+    return result;
   }
 
   suspendTransversalGroup(id: number) {
-    return this.groupsManager.suspendGroup(id);
+    const result = this.groupsManager.suspendGroup(id);
+    if (result.ok && result.group) {
+      this.lifecycleManager.transition(
+        `group:${id}`,
+        result.group.classification === 'B' ? 'PRET' : 'SUSPENDU'
+      );
+    }
+    return result;
   }
 
   listMemorySpacePolicies(): OrionMemorySpacePolicy[] {
@@ -740,12 +751,12 @@ export class OrionCore {
     }
 
     // Deterministic specialized domain routing under CORE authority (10 official domains).
-    this.groupsManager.activateGroup(9);
+    this.activateTransversalGroup(9);
     let domainResult: OrionDomainResult | null = null;
     try {
       domainResult = this.domainsEngine.tryHandleNaturalPrompt(normalized, this.domainContextProvider());
     } finally {
-      this.groupsManager.suspendGroup(9);
+      this.suspendTransversalGroup(9);
     }
     if (domainResult) {
       this.recordAudit(
