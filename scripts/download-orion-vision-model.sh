@@ -23,6 +23,8 @@ if [[ ! -s "$MODEL" ]]; then
   if (( size < 1000000 || size > 30000000 )); then
     echo "Taille du modèle inattendue : $size octets"; exit 3
   fi
+  magic="$(od -An -tc -j4 -N4 "$tmp" | tr -d ' \n')"
+  if [[ "$magic" != "TFL3" ]]; then echo "Signature TFLite invalide"; exit 8; fi
   mv "$tmp" "$MODEL"
   trap - EXIT
 fi
