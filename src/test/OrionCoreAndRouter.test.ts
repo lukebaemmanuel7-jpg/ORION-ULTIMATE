@@ -94,6 +94,7 @@ describe('OrionCore', () => {
   it('connects personal task operations to CORE and exposes their supervision counters', () => {
     const manager = new OrionTaskManager();
     const { core } = makeCore({ answer: 'OK', personalTaskManager: manager });
+    expect(core.getLifecycleManager().get('task-manager')?.state).toBe('PRET');
 
     const created = core.addPersonalTask({
       title: 'Préparer les tests Termux',
