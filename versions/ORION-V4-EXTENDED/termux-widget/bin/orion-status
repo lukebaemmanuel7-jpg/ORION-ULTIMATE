@@ -37,7 +37,7 @@ else
 fi
 
 if orion_pid_alive "$ORION_QWEN_GATEWAY_PID_FILE"; then
-  printf 'Passerelle Qwen : ACTIVE (PID %s, port %s)\\n' "$(orion_read_pid "$ORION_QWEN_GATEWAY_PID_FILE")" "$ORION_QWEN_GATEWAY_PORT"
+  printf 'Passerelle Qwen : ACTIVE (PID %s, port %s)\n' "$(orion_read_pid "$ORION_QWEN_GATEWAY_PID_FILE")" "$ORION_QWEN_GATEWAY_PORT"
   python3 - "$ORION_QWEN_GATEWAY_PORT" "$ORION_QWEN_TOKEN_FILE" <<'PY'
 import sys,urllib.request
 port,path=sys.argv[1],sys.argv[2]
