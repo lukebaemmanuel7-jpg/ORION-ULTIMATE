@@ -59,7 +59,7 @@ Scénarios : configuration absente/invalide, mauvais jeton, empreinte erronée, 
 ## Limites connues à ne pas confondre avec des tests échoués
 - Les 32 fiches officielles des domaines restent absentes (0/32) ; ne pas les reconstruire de mémoire.
 - Les routes Kiwix et recherche Web sont maintenant raccordées au pont V4 actif ; elles doivent être validées de bout en bout. Le lecteur ZIM nécessite python-libzim en option.
-- OCR et télémétrie étendue restent dans la référence expérimentale, pas dans le serveur actif.
+- OCR et télémétrie sont raccordés au pont actif ; la disponibilité réelle de Termux:API, des zones thermiques et de Tesseract reste dépendante de l'appareil et doit être testée.
 - Aucun service embeddings ni modèle embeddings n'est fourni sur le port 8083 ; le RAG doit conserver son repli lexical.
 - Aucun modèle GGUF, binaire llama-server, archive ZIM ou configuration active n'est inclus.
 - L'application Android native reste en attente.
