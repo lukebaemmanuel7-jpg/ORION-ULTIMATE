@@ -344,7 +344,7 @@ export class OrionApiAdapter {
 
   async generateChat(
     request: OrionModelRequest,
-    timeoutMs = 90000
+    timeoutMs = 180000
   ): Promise<OrionApiResult<OrionModelResult>> {
     const sanitizeUntrustedText = (raw: string): string =>
       raw
