@@ -875,7 +875,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                             color: isActive ? 'var(--orion-warning)' : 'var(--orion-accent)',
                           }}
                         >
-                          {isActive ? 'Suspendre' : 'Activer'}
+                          {isActive ? 'Suspendre' : group.sensitiveSensor ? 'Activer avec consentement' : 'Activer'}
                         </button>
                       )}
                     </div>
