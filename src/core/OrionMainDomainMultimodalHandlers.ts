@@ -97,7 +97,8 @@ export function createOrionMainDomain08Handlers(modelGateway: OrionModelGateway)
   const provenance = (input: Readonly<Record<string, unknown>>) => {
     const evidence = readEvidence(input);
     return {
-      structurallyValid: true,\n      provenanceClaimValidation: 'LABEL_ALLOWLIST_ONLY_NOT_CRYPTOGRAPHIC_PROOF',
+      structurallyValid: true,
+      provenanceClaimValidation: 'LABEL_ALLOWLIST_ONLY_NOT_CRYPTOGRAPHIC_PROOF',
       items: evidence.map(({ kind, provenance, authorized, content }) => ({
         kind, provenance, authorized, contentLength: content.length,
       })),
