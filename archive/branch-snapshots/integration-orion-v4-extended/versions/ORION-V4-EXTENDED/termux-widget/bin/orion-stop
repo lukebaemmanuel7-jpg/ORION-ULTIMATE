@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# ORION-ULTIMATE — Arrêt propre des services locaux Termux
+set -euo pipefail 2>/dev/null || set -eu
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=../lib/orion_common.sh
+source "$SCRIPT_DIR/../lib/orion_common.sh"
+
+orion_stop_pidfile "$ORION_BRIDGE_PID_FILE" "Passerelle ORION"
+orion_stop_pidfile "$ORION_QWEN_GATEWAY_PID_FILE" "Passerelle Qwen adaptative"
+orion_stop_pidfile "$ORION_LLM_PID_FILE" "Moteur Qwen"
+if command -v termux-notification-remove >/dev/null 2>&1; then
+  termux-notification-remove orion-runtime >/dev/null 2>&1 || true
+fi
+orion_toast "ORION arrêté"

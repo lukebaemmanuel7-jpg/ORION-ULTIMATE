@@ -1,0 +1,33 @@
+test_chat_payload_sanitization_and_role_spoofing_block (test_termux_bridge.TestOrionTermuxBridge.test_chat_payload_sanitization_and_role_spoofing_block) ... [ORION-BRIDGE] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 400 -
+[ORION-BRIDGE] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 400 -
+[ORION-BRIDGE] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 400 -
+[ORION-BRIDGE] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 413 -
+ok
+test_chat_proxies_qwen_and_enforces_sequential_lock (test_termux_bridge.TestOrionTermuxBridge.test_chat_proxies_qwen_and_enforces_sequential_lock) ... [ORION-BRIDGE] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 429 -
+[ORION-BRIDGE] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 200 -
+ok
+test_chat_returns_503_when_qwen_offline (test_termux_bridge.TestOrionTermuxBridge.test_chat_returns_503_when_qwen_offline) ... [ORION-BRIDGE] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 503 -
+ok
+test_cors_blocks_external_origin_and_avoids_wildcard (test_termux_bridge.TestOrionTermuxBridge.test_cors_blocks_external_origin_and_avoids_wildcard) ... [ORION-BRIDGE] 127.0.0.1 - "GET /health HTTP/1.1" 403 -
+[ORION-BRIDGE] 127.0.0.1 - "GET /health HTTP/1.1" 200 -
+ok
+test_health_and_status_with_valid_token (test_termux_bridge.TestOrionTermuxBridge.test_health_and_status_with_valid_token) ... [ORION-BRIDGE] 127.0.0.1 - "GET /health HTTP/1.1" 200 -
+[ORION-BRIDGE] 127.0.0.1 - "GET /v1/status HTTP/1.1" 200 -
+ok
+test_health_requires_bearer_token (test_termux_bridge.TestOrionTermuxBridge.test_health_requires_bearer_token) ... [ORION-BRIDGE] 127.0.0.1 - "GET /health HTTP/1.1" 401 -
+[ORION-BRIDGE] 127.0.0.1 - "GET /health HTTP/1.1" 401 -
+ok
+test_non_loopback_host_rejected (test_termux_bridge.TestOrionTermuxBridge.test_non_loopback_host_rejected) ... ok
+test_non_loopback_upstream_llm_url_rejected (test_termux_bridge.TestOrionTermuxBridge.test_non_loopback_upstream_llm_url_rejected) ... ok
+test_static_serving_and_path_traversal_block (test_termux_bridge.TestOrionTermuxBridge.test_static_serving_and_path_traversal_block) ... [ORION-BRIDGE] 127.0.0.1 - "GET / HTTP/1.1" 200 -
+[ORION-BRIDGE] 127.0.0.1 - "GET /missions HTTP/1.1" 200 -
+[ORION-BRIDGE] 127.0.0.1 - "GET /../secret.txt HTTP/1.1" 403 -
+[ORION-BRIDGE] 127.0.0.1 - "GET /%2e%2e/secret.txt HTTP/1.1" 403 -
+[ORION-BRIDGE] 127.0.0.1 - "GET /foo\bar HTTP/1.1" 403 -
+ok
+test_token_matches_frontend_contract (test_termux_bridge.TestOrionTermuxBridge.test_token_matches_frontend_contract) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 5.205s
+
+OK

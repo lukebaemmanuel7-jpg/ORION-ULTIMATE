@@ -22,3 +22,4 @@ Les sources spécifiques aux branches historiques et prototypes retenus ont ét�
 Les composants actifs et les intégrations vérifiées sont décrits dans les dossiers `docs/integration/`. L'archive sert à conserver les variantes non encore réconciliées pour audit AI Studio, sans les mélanger au runtime canonique.
 
 - `architecture/adaptive-multiplatform-core-v2` : 465 fichiers distinctifs supplémentaires archivés.
+- `integration/orion-v4-extended` : 193 fichiers distinctifs supplémentaires archivés.

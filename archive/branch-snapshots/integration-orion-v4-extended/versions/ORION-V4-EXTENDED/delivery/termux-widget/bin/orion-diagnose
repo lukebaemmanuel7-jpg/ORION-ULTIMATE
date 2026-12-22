@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# ORION-ULTIMATE — Diagnostic global post-installation (lectures réelles uniquement)
+set -euo pipefail 2>/dev/null || set -eu
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=../lib/orion_common.sh
+source "$SCRIPT_DIR/../lib/orion_common.sh"
+
+OFFLINE_MODE=0
+if [ "${1:-}" = "--offline" ]; then
+  OFFLINE_MODE=1
+fi
+
+SHORTCUTS_DIR="${ORION_SHORTCUTS_DIR:-$HOME/.shortcuts}"
+errors=0
+warnings=0
+
+ok() { printf '[OK]   %s\n' "$1"; }
+warn() { printf '[WARN] %s\n' "$1"; warnings=$((warnings + 1)); }
+fail() { printf '[FAIL] %s\n' "$1"; errors=$((errors + 1)); }
+
+printf '%s\n' "$ORION_IDENTITY"
+printf 'Diagnostic global — Version %s\n' "$ORION_VERSION"
+printf 'Devise : %s\n\n' "$ORION_MOTTO"
+
+# 1. Système et matériel (valeurs réelles uniquement)
+ARCH="$(uname -m 2>/dev/null || echo inconnu)"
+printf 'Architecture CPU : %s\n' "$ARCH"
+if command -v getprop >/dev/null 2>&1; then
+  printf 'Modèle appareil  : %s\n' "$(getprop ro.product.model 2>/dev/null || echo 'non disponible')"
+  printf 'Version Android  : %s\n' "$(getprop ro.build.version.release 2>/dev/null || echo 'non disponible')"
+else
+  printf 'Modèle appareil  : non disponible (hors Android/Termux)\n'
+fi
+
+if command -v termux-battery-status >/dev/null 2>&1; then
+  printf 'Batterie         : %s\n' "$(termux-battery-status 2>/dev/null | python3 -c 'import sys,json; d=json.load(sys.stdin); print(f"{d.get(\"percentage\",\"?\")}% ({d.get(\"status\",\"?\")}, {d.get(\"temperature\",\"?\")} C)")' 2>/dev/null || echo 'non disponible')"
+else
+  printf 'Batterie         : non disponible (termux-api absent)\n'
+fi
+
+AVAIL_RAM="$(orion_get_available_ram_mb)"
+AVAIL_DISK="$(orion_get_available_disk_mb)"
+printf 'RAM libre        : %s Mio\n' "$AVAIL_RAM"
+printf 'Stockage libre   : %s Mio\n\n' "$AVAIL_DISK"
+
+if [ "$AVAIL_RAM" -ge 0 ] 2>/dev/null && [ "$AVAIL_RAM" -lt "$ORION_MIN_RAM_MB" ] 2>/dev/null; then
+  warn "RAM libre faible ($AVAIL_RAM Mio < $ORION_MIN_RAM_MB Mio) : mode CORE léger recommandé."
+fi
+if [ -n "$AVAIL_DISK" ] && [ "$AVAIL_DISK" -lt "$ORION_MIN_DISK_MB" ] 2>/dev/null; then
+  fail "Stockage libre insuffisant ($AVAIL_DISK Mio < $ORION_MIN_DISK_MB Mio)."
+fi
+
+# 2. Dépendances
+if command -v python3 >/dev/null 2>&1; then
+  ok "python3 détecté ($(python3 --version 2>&1))"
+else
+  fail "python3 absent (installer avec : pkg install python)"
+fi
+
+if command -v llama-server >/dev/null 2>&1; then
+  ok "llama-server détecté (moteur Qwen local optionnel disponible)"
+else
+  warn "llama-server absent (mode CORE autonome uniquement)"
+fi
+
+if command -v kiwix-serve >/dev/null 2>&1; then
+  ok "kiwix-serve détecté"
+else
+  warn "kiwix-serve absent (archives ZIM hors ligne indisponibles)"
+fi
+
+# 3. Fichiers essentiels et permissions
+for f in \
+  "$ORION_WIDGET_ROOT/lib/orion_common.sh" \
+  "$ORION_WIDGET_ROOT/server/orion_termux_bridge.py" \
+  "$ORION_WIDGET_ROOT/bin/orion-install" \
+  "$ORION_WIDGET_ROOT/bin/orion-start" \
+  "$ORION_WIDGET_ROOT/bin/orion-stop" \
+  "$ORION_WIDGET_ROOT/bin/orion-status" \
+  "$ORION_WIDGET_ROOT/bin/orion-recover" \
+  "$ORION_WIDGET_ROOT/bin/orion-diagnose" \
+  "$ORION_WIDGET_ROOT/bin/orion-update" \
+  "$ORION_WIDGET_ROOT/bin/orion-uninstall"; do
+  if [ -f "$f" ]; then
+    ok "Fichier présent : $f"
+  else
+    fail "Fichier manquant : $f"
+  fi
+done
+
+if [ -f "$ORION_WEB_DIR/index.html" ]; then
+  ok "Interface Web présente : $ORION_WEB_DIR/index.html"
+else
+  warn "Interface Web absente dans $ORION_WEB_DIR (mode API seule)"
+fi
+
+if [ -f "$ORION_TOKEN_FILE" ]; then
+  TOKEN_MODE="$(stat -c '%a' "$ORION_TOKEN_FILE" 2>/dev/null || stat -f '%Lp' "$ORION_TOKEN_FILE" 2>/dev/null || echo '?')"
+  if [ "$TOKEN_MODE" = "600" ]; then
+    ok "Jeton d'appairage protégé (mode 0600, valeur masquée)"
+  else
+    fail "Permissions du jeton trop larges ($TOKEN_MODE, attendu 600) : exécutez orion-recover"
+  fi
+else
+  warn "Jeton d'appairage non encore généré ($ORION_TOKEN_FILE)"
+fi
+
+# 4. Raccourcis Termux:Widget
+for sc in ORION-Start.sh ORION-Stop.sh ORION-Status.sh ORION-Recover.sh; do
+  if [ -x "$SHORTCUTS_DIR/$sc" ]; then
+    ok "Raccourci Widget exécutable : $SHORTCUTS_DIR/$sc"
+  else
+    warn "Raccourci Widget absent ou non exécutable : $SHORTCUTS_DIR/$sc"
+  fi
+done
+
+# 5. Runtime actif (ignoré si --offline)
+if [ "$OFFLINE_MODE" -eq 0 ]; then
+  if orion_pid_alive "$ORION_BRIDGE_PID_FILE"; then
+    if orion_health_check >/dev/null 2>&1; then
+      ok "Passerelle locale active et /health authentifié OK (http://$ORION_HOST:$ORION_PORT)"
+    else
+      fail "Processus passerelle présent mais /health injoignable"
+    fi
+  else
+    warn "Passerelle locale arrêtée (démarrez avec : orion-start)"
+  fi
+fi
+
+printf '\nRésumé diagnostic : %d erreur(s), %d avertissement(s).\n' "$errors" "$warnings"
+[ "$errors" -eq 0 ]

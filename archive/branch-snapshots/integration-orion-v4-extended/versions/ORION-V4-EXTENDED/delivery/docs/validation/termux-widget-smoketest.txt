@@ -1,0 +1,32 @@
+[ORION:INFO] Nouveau jeton d'appairage généré (mode 0600, empreinte masquée).
+[ORION:INFO] Raccourci installé : /tmp/tmp.yFSP9m8xkI/shortcuts/ORION-Start.sh
+[ORION:INFO] Raccourci installé : /tmp/tmp.yFSP9m8xkI/shortcuts/ORION-Stop.sh
+[ORION:INFO] Raccourci installé : /tmp/tmp.yFSP9m8xkI/shortcuts/ORION-Status.sh
+[ORION:INFO] Raccourci installé : /tmp/tmp.yFSP9m8xkI/shortcuts/ORION-Recover.sh
+[ORION:INFO] Installation Termux:Widget terminée. Ajoutez le widget Termux sur votre écran d'accueil Android.
+[ORION:INFO] Contrôle matériel : RAM libre=3600 Mio, stockage libre=1025971 Mio.
+[ORION:INFO] llama-server absent ou désactivé : mode CORE autonome.
+[ORION:INFO] ORION opérationnel sur http://127.0.0.1:18080 (PID=721, Qwen=no).
+[ORION:INFO] Jeton d'appairage stocké (mode 0600) dans : /tmp/tmp.yFSP9m8xkI/state/bridge.token
+[ORION:INFO] ORION est déjà actif (PID 721) sur http://127.0.0.1:18080.
+ORION — Omniscient Responsive Information & Operations Network
+Version : 0.4.0-termux-widget
+Devise  : Comprendre. Anticiper. Analyser. Agir.
+
+Répertoire état : /tmp/tmp.yFSP9m8xkI
+Interface Web   : /app/applet/dist (présente)
+Jeton (0600)    : présent (masqué)
+RAM libre       : 3588 Mio
+Stockage libre  : 1025971 Mio
+Passerelle      : ACTIVE (PID 721) sur http://127.0.0.1:18080
+API /v1/status  : {"status": "ok", "runtimeId": "termux-67948d3a07cc", "coreAuthority": "ORION-CORE", "modelReady": false, "sequentialLock": true, "sequentialBusy": false, "memory": {"totalMb": 4096, "availableMb": 3579}, "storage": {"totalMb": 1025973, "freeMb": 1025971}, "cpuCores": 4}
+Moteur Qwen     : INACTIF (mode CORE autonome)
+[ORION:INFO] Lancement de la procédure de récupération ORION...
+[ORION:INFO] Passerelle ORION arrêté proprement (PID 721).
+[ORION:INFO] Moteur Qwen : fichier PID obsolète supprimé.
+[ORION:INFO] Contrôle matériel : RAM libre=3600 Mio, stockage libre=1025971 Mio.
+[ORION:INFO] llama-server absent ou désactivé : mode CORE autonome.
+[ORION:INFO] ORION opérationnel sur http://127.0.0.1:18080 (PID=904, Qwen=no).
+[ORION:INFO] Jeton d'appairage stocké (mode 0600) dans : /tmp/tmp.yFSP9m8xkI/state/bridge.token
+[ORION:INFO] Passerelle ORION arrêté proprement (PID 904).
+SMOKE_TEST_PASSED

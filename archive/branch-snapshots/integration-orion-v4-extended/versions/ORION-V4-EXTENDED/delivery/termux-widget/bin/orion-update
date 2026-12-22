@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# ORION-ULTIMATE — Mise à jour idempotente avec sauvegarde préalable et retour arrière automatique
+# Ne supprime jamais les modèles (.gguf), mémoires, documents ni le jeton d'appairage.
+set -euo pipefail 2>/dev/null || set -eu
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=../lib/orion_common.sh
+source "$SCRIPT_DIR/../lib/orion_common.sh"
+
+SHORTCUTS_DIR="${ORION_SHORTCUTS_DIR:-$HOME/.shortcuts}"
+TS="$(date -u +%Y%m%dT%H%M%SZ)"
+BACKUP_FILE="$ORION_BACKUP_DIR/pre-update-$TS.tar.gz"
+orion_ensure_dirs
+
+orion_log "INFO" "Préparation de la sauvegarde avant mise à jour : $BACKUP_FILE"
+backup_items=""
+[ -d "$ORION_HOME/web" ] && backup_items="$backup_items web"
+[ -d "$ORION_STATE_DIR" ] && backup_items="$backup_items state"
+if [ -n "$backup_items" ]; then
+  # shellcheck disable=SC2086
+  tar -czf "$BACKUP_FILE" -C "$ORION_HOME" $backup_items
+  chmod 600 "$BACKUP_FILE" 2>/dev/null || true
+  orion_log "INFO" "Sauvegarde créée avec succès."
+fi
+
+# Copie atomique de l'interface Web compilée si fournie (ORION_COPY_WEB=1 ou répertoire web existant)
+SRC_WEB="${ORION_UPDATE_WEB_DIR:-$ORION_WIDGET_ROOT/../dist}"
+web_updated=0
+if [ -f "$SRC_WEB/index.html" ] && { [ "${ORION_COPY_WEB:-0}" = "1" ] || [ -d "$ORION_HOME/web" ]; }; then
+  STAGE_WEB="$ORION_HOME/.web.staging.$$"
+  PREV_WEB="$ORION_HOME/.web.prev.$$"
+  rm -rf "$STAGE_WEB" "$PREV_WEB"
+  mkdir -p "$STAGE_WEB"
+  cp -rf "$SRC_WEB/." "$STAGE_WEB/"
+  if [ -d "$ORION_HOME/web" ]; then
+    mv "$ORION_HOME/web" "$PREV_WEB"
+  fi
+  if mv "$STAGE_WEB" "$ORION_HOME/web"; then
+    web_updated=1
+    orion_log "INFO" "Interface Web mise à jour dans $ORION_HOME/web"
+  else
+    [ -d "$PREV_WEB" ] && mv "$PREV_WEB" "$ORION_HOME/web"
+    orion_log "ERROR" "Échec du remplacement de l'interface Web ; version précédente restaurée."
+    exit 1
+  fi
+fi
+
+# Réinstallation idempotente des raccourcis Widget
+if ! "$SCRIPT_DIR/orion-install"; then
+  if [ "$web_updated" -eq 1 ] && [ -d "${PREV_WEB:-/nonexistent}" ]; then
+    rm -rf "$ORION_HOME/web"
+    mv "$PREV_WEB" "$ORION_HOME/web"
+  fi
+  orion_log "ERROR" "Échec de mise à jour des raccourcis ; retour arrière effectué."
+  exit 1
+fi
+
+# Vérification post-mise à jour hors ligne
+if ! "$SCRIPT_DIR/orion-diagnose" --offline; then
+  if [ "$web_updated" -eq 1 ] && [ -d "${PREV_WEB:-/nonexistent}" ]; then
+    rm -rf "$ORION_HOME/web"
+    mv "$PREV_WEB" "$ORION_HOME/web"
+  fi
+  orion_log "ERROR" "Le diagnostic post-mise à jour a échoué ; retour arrière effectué. Sauvegarde : $BACKUP_FILE"
+  exit 1
+fi
+
+[ -n "${PREV_WEB:-}" ] && rm -rf "$PREV_WEB"
+orion_log "INFO" "Mise à jour terminée et vérifiée. Sauvegarde conservée : $BACKUP_FILE"

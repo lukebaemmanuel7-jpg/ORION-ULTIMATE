@@ -1,0 +1,60 @@
+{
+  "name": "orion-ultimate-infinix-termux",
+  "identity": "ORION — Omniscient Responsive Information & Operations Network",
+  "motto": "Comprendre. Anticiper. Analyser. Agir.",
+  "version": "0.4.0-termux-widget",
+  "builtAt": "2026-12-21",
+  "targetDevice": {
+    "model": "Infinix X6725",
+    "os": "Android 15",
+    "arch": "arm64",
+    "runtime": "Termux F-Droid + Termux:Widget",
+    "testedPhysically": false
+  },
+  "coreAuthority": "ORION-CORE",
+  "sequentialExecution": true,
+  "runtimeDependencies": {
+    "termuxRequired": ["python"],
+    "termuxOptional": ["termux-api", "llama-server", "kiwix-serve"],
+    "webBundledRuntime": ["react", "react-dom", "lucide-react", "jszip"],
+    "runtimeAuditVulnerabilities": 0
+  },
+  "verification": {
+    "webBuild": "passed",
+    "typeCheck": "passed",
+    "vitest": { "files": 15, "tests": 121, "passed": 121 },
+    "termuxBridgeUnittest": { "tests": 10, "passed": 10 },
+    "lifecycleE2E": "passed"
+  },
+  "architectureImplemented": {
+    "functionalFamilies": 8,
+    "functionalGroupings": 11,
+    "internalRoles": 11,
+    "subCapabilities": 14,
+    "fiftyCapabilitiesSections": 5,
+    "actionRiskLevels": 8,
+    "dataSensitivityLevels": 6,
+    "componentLifecycleStates": 14,
+    "testableConnections": 12,
+    "specializedDomains": 10,
+    "specializedDomainsInteractive": true,
+    "transversalGroups": 12,
+    "transversalGroupsInteractive": true,
+    "memorySpaces": 6,
+    "encryptedVaultInOrionbk1": true,
+    "interactionRules": 10,
+    "protectionPillars": 6,
+    "functionalScenariosTested": 10,
+    "exceptionalCasesTested": 12,
+    "sensorsDefaultOff": true,
+    "kiwixOfflineLibraryManager": true,
+    "globalResourceGuard": true,
+    "externalResourcesManifest": "termux-widget/manifests/external-resources.json"
+  },
+  "externalBlockers": [
+    "No .git repository or GitHub access (lukebaemmanuel7-jpg/ORION-ULTIMATE, orion-unified-build, ORION_BROUILLON_MAITRE.md, commits 9472e02 and 6101639 absent)",
+    "Historical 686-test Python termux-runtime suite absent",
+    "Runtime registration and validation of the 32 main domains remain pending",
+    "Native Android Kotlin/Keystore/ML Kit OCR, Kiwix/ZIM archives, llama-server/.gguf, and physical Infinix X6725 unavailable"
+  ]
+}

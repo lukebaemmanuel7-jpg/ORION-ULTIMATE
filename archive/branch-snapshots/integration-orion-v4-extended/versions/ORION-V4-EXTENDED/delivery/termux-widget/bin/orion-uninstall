@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# ORION-ULTIMATE — Désinstallation contrôlée (préserve les données par défaut)
+# Sans --purge-all --yes, ne supprime jamais les modèles, sauvegardes, mémoires ni le jeton.
+set -euo pipefail 2>/dev/null || set -eu
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=../lib/orion_common.sh
+source "$SCRIPT_DIR/../lib/orion_common.sh"
+
+SHORTCUTS_DIR="${ORION_SHORTCUTS_DIR:-$HOME/.shortcuts}"
+PURGE_ALL=0
+CONFIRMED=0
+for arg in "$@"; do
+  case "$arg" in
+    --purge-all) PURGE_ALL=1 ;;
+    --yes) CONFIRMED=1 ;;
+    *)
+      orion_log "ERROR" "Option inconnue : $arg (options valides : --purge-all --yes)"
+      exit 2
+      ;;
+  esac
+done
+
+# 1. Arrêt propre des services actifs
+"$SCRIPT_DIR/orion-stop" || true
+
+# 2. Suppression des raccourcis Termux:Widget installés par ORION
+for sc in ORION-Start.sh ORION-Stop.sh ORION-Status.sh ORION-Recover.sh; do
+  target="$SHORTCUTS_DIR/$sc"
+  if [ -f "$target" ]; then
+    rm -f "$target"
+    orion_log "INFO" "Raccourci supprimé : $target"
+  fi
+done
+
+# 3. Suppression de la copie Web gérée (jamais les modèles ni les sauvegardes)
+if [ -d "$ORION_HOME/web" ]; then
+  rm -rf "$ORION_HOME/web"
+  orion_log "INFO" "Interface Web supprimée : $ORION_HOME/web"
+fi
+
+if [ "$PURGE_ALL" -eq 1 ]; then
+  if [ "$CONFIRMED" -ne 1 ]; then
+    orion_log "ERROR" "Purge complète refusée sans confirmation explicite (--purge-all --yes)."
+    exit 2
+  fi
+  rm -rf "$ORION_HOME"
+  orion_log "WARN" "Purge complète demandée explicitement : $ORION_HOME supprimé."
+else
+  orion_log "INFO" "Désinstallation contrôlée terminée. Données utilisateur, jeton, modèles et sauvegardes conservés dans $ORION_HOME."
+fi

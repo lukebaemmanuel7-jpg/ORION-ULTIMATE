@@ -1,0 +1,38 @@
+{
+  "schema": "ORION-OPTIONAL-CAPABILITIES-V1",
+  "capabilities": {
+    "kiwix_zim_reader": {
+      "enabled_when_available": true,
+      "python_package_file": "requirements-kiwix.txt",
+      "python_package": "libzim>=4.1.0,<5.0.0",
+      "runtime_probe": "python3 -c 'import libzim'",
+      "fallback": "catalogue and metadata remain visible; local ZIM search/article endpoints report unavailable"
+    },
+    "ocr": {
+      "enabled_when_available": true,
+      "termux_package": "tesseract",
+      "runtime_probe": "command -v tesseract",
+      "languages": ["fra", "eng"],
+      "fallback": "OCR endpoint reports engine unavailable; no image is retained"
+    },
+    "android_battery": {
+      "termux_package": "termux-api",
+      "runtime_probe": "command -v termux-battery-status",
+      "fallback": "battery telemetry is reported unavailable"
+    },
+    "embeddings": {
+      "enabled_by_default": false,
+      "manifest": "manifests/embeddings-model.example.json",
+      "service_script": "bin/orion-embeddings",
+      "bind_address": "127.0.0.1",
+      "port": 8083,
+      "fallback": "CORE retains lexical retrieval"
+    }
+  },
+  "policy": {
+    "optional_dependencies_must_not_block_core_start": true,
+    "missing_capability_must_be_reported_not_simulated": true,
+    "camera_and_microphone_default": "off",
+    "large_download_requires_explicit_confirmation": true
+  }
+}

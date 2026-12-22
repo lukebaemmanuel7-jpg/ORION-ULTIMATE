@@ -1,0 +1,215 @@
+@import "tailwindcss";
+
+:root {
+  --orion-void: #050505;
+  --orion-elevated: #0a0f18;
+  --orion-panel-deep: #071019;
+  --orion-accent: #00beff;
+  --orion-accent-bright: #00e5ff;
+  --orion-cyan: #70dcee;
+  --orion-cyan-bright: #7ee0f1;
+  --orion-purple: #be96f0;
+  --orion-accent-soft: rgba(0, 190, 255, 0.14);
+  --orion-accent-border: rgba(0, 190, 255, 0.4);
+  --orion-accent-ink: #050505;
+  --orion-bg: #050505;
+  --orion-panel: #0c1b30;
+  --orion-panel-elevated: #0a0f18;
+  --orion-text: #ffffff;
+  --orion-text-dim: #d4e0e8;
+  --orion-text-muted: #708090;
+  --orion-border: rgba(0, 190, 255, 0.15);
+  --orion-border-strong: rgba(0, 190, 255, 0.4);
+  --orion-border-dim: rgba(28, 83, 105, 0.25);
+  --orion-divider: rgba(0, 190, 255, 0.28);
+  --orion-danger: #ff3b30;
+  --orion-success: #64f5be;
+  --orion-warning: #ffaa00;
+  --orion-font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+  --orion-font-body: "DM Sans", system-ui, sans-serif;
+  --orion-font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+[data-orion-theme="JARVIS"] {
+  --orion-void: #050505;
+  --orion-elevated: #0a0f18;
+  --orion-panel-deep: #071019;
+  --orion-accent: #00beff;
+  --orion-accent-bright: #00e5ff;
+  --orion-cyan: #70dcee;
+  --orion-cyan-bright: #7ee0f1;
+  --orion-purple: #be96f0;
+  --orion-accent-soft: rgba(0, 190, 255, 0.14);
+  --orion-accent-border: rgba(0, 190, 255, 0.4);
+  --orion-accent-ink: #050505;
+  --orion-bg: #050505;
+  --orion-panel: #0c1b30;
+  --orion-panel-elevated: #0a0f18;
+  --orion-text: #ffffff;
+  --orion-text-dim: #d4e0e8;
+  --orion-text-muted: #708090;
+  --orion-border: rgba(0, 190, 255, 0.15);
+  --orion-border-strong: rgba(0, 190, 255, 0.4);
+  --orion-border-dim: rgba(28, 83, 105, 0.25);
+  --orion-divider: rgba(0, 190, 255, 0.28);
+  --orion-danger: #ff3b30;
+  --orion-success: #64f5be;
+  --orion-warning: #ffaa00;
+  color-scheme: dark;
+}
+
+[data-orion-theme="FUTURISTE"] {
+  --orion-void: #110c1e;
+  --orion-elevated: #1b1330;
+  --orion-panel-deep: #150e25;
+  --orion-accent: #b45aff;
+  --orion-accent-bright: #d08aff;
+  --orion-cyan: #c4b5fd;
+  --orion-cyan-bright: #ddd6fe;
+  --orion-purple: #be96f0;
+  --orion-accent-soft: rgba(180, 90, 255, 0.14);
+  --orion-accent-border: rgba(180, 90, 255, 0.38);
+  --orion-accent-ink: #12091f;
+  --orion-bg: #110c1e;
+  --orion-panel: #251739;
+  --orion-panel-elevated: #2f1e47;
+  --orion-text: #f8f5fc;
+  --orion-text-dim: #dfd5ef;
+  --orion-text-muted: #b5a3cd;
+  --orion-border: rgba(180, 90, 255, 0.18);
+  --orion-border-strong: rgba(180, 90, 255, 0.42);
+  --orion-border-dim: rgba(180, 90, 255, 0.14);
+  --orion-divider: rgba(180, 90, 255, 0.32);
+  --orion-danger: #ff5b57;
+  --orion-success: #64f5be;
+  --orion-warning: #ffaa00;
+  color-scheme: dark;
+}
+
+[data-orion-theme="MINIMALISTE"] {
+  --orion-void: #f5f7fa;
+  --orion-elevated: #eef2f6;
+  --orion-panel-deep: #e8edf2;
+  --orion-accent: #28b478;
+  --orion-accent-bright: #16a34a;
+  --orion-cyan: #0e7490;
+  --orion-cyan-bright: #0f766e;
+  --orion-purple: #7c3aed;
+  --orion-accent-soft: rgba(40, 180, 120, 0.11);
+  --orion-accent-border: rgba(40, 180, 120, 0.36);
+  --orion-accent-ink: #ffffff;
+  --orion-bg: #f5f7fa;
+  --orion-panel: #ffffff;
+  --orion-panel-elevated: #eef2f6;
+  --orion-text: #191e28;
+  --orion-text-dim: #334155;
+  --orion-text-muted: #526071;
+  --orion-border: rgba(25, 30, 40, 0.1);
+  --orion-border-strong: rgba(40, 180, 120, 0.4);
+  --orion-border-dim: rgba(25, 30, 40, 0.08);
+  --orion-divider: rgba(40, 180, 120, 0.32);
+  --orion-danger: #dc2626;
+  --orion-success: #16a34a;
+  --orion-warning: #d97706;
+  color-scheme: light;
+}
+
+[data-orion-theme="PERSONNALISE"] {
+  --orion-void: #191419;
+  --orion-elevated: #241b22;
+  --orion-panel-deep: #1e161d;
+  --orion-accent: #ff9628;
+  --orion-accent-bright: #ffb35c;
+  --orion-cyan: #f6c177;
+  --orion-cyan-bright: #fdd49a;
+  --orion-purple: #be96f0;
+  --orion-accent-soft: rgba(255, 150, 40, 0.14);
+  --orion-accent-border: rgba(255, 150, 40, 0.38);
+  --orion-accent-ink: #1e1307;
+  --orion-bg: #191419;
+  --orion-panel: #30232a;
+  --orion-panel-elevated: #3b2b34;
+  --orion-text: #fcf7f2;
+  --orion-text-dim: #e8dad2;
+  --orion-text-muted: #c8b3ab;
+  --orion-border: rgba(255, 150, 40, 0.18);
+  --orion-border-strong: rgba(255, 150, 40, 0.42);
+  --orion-border-dim: rgba(255, 150, 40, 0.14);
+  --orion-divider: rgba(255, 150, 40, 0.3);
+  --orion-danger: #ff5b57;
+  --orion-success: #64f5be;
+  --orion-warning: #ffaa00;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--orion-bg);
+  color: var(--orion-text);
+  font-family: var(--orion-font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: var(--orion-font-display);
+  text-wrap: balance;
+}
+
+.font-mono-data {
+  font-family: var(--orion-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--orion-accent);
+  outline-offset: 2px;
+}
+
+/* Custom subtle scrollbars matching theme surface */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--orion-border);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--orion-accent-border);
+}

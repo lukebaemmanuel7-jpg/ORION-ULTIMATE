@@ -1,0 +1,62 @@
+{
+  "schemaVersion": "1.0",
+  "targetDevice": "Infinix X6725 (Android 15 / ARM64 / Termux F-Droid)",
+  "notes": "Emplacements préparés pour ajout ultérieur sans modifier CORE. Aucun fichier binaire GGUF/ZIM n'est inclus dans le dépôt Web.",
+  "directories": [
+    "~/.orion/models/llm",
+    "~/.orion/models/reasoning",
+    "~/.orion/models/embeddings",
+    "~/.orion/models/vision",
+    "~/.orion/models/audio",
+    "~/.orion/knowledge/zim"
+  ],
+  "models": [
+    {
+      "id": "qwen2.5-0.5b-instruct-q4_k_m",
+      "role": "llm",
+      "format": "GGUF",
+      "quantization": "Q4_K_M",
+      "approxSizeMb": 400,
+      "minRamMb": 1000,
+      "recommended": true,
+      "expectedFile": "~/.orion/models/llm/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+      "sourceRepo": "Qwen/Qwen2.5-0.5B-Instruct-GGUF",
+      "status": "RESSOURCE_ABSENTE"
+    },
+    {
+      "id": "qwen2.5-1.5b-instruct-q4_k_m",
+      "role": "llm",
+      "format": "GGUF",
+      "quantization": "Q4_K_M",
+      "approxSizeMb": 1100,
+      "minRamMb": 2000,
+      "recommended": true,
+      "expectedFile": "~/.orion/models/llm/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+      "sourceRepo": "Qwen/Qwen2.5-1.5B-Instruct-GGUF",
+      "status": "RESSOURCE_ABSENTE"
+    },
+    {
+      "id": "qwen2.5-3b-instruct-q4_k_m",
+      "role": "llm",
+      "format": "GGUF",
+      "quantization": "Q4_K_M",
+      "approxSizeMb": 2050,
+      "minRamMb": 3500,
+      "recommended": false,
+      "expectedFile": "~/.orion/models/llm/qwen2.5-3b-instruct-q4_k_m.gguf",
+      "sourceRepo": "Qwen/Qwen2.5-3B-Instruct-GGUF",
+      "status": "RESSOURCE_ABSENTE"
+    }
+  ],
+  "knowledgeArchives": [
+    {
+      "id": "kiwix-zim-fr",
+      "format": "ZIM",
+      "expectedDir": "~/.orion/knowledge/zim/",
+      "server": "none — aucun serveur Kiwix requis",
+      "reader": "OrionKiwixLibrary + lecteur python-libzim facultatif",
+      "requiresKiwixServe": false,
+      "status": "RESSOURCE_ABSENTE"
+    }
+  ]
+}

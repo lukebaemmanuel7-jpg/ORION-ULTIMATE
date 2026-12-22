@@ -1,0 +1,193 @@
+#!/usr/bin/env bash
+# ORION-ULTIMATE — Démarrage unifié depuis Termux ou Termux:Widget
+set -euo pipefail 2>/dev/null || set -eu
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=../lib/orion_common.sh
+source "$SCRIPT_DIR/../lib/orion_common.sh"
+
+orion_ensure_dirs
+orion_cleanup_stale_pid "$ORION_BRIDGE_PID_FILE" || true
+orion_cleanup_stale_pid "$ORION_LLM_PID_FILE" || true
+
+if ! orion_is_loopback_host "$ORION_HOST"; then
+  orion_log "ERROR" "Hôte non-loopback refusé : $ORION_HOST (attendu : 127.0.0.1 / localhost)."
+  exit 2
+fi
+
+if ! command -v python3 >/dev/null 2>&1; then
+  orion_log "ERROR" "python3 introuvable. Installez-le dans Termux avec : pkg install python"
+  orion_toast "ORION : python3 requis"
+  exit 1
+fi
+
+if orion_pid_alive "$ORION_BRIDGE_PID_FILE"; then
+  existing_pid="$(orion_read_pid "$ORION_BRIDGE_PID_FILE")"
+  orion_log "INFO" "ORION est déjà actif (PID $existing_pid) sur http://$ORION_HOST:$ORION_PORT."
+  orion_toast "ORION déjà actif"
+  exit 0
+fi
+
+# Vérifications matérielles réelles (pas de valeurs fictives)
+avail_ram="$(orion_get_available_ram_mb)"
+avail_disk="$(orion_get_available_disk_mb)"
+orion_log "INFO" "Contrôle matériel : RAM libre=${avail_ram} Mio, stockage libre=${avail_disk} Mio."
+
+if [ -n "$avail_disk" ] && [ "$avail_disk" -lt "$ORION_MIN_DISK_MB" ] 2>/dev/null; then
+  orion_log "ERROR" "Stockage libre insuffisant (${avail_disk} Mio < ${ORION_MIN_DISK_MB} Mio)."
+  orion_toast "ORION : stockage insuffisant"
+  exit 4
+fi
+
+if [ "$avail_ram" -ge 0 ] 2>/dev/null && [ "$avail_ram" -lt "$ORION_MIN_RAM_MB" ] 2>/dev/null; then
+  orion_log "WARN" "RAM libre faible (${avail_ram} Mio < ${ORION_MIN_RAM_MB} Mio) : mode CORE léger forcé (Qwen désactivé)."
+  ORION_DISABLE_LLM=1
+fi
+
+orion_ensure_token
+orion_ensure_runtime_id
+orion_rotate_log "$ORION_BRIDGE_LOG"
+orion_rotate_log "$ORION_LLM_LOG"
+
+# Qwen adaptatif : opt-in explicite. Le démarrage V4 direct reste le chemin par défaut.
+llm_started="no"
+llm_url="http://$ORION_LLM_HOST:$ORION_LLM_PORT"
+llm_token_args=()
+if [ "${ORION_DISABLE_LLM:-0}" != "1" ] && [ "$ORION_QWEN_ADAPTIVE" = "1" ]; then
+  gateway_script="$ORION_WIDGET_ROOT/server/orion_qwen_gateway.py"
+  supervisor_script="$ORION_WIDGET_ROOT/server/orion_qwen_supervisor.py"
+  resource_script="$ORION_WIDGET_ROOT/server/orion_resource_monitor.py"
+  if [ ! -f "$ORION_QWEN_CONFIG_FILE" ] || [ ! -f "$gateway_script" ] || [ ! -f "$supervisor_script" ] || [ ! -f "$resource_script" ]; then
+    orion_log "ERROR" "Mode Qwen adaptatif demandé mais configuration ou modules absents."
+    exit 5
+  fi
+  if [ ! -f "$ORION_QWEN_TOKEN_FILE" ] || [ -L "$ORION_QWEN_TOKEN_FILE" ] || ! python3 - "$ORION_QWEN_TOKEN_FILE" <<'PY'
+import os,re,sys
+p=sys.argv[1]; st=os.stat(p); value=open(p,encoding="ascii").read().strip()
+raise SystemExit(0 if not (st.st_mode & 0o077) and re.fullmatch(r"[A-Za-z0-9_-]{43}",value) else 1)
+PY
+  then
+    orion_log "ERROR" "Jeton Qwen absent/invalide ou permissions différentes de 0600."
+    exit 5
+  fi
+  if orion_pid_alive "$ORION_LLM_PID_FILE"; then
+    orion_log "ERROR" "Un moteur Qwen direct V4 est déjà actif ; arrêt avant collision de port."
+    exit 5
+  fi
+  if orion_pid_alive "$ORION_QWEN_GATEWAY_PID_FILE"; then
+    orion_log "ERROR" "Passerelle Qwen adaptative déjà active ; démarrage interrompu."
+    exit 5
+  fi
+  orion_log "INFO" "Démarrage de la passerelle Qwen adaptative sur 127.0.0.1:$ORION_QWEN_GATEWAY_PORT."
+  umask 077
+  nohup python3 "$gateway_script" --config "$ORION_QWEN_CONFIG_FILE" --host 127.0.0.1 --port "$ORION_QWEN_GATEWAY_PORT" --upstream-port "$ORION_QWEN_UPSTREAM_PORT" --token-file "$ORION_QWEN_TOKEN_FILE" >> "$ORION_LLM_LOG" 2>&1 < /dev/null &
+  gateway_pid="$!"
+  echo "$gateway_pid" > "$ORION_QWEN_GATEWAY_PID_FILE"
+  chmod 600 "$ORION_QWEN_GATEWAY_PID_FILE" "$ORION_LLM_LOG" 2>/dev/null || true
+  gateway_ok="no"
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    if ! kill -0 "$gateway_pid" 2>/dev/null; then break; fi
+    if python3 - "$ORION_QWEN_GATEWAY_PORT" "$ORION_QWEN_TOKEN_FILE" <<'PY' >/dev/null 2>&1
+import sys,urllib.request
+port,path=sys.argv[1],sys.argv[2]; token=open(path,encoding="ascii").read().strip()
+req=urllib.request.Request(f"http://127.0.0.1:{port}/health",headers={"Authorization":"Bearer "+token})
+with urllib.request.urlopen(req,timeout=1) as response: raise SystemExit(0 if response.status==200 else 1)
+PY
+    then gateway_ok="yes"; break; fi
+    sleep 0.2
+  done
+  if [ "$gateway_ok" != "yes" ]; then
+    orion_log "ERROR" "La passerelle Qwen adaptative ne répond pas ; arrêt du démarrage."
+    orion_stop_pidfile "$ORION_QWEN_GATEWAY_PID_FILE" "Passerelle Qwen adaptative"
+    exit 5
+  fi
+  llm_started="adaptive"
+  llm_url="http://127.0.0.1:$ORION_QWEN_GATEWAY_PORT"
+  llm_token_args=(--llm-token-file "$ORION_QWEN_TOKEN_FILE")
+elif [ "${ORION_DISABLE_LLM:-0}" != "1" ] && command -v llama-server >/dev/null 2>&1; then
+  if model_path="$(orion_find_gguf_model)"; then
+    if [ "$avail_ram" -ge 0 ] 2>/dev/null && [ "$avail_ram" -lt "$ORION_LLM_MIN_RAM_MB" ] 2>/dev/null; then
+      orion_log "WARN" "Modèle GGUF détecté mais RAM libre insuffisante (${avail_ram} Mio < ${ORION_LLM_MIN_RAM_MB} Mio). Qwen non démarré."
+    else
+      orion_log "INFO" "Démarrage du moteur Qwen local ($model_path) sur $ORION_LLM_HOST:$ORION_LLM_PORT..."
+      umask 077
+      nohup llama-server \
+        -m "$model_path" \
+        --host "$ORION_LLM_HOST" \
+        --port "$ORION_LLM_PORT" \
+        -c "${ORION_LLM_CTX:-2048}" \
+        -t "${ORION_LLM_THREADS:-4}" \
+        --parallel 1 \
+        >> "$ORION_LLM_LOG" 2>&1 < /dev/null &
+      echo "$!" > "$ORION_LLM_PID_FILE"
+      chmod 600 "$ORION_LLM_PID_FILE" "$ORION_LLM_LOG" 2>/dev/null || true
+      llm_started="yes"
+    fi
+  else
+    orion_log "INFO" "Aucun fichier .gguf dans $ORION_MODELS_DIR : mode CORE autonome."
+  fi
+else
+  orion_log "INFO" "llama-server absent ou désactivé : mode CORE autonome."
+fi
+
+# Démarrage de la passerelle locale + serveur PWA statique
+bridge_script="$ORION_WIDGET_ROOT/server/orion_termux_bridge.py"
+if [ ! -f "$bridge_script" ]; then
+  orion_log "ERROR" "Script passerelle introuvable : $bridge_script"
+  [ "$llm_started" = "yes" ] && orion_stop_pidfile "$ORION_LLM_PID_FILE" "Moteur Qwen"
+  [ "$llm_started" = "adaptive" ] && orion_stop_pidfile "$ORION_QWEN_GATEWAY_PID_FILE" "Passerelle Qwen adaptative"
+  exit 1
+fi
+
+web_args=()
+if [ -f "$ORION_WEB_DIR/index.html" ]; then
+  web_args=(--web-dir "$ORION_WEB_DIR")
+else
+  orion_log "WARN" "dist/index.html absent dans $ORION_WEB_DIR : API passerelle seule démarrée."
+fi
+
+umask 077
+nohup python3 "$bridge_script" \
+  --host "$ORION_HOST" \
+  --port "$ORION_PORT" \
+  --token-file "$ORION_TOKEN_FILE" \
+  --runtime-id-file "$ORION_RUNTIME_ID_FILE" \
+  --llm-url "$llm_url" \
+  "${llm_token_args[@]}" \
+  --orion-home "$ORION_HOME" \
+  "${web_args[@]}" \
+  >> "$ORION_BRIDGE_LOG" 2>&1 < /dev/null &
+bridge_pid="$!"
+echo "$bridge_pid" > "$ORION_BRIDGE_PID_FILE"
+chmod 600 "$ORION_BRIDGE_PID_FILE" "$ORION_BRIDGE_LOG" 2>/dev/null || true
+
+# Vérification active de /health
+ok="no"
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+  if ! kill -0 "$bridge_pid" 2>/dev/null; then
+    break
+  fi
+  if orion_health_check >/dev/null 2>&1; then
+    ok="yes"
+    break
+  fi
+  sleep 0.2
+done
+
+if [ "$ok" != "yes" ]; then
+  orion_log "ERROR" "La passerelle n'a pas répondu à /health. Consultez $ORION_BRIDGE_LOG."
+  orion_stop_pidfile "$ORION_BRIDGE_PID_FILE" "Passerelle ORION"
+  [ "$llm_started" = "yes" ] && orion_stop_pidfile "$ORION_LLM_PID_FILE" "Moteur Qwen"
+  [ "$llm_started" = "adaptive" ] && orion_stop_pidfile "$ORION_QWEN_GATEWAY_PID_FILE" "Passerelle Qwen adaptative"
+  orion_toast "ORION : échec de démarrage"
+  exit 1
+fi
+
+orion_log "INFO" "ORION opérationnel sur http://$ORION_HOST:$ORION_PORT (PID=$bridge_pid, Qwen=$llm_started)."
+orion_log "INFO" "Jeton d'appairage stocké (mode 0600) dans : $ORION_TOKEN_FILE"
+orion_toast "ORION actif (port $ORION_PORT)"
+orion_notify "ORION-ULTIMATE actif" "Passerelle locale http://$ORION_HOST:$ORION_PORT (Qwen : $llm_started)"
+
+if [ "${ORION_OPEN_BROWSER:-0}" = "1" ] && command -v termux-open-url >/dev/null 2>&1; then
+  termux-open-url "http://$ORION_HOST:$ORION_PORT/" >/dev/null 2>&1 || true
+fi
