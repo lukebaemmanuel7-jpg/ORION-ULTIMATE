@@ -14,6 +14,7 @@ export interface OrionVisualRuntimeAdapter {
   detectRelevantElements(input: { imageDataUrl: string; criteria?: string; signal?: AbortSignal }): Promise<OrionVisualAnalysisResult>;
   captureFrame?(input: { signal?: AbortSignal }): Promise<string>;
   cameraAuthorized(): boolean;
+  onCameraState(active: boolean): void;
 }
 
 const MAX_IMAGE_DATA_URL_LENGTH = 16 * 1024 * 1024;
@@ -59,7 +60,12 @@ export function createOrionMainDomain07Handlers(
       if (input.explicitUserConsent !== true || !adapter.cameraAuthorized() || !adapter.captureFrame) {
         throw new Error('CAMERA_CONSENT_OR_ADAPTER_REQUIRED');
       }
-      imageDataUrl = validateImageDataUrl(await adapter.captureFrame({ signal: context.signal }));
+      adapter.onCameraState(true);
+      try {
+        imageDataUrl = validateImageDataUrl(await adapter.captureFrame({ signal: context.signal }));
+      } finally {
+        adapter.onCameraState(false);
+      }
       provenance = 'explicit-camera-capture';
     } else {
       imageDataUrl = validateImageDataUrl(input.imageDataUrl);
