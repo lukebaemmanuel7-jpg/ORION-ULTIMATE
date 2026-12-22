@@ -183,7 +183,7 @@ class BridgeExtensionTests(unittest.TestCase):
         self.assertEqual("EMBEDDING_UNAVAILABLE", payload["error"])
 
     def test_ocr_requires_explicit_user_approval(self):
-        image = base64.b64encode(b"\\x89PNG\\r\\n\\x1a\\nfixture").decode("ascii")
+        image = base64.b64encode(b"\x89PNG\r\n\x1a\nfixture").decode("ascii")
         status, payload = self.request("/v1/ocr", {
             "mime_type": "image/png",
             "data": image,
