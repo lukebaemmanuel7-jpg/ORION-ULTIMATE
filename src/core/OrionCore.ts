@@ -765,6 +765,130 @@ export class OrionCore {
     }
   }
 
+  async invokeDomainWithLocalModel(
+    id: OrionSpecializedDomainId,
+    input: Record<string, unknown>,
+    explicitLocalModelConsent = false
+  ): Promise<OrionDomainResult> {
+    const descriptor = this.domainsEngine.getDomain(id);
+    const baseResult = this.invokeDomain(id, input);
+    if (!baseResult.ok || !descriptor?.requiresQwenForDeepAnalysis) return baseResult;
+
+    if (!explicitLocalModelConsent) {
+      return {
+        ...baseResult,
+        warnings: [...baseResult.warnings, 'Analyse approfondie non lancée : un accord explicite pour le traitement par le modèle local est requis.'],
+        requiresQwen: true,
+      };
+    }
+
+    const localOnlyRouter =
+      this.modelGateway instanceof OrionModelGatewayRouter &&
+      this.modelGateway.getCandidates().length > 0 &&
+      this.modelGateway.getCandidates().every((candidate) => candidate.requirements.localOnly);
+    if (!localOnlyRouter) {
+      return {
+        ...baseResult,
+        warnings: [...baseResult.warnings, 'Analyse approfondie refusée : aucune passerelle exclusivement locale n’est vérifiée.'],
+        requiresQwen: true,
+      };
+    }
+
+    const resourcePolicy = this.applyResourcePolicy();
+    if (resourcePolicy.mode === 'DEGRADED_SAFE') {
+      return {
+        ...baseResult,
+        warnings: [...baseResult.warnings, 'Analyse Qwen différée par le garde-fou de ressources ; le résultat déterministe reste disponible.'],
+        requiresQwen: true,
+      };
+    }
+
+    let waitForTurn: Promise<void> | null = null;
+    if (this.activeCalls === 0) {
+      this.activeCalls = 1;
+    } else if (this.waitingCalls === 0) {
+      this.waitingCalls = 1;
+      waitForTurn = this.sequentialTail;
+    } else {
+      return {
+        ...baseResult,
+        warnings: [...baseResult.warnings, 'File CORE saturée ; analyse Qwen non lancée. Le résultat déterministe est conservé.'],
+        requiresQwen: true,
+      };
+    }
+
+    let release!: () => void;
+    this.sequentialTail = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    if (waitForTurn) {
+      await waitForTurn;
+      this.waitingCalls = 0;
+      this.activeCalls = 1;
+    }
+
+    const specialistGroup = this.activateTransversalGroup(9);
+    if (!specialistGroup.ok) {
+      if (this.waitingCalls === 0) this.activeCalls = 0;
+      release();
+      return {
+        ...baseResult,
+        warnings: [...baseResult.warnings, specialistGroup.reason ?? 'Groupe spécialisé indisponible ; analyse locale non exécutée.'],
+        requiresQwen: true,
+      };
+    }
+
+    let modelResult: OrionModelResult | null = null;
+    this.markModelGatewayBusy();
+    try {
+      modelResult = await this.modelGateway.generate({
+        userMessage: [
+          `Domaine ORION : ${descriptor.name}.`,
+          'Analyse complémentaire locale à partir des seuls éléments ci-dessous.',
+          'Ne crée aucun fait, aucune source ni donnée manquante. Signale explicitement les incertitudes.',
+          'Ne remplace pas le résultat déterministe et ne prétends pas effectuer une action externe.',
+          `Entrée fournie : ${JSON.stringify(input).slice(0, 6000)}`,
+          `Résultat déterministe CORE : ${baseResult.summary.slice(0, 6000)}`,
+        ].join('\n'),
+        conversation: [],
+        memories: [],
+        knowledge: [],
+        languageHint: 'fr',
+        maxOutputCharacters: 4000,
+      });
+    } catch {
+      modelResult = null;
+    } finally {
+      this.markModelGatewayReady();
+      this.suspendTransversalGroup(9);
+      if (this.waitingCalls === 0) this.activeCalls = 0;
+      release();
+    }
+
+    if (!modelResult?.answer.trim()) {
+      return {
+        ...baseResult,
+        warnings: [...baseResult.warnings, 'Qwen local est indisponible ; le résultat déterministe est conservé sans analyse approfondie.'],
+        requiresQwen: true,
+      };
+    }
+
+    this.recordAudit('specialized-domain', 'SUCCESS', `orion-local-analysis:${id}`);
+    return {
+      ...baseResult,
+      summary: `${baseResult.summary}\n\nAnalyse complémentaire par modèle local (${modelResult.provider}) :\n${modelResult.answer.trim().slice(0, 4000)}`,
+      data: {
+        ...(baseResult.data ?? {}),
+        localModelAnalysis: modelResult.answer.trim().slice(0, 4000),
+        localModelProvider: modelResult.provider,
+      },
+      warnings: [...baseResult.warnings, 'Analyse complémentaire générée localement ; les points incertains doivent être vérifiés.'],
+      requiresQwen: false,
+      deterministic: false,
+      returnedToIdle: true,
+    };
+  }
+
   listTransversalGroups(): OrionTransversalGroup[] {
     return this.groupsManager.listGroups();
   }
@@ -804,6 +928,28 @@ export class OrionCore {
 
   getMemorySpacesManager(): OrionMemorySpacesManager {
     return this.memorySpaces;
+  }
+
+  private markModelGatewayBusy(): void {
+    let state = this.lifecycleManager.get('engine-qwen')?.state;
+    if (state === 'INDISPONIBLE' || state === 'EN_ATTENTE') {
+      this.lifecycleManager.transition('engine-qwen', 'PRET');
+      state = 'PRET';
+    }
+    if (state === 'PRET') {
+      this.lifecycleManager.transition('engine-qwen', 'ACTIF');
+      state = 'ACTIF';
+    }
+    if (state === 'ACTIF') {
+      this.lifecycleManager.transition('engine-qwen', 'OCCUPE');
+    }
+  }
+
+  private markModelGatewayReady(): void {
+    const state = this.lifecycleManager.get('engine-qwen')?.state;
+    if (state === 'OCCUPE' || state === 'ACTIF') {
+      this.lifecycleManager.transition('engine-qwen', 'PRET');
+    }
   }
 
   private recordAudit(
@@ -1151,6 +1297,7 @@ export class OrionCore {
           if (retrieval?.state !== OrionAgentTaskState.SUCCESS) {
             return { success: false, content: '', retryable: false };
           }
+          this.markModelGatewayBusy();
           try {
             modelState.result = await this.modelGateway.generate({
               userMessage: normalized,
@@ -1167,6 +1314,8 @@ export class OrionCore {
           } catch {
             providerFailed = true;
             return { success: false, content: '', retryable: false };
+          } finally {
+            this.markModelGatewayReady();
           }
         },
       },
