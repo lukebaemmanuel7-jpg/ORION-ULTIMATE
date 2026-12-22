@@ -357,4 +357,31 @@ export class OrionApiAdapter {
       }
     );
   }
+
+  /** Optional local embeddings API. A missing model is reported as a normal unavailable result. */
+  async createEmbeddings(texts: string[], timeoutMs = 12000): Promise<OrionApiResult<number[][]>> {
+    const bounded = texts.slice(0, 16).map((value) => value.trim().slice(0, 8192));
+    if (!bounded.length || bounded.some((value) => !value)) {
+      return { ok: false, errorCode: 'INVALID_RESPONSE', message: 'Entrée embeddings invalide.', status: null, retryable: false };
+    }
+    return this.requestJson<number[][]>(
+      '/v1/embeddings',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'orion-embeddings', input: bounded }) },
+      timeoutMs,
+      (raw) => {
+        if (!raw || typeof raw !== 'object') return null;
+        const items = (raw as { data?: unknown }).data;
+        if (!Array.isArray(items) || items.length !== bounded.length) return null;
+        const vectors = items.map((item) => {
+          if (!item || typeof item !== 'object') return null;
+          const embedding = (item as { embedding?: unknown }).embedding;
+          if (!Array.isArray(embedding) || embedding.length < 1 || embedding.length > 8192) return null;
+          if (embedding.some((value) => typeof value !== 'number' || !Number.isFinite(value))) return null;
+          return embedding as number[];
+        });
+        return vectors.some((vector) => vector === null) ? null : vectors as number[][];
+      }
+    );
+  }
+
 }
