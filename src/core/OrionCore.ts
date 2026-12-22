@@ -19,7 +19,6 @@ import {
 import {
   EXTERNAL_RESOURCE_SLOTS,
   FIFTY_CAPABILITIES_SECTIONS,
-  MISSING_MAIN_DOMAINS_REPORT,
   OFFICIAL_14_SUB_CAPABILITIES,
   OFFICIAL_FUNCTIONAL_FAMILIES,
   OFFICIAL_FUNCTIONAL_GROUPINGS,
@@ -39,7 +38,6 @@ import {
 } from './OrionResourceGuard';
 import {
   buildOrionArchitectureManifest,
-  ORION_MAIN_DOMAIN_SLOTS,
   ORION_OFFICIAL_50_CAPABILITIES,
   ORION_COMPARATIVE_14_SUB_CAPABILITIES,
   ORION_EXCEPTIONAL_CASES,
@@ -48,6 +46,7 @@ import {
   ORION_INTERACTION_RULES,
 } from './OrionMasterArchitecture';
 import { OrionKiwixLibrary } from './OrionKiwixLibrary';
+import { ORION_MAIN_DOMAIN_DEFINITIONS, ORION_MAIN_DOMAIN_CATALOG_SUMMARY } from './OrionMainDomainCatalog';
 import { OrionMainDomainRegistry } from './OrionMainDomainRegistry';
 import { ORION_CAPABILITY_TRACEABILITY, getOrionCapabilityTraceabilitySummary } from './OrionCapabilityTraceability';
 import {
@@ -639,17 +638,10 @@ export class OrionCore {
       capabilityTraceability64: ORION_CAPABILITY_TRACEABILITY,
       capabilityTraceabilitySummary: getOrionCapabilityTraceabilitySummary(),
       comparativeSubCapabilities14: ORION_COMPARATIVE_14_SUB_CAPABILITIES,
-      mainDomainSlots32: ORION_MAIN_DOMAIN_SLOTS.map((slot) => {
-        const definition = this.mainDomainRegistry.get(slot.id);
-        return {
-          ...slot,
-          officialName: definition?.officialName ?? slot.officialName,
-          familyId: definition?.familyId ?? slot.familyId,
-          definitionStatus: definition ? 'SPECIFICATION_RECOVERED' : 'MISSING',
-        };
-      }),
-      mainDomainDefinitions: this.mainDomainRegistry.list(),
-      mainDomainDefinitionStatus,
+      mainDomains32: ORION_MAIN_DOMAIN_DEFINITIONS,
+      mainDomainCatalogSummary: ORION_MAIN_DOMAIN_CATALOG_SUMMARY,
+      mainDomainHistoricalSourceRecords: this.mainDomainRegistry.list(),
+      mainDomainHistoricalSourceStatus: mainDomainDefinitionStatus,
       specializedDomains,
       transversalGroups,
       manifest: buildOrionArchitectureManifest(specializedDomains, transversalGroups),
@@ -658,11 +650,7 @@ export class OrionCore {
       exceptionalCases: ORION_EXCEPTIONAL_CASES,
       protectionPillars: ORION_PROTECTION_PILLARS,
       externalResourceSlots: EXTERNAL_RESOURCE_SLOTS,
-      missingMainDomains: {
-        ...MISSING_MAIN_DOMAINS_REPORT,
-        recoveredCount: mainDomainDefinitionStatus.specificationsRecovered,
-        note: `${mainDomainDefinitionStatus.specificationsRecovered}/32 fiches officielles récupérées ; une fiche source ne constitue pas une implémentation exécutable. Aucun nom ni mission fictifs ne sont acceptés.`,
-      },
+
       historicalGapSheets: OFFICIAL_HISTORICAL_GAP_SHEETS,
       lifecycle: this.lifecycleManager.list(),
     };
