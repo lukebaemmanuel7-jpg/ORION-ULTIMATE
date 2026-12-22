@@ -49,6 +49,18 @@ Le registre de consolidation est dans `docs/INTEGRATION_BRANCH_MANIFEST.md`. Le 
 
 `web-client/` est un prototype de présentation React distinct du client principal `src/`. Il n'a pas de CORE ni d'API configurée et ne doit pas être présenté comme une interface opérationnelle. Les sources historiques non réconciliées sont conservées dans `archive/branch-snapshots/` ; elles ne font pas partie du build actif.
 
+## Client Web secondaire (prototype isolé)
+
+`web-client/` est distinct du client principal. Il n'a pas de CORE ni d'API configurée : il sert uniquement à examiner la présentation et la navigation.
+
+```bash
+cd web-client
+npm install
+npm run dev
+```
+
+Ne pas le considérer comme une interface ORION opérationnelle avant raccordement au CORE.
+
 ## Démarrage Web
 
 Prérequis : Node.js et npm compatibles avec Vite 5.

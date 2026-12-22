@@ -38,5 +38,7 @@ Les fichiers absents de la branche de référence ont été ajoutés à son arbr
 - Les chemins déjà présents dans la branche de référence ont été conservés sans écrasement. Le README a ensuite été harmonisé pour décrire le dépôt unifié.
 - Le workflow GitHub Actions déjà présent sur la branche de référence a été conservé tel quel ; il ne cible pas la nouvelle branche sur événement push. Aucun workflow n'a été exécuté dans cette campagne.
 
+- Dernier commit de la branche après intégration des capacités Android et du coordinateur : `affa8f66e0b9e78d57521cb8ef9acd1c75c9d853`.
+
 ## Validation
-Aucun test, lint, build, APK, installation Android ou essai matériel n'a été exécuté pendant cette consolidation. Les nouveaux tests Kotlin/Termux sont présents, mais non exécutés. La présence des fichiers ne prouve pas leur compilation ni leur fonctionnement. Les dossiers `docs/testing/AI_STUDIO_READINESS.md` et `docs/testing/AI_STUDIO_PROMPT.md` sont les points d'entrée de la campagne AI Studio.
+Aucun test, lint, build, APK, installation Android ou essai matériel n'a été exécuté pendant cette consolidation. Les nouveaux tests Kotlin/Termux sont présents, mais non exécutés. La présence des fichiers ne prouve pas leur compilation ni leur fonctionnement. Les dossiers `docs/testing/AI_STUDIO_READINESS.md` et `docs/testing/AI_STUDIO_PROMPT.md` sont les points d'entrée de la campagne AI Studio. Le build du sous-projet `web-client/` doit être vérifié séparément.

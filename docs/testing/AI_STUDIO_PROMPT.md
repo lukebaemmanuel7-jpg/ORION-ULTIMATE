@@ -40,13 +40,22 @@ Tu es l'auditeur technique chargé de contrôler le dépôt ORION-ULTIMATE dans 
 
 Exécute séparément, en enregistrant la sortie et le code retour :
 
-### Web
+### Web principal
 ```bash
 npm install
 npm run lint
 npm test
 npm run build
 ```
+
+### Web secondaire isolé
+```bash
+cd web-client
+npm install
+npm run build
+```
+
+Le sous-projet `web-client/` n'a pas de CORE ni d'API configurée. Son build ne prouve pas son raccordement fonctionnel.
 
 ### Kotlin / Android — uniquement si Gradle/JDK/SDK sont présents
 ```bash

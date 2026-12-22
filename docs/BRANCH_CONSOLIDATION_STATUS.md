@@ -1,8 +1,8 @@
 # ORION — état de consolidation des branches
 
-Date : 2026-12-22  
+Date : 2026-12-22 (mise à jour après intégration Android)  
 Branche canonique : `orion/unified-runtime-ai-studio-20261222`  
-Commit de consolidation de référence : `c47372f98a6f4e8b3aa6b41306fa414ee44ae59a`
+Commit de consolidation de référence : `affa8f66e0b9e78d57521cb8ef9acd1c75c9d853`
 
 ## Résultat de l'inventaire
 
@@ -35,6 +35,7 @@ Les fichiers distinctifs de huit branches de prototypes/capacités ont été cop
 - Réconcilier les variantes Kotlin historiques avec les contrats actuels avant toute activation.
 - Raccorder l'écran de tâches Android et les rappels au CORE avec confirmation à usage unique.
 - Vérifier l'admission globale de l'extension d'agents Termux et son intégration au runtime.
+- Exécuter séparément le build du client Web secondaire ; il reste sans CORE.
 - Connecter le client Web secondaire au contrat CORE réel ou le laisser prototype.
 - Vérifier les adaptateurs lourds autres que la génération du modèle avec le coordinateur.
 - Vérifier le chargement et l'indexation des ressources de connaissances.

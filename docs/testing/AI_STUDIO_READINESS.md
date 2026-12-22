@@ -19,7 +19,8 @@ AI Studio doit d'abord annoncer les capacités réelles de son environnement. Si
 
 | Surface | Prérequis | Commandes prévues | État initial |
 |---|---|---|---|
-| Web | Node.js, npm | `npm install`, `npm run lint`, `npm test`, `npm run build` | À exécuter |
+| Web principal | Node.js, npm | `npm install`, `npm run lint`, `npm test`, `npm run build` | À exécuter |
+| Web secondaire | Node.js, npm | `cd web-client && npm install && npm run build` | Prototype isolé, à vérifier séparément |
 | Kotlin partagé | JDK 17, Gradle compatible | `gradle :orion-core:test` | À exécuter |
 | Android JVM | JDK 17, Gradle, SDK Android | `gradle :android-app:app:testDebugUnitTest` | À exécuter |
 | Android APK | SDK 35, NDK 27.2.12479018, CMake 3.22.1 | `gradle :android-app:app:assembleDebug` | À exécuter |
@@ -60,6 +61,7 @@ Les workflows GitHub Actions ne sont pas la voie de validation de cette campagne
 
 - Exécuter lint, tests unitaires/intégration et build.
 - Ouvrir les routes déclarées et vérifier navigation, affichage mobile, erreurs, états vides et chargement.
+- Exécuter séparément le build de `web-client/` ; vérifier qu'il reste isolé et ne revendique pas de connexion CORE.
 - Vérifier que chaque action visible appelle son gestionnaire réel et qu'un succès n'est affiché qu'après confirmation.
 - Tester l'importation de documents : texte, Office, PDF natif, PDF scanné et images.
 - Vérifier les limites de taille, de pages, les formats invalides, les ressources OCR absentes et les erreurs de parsing.
