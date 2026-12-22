@@ -93,6 +93,7 @@ import {
   type OrionMainDomainExecutionResult,
 } from './OrionMainDomainExecutors';
 import { ORION_CAPABILITY_TRACEABILITY, getOrionCapabilityTraceabilitySummary } from './OrionCapabilityTraceability';
+import { createOrionMainDomain01Handlers } from './OrionMainDomainIntelligenceHandlers';
 import {
   OrionAgentTaskState,
   OrionAssistantReply,
@@ -517,8 +518,18 @@ export class OrionCore {
     this.searchProvider = params.searchProvider;
     this.masterAgent = params.masterAgent;
     this.mainDomainRegistry = params.mainDomainRegistry ?? new OrionMainDomainRegistry();
-    this.mainDomainCapabilityHandlers = params.mainDomainCapabilityHandlers ?? {};
-    this.mainDomainAuthorizer = params.mainDomainAuthorizer;
+    this.mainDomainCapabilityHandlers = {
+      ...createOrionMainDomain01Handlers(this.modelGateway),
+      ...(params.mainDomainCapabilityHandlers ?? {}),
+    };
+    // CORE authorizes only the low-risk, current-message linguistic domain by default.
+    // Every other domain requires an explicit CORE-owned authorizer supplied by the host.
+    this.mainDomainAuthorizer = params.mainDomainAuthorizer ?? ((domain, capability, input, context) =>
+      domain.id === 'main-domain-01' &&
+      domain.capabilities.includes(capability) &&
+      context.requestedBy === 'core' &&
+      (typeof input.message === 'string' || typeof input.text === 'string')
+    );
     this.personalTaskManager = params.personalTaskManager ?? null;
     this.intelligentMemory = params.intelligentMemory ?? null;
     this.externalSearchEnabled = params.externalSearchEnabled ?? (() => true);
