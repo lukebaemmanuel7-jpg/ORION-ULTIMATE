@@ -18,7 +18,7 @@ Cette arborescence est une copie de travail autonome de la V4 présente sur `mai
 | Brouillon maître | Récupéré |
 | Référentiel historique 50/14 | Récupéré, provenance conservée |
 | 32 fiches officielles des domaines | 0/32 récupérées |
-| Qwen adaptatif | Module importé ; pas encore lancé par `orion-start` |
+| Qwen adaptatif | Cycle de vie optionnel raccordé à `orion-start` / `orion-stop` / `orion-status` ; activation explicite `ORION_QWEN_ADAPTIVE=1` |
 | Configuration Qwen | Exemple seulement ; aucun `~/.orion/qwen-models.json` actif fourni |
 | GGUF / llama-server | Absents du dépôt et non installés par cette opération |
 | Embeddings | Adaptateur créé dans l'application et injecté au CORE ; proxy loopback `/v1/embeddings` ; modèle sur 8083 toujours absent |
@@ -27,7 +27,7 @@ Cette arborescence est une copie de travail autonome de la V4 présente sur `mai
 | UI Kiwix | La V4 possède déjà son interface Kiwix ; le nouveau panneau est importé séparément, pas substitué à la vue existante |
 | Recherche Web | Modules importés ; activation depuis CORE et route active restant à raccorder |
 | Télémétrie étendue / OCR | Présents dans la référence de passerelle expérimentale ; non portés dans le serveur V4 actif |
-| Termux:Widget | Scripts V4 conservés ; adaptation du cycle de vie des services additionnels non terminée |
+| Termux:Widget | Cycle Qwen adaptatif raccordé dans les scripts V4 ; essais réels Termux et second client encore attendus |
 | Tests ajoutés | Importés, mais pas exécutés dans un environnement local de cette branche |
 | Essais Infinix X6725 | Non effectués |
 | Application Android native | En attente |
@@ -89,3 +89,14 @@ Les 32 fiches officielles des domaines principaux n'ont pas été retrouvées da
 - `App.tsx` instancie `OrionEmbeddingAdapter` avec le jeton de la passerelle Termux et l'injecte dans le CORE.
 - Le flux reste local : l'adaptateur appelle la route authentifiée de la passerelle loopback. Aucun service d'embeddings n'est installé par ce changement.
 - Test CORE ajouté pour vérifier le reclassement des connaissances locales. Vitest, TypeScript et build non exécutés sur cette branche ; le raccordement doit être validé avant toute installation.
+
+## Cycle de vie Qwen adaptatif — code raccordé, essais appareils en attente
+- Activation : définir `ORION_QWEN_ADAPTIVE=1` dans l’environnement du lanceur/widget. Sans cette variable, le démarrage V4 direct reste inchangé.
+- En mode adaptatif, `orion-start` démarre la passerelle sur loopback, vérifie son endpoint `/health` authentifié, transmet le fichier de jeton privé au pont V4 et conserve un PID distinct.
+- `orion-stop` arrête d’abord la passerelle adaptative ; le délai d’arrêt commun a été étendu pour laisser au superviseur le temps d’arrêter son processus `llama-server` enfant. `orion-status` affiche l’état authentifié de la passerelle.
+- Le pont V4 transmet le jeton Bearer Qwen uniquement depuis un fichier régulier privé (permissions 0600), refuse les liens symboliques, et authentifie aussi ses sondes de disponibilité.
+- Configuration requise : `~/.orion/qwen-models.json` construit à partir de `termux-widget/manifests/qwen-models.example.json`, avec chemins réels, empreintes SHA-256 calculées localement, et binaire `llama-server` présent. Le manifeste exemple n’est pas utilisable tel quel.
+- Jeton requis : `~/.orion/state/qwen-gateway.token`, 43 caractères base64url, fichier privé 0600. Aucun modèle, binaire, empreinte ou jeton n’est généré automatiquement.
+- Ports par défaut : passerelle 8081, moteur enfant 8082 ; tous deux loopback.
+- Vérifications réservées aux appareils : démarrage/arrêt répétés, mauvais jeton, configuration absente/invalide, empreinte GGUF incorrecte, RAM insuffisante, indisponibilité du modèle principal, bascule fallback et absence de processus enfant orphelin.
+- Aucun essai appareil n’est déclaré réussi. Les essais sur Termux et le second client précéderont toute activation par défaut ou livraison installable.
