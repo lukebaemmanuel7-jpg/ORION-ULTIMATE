@@ -308,7 +308,7 @@ export const DATA_SENSITIVITY_RULES: Record<
   privee_protegee: { label: 'Privée et protégée', encryptAtRest: true, allowLlmAutoInject: false, allowExternalSearch: false },
 };
 
-// 14 Sub-Capabilities (official categories from prompt; commit 6101639 exact matrix absent)
+// 14 source-backed sub-capabilities: implementation ownership/status mapping; canonical comparison matrix is in OrionMasterArchitecture.ts
 export interface OrionSubCapability {
   id: number;
   label: string;

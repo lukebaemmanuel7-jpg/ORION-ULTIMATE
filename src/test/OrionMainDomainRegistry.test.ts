@@ -51,7 +51,7 @@ describe('OrionMainDomainRegistry — récupération stricte des 32 fiches', () 
   it('accepts a complete fiche only for a stable slot and with a source pointer', () => {
     const registry = new OrionMainDomainRegistry();
     expect(registry.register(fiche())).toEqual({ ok: true, errors: [] });
-    expect(registry.get('main-domain-slot-01')?.officialName).toBe('Domaine historique récupéré');
+    expect(registry.get('main-domain-slot-01')?.officialName).toBe('Domaine de test (fixture)');
     expect(registry.getSnapshot().specificationsRecovered).toBe(1);
     expect(registry.getSnapshot().executableDomains).toBe(0);
   });

@@ -15,6 +15,7 @@ import {
   verifyConnectionRegistry,
 } from '../core/OrionArchitectureRegistry';
 import { OrionMemorySpacesManager } from '../core/OrionMemorySpaces';
+import { ORION_COMPARATIVE_14_SUB_CAPABILITIES } from '../core/OrionMasterArchitecture';
 
 describe('OrionArchitectureRegistry — Référentiel central vérifiable', () => {
   it('enregistre les 8 familles, 11 regroupements, 11 rôles (sans transfert d’autorité CORE) et 14 sous-capacités', () => {
@@ -23,6 +24,9 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
     expect(OFFICIAL_INTERNAL_ROLES).toHaveLength(11);
     expect(OFFICIAL_INTERNAL_ROLES.every((r) => r.delegationNeverTransfersCoreAuthority)).toBe(true);
     expect(OFFICIAL_14_SUB_CAPABILITIES).toHaveLength(14);
+    expect(OFFICIAL_14_SUB_CAPABILITIES.map((item) => item.label)).toEqual(
+      ORION_COMPARATIVE_14_SUB_CAPABILITIES.map((item) => item.label)
+    );
     expect(OFFICIAL_14_SUB_CAPABILITIES.map((item) => item.label)).toEqual([
       'Compréhension du langage naturel',
       'Compréhension contextuelle',
