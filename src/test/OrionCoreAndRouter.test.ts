@@ -132,6 +132,14 @@ describe('OrionCore', () => {
     expect(core.listTransversalGroups().find((group) => group.id === 5)?.state).toBe('IDLE');
     expect(core.listTransversalGroups().find((group) => group.id === 8)?.state).toBe('SUSPENDED');
     expect(core.listTransversalGroups().find((group) => group.id === 7)?.state).toBe('SUSPENDED');
+    const blockedDomain = core.invokeDomain('energy', {
+      dailyWh: 600,
+      autonomyDays: 2,
+      systemVoltage: 12,
+      peakSunHours: 5,
+    });
+    expect(blockedDomain.ok).toBe(false);
+    expect(blockedDomain.errorCode).toBe('RESOURCE_DEGRADED_SAFE');
 
     constrained = false;
     core.applyResourcePolicy();
