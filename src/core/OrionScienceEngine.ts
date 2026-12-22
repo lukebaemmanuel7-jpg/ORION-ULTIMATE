@@ -269,20 +269,189 @@ function tryUnitConversion(text: string): OrionScienceResult | null {
     };
   }
 
+  // Linear physical unit families (factor converts unit -> SI base unit)
+  const UNIT_FAMILIES: Array<{
+    name: string;
+    units: Record<string, { factor: number; label: string }>;
+  }> = [
+    {
+      name: 'longueur',
+      units: {
+        mm: { factor: 0.001, label: 'mm' },
+        cm: { factor: 0.01, label: 'cm' },
+        m: { factor: 1, label: 'm' },
+        km: { factor: 1000, label: 'km' },
+        mi: { factor: 1609.344, label: 'mi' },
+      },
+    },
+    {
+      name: 'masse',
+      units: {
+        mg: { factor: 0.000001, label: 'mg' },
+        g: { factor: 0.001, label: 'g' },
+        kg: { factor: 1, label: 'kg' },
+        t: { factor: 1000, label: 't' },
+        lb: { factor: 0.45359237, label: 'lb' },
+      },
+    },
+    {
+      name: 'temps',
+      units: {
+        ms: { factor: 0.001, label: 'ms' },
+        s: { factor: 1, label: 's' },
+        min: { factor: 60, label: 'min' },
+        h: { factor: 3600, label: 'h' },
+        j: { factor: 86400, label: 'j' },
+      },
+    },
+    {
+      name: 'vitesse',
+      units: {
+        'm/s': { factor: 1, label: 'm/s' },
+        'km/h': { factor: 1 / 3.6, label: 'km/h' },
+      },
+    },
+    {
+      name: 'fréquence',
+      units: {
+        hz: { factor: 1, label: 'Hz' },
+        khz: { factor: 1000, label: 'kHz' },
+        mhz: { factor: 1_000_000, label: 'MHz' },
+        ghz: { factor: 1_000_000_000, label: 'GHz' },
+      },
+    },
+  ];
+
+  const physMatch = text.match(
+    /(\d+(?:[.,]\d+)?)\s*(km\/h|m\/s|ghz|mhz|khz|hz|mm|cm|km|mi|m|mg|kg|lb|g|t|ms|min|s|h|j)\s+(?:en|to|vers)\s+(km\/h|m\/s|ghz|mhz|khz|hz|mm|cm|km|mi|m|mg|kg|lb|g|t|ms|min|s|h|j)\b/i
+  );
+  if (physMatch) {
+    const val = Number(physMatch[1].replace(',', '.'));
+    const fromKey = physMatch[2].toLowerCase();
+    const toKey = physMatch[3].toLowerCase();
+    for (const family of UNIT_FAMILIES) {
+      const fromUnit = family.units[fromKey];
+      const toUnit = family.units[toKey];
+      if (fromUnit && toUnit) {
+        const out = (val * fromUnit.factor) / toUnit.factor;
+        if (!Number.isFinite(out)) return null;
+        return {
+          kind: 'unit_conversion',
+          input: text,
+          numericValue: out,
+          answer: `${formatNumber(val)} ${fromUnit.label} = ${formatNumber(out)} ${toUnit.label} (${family.name}, calcul déterministe Thoth).`,
+        };
+      }
+    }
+  }
+
+  return null;
+}
+
+function tryElectronicsCalculation(text: string): OrionScienceResult | null {
+  const lower = text.toLowerCase();
+  if (!/(ohm|puissance|[eé]lectricit|[eé]lectronique|tension|courant|r[eé]sistance|\d\s*[vawΩ])/i.test(lower)) {
+    return null;
+  }
+
+  const voltMatch = text.match(/(\d+(?:[.,]\d+)?)\s*v(?:olts?)?\b/i);
+  const ampMatch = text.match(/(\d+(?:[.,]\d+)?)\s*(m?a)(?:mp[eè]res?)?\b/i);
+  const ohmMatch = text.match(/(\d+(?:[.,]\d+)?)\s*(k?)(?:ohms?|Ω)(?=\s|$|[.,;!?])/i);
+  const wattMatch = text.match(/(\d+(?:[.,]\d+)?)\s*(k?w)(?:atts?)?\b/i);
+
+  const u = voltMatch ? Number(voltMatch[1].replace(',', '.')) : null;
+  const i = ampMatch
+    ? Number(ampMatch[1].replace(',', '.')) * (ampMatch[2].toLowerCase() === 'ma' ? 0.001 : 1)
+    : null;
+  const r = ohmMatch
+    ? Number(ohmMatch[1].replace(',', '.')) * (ohmMatch[2].toLowerCase() === 'k' ? 1000 : 1)
+    : null;
+  const p = wattMatch
+    ? Number(wattMatch[1].replace(',', '.')) * (wattMatch[2].toLowerCase() === 'kw' ? 1000 : 1)
+    : null;
+
+  const knownCount = [u, i, r, p].filter((x) => x !== null).length;
+  if (knownCount !== 2) return null;
+
+  if (u !== null && i !== null && i !== 0) {
+    const calcR = u / i;
+    const calcP = u * i;
+    return {
+      kind: 'arithmetic',
+      input: text,
+      numericValue: calcP,
+      answer: [
+        'Calcul électrique déterministe (Thoth — Loi d’Ohm & puissance) :',
+        `• Tension U = ${formatNumber(u)} V, Courant I = ${formatNumber(i)} A`,
+        `• Résistance R = U / I = ${formatNumber(calcR)} Ω`,
+        `• Puissance P = U × I = ${formatNumber(calcP)} W`,
+      ].join('\n'),
+    };
+  }
+  if (u !== null && r !== null && r !== 0) {
+    const calcI = u / r;
+    const calcP = (u * u) / r;
+    return {
+      kind: 'arithmetic',
+      input: text,
+      numericValue: calcI,
+      answer: [
+        'Calcul électrique déterministe (Thoth — Loi d’Ohm & puissance) :',
+        `• Tension U = ${formatNumber(u)} V, Résistance R = ${formatNumber(r)} Ω`,
+        `• Courant I = U / R = ${formatNumber(calcI)} A`,
+        `• Puissance P = U² / R = ${formatNumber(calcP)} W`,
+      ].join('\n'),
+    };
+  }
+  if (r !== null && i !== null) {
+    const calcU = r * i;
+    const calcP = r * i * i;
+    return {
+      kind: 'arithmetic',
+      input: text,
+      numericValue: calcU,
+      answer: [
+        'Calcul électrique déterministe (Thoth — Loi d’Ohm & puissance) :',
+        `• Résistance R = ${formatNumber(r)} Ω, Courant I = ${formatNumber(i)} A`,
+        `• Tension U = R × I = ${formatNumber(calcU)} V`,
+        `• Puissance P = R × I² = ${formatNumber(calcP)} W`,
+      ].join('\n'),
+    };
+  }
+  if (p !== null && u !== null && u !== 0) {
+    const calcI = p / u;
+    const calcR = (u * u) / p;
+    return {
+      kind: 'arithmetic',
+      input: text,
+      numericValue: calcI,
+      answer: [
+        'Calcul électrique déterministe (Thoth — Puissance & Ohm) :',
+        `• Puissance P = ${formatNumber(p)} W, Tension U = ${formatNumber(u)} V`,
+        `• Courant I = P / U = ${formatNumber(calcI)} A`,
+        `• Résistance équivalente R = U² / P = ${formatNumber(calcR)} Ω`,
+      ].join('\n'),
+    };
+  }
+
   return null;
 }
 
 /**
- * Attempts to solve clear deterministic math, statistics, or unit conversion requests
+ * Attempts to solve clear deterministic math, statistics, physics/electronics, or unit conversion requests
  * without calling an LLM or the network. Returns null when the prompt is not deterministic.
  */
 export function trySolveDeterministically(message: string): OrionScienceResult | null {
   const trimmed = message.trim();
   if (!trimmed) return null;
 
-  // 1. Unit conversion
+  // 1. Unit conversion (temperature, data size, length, mass, time, speed, frequency)
   const conv = tryUnitConversion(trimmed);
   if (conv) return conv;
+
+  // 1b. Electronics / Ohm's law & power
+  const elec = tryElectronicsCalculation(trimmed);
+  if (elec) return elec;
 
   // 2. Descriptive statistics intent
   const statsMatch = trimmed.match(

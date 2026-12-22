@@ -38,11 +38,14 @@ import {
 } from './core/OrionDataBackup';
 import { parseImportedDocument } from './core/OrionDocumentParser';
 import { searchDocumentPassages } from './core/OrionRagIndex';
+import { BridgeStatusPayload } from './core/OrionApiAdapter';
 import {
   TermuxQwenModelGateway,
   getRegisteredCapabilities,
+  inspectBridgeStatus,
   inspectLocalRuntime,
   loadConversationHistory,
+  loadExperientialRecords,
   loadKnowledgeItems,
   loadMemoryFacts,
   loadMissionHistory,
@@ -50,6 +53,7 @@ import {
   loadPreferences,
   probeRuntimeProfile,
   saveConversationHistory,
+  saveExperientialRecords,
   saveKnowledgeItems,
   saveMemoryFacts,
   saveMissionHistory,
@@ -127,6 +131,7 @@ export const App: React.FC = () => {
   );
   const [knowledge, setKnowledge] = useState<OrionKnowledgeItem[]>(() => loadKnowledgeItems());
   const [history, setHistory] = useState<string[]>(() => loadConversationHistory(200));
+  const [bridgeStatus, setBridgeStatus] = useState<BridgeStatusPayload | null>(null);
 
   const knowledgeRef = useRef(knowledge);
   knowledgeRef.current = knowledge;
@@ -138,6 +143,14 @@ export const App: React.FC = () => {
   prefsRef.current = preferences;
   const pageRef = useRef(page);
   pageRef.current = page;
+  const bridgeStatusRef = useRef<BridgeStatusPayload | null>(null);
+  bridgeStatusRef.current = bridgeStatus;
+  const [hasExportedBackup, setHasExportedBackup] = useState(false);
+  const hasExportedBackupRef = useRef(false);
+  hasExportedBackupRef.current = hasExportedBackup;
+  const [, setCoreUiTick] = useState(0);
+  const bumpCoreUi = useCallback(() => setCoreUiTick((t) => t + 1), []);
+  const experientialHydratedRef = useRef(false);
 
   const [runtimeProfile, setRuntimeProfile] = useState<OrionRuntimeProfile | null>(null);
   const runtimeProfileRef = useRef<OrionRuntimeProfile | null>(null);
@@ -238,6 +251,25 @@ export const App: React.FC = () => {
       searchProvider: consentGatedSearchProvider,
       masterAgent,
       externalSearchEnabled: () => prefsRef.current.externalSearchEnabled,
+      domainContextProvider: () => ({
+        hasBackup: hasExportedBackupRef.current,
+        availableRamMb:
+          bridgeStatusRef.current?.memory.availableMb ??
+          (runtimeProfileRef.current?.availableRamBytes != null
+            ? Math.round(runtimeProfileRef.current.availableRamBytes / (1024 * 1024))
+            : null),
+        availableStorageMb:
+          bridgeStatusRef.current?.storage.freeMb ??
+          (runtimeProfileRef.current?.availableStorageBytes != null
+            ? Math.round(runtimeProfileRef.current.availableStorageBytes / (1024 * 1024))
+            : null),
+        cpuCores:
+          bridgeStatusRef.current?.cpuCores ?? runtimeProfileRef.current?.cpuCores ?? 1,
+        batteryPercent: runtimeProfileRef.current?.batteryPercent ?? null,
+        knowledgeItems: knowledgeRef.current,
+        personalMemoryEnabled: prefsRef.current.personalMemoryEnabled,
+        externalSearchEnabled: prefsRef.current.externalSearchEnabled,
+      }),
     });
 
     return { searchEngine, router, core, candidates };
@@ -246,12 +278,14 @@ export const App: React.FC = () => {
   const refreshRuntime = useCallback(async () => {
     setCheckingRuntime(true);
     try {
-      const [profile, snapshot] = await Promise.all([
+      const [profile, snapshot, status] = await Promise.all([
         probeRuntimeProfile(),
         inspectLocalRuntime(prefsRef.current.termuxBridgeToken),
+        inspectBridgeStatus(prefsRef.current.termuxBridgeToken),
       ]);
       setRuntimeProfile(profile);
       setRuntimeSnapshot(snapshot);
+      setBridgeStatus(status);
     } finally {
       setCheckingRuntime(false);
     }
@@ -260,6 +294,14 @@ export const App: React.FC = () => {
   useEffect(() => {
     void refreshRuntime();
   }, [refreshRuntime]);
+
+  useEffect(() => {
+    if (!experientialHydratedRef.current) {
+      experientialHydratedRef.current = true;
+      engine.core.getMemorySpacesManager().restoreExperiential(loadExperientialRecords());
+      bumpCoreUi();
+    }
+  }, [bumpCoreUi, engine.core]);
 
   const updatePreferences = useCallback((patch: Partial<OrionPreferences>) => {
     setPreferences((prev) => {
@@ -479,6 +521,8 @@ export const App: React.FC = () => {
             knowledge: knowledgeRef.current,
             history: historyRef.current,
             tasks: taskManagerRef.current!.snapshot(),
+            experiential: engine.core.getMemorySpacesManager().snapshotExperiential(),
+            privateVault: engine.core.getMemorySpacesManager().snapshotVaultForEncryptedBackup(),
             preferences,
           },
           passphrase
@@ -494,6 +538,7 @@ export const App: React.FC = () => {
         anchor.click();
         anchor.remove();
         globalThis.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setHasExportedBackup(true);
         notify('Sauvegarde ORION DATA chiffrée créée et téléchargée.');
       } catch (err) {
         notify(err instanceof Error ? err.message : 'Échec de la sauvegarde.');
@@ -514,6 +559,8 @@ export const App: React.FC = () => {
             knowledge: knowledgeRef.current,
             history: historyRef.current,
             tasks: taskManagerRef.current!.snapshot(),
+            experiential: engine.core.getMemorySpacesManager().snapshotExperiential(),
+            privateVault: engine.core.getMemorySpacesManager().snapshotVaultForEncryptedBackup(),
             preferences,
           },
           policy
@@ -538,6 +585,15 @@ export const App: React.FC = () => {
           savePersonalTasks(nextTasks);
           setTasks(nextTasks);
         }
+
+        if (result.payload.experiential) {
+          engine.core.getMemorySpacesManager().restoreExperiential(result.payload.experiential);
+          saveExperientialRecords(engine.core.getMemorySpacesManager().snapshotExperiential());
+        }
+        if (result.payload.privateVault) {
+          engine.core.getMemorySpacesManager().restoreVaultFromEncryptedBackup(result.payload.privateVault);
+        }
+        bumpCoreUi();
 
         const restoredPrefs = result.payload.preferences;
         if (restoredPrefs) {
@@ -790,6 +846,85 @@ export const App: React.FC = () => {
             <IntelligenceView
               runtimeSnapshot={runtimeSnapshot}
               runtimeProfile={runtimeProfile}
+              bridgeStatus={bridgeStatus}
+              pillars={engine.core.getSixPillarsStatus({
+                hasBackup: hasExportedBackup,
+                personalMemoryEnabled: preferences.personalMemoryEnabled,
+                externalSearchEnabled: preferences.externalSearchEnabled,
+                bridgeReachable: runtimeSnapshot.bridgeReachable,
+                modelReachable: runtimeSnapshot.modelReachable,
+                availableRamMb: bridgeStatus?.memory.availableMb ?? null,
+                availableDiskMb: bridgeStatus?.storage.freeMb ?? null,
+              })}
+              specializedDomains={engine.core.listSpecializedDomains()}
+              transversalGroups={engine.core.listTransversalGroups()}
+              memorySpaces={engine.core.listMemorySpacePolicies()}
+              memoryCounts={engine.core.getMemorySpacesManager().getCounts({
+                personal: memories.filter((m) => (m.scope ?? 'personal') === 'personal').length,
+                operational: memories.filter((m) => m.scope === 'mission').length,
+                knowledge: knowledge.length,
+                system: engine.core.getAuditLog().length,
+              })}
+              sensors={engine.core.getSensors()}
+              queueStatus={engine.core.getQueueStatus()}
+              interactionRules={engine.core.getInteractionRules()}
+              auditLog={engine.core.getAuditLog()}
+              architectureOverview={engine.core.getArchitectureOverview()}
+              connections={engine.core.verifyConnections({
+                bridgeReachable: runtimeSnapshot.bridgeReachable,
+                modelReachable: runtimeSnapshot.modelReachable,
+                externalSearchEnabled: preferences.externalSearchEnabled,
+                personalMemoryEnabled: preferences.personalMemoryEnabled,
+                hasBackupSupport: true,
+              })}
+              resourceEvaluation={engine.core.evaluateCurrentResources({
+                availableRamMb:
+                  bridgeStatus?.memory.availableMb ??
+                  (runtimeProfile?.availableRamBytes != null
+                    ? Math.round(runtimeProfile.availableRamBytes / (1024 * 1024))
+                    : 1800),
+                totalRamMb:
+                  bridgeStatus?.memory.totalMb ??
+                  (runtimeProfile?.totalRamBytes != null
+                    ? Math.round(runtimeProfile.totalRamBytes / (1024 * 1024))
+                    : 4096),
+                availableStorageMb:
+                  bridgeStatus?.storage.freeMb ??
+                  (runtimeProfile?.availableStorageBytes != null
+                    ? Math.round(runtimeProfile.availableStorageBytes / (1024 * 1024))
+                    : 2048),
+                cpuCores: bridgeStatus?.cpuCores ?? runtimeProfile?.cpuCores ?? 4,
+                batteryPercent: runtimeProfile?.batteryPercent ?? null,
+                networkAvailable: isOnline,
+              })}
+              onInvokeDomain={(id, input) => {
+                const res = engine.core.invokeDomain(id, input);
+                bumpCoreUi();
+                notify(
+                  res.ok
+                    ? `Domaine « ${res.domainName} » exécuté via CORE (retour IDLE).`
+                    : `Domaine « ${res.domainName} » : ${res.errorCode ?? 'erreur'}.`
+                );
+                return res;
+              }}
+              onToggleGroup={(id, active, explicitConsent) => {
+                const res = active
+                  ? engine.core.activateTransversalGroup(id, explicitConsent)
+                  : engine.core.suspendTransversalGroup(id);
+                if (!res.ok && res.reason) notify(res.reason);
+                bumpCoreUi();
+              }}
+              onToggleSensor={(sensor, enabled) => {
+                const res = engine.core.setSensor(sensor, enabled, true);
+                if (!res.ok && res.reason) {
+                  notify(res.reason);
+                } else {
+                  notify(
+                    `${sensor === 'camera' ? 'Caméra' : 'Microphone'} ${enabled ? 'activé(e) explicitement' : 'désactivé(e)'}.`
+                  );
+                }
+                bumpCoreUi();
+              }}
               candidates={engine.candidates}
               healthSnapshot={engine.router.healthSnapshot()}
               checking={checkingRuntime}
@@ -804,6 +939,39 @@ export const App: React.FC = () => {
               conflicts={conflicts}
               knowledge={knowledge}
               history={history}
+              experiential={engine.core.getMemorySpacesManager().listRecords('experiential', 'user')}
+              vaultUnlocked={engine.core.getMemorySpacesManager().isVaultUnlocked()}
+              privateVaultRecords={engine.core.getMemorySpacesManager().listRecords('private_vault', 'user')}
+              onAddSpaceRecord={(space, title, content) => {
+                const res = engine.core.getMemorySpacesManager().record(
+                  space,
+                  { title, content, source: 'manual:user' },
+                  { personalMemoryEnabled: preferences.personalMemoryEnabled }
+                );
+                if (!res.ok) {
+                  notify(res.reason ?? 'Impossible d’enregistrer cette entrée.');
+                  return;
+                }
+                if (space === 'experiential') {
+                  saveExperientialRecords(engine.core.getMemorySpacesManager().snapshotExperiential());
+                  notify('Leçon enregistrée dans la mémoire expérientielle.');
+                } else {
+                  notify('Entrée stockée dans le coffre privé (session isolée / sauvegarde chiffrée uniquement).');
+                }
+                bumpCoreUi();
+              }}
+              onRemoveSpaceRecord={(space, id) => {
+                engine.core.getMemorySpacesManager().removeRecord(space, id, 'user');
+                if (space === 'experiential') {
+                  saveExperientialRecords(engine.core.getMemorySpacesManager().snapshotExperiential());
+                }
+                bumpCoreUi();
+              }}
+              onToggleVaultLock={(unlocked) => {
+                engine.core.getMemorySpacesManager().setVaultUnlocked(unlocked, true);
+                notify(unlocked ? 'Coffre privé déverrouillé pour cette session.' : 'Coffre privé verrouillé.');
+                bumpCoreUi();
+              }}
               onAddMemory={(subject, predicate, value, content, scope) => {
                 handleAddMemory(subject, predicate, value, content, 'manual:user', scope);
               }}
@@ -844,6 +1012,9 @@ export const App: React.FC = () => {
             <ModulesView
               capabilities={capabilities}
               importingDocument={importingDocument}
+              kiwixLibrary={engine.core.getKiwixLibrary()}
+              availableStorageMb={bridgeStatus?.storage.freeMb ?? null}
+              onNotify={notify}
               onNavigate={setPage}
               onImportDocument={(file) => void handleImportDocument(file)}
               onTestSearch={async (query) => {

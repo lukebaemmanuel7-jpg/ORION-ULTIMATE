@@ -5,9 +5,12 @@ import {
   Database,
   FileUp,
   Globe,
+  Library,
   Mic,
   Search,
   Shield,
+  ShieldCheck,
+  Trash2,
 } from 'lucide-react';
 import {
   OrionCapabilityDescriptor,
@@ -16,10 +19,19 @@ import {
 } from '../core/types';
 import { OrionModal } from '../components/OrionModal';
 import { toSafeExternalUrl } from '../core/OrionApiAdapter';
+import {
+  DEFAULT_STORAGE_RESERVE_MB,
+  KiwixCatalogEntry,
+  LARGE_DOWNLOAD_THRESHOLD_MB,
+  OrionKiwixLibrary,
+} from '../core/OrionKiwixLibrary';
 
 interface ModulesViewProps {
   capabilities: OrionCapabilityDescriptor[];
   importingDocument: boolean;
+  kiwixLibrary?: OrionKiwixLibrary;
+  availableStorageMb?: number | null;
+  onNotify?: (message: string) => void;
   onNavigate: (page: OrionPageId) => void;
   onImportDocument: (file: File) => void;
   onTestSearch: (query: string) => Promise<OrionKnowledgeItem[]>;
@@ -28,16 +40,29 @@ interface ModulesViewProps {
 export const ModulesView: React.FC<ModulesViewProps> = ({
   capabilities,
   importingDocument,
+  kiwixLibrary,
+  availableStorageMb = null,
+  onNotify,
   onNavigate,
   onImportDocument,
   onTestSearch,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const zimFileInputRef = useRef<HTMLInputElement | null>(null);
   const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<OrionKnowledgeItem[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [systemModalOpen, setSystemModalOpen] = useState(false);
+  const [kiwixModalOpen, setKiwixModalOpen] = useState(false);
+  const [kiwixQuery, setKiwixQuery] = useState('');
+  const [kiwixTick, setKiwixTick] = useState(0);
+  const [kiwixConsent, setKiwixConsent] = useState(false);
+  const [selectedKiwixId, setSelectedKiwixId] = useState<string | null>(null);
+  const [expectedShaInput, setExpectedShaInput] = useState('');
+  const [kiwixFeedback, setKiwixFeedback] = useState<string | null>(null);
+  const [verifyingZim, setVerifyingZim] = useState(false);
+  const verifyTargetIdRef = useRef<string | null>(null);
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -105,7 +130,78 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
       icon: Shield,
       action: () => setSystemModalOpen(true),
     },
+    ...(kiwixLibrary
+      ? [
+          {
+            title: 'Bibliothèque hors ligne Kiwix / ZIM',
+            description:
+              'Catalogue hors ligne, contrôle du budget stockage et vérification SHA-256 réelle.',
+            icon: Library,
+            action: () => setKiwixModalOpen(true),
+          },
+        ]
+      : []),
   ];
+
+  const kiwixEntries: KiwixCatalogEntry[] = kiwixLibrary
+    ? kiwixLibrary.searchCatalog(kiwixQuery)
+    : [];
+  const kiwixSummary = kiwixLibrary ? kiwixLibrary.getSummary() : null;
+  void kiwixTick;
+
+  const handlePlanKiwixDownload = (entryId: string) => {
+    if (!kiwixLibrary) return;
+    const freeMb = availableStorageMb ?? 2048;
+    const plan = kiwixLibrary.planDownload(entryId, {
+      freeMb,
+      userAuthorizedLargeDownload: kiwixConsent,
+    });
+    setSelectedKiwixId(entryId);
+    setKiwixFeedback(
+      plan.commandHint ? `${plan.reason}\nCommande Termux : ${plan.commandHint}` : plan.reason,
+    );
+    if (!plan.allowed && onNotify) onNotify(plan.reason);
+  };
+
+  const handleTriggerVerifyZim = (entryId: string) => {
+    verifyTargetIdRef.current = entryId;
+    zimFileInputRef.current?.click();
+  };
+
+  const handleVerifyZimFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    const targetId = verifyTargetIdRef.current;
+    if (!file || !targetId || !kiwixLibrary) return;
+    setVerifyingZim(true);
+    try {
+      const bytes = await file.arrayBuffer();
+      const { verification } = await kiwixLibrary.verifyEntryBytes(
+        targetId,
+        bytes,
+        expectedShaInput.trim() ? expectedShaInput.trim() : undefined,
+      );
+      setKiwixTick((t) => t + 1);
+      setKiwixFeedback(
+        `${verification.reason}\nFichier : ${file.name} (${file.size} octets)\nSHA-256 calculé : ${verification.computedSha256}`,
+      );
+      onNotify?.(verification.reason);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Échec de la vérification SHA-256.';
+      setKiwixFeedback(message);
+      onNotify?.(message);
+    } finally {
+      setVerifyingZim(false);
+    }
+  };
+
+  const handleRemoveKiwixEntry = (entryId: string) => {
+    if (!kiwixLibrary) return;
+    kiwixLibrary.removeEntry(entryId, true);
+    setKiwixTick((t) => t + 1);
+    setKiwixFeedback('Entrée réinitialisée à RESSOURCE_ABSENTE.');
+    onNotify?.('Référence Kiwix réinitialisée.');
+  };
 
   return (
     <div className="mx-auto w-full max-w-4xl space-y-6">
@@ -284,6 +380,176 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
           ))}
         </div>
       </OrionModal>
+
+      {/* Kiwix / ZIM Offline Library Modal */}
+      {kiwixLibrary && (
+        <OrionModal
+          open={kiwixModalOpen}
+          title="Bibliothèque hors ligne Kiwix / ZIM"
+          onClose={() => setKiwixModalOpen(false)}
+          maxWidthClass="max-w-3xl"
+        >
+          <input
+            ref={zimFileInputRef}
+            type="file"
+            onChange={(e) => void handleVerifyZimFile(e)}
+            className="hidden"
+          />
+          <div className="space-y-4">
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--orion-text-muted)' }}>
+              Aucune archive <span className="font-mono-data">.zim</span> n’est préinstallée : l’état initial
+              reste honnêtement <span className="font-mono-data">RESSOURCE_ABSENTE</span>. Stockage pris en
+              compte :{' '}
+              <span className="font-mono-data">
+                {availableStorageMb != null
+                  ? `${Math.round(availableStorageMb)} Mo (mesuré Termux)`
+                  : '2048 Mo (estimation navigateur)'}
+              </span>
+              , réserve de sécurité obligatoire :{' '}
+              <span className="font-mono-data">{DEFAULT_STORAGE_RESERVE_MB} Mo</span>.
+            </p>
+
+            {kiwixSummary && (
+              <div className="flex flex-wrap gap-4 font-mono-data text-xs tabular-nums">
+                <span>Catalogue : {kiwixSummary.totalEntries}</span>
+                <span>Absentes : {kiwixSummary.absentCount}</span>
+                <span>Vérifiées : {kiwixSummary.verifiedCount}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <input
+                type="text"
+                value={kiwixQuery}
+                onChange={(e) => setKiwixQuery(e.target.value)}
+                placeholder="Filtrer le catalogue (ex. wikipédia, médicale)…"
+                className="h-10 rounded-lg border px-3 text-sm"
+                style={{
+                  backgroundColor: 'var(--orion-bg)',
+                  borderColor: 'var(--orion-border)',
+                  color: 'var(--orion-text)',
+                }}
+              />
+              <input
+                type="text"
+                value={expectedShaInput}
+                onChange={(e) => setExpectedShaInput(e.target.value)}
+                placeholder="SHA-256 officiel attendu (optionnel, 64 hex)"
+                className="h-10 rounded-lg border px-3 font-mono-data text-xs"
+                style={{
+                  backgroundColor: 'var(--orion-bg)',
+                  borderColor: 'var(--orion-border)',
+                  color: 'var(--orion-text)',
+                }}
+              />
+            </div>
+
+            <label className="flex items-center gap-2 text-xs">
+              <input
+                type="checkbox"
+                checked={kiwixConsent}
+                onChange={(e) => setKiwixConsent(e.target.checked)}
+              />
+              <span>
+                J’autorise explicitement la préparation de téléchargements dépassant{' '}
+                {LARGE_DOWNLOAD_THRESHOLD_MB} Mo.
+              </span>
+            </label>
+
+            {kiwixFeedback && (
+              <pre
+                className="whitespace-pre-wrap break-all rounded-xl border p-3 font-mono-data text-xs"
+                style={{
+                  backgroundColor: 'var(--orion-bg)',
+                  borderColor: 'var(--orion-border)',
+                  color: 'var(--orion-text)',
+                }}
+              >
+                {kiwixFeedback}
+              </pre>
+            )}
+
+            <div className="max-h-80 space-y-2.5 overflow-y-auto pr-1">
+              {kiwixEntries.map((entry) => (
+                <div
+                  key={entry.id}
+                  className="rounded-xl border p-3.5 text-xs space-y-2"
+                  style={{
+                    backgroundColor: 'var(--orion-bg)',
+                    borderColor:
+                      selectedKiwixId === entry.id
+                        ? 'var(--orion-accent)'
+                        : 'var(--orion-border)',
+                  }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm font-semibold">{entry.title}</span>
+                    <span
+                      className="font-mono-data font-semibold"
+                      style={{
+                        color:
+                          entry.status === 'VERIFIE'
+                            ? 'var(--orion-success)'
+                            : entry.status === 'ERREUR_INTEGRITE'
+                              ? 'var(--orion-danger)'
+                              : 'var(--orion-warning)',
+                      }}
+                    >
+                      {entry.status}
+                    </span>
+                  </div>
+                  <p style={{ color: 'var(--orion-text-muted)' }}>{entry.description}</p>
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono-data opacity-80">
+                    <span>
+                      {entry.filename} · ~{entry.sizeMb} Mo · {entry.language.toUpperCase()}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2 font-sans">
+                      <button
+                        type="button"
+                        onClick={() => handlePlanKiwixDownload(entry.id)}
+                        className="rounded-lg border px-2.5 py-1 text-xs font-medium"
+                        style={{
+                          borderColor: 'var(--orion-border)',
+                          color: 'var(--orion-accent)',
+                        }}
+                      >
+                        Vérifier budget / plan
+                      </button>
+                      <button
+                        type="button"
+                        disabled={verifyingZim}
+                        onClick={() => handleTriggerVerifyZim(entry.id)}
+                        className="flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium disabled:opacity-50"
+                        style={{
+                          borderColor: 'var(--orion-border)',
+                          color: 'var(--orion-text)',
+                        }}
+                      >
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                        Vérifier SHA-256 local
+                      </button>
+                      {(entry.installed || entry.downloadedBytes > 0) && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveKiwixEntry(entry.id)}
+                          className="flex items-center gap-1 rounded-lg border px-2 py-1 text-xs"
+                          style={{
+                            borderColor: 'var(--orion-border)',
+                            color: 'var(--orion-danger)',
+                          }}
+                          aria-label={`Réinitialiser ${entry.title}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </OrionModal>
+      )}
     </div>
   );
 };

@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import { OrionMemorySpaceRecord } from './OrionMemorySpaces';
 import {
   BackupConflictPolicy,
   OrionKnowledgeItem,
@@ -163,6 +164,8 @@ export interface OrionBackupPayload {
   knowledge: OrionKnowledgeItem[];
   history: string[];
   tasks?: OrionPersonalTask[];
+  experiential?: OrionMemorySpaceRecord[];
+  privateVault?: OrionMemorySpaceRecord[];
   preferences?: Partial<OrionPreferences>;
 }
 
@@ -179,6 +182,12 @@ export async function exportEncryptedDataArchive(
   zip.file('data/conversations/history.json', JSON.stringify(payload.history, null, 2));
   if (payload.tasks) {
     zip.file('data/tasks/tasks.json', JSON.stringify(payload.tasks, null, 2));
+  }
+  if (payload.experiential && payload.experiential.length > 0) {
+    zip.file('data/memory/experiential.json', JSON.stringify(payload.experiential, null, 2));
+  }
+  if (payload.privateVault && payload.privateVault.length > 0) {
+    zip.file('data/memory/private_vault.json', JSON.stringify(payload.privateVault, null, 2));
   }
   if (payload.preferences) {
     zip.file(
@@ -240,6 +249,8 @@ export async function importEncryptedDataArchive(
     knowledge: [...current.knowledge],
     history: [...current.history],
     tasks: current.tasks ? [...current.tasks] : undefined,
+    experiential: current.experiential ? [...current.experiential] : undefined,
+    privateVault: current.privateVault ? [...current.privateVault] : undefined,
     preferences: current.preferences ? { ...current.preferences } : undefined,
   };
 
@@ -410,6 +421,48 @@ export async function importEncryptedDataArchive(
       sanitized.externalSearchEnabled = rawPrefs.externalSearchEnabled;
     }
     next.preferences = { ...(next.preferences ?? {}), ...sanitized };
+    importedFiles++;
+  }
+
+  const parseSpaceRecords = (
+    raw: unknown,
+    space: 'experiential' | 'private_vault'
+  ): OrionMemorySpaceRecord[] => {
+    if (!Array.isArray(raw)) {
+      throw new Error(`Format invalide pour ${space}.`);
+    }
+    return raw
+      .filter(
+        (r): r is Record<string, unknown> =>
+          Boolean(r) &&
+          typeof r === 'object' &&
+          typeof (r as Record<string, unknown>).id === 'string' &&
+          typeof (r as Record<string, unknown>).title === 'string' &&
+          typeof (r as Record<string, unknown>).content === 'string'
+      )
+      .slice(0, 100)
+      .map((r) => ({
+        id: r.id as string,
+        space,
+        title: (r.title as string).trim(),
+        content: (r.content as string).trim(),
+        source: typeof r.source === 'string' && r.source.trim() ? r.source.trim() : 'backup:import',
+        createdAtMillis:
+          typeof r.createdAtMillis === 'number' && Number.isFinite(r.createdAtMillis)
+            ? r.createdAtMillis
+            : Date.now(),
+      }));
+  };
+
+  const expFile = zip.file('data/memory/experiential.json');
+  if (expFile && checkConflict('data/memory/experiential.json', (current.experiential?.length ?? 0) > 0)) {
+    next.experiential = parseSpaceRecords(JSON.parse(await readEntrySafely(expFile)), 'experiential');
+    importedFiles++;
+  }
+
+  const vaultFile = zip.file('data/memory/private_vault.json');
+  if (vaultFile && checkConflict('data/memory/private_vault.json', (current.privateVault?.length ?? 0) > 0)) {
+    next.privateVault = parseSpaceRecords(JSON.parse(await readEntrySafely(vaultFile)), 'private_vault');
     importedFiles++;
   }
 

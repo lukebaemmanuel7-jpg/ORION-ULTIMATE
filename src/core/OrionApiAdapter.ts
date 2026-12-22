@@ -19,6 +19,18 @@ export interface BridgeHealthPayload {
   runtimeId?: string;
 }
 
+export interface BridgeStatusPayload {
+  status: string;
+  runtimeId: string;
+  coreAuthority: string;
+  modelReady: boolean;
+  sequentialLock: boolean;
+  sequentialBusy: boolean;
+  memory: { totalMb: number | null; availableMb: number | null };
+  storage: { totalMb: number | null; freeMb: number | null };
+  cpuCores: number;
+}
+
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 function validateBridgeBaseUrl(rawUrl: string): URL | null {
@@ -225,6 +237,42 @@ export class OrionApiAdapter {
           status,
           modelReady: healthy && obj.modelReady !== false,
           runtimeId: typeof obj.runtimeId === 'string' ? obj.runtimeId : undefined,
+        };
+      }
+    );
+  }
+
+  async fetchStatus(timeoutMs = 2000): Promise<OrionApiResult<BridgeStatusPayload>> {
+    return this.requestJson<BridgeStatusPayload>(
+      '/v1/status',
+      { method: 'GET' },
+      timeoutMs,
+      (raw) => {
+        if (!raw || typeof raw !== 'object') return null;
+        const obj = raw as Record<string, unknown>;
+        if (typeof obj.status !== 'string' || typeof obj.runtimeId !== 'string') return null;
+        const mem = (obj.memory && typeof obj.memory === 'object'
+          ? obj.memory
+          : {}) as Record<string, unknown>;
+        const sto = (obj.storage && typeof obj.storage === 'object'
+          ? obj.storage
+          : {}) as Record<string, unknown>;
+        return {
+          status: obj.status,
+          runtimeId: obj.runtimeId,
+          coreAuthority: typeof obj.coreAuthority === 'string' ? obj.coreAuthority : 'ORION-CORE',
+          modelReady: obj.modelReady === true,
+          sequentialLock: obj.sequentialLock === true,
+          sequentialBusy: obj.sequentialBusy === true,
+          memory: {
+            totalMb: typeof mem.totalMb === 'number' ? mem.totalMb : null,
+            availableMb: typeof mem.availableMb === 'number' ? mem.availableMb : null,
+          },
+          storage: {
+            totalMb: typeof sto.totalMb === 'number' ? sto.totalMb : null,
+            freeMb: typeof sto.freeMb === 'number' ? sto.freeMb : null,
+          },
+          cpuCores: typeof obj.cpuCores === 'number' && obj.cpuCores >= 1 ? obj.cpuCores : 1,
         };
       }
     );

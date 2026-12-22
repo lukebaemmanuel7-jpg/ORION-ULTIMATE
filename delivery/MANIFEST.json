@@ -22,14 +22,39 @@
   "verification": {
     "webBuild": "passed",
     "typeCheck": "passed",
-    "vitest": { "files": 11, "tests": 72, "passed": 72 },
+    "vitest": { "files": 15, "tests": 121, "passed": 121 },
     "termuxBridgeUnittest": { "tests": 10, "passed": 10 },
     "lifecycleE2E": "passed"
   },
+  "architectureImplemented": {
+    "functionalFamilies": 8,
+    "functionalGroupings": 11,
+    "internalRoles": 11,
+    "subCapabilities": 14,
+    "fiftyCapabilitiesSections": 5,
+    "actionRiskLevels": 8,
+    "dataSensitivityLevels": 6,
+    "componentLifecycleStates": 14,
+    "testableConnections": 12,
+    "specializedDomains": 10,
+    "specializedDomainsInteractive": true,
+    "transversalGroups": 12,
+    "transversalGroupsInteractive": true,
+    "memorySpaces": 6,
+    "encryptedVaultInOrionbk1": true,
+    "interactionRules": 10,
+    "protectionPillars": 6,
+    "functionalScenariosTested": 10,
+    "exceptionalCasesTested": 12,
+    "sensorsDefaultOff": true,
+    "kiwixOfflineLibraryManager": true,
+    "globalResourceGuard": true,
+    "externalResourcesManifest": "termux-widget/manifests/external-resources.json"
+  },
   "externalBlockers": [
-    "No .git repository or GitHub access (orion-unified-build, main, 2cec7fb, d527f5702e81874479cddc8c7177b89abdc9a12f absent)",
+    "No .git repository or GitHub access (lukebaemmanuel7-jpg/ORION-ULTIMATE, orion-unified-build, ORION_BROUILLON_MAITRE.md, commits 9472e02 and 6101639 absent)",
     "Historical 686-test Python termux-runtime suite absent",
-    "Official definitions for 32 main domains, 10 specialized domains, and 12 transversal groups absent",
-    "Native Android Kotlin/Keystore/ML Kit OCR, Kiwix/ZIM, llama-server/.gguf, and physical Infinix X6725 unavailable"
+    "Official sheets for the 32 main domains absent (not fabricated)",
+    "Native Android Kotlin/Keystore/ML Kit OCR, Kiwix/ZIM archives, llama-server/.gguf, and physical Infinix X6725 unavailable"
   ]
 }

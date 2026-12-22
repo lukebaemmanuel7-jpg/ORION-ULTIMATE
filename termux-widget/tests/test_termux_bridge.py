@@ -310,7 +310,12 @@ class TestOrionTermuxBridge(unittest.TestCase):
             "model": "qwen-local",
             "messages": [{"role": "user", "content": "a" * (bridge.MAX_BODY_BYTES + 100)}],
         }).encode()
-        status, _, _ = self._req("POST", "/v1/chat/completions", headers=auth, body=huge_body)
+        status, _, _ = self._req(
+            "POST",
+            "/v1/chat/completions",
+            headers={**auth, "Connection": "close"},
+            body=huge_body,
+        )
         self.assertEqual(status, 413)
 
 

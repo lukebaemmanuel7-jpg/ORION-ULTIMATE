@@ -355,11 +355,27 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
                 self._send_json(400, {"error": "BAD_LENGTH", "message": "Content-Length invalide."}, origin)
                 return
             if content_length < 0 or content_length > MAX_BODY_BYTES:
-                self._send_json(
-                    413,
+                self.close_connection = True
+                # Drain a small bounded amount if feasible to prevent Linux TCP RST on close
+                if 0 < content_length <= MAX_BODY_BYTES * 2:
+                    remaining = content_length
+                    while remaining > 0:
+                        chunk = self.rfile.read(min(65536, remaining))
+                        if not chunk:
+                            break
+                        remaining -= len(chunk)
+                body = json.dumps(
                     {"error": "PAYLOAD_TOO_LARGE", "message": "Requête trop volumineuse (max 256 Kio)."},
-                    origin,
-                )
+                    ensure_ascii=False,
+                ).encode("utf-8")
+                self.send_response(413)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Connection", "close")
+                self._apply_common_headers(origin)
+                self.end_headers()
+                self.wfile.write(body)
+                self.wfile.flush()
                 return
 
             raw_body = self.rfile.read(content_length)

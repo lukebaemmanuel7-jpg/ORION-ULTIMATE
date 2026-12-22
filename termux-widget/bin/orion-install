@@ -56,11 +56,15 @@ if [ "$installed_count" -ne 4 ]; then
   exit 1
 fi
 
-# Copie non destructive de l'interface Web compilée si disponible dans le dépôt parent
-if [ -f "$ORION_WIDGET_ROOT/../dist/index.html" ] && [ "${ORION_COPY_WEB:-0}" = "1" ]; then
+# Copie non destructive de l'interface Web compilée (paquet ../web ou dépôt ../dist)
+if [ -f "$ORION_WIDGET_ROOT/../web/index.html" ] && { [ "${ORION_COPY_WEB:-0}" = "1" ] || [ ! -f "$ORION_HOME/web/index.html" ]; }; then
+  mkdir -p "$ORION_HOME/web"
+  cp -rf "$ORION_WIDGET_ROOT/../web/." "$ORION_HOME/web/"
+  orion_log "INFO" "Interface Web copiée depuis le paquet dans $ORION_HOME/web"
+elif [ -f "$ORION_WIDGET_ROOT/../dist/index.html" ] && [ "${ORION_COPY_WEB:-0}" = "1" ]; then
   mkdir -p "$ORION_HOME/web"
   cp -rf "$ORION_WIDGET_ROOT/../dist/." "$ORION_HOME/web/"
-  orion_log "INFO" "Interface Web copiée dans $ORION_HOME/web"
+  orion_log "INFO" "Interface Web copiée depuis dist/ dans $ORION_HOME/web"
 fi
 
 orion_log "INFO" "Installation Termux:Widget terminée ($installed_count/4 raccourcis vérifiés). Ajoutez le widget Termux sur votre écran d'accueil Android."

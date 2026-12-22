@@ -1,4 +1,5 @@
 import { OrionApiAdapter } from './OrionApiAdapter';
+import { OrionMemorySpaceRecord } from './OrionMemorySpaces';
 import {
   AuthorityStorageStatus,
   OrionCapabilityDescriptor,
@@ -18,6 +19,7 @@ import {
 const KEYS = {
   preferences: 'orion.preferences.v1',
   memories: 'orion.memory.facts.v1',
+  experiential: 'orion.memory.experiential.v1',
   knowledge: 'orion.knowledge.items.v1',
   history: 'orion.conversations.history.v1',
   tasks: 'orion.tasks.v1',
@@ -118,6 +120,21 @@ export function loadMemoryFacts(): OrionMemoryFact[] {
 
 export function saveMemoryFacts(facts: OrionMemoryFact[]): void {
   localStorage.setItem(KEYS.memories, JSON.stringify(facts));
+}
+
+export function loadExperientialRecords(): OrionMemorySpaceRecord[] {
+  try {
+    const raw = localStorage.getItem(KEYS.experiential);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveExperientialRecords(items: OrionMemorySpaceRecord[]): void {
+  localStorage.setItem(KEYS.experiential, JSON.stringify(items.slice(0, 100)));
 }
 
 export function loadKnowledgeItems(): OrionKnowledgeItem[] {
@@ -284,6 +301,12 @@ export async function inspectLocalRuntime(bridgeToken: string): Promise<OrionRun
       'Passerelle locale localhost:8080 non détectée. CORE ORION autonome actif dans le navigateur.',
     checkedAtMillis,
   };
+}
+
+export async function inspectBridgeStatus(bridgeToken: string) {
+  const adapter = new OrionApiAdapter({ tokenProvider: () => bridgeToken });
+  const result = await adapter.fetchStatus(2000);
+  return result.ok ? result.data : null;
 }
 
 /**

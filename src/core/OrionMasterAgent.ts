@@ -1,3 +1,4 @@
+import { trySolveDeterministically } from './OrionScienceEngine';
 import {
   OrionAgentPlan,
   OrionAgentTask,
@@ -14,6 +15,7 @@ import {
 export const SPECIALIST_CONVERSATION = 'conversation';
 export const SPECIALIST_MEMORY = 'memory';
 export const SPECIALIST_RESEARCH = 'research';
+export const SPECIALIST_SCIENCE = 'science';
 
 const TASK_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
 const MAX_REQUEST_CHARACTERS = 8192;
@@ -87,6 +89,22 @@ export function buildAgentPlan(request: string): OrionAgentPlan {
       instruction: original,
     });
     dependencies.push('research-web');
+  }
+
+  const scienceCandidate = trySolveDeterministically(original);
+  const scienceIntent =
+    scienceCandidate !== null ||
+    /\b(calcule|calcul|ohm|puissance|convertis|conversion|statistiques|moyenne|ecart type)\b/.test(
+      normalized
+    );
+
+  if (scienceIntent && scienceCandidate !== null) {
+    tasks.push({
+      id: 'compute-science',
+      agentId: SPECIALIST_SCIENCE,
+      instruction: original,
+    });
+    dependencies.push('compute-science');
   }
 
   tasks.push({
@@ -192,10 +210,33 @@ export function createBuiltInSpecialists(params: {
     };
   };
 
+  const scienceAgent: OrionSpecialistAgent = async (context) => {
+    const solved = trySolveDeterministically(context.task.instruction);
+    if (!solved) {
+      return {
+        success: false,
+        content: 'Calcul déterministe non reconnu par le moteur Thoth.',
+        retryable: false,
+      };
+    }
+    return {
+      success: true,
+      content: solved.answer,
+      artifacts: [
+        {
+          title: `Calcul déterministe Thoth (${solved.kind})`,
+          content: solved.answer,
+          source: 'orion-thoth-deterministic',
+        },
+      ],
+    };
+  };
+
   return {
     [SPECIALIST_CONVERSATION]: conversationAgent,
     [SPECIALIST_MEMORY]: memoryAgent,
     [SPECIALIST_RESEARCH]: researchAgent,
+    [SPECIALIST_SCIENCE]: scienceAgent,
   };
 }
 

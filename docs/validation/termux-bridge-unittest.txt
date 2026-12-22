@@ -2,8 +2,6 @@ test_chat_payload_sanitization_and_role_spoofing_block (test_termux_bridge.TestO
 [ORION-BRIDGE] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 400 -
 [ORION-BRIDGE] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 400 -
 [ORION-BRIDGE] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 413 -
-[ORION-BRIDGE] 127.0.0.1 - code 414, message Request-URI Too Long
-[ORION-BRIDGE] 127.0.0.1 - "" 414 -
 ok
 test_chat_proxies_qwen_and_enforces_sequential_lock (test_termux_bridge.TestOrionTermuxBridge.test_chat_proxies_qwen_and_enforces_sequential_lock) ... [ORION-BRIDGE] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 429 -
 [ORION-BRIDGE] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 200 -
@@ -30,6 +28,6 @@ ok
 test_token_matches_frontend_contract (test_termux_bridge.TestOrionTermuxBridge.test_token_matches_frontend_contract) ... ok
 
 ----------------------------------------------------------------------
-Ran 10 tests in 5.153s
+Ran 10 tests in 5.205s
 
 OK

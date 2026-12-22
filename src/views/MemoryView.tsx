@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Plus, Search, Trash2 } from 'lucide-react';
+import { AlertTriangle, Lock, Plus, Search, Trash2, Unlock } from 'lucide-react';
 import { OrionKnowledgeItem, OrionMemoryFact, OrionMemoryScope } from '../core/types';
+import { OrionMemorySpaceRecord } from '../core/OrionMemorySpaces';
 import { OrionModal } from '../components/OrionModal';
 import { toSafeExternalUrl } from '../core/OrionApiAdapter';
 
@@ -9,6 +10,12 @@ interface MemoryViewProps {
   conflicts: Array<[OrionMemoryFact, OrionMemoryFact]>;
   knowledge: OrionKnowledgeItem[];
   history: string[];
+  experiential?: OrionMemorySpaceRecord[];
+  vaultUnlocked?: boolean;
+  privateVaultRecords?: OrionMemorySpaceRecord[];
+  onAddSpaceRecord?: (space: 'experiential' | 'private_vault', title: string, content: string) => void;
+  onRemoveSpaceRecord?: (space: 'experiential' | 'private_vault', id: string) => void;
+  onToggleVaultLock?: (unlocked: boolean) => void;
   onAddMemory: (
     subject: string,
     predicate: string,
@@ -30,6 +37,12 @@ export const MemoryView: React.FC<MemoryViewProps> = ({
   conflicts,
   knowledge,
   history,
+  experiential = [],
+  vaultUnlocked = false,
+  privateVaultRecords = [],
+  onAddSpaceRecord,
+  onRemoveSpaceRecord,
+  onToggleVaultLock,
   onAddMemory,
   onRemoveMemory,
   onClearMemories,
@@ -38,6 +51,10 @@ export const MemoryView: React.FC<MemoryViewProps> = ({
   onClearHistory,
 }) => {
   const [filter, setFilter] = useState('');
+  const [expTitle, setExpTitle] = useState('');
+  const [expContent, setExpContent] = useState('');
+  const [vaultTitle, setVaultTitle] = useState('');
+  const [vaultContent, setVaultContent] = useState('');
   const [scopeFilter, setScopeFilter] = useState<'ALL' | OrionMemoryScope>('ALL');
   const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget>(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -423,6 +440,205 @@ export const MemoryView: React.FC<MemoryViewProps> = ({
           </div>
         )}
       </section>
+
+      {/* Experiential Memory */}
+      {onAddSpaceRecord && (
+        <section className="space-y-4">
+          <h2 className="font-display text-xl font-bold">
+            Mémoire expérientielle{' '}
+            <span className="font-mono-data text-sm font-normal opacity-60 tabular-nums">
+              ({experiential.length})
+            </span>
+          </h2>
+          <p className="text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+            Retours d’expérience validés manuellement — jamais injectés automatiquement dans le LLM.
+          </p>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!expTitle.trim() || !expContent.trim()) return;
+              onAddSpaceRecord('experiential', expTitle.trim(), expContent.trim());
+              setExpTitle('');
+              setExpContent('');
+            }}
+            className="grid grid-cols-1 gap-2 sm:grid-cols-3"
+          >
+            <input
+              type="text"
+              value={expTitle}
+              onChange={(e) => setExpTitle(e.target.value)}
+              placeholder="Titre / leçon"
+              className="h-10 rounded-lg border px-3 text-sm"
+              style={{
+                backgroundColor: 'var(--orion-panel)',
+                borderColor: 'var(--orion-border)',
+                color: 'var(--orion-text)',
+              }}
+            />
+            <input
+              type="text"
+              value={expContent}
+              onChange={(e) => setExpContent(e.target.value)}
+              placeholder="Méthode validée ou erreur évitée"
+              className="h-10 rounded-lg border px-3 text-sm"
+              style={{
+                backgroundColor: 'var(--orion-panel)',
+                borderColor: 'var(--orion-border)',
+                color: 'var(--orion-text)',
+              }}
+            />
+            <button
+              type="submit"
+              className="h-10 rounded-lg px-4 text-sm font-semibold"
+              style={{
+                backgroundColor: 'var(--orion-accent)',
+                color: 'var(--orion-accent-ink)',
+              }}
+            >
+              Enregistrer la leçon
+            </button>
+          </form>
+          {experiential.length > 0 && (
+            <div className="space-y-2">
+              {experiential.map((rec) => (
+                <article
+                  key={rec.id}
+                  className="flex items-start justify-between gap-3 rounded-xl border p-4"
+                  style={{
+                    backgroundColor: 'var(--orion-panel)',
+                    borderColor: 'var(--orion-border)',
+                  }}
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold" style={{ color: 'var(--orion-accent)' }}>
+                      {rec.title}
+                    </div>
+                    <p className="mt-1 text-xs break-words">{rec.content}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onRemoveSpaceRecord?.('experiential', rec.id)}
+                    aria-label="Supprimer cette entrée expérientielle"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border"
+                    style={{ borderColor: 'var(--orion-border)' }}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Isolated Private Vault (never plaintext localStorage, never LLM) */}
+      {onToggleVaultLock && (
+        <section
+          className="space-y-4 rounded-2xl border p-5"
+          style={{
+            backgroundColor: 'var(--orion-panel)',
+            borderColor: 'var(--orion-border)',
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 font-display text-lg font-bold">
+                {vaultUnlocked ? <Unlock className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+                Coffre privé isolé
+              </h2>
+              <p className="mt-1 text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+                Jamais écrit en clair dans localStorage ni envoyé à Qwen/recherche externe. Persistant uniquement via sauvegarde chiffrée ORIONBK1.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onToggleVaultLock(!vaultUnlocked)}
+              className="rounded-xl border px-3.5 py-2 text-xs font-semibold"
+              style={{
+                borderColor: vaultUnlocked ? 'var(--orion-warning)' : 'var(--orion-accent)',
+                color: vaultUnlocked ? 'var(--orion-warning)' : 'var(--orion-accent)',
+              }}
+            >
+              {vaultUnlocked ? 'Verrouiller le coffre' : 'Déverrouiller le coffre'}
+            </button>
+          </div>
+
+          {vaultUnlocked && onAddSpaceRecord && (
+            <>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!vaultTitle.trim() || !vaultContent.trim()) return;
+                  onAddSpaceRecord('private_vault', vaultTitle.trim(), vaultContent.trim());
+                  setVaultTitle('');
+                  setVaultContent('');
+                }}
+                className="grid grid-cols-1 gap-2 sm:grid-cols-3"
+              >
+                <input
+                  type="text"
+                  value={vaultTitle}
+                  onChange={(e) => setVaultTitle(e.target.value)}
+                  placeholder="Libellé sensible"
+                  className="h-10 rounded-lg border px-3 text-sm"
+                  style={{
+                    backgroundColor: 'var(--orion-bg)',
+                    borderColor: 'var(--orion-border)',
+                    color: 'var(--orion-text)',
+                  }}
+                />
+                <input
+                  type="password"
+                  value={vaultContent}
+                  onChange={(e) => setVaultContent(e.target.value)}
+                  placeholder="Valeur privée (masquée)"
+                  className="h-10 rounded-lg border px-3 text-sm"
+                  style={{
+                    backgroundColor: 'var(--orion-bg)',
+                    borderColor: 'var(--orion-border)',
+                    color: 'var(--orion-text)',
+                  }}
+                />
+                <button
+                  type="submit"
+                  className="h-10 rounded-lg px-4 text-sm font-semibold"
+                  style={{
+                    backgroundColor: 'var(--orion-accent)',
+                    color: 'var(--orion-accent-ink)',
+                  }}
+                >
+                  Stocker au coffre
+                </button>
+              </form>
+              {privateVaultRecords.length > 0 && (
+                <div className="space-y-2">
+                  {privateVaultRecords.map((rec) => (
+                    <div
+                      key={rec.id}
+                      className="flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs"
+                      style={{
+                        backgroundColor: 'var(--orion-bg)',
+                        borderColor: 'var(--orion-border)',
+                      }}
+                    >
+                      <span className="font-semibold">{rec.title} — ••••••••</span>
+                      <button
+                        type="button"
+                        onClick={() => onRemoveSpaceRecord?.('private_vault', rec.id)}
+                        aria-label="Supprimer du coffre"
+                        className="flex h-7 w-7 items-center justify-center rounded border"
+                        style={{ borderColor: 'var(--orion-border)' }}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      )}
 
       {/* Confirm Clear Modal */}
       <OrionModal
