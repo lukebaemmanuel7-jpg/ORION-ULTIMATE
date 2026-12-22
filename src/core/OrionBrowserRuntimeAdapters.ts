@@ -1,4 +1,5 @@
 import type { OrionSystemRuntimeAdapter } from './OrionMainDomainSystemHandlers';
+import { FilesetResolver, ObjectDetector } from '@mediapipe/tasks-vision';
 import type { OrionVisualRuntimeAdapter, OrionVisualAnalysisResult } from './OrionMainDomainVisualHandlers';
 import type { OrionNetworkRuntimeAdapter } from './OrionMainDomainNetworkHandlers';
 import type { OrionHardwareRuntimeAdapter } from './OrionMainDomainHardwareHandlers';
@@ -60,51 +61,78 @@ async function boundedFetch(url: URL, signal?: AbortSignal, timeoutMs = 5_000, m
 }
 
 
-type NativeTextDetector = {
-  detect(source: ImageBitmap): Promise<Array<{ rawValue?: string; boundingBox?: { x: number; y: number; width: number; height: number } }>>;
-};
-type NativeTextDetectorConstructor = new () => NativeTextDetector;
 
-/** Optional native browser OCR bridge. It never opens the camera and never uploads image bytes. */
-export function createOrionBrowserVisualAdapter(): OrionVisualRuntimeAdapter | undefined {
-  const Detector = (globalThis as typeof globalThis & { TextDetector?: NativeTextDetectorConstructor }).TextDetector;
-  if (typeof Detector !== 'function' || typeof createImageBitmap !== 'function') return undefined;
-  const detector = new Detector();
-  const inspect = async (imageDataUrl: string, capability: string, criteria?: string, signal?: AbortSignal): Promise<OrionVisualAnalysisResult> => {
+const VISION_MODEL_PATH = '/models/efficientdet_lite0.tflite';
+const VISION_WASM_PATH = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm';
+
+export function createOrionBrowserVisualAdapter(): OrionVisualRuntimeAdapter {
+  let detectorPromise: Promise<ObjectDetector> | null = null;
+  const getDetector = (): Promise<ObjectDetector> => {
+    if (!detectorPromise) {
+      detectorPromise = (async () => {
+        const response = await fetch(VISION_MODEL_PATH, { cache: 'force-cache', credentials: 'same-origin' });
+        if (!response.ok) throw new Error('VISION_MODEL_NOT_INSTALLED: exécuter scripts/download-orion-vision-model.sh');
+        const fileset = await FilesetResolver.forVisionTasks(VISION_WASM_PATH);
+        return ObjectDetector.createFromOptions(fileset, {
+          baseOptions: { modelAssetPath: VISION_MODEL_PATH, delegate: 'CPU' },
+          runningMode: 'IMAGE', scoreThreshold: 0.35, maxResults: 30,
+        });
+      })().catch((error) => { detectorPromise = null; throw error; });
+    }
+    return detectorPromise;
+  };
+  const analyze = async (dataUrl: string, prompt?: string, signal?: AbortSignal): Promise<OrionVisualAnalysisResult> => {
     abortIfNeeded(signal);
-    const response = await fetch(imageDataUrl);
-    const blob = await response.blob();
-    const bitmap = await createImageBitmap(blob);
+    const detector = await getDetector();
+    const response = await fetch(dataUrl);
+    if (!response.ok) throw new Error('VISUAL_IMAGE_READ_FAILED');
+    const bitmap = await createImageBitmap(await response.blob());
     try {
-      const blocks = await detector.detect(bitmap);
       abortIfNeeded(signal);
-      const textBlocks = blocks.map((block) => ({
-        text: (block.rawValue ?? '').trim().slice(0, 1_000),
-        bounds: block.boundingBox ? {
-          x: block.boundingBox.x, y: block.boundingBox.y,
-          width: block.boundingBox.width, height: block.boundingBox.height,
+      const result = detector.detect(bitmap);
+      const objects = result.detections.slice(0, 30).map((detection) => ({
+        label: detection.categories?.[0]?.categoryName ?? 'objet non classé',
+        score: detection.categories?.[0]?.score ?? 0,
+        boundingBox: detection.boundingBox ? {
+          originX: detection.boundingBox.originX, originY: detection.boundingBox.originY,
+          width: detection.boundingBox.width, height: detection.boundingBox.height,
         } : null,
-      })).filter((block) => block.text);
-      const filtered = criteria
-        ? textBlocks.filter((block) => block.text.toLocaleLowerCase().includes(criteria.toLocaleLowerCase()))
-        : textBlocks;
-      const extractedText = textBlocks.map((block) => block.text).join('\\n').slice(0, 12_000);
+      }));
       return {
-        summary: capability + ' : ' + textBlocks.length + ' zone(s) de texte détectée(s) par OCR natif; aucune reconnaissance sémantique d’objets n’est revendiquée.',
-        extractedText,
-        relevantElements: filtered.map((block) => block.text).slice(0, 50),
-        uncertainties: ['OCR natif du navigateur uniquement', 'La reconnaissance d’objets et de scènes nécessite un modèle visuel dédié'],
+        summary: prompt?.trim() ? 'Détection locale d’objets terminée. Consigne reçue : ' + prompt.slice(0, 160) : 'Détection locale d’objets terminée.',
+        relevantElements: objects.map((item) => item.label),
+        extractedText: objects.map((item) => item.label + ' (' + Math.round(item.score * 100) + '%)').join('\\n'),
+        uncertainties: ['EfficientDet Lite0 détecte des catégories pré-entraînées, pas une compréhension générale de scène', 'Les scores sont des estimations du modèle'],
         provenance: 'user-provided-image',
       };
-    } finally {
-      bitmap.close();
-    }
+    } finally { bitmap.close(); }
+  };
+  const captureFrame = async (signal?: AbortSignal): Promise<string> => {
+    abortIfNeeded(signal);
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('CAMERA_API_UNAVAILABLE');
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    try {
+      const video = document.createElement('video');
+      video.playsInline = true; video.muted = true; video.srcObject = stream;
+      await video.play(); abortIfNeeded(signal);
+      if (!video.videoWidth || !video.videoHeight) throw new Error('CAMERA_FRAME_UNAVAILABLE');
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.min(video.videoWidth, 1600);
+      canvas.height = Math.round(canvas.width * video.videoHeight / video.videoWidth);
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('CAMERA_CANVAS_UNAVAILABLE');
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const frame = canvas.toDataURL('image/jpeg', 0.82);
+      video.pause(); video.srcObject = null;
+      return frame;
+    } finally { stream.getTracks().forEach((track) => track.stop()); }
   };
   return {
-    analyzeImage: ({ imageDataUrl, prompt, signal }) => inspect(imageDataUrl, 'Analyse visuelle OCR', prompt, signal),
-    readDocument: ({ imageDataUrl, signal }) => inspect(imageDataUrl, 'Lecture visuelle de document', undefined, signal),
-    detectRelevantElements: ({ imageDataUrl, criteria, signal }) => inspect(imageDataUrl, 'Détection textuelle', criteria, signal),
-    cameraAuthorized: () => false,
+    analyzeImage: ({ imageDataUrl, prompt, signal }) => analyze(imageDataUrl, prompt, signal),
+    readDocument: async () => { throw new Error('DOCUMENT_OCR_AVAILABLE_VIA_DOMAIN_15_IMPORT'); },
+    detectRelevantElements: ({ imageDataUrl, criteria, signal }) => analyze(imageDataUrl, criteria, signal),
+    captureFrame,
+    cameraAuthorized: () => typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia),
     onCameraState: () => undefined,
   };
 }
