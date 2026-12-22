@@ -6,8 +6,8 @@ describe('main domain 14 — scientific and technical analysis', () => {
   const domain = ORION_MAIN_DOMAIN_DEFINITIONS[13];
   const modelGateway = {
     generate: vi.fn(async () => ({ answer: 'Analyse avec hypothèses explicites.', provider: 'qwen-local' })),
-  } as never;
-  const handlers = createOrionMainDomain14Handlers(modelGateway);
+  };
+  const handlers = createOrionMainDomain14Handlers(modelGateway as never);
   const context = { taskId: 'science-test', requestedBy: 'core' as const };
 
   it('registers every catalog capability', () => {
