@@ -594,7 +594,7 @@ export class OrionCore {
       ...createOrionMainDomain24Handlers(this.modelGateway),
       ...createOrionMainDomain25Handlers(this.modelGateway),
       ...createOrionMainDomain26Handlers(params.mobilityRuntimeAdapter),
-      ...createOrionMainDomain27Handlers(params.homeRuntimeAdapter),
+      ...createOrionMainDomain27Handlers(params.homeRuntimeAdapter, this.modelGateway),
       ...createOrionMainDomain28Handlers(this.modelGateway),
       ...createOrionMainDomain29Handlers(this.modelGateway),
       ...createOrionMainDomain30Handlers(this.modelGateway),
