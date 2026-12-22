@@ -8,9 +8,9 @@ const SHA256 = 'b'.repeat(64);
 
 function fiche(overrides: Partial<OrionMainDomainDefinition> = {}): OrionMainDomainDefinition {
   return {
-    id: 'main-domain-slot-01',
+    id: 'domain-test-01',
     ordinal: 1,
-    officialName: 'Fiche de test — ne constitue pas un domaine officiel',
+    officialName: 'Domaine de test — ne constitue pas une définition officielle',
     familyId: 1,
     mission: 'Mission de fixture réservée aux tests.',
     objectives: ['objectif de test'],
@@ -28,7 +28,7 @@ function fiche(overrides: Partial<OrionMainDomainDefinition> = {}): OrionMainDom
     lifecycle: ['ON_DEMAND'],
     tests: ['fixture.contract'],
     source: {
-      path: 'tests/fixtures/main-domain-slot-01.md',
+      path: 'tests/fixtures/domain-test-01.md',
       commitSha: SHA1,
       blobSha: SHA1,
       contentSha256: SHA256,
@@ -39,14 +39,13 @@ function fiche(overrides: Partial<OrionMainDomainDefinition> = {}): OrionMainDom
   };
 }
 
-describe('OrionMainDomainRegistry — registre strict des 32 fiches officielles', () => {
-  it('starts with 32 unresolved slots and no executable domains', () => {
+describe('OrionMainDomainRegistry — registre technique des domaines principaux', () => {
+  it('starts with an empty runtime registry without declaring architecture domains missing', () => {
     const registry = new OrionMainDomainRegistry();
     expect(registry.list()).toEqual([]);
     expect(registry.getSnapshot()).toEqual({
-      expectedCount: 32,
-      specificationsRecovered: 0,
-      specificationsMissing: 32,
+      expectedDomains: 32,
+      registeredDomains: 0,
       executableDomains: 0,
       validationStatus: 'NOT_VALIDATED',
     });
@@ -59,14 +58,14 @@ describe('OrionMainDomainRegistry — registre strict des 32 fiches officielles'
     expect(await verifyOrionMainDomainSourceContent('abc', 'not-a-hash')).toBe(false);
   });
 
-  it('accepts only a complete fiche with verified source integrity and reviewed identity', () => {
+  it('accepts only a complete domain definition with verified source integrity and reviewed identity', () => {
     const registry = new OrionMainDomainRegistry();
     expect(registry.register(fiche())).toEqual({ ok: true, errors: [] });
-    expect(registry.getSnapshot().specificationsRecovered).toBe(1);
+    expect(registry.getSnapshot().registeredDomains).toBe(1);
     expect(registry.getSnapshot().executableDomains).toBe(0);
   });
 
-  it('registers a fiche only after exact source bytes and official identity are verified', async () => {
+  it('registers a domain definition only after exact source bytes and official identity are verified', async () => {
     const digest = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
     const registry = new OrionMainDomainRegistry();
     const candidate = fiche({
@@ -106,11 +105,11 @@ describe('OrionMainDomainRegistry — registre strict des 32 fiches officielles'
     expect(errors).toContain('INVALID_SOURCE_BLOB_SHA');
   });
 
-  it('rejects unknown slots and duplicate official names', () => {
+  it('rejects invalid identifiers and duplicate official names', () => {
     const registry = new OrionMainDomainRegistry([fiche()]);
-    expect(registry.register(fiche({ id: 'unknown-slot', ordinal: 2, officialName: 'Autre fiche' })).errors)
-      .toContain('UNKNOWN_MAIN_DOMAIN_SLOT');
-    expect(registry.register(fiche({ id: 'main-domain-slot-02', ordinal: 2 })).errors)
+    expect(registry.register(fiche({ id: 'bad id', ordinal: 2, officialName: 'Autre domaine' })).errors)
+      .toContain('INVALID_MAIN_DOMAIN_ID');
+    expect(registry.register(fiche({ id: 'domain-test-02', ordinal: 2 })).errors)
       .toContain('DUPLICATE_OFFICIAL_DOMAIN_NAME');
   });
 
@@ -118,43 +117,29 @@ describe('OrionMainDomainRegistry — registre strict des 32 fiches officielles'
     const registry = new OrionMainDomainRegistry();
     const result = registry.registerMany([
       fiche(),
-      fiche({ id: 'main-domain-slot-02', ordinal: 2, mission: '' }),
+      fiche({ id: 'domain-test-02', ordinal: 2, mission: '' }),
     ]);
     expect(result.ok).toBe(false);
     expect(registry.list()).toEqual([]);
   });
 
-  it('exposes all 32 stable slots and the 64 source-backed capabilities through CORE', () => {
+  it('exposes the 32-domain architecture count without synthetic slots through CORE', () => {
     const modelGateway = { generate: async () => null };
     const searchProvider = { id: 'test-search', label: 'Test Search', search: async () => [] };
-    const masterAgent = new OrionMasterAgent(createBuiltInSpecialists({
-      modelGateway,
-      searchMemory: () => [],
-      searchProvider,
-    }));
+    const masterAgent = new OrionMasterAgent(createBuiltInSpecialists({ modelGateway, searchMemory: () => [], searchProvider }));
     const registry = new OrionMainDomainRegistry();
-    const core = new OrionCore({
-      modelGateway,
-      searchMemory: () => [],
-      searchLocalKnowledge: () => [],
-      saveKnowledge: () => true,
-      searchProvider,
-      masterAgent,
-      mainDomainRegistry: registry,
-    });
+    const core = new OrionCore({ modelGateway, searchMemory: () => [], searchLocalKnowledge: () => [], saveKnowledge: () => true, searchProvider, masterAgent, mainDomainRegistry: registry });
     const overview = core.getArchitectureOverview();
-    expect(overview.mainDomainSlots32).toHaveLength(32);
-    expect(overview.mainDomainSlots32.every((slot) => slot.officialName === null && !slot.executable)).toBe(true);
-    expect(overview.mainDomainDefinitionStatus.specificationsMissing).toBe(32);
-    expect(overview.capabilityTraceability.summary).toEqual({
-      phase1: 50, phase2: 14, total: 64, validationPending: 64,
-    });
+    expect(overview.mainDomainDefinitions).toEqual([]);
+    expect(overview.mainDomainDefinitionStatus).toEqual({ expectedDomains: 32, registeredDomains: 0, executableDomains: 0, validationStatus: 'NOT_VALIDATED' });
+    expect('mainDomainSlots32' in overview).toBe(false);
+    expect(overview.capabilityTraceability.summary).toEqual({ phase1: 50, phase2: 14, total: 64, validationPending: 64 });
     expect(overview.scenarioCoverageSummary).toMatchObject({ scenarios: 10, exceptionIds: 12, totalMappedTestCases: 19, validationPending: 19 });
   });
 
-  it('returns defensive copies so external callers cannot mutate stored fiches', () => {
+  it('returns defensive copies so external callers cannot mutate stored domain definitions', () => {
     const registry = new OrionMainDomainRegistry([fiche()]);
-    (registry.get('main-domain-slot-01')?.objectives as string[] | undefined)?.push('mutation');
+    (registry.get('domain-test-01')?.objectives as string[] | undefined)?.push('mutation');
     expect(registry.get('main-domain-slot-01')?.objectives).toEqual(['objectif de test']);
   });
 });
