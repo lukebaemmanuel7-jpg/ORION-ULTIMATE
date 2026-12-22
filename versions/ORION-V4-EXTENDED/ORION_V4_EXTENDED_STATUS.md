@@ -73,3 +73,10 @@ Les 32 fiches officielles des domaines principaux n'ont pas été retrouvées da
 - Le test `OrionCoreAndRouter.test.ts` vérifie que le callback de persistance n'est pas appelé pendant la récupération Web.
 - Le mécanisme d'enregistrement durable sur approbation explicite reste à raccorder à l'interface de consentement ; ce correctif empêche l'enregistrement implicite mais ne prétend pas achever ce flux.
 - Validation : modifications déposées sur la branche ; Vitest et TypeScript non exécutés ici.
+
+
+## Portée des preuves de validation héritées
+- Les rapports, journaux Vitest, manifestes et archives sous `delivery/` proviennent du paquet V4 antérieur et sont conservés comme preuves historiques de cette base.
+- Ils ne constituent pas une validation de la branche `integration/orion-v4-extended`, car les extensions importées et les correctifs ajoutés depuis n'ont pas été rejoués dans le même environnement.
+- Les changements récents du CORE (persistance Web non automatique), de son test et de la sécurité des redirections ne sont donc pas couverts par les anciennes sorties de tests.
+- Toute livraison de cette version devra produire un nouveau rapport horodaté, un nouveau manifeste et de nouvelles empreintes calculées sur les artefacts réellement construits.
