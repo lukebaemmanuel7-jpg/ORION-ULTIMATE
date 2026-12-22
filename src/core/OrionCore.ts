@@ -606,80 +606,83 @@ export class OrionCore {
     };
     // CORE authorizes only the low-risk, current-message linguistic domain by default.
     // Every other domain requires an explicit CORE-owned authorizer supplied by the host.
-    this.mainDomainAuthorizer = params.mainDomainAuthorizer ?? ((domain, capability, input, context) =>
-      (
-        domain.id === 'main-domain-01' || domain.id === 'main-domain-02' ||
-        domain.id === 'main-domain-03' || domain.id === 'main-domain-04' ||
-        domain.id === 'main-domain-05' ||
-        (domain.id === 'main-domain-06' && (
-          capability === 'Synthèse vocale' ||
-          capability === 'Contrôle de session' ||
-          (capability === 'Reconnaissance vocale' && input.explicitUserConsent === true &&
+    this.mainDomainAuthorizer = params.mainDomainAuthorizer ?? ((domain, capability, input, context) => {
+      if (context.requestedBy !== 'core' || !domain.capabilities.includes(capability)) return false;
+      switch (domain.id) {
+        case 'main-domain-01':
+        case 'main-domain-02':
+        case 'main-domain-03':
+        case 'main-domain-04':
+        case 'main-domain-05':
+          return typeof input.message === 'string' || typeof input.text === 'string';
+        case 'main-domain-06':
+          if (capability === 'Synthèse vocale') return typeof input.text === 'string';
+          if (capability === 'Contrôle de session') return input.command === 'stop' || input.command === 'abort' || input.command === 'status';
+          return capability === 'Reconnaissance vocale' &&
+            input.explicitUserConsent === true &&
             this.groupsManager.getSensors().microphone &&
-            this.groupsManager.listGroups().find((group) => group.id === 7)?.state === 'ACTIVE')
-        )) ||
-        (domain.id === 'main-domain-07' && (
-          input.source !== 'camera' ||
-          (input.explicitUserConsent === true &&
-            this.groupsManager.getSensors().camera &&
-            this.groupsManager.listGroups().find((group) => group.id === 7)?.state === 'ACTIVE')
-        )) ||
-        (domain.id === 'main-domain-08' && Array.isArray(input.modalities)) ||
-        (domain.id === 'main-domain-09') ||
-        (domain.id === 'main-domain-10') ||
-        (domain.id === 'main-domain-11' && (typeof input.project === 'string' || typeof input.message === 'string')) ||
-        (domain.id === 'main-domain-12' && (typeof input.request === 'string' || typeof input.message === 'string')) ||
-        (domain.id === 'main-domain-13' && typeof input.query === 'string') ||
-        (domain.id === 'main-domain-14' && (capability === 'Vérification dimensionnelle' || typeof input.problem === 'string' || typeof input.message === 'string')) ||
-        (domain.id === 'main-domain-15' && (typeof input.content === 'string' || input.data !== undefined || Array.isArray(input.rows))) ||
-        (domain.id === 'main-domain-16' && (typeof input.query === 'string' || Array.isArray(input.items))) ||
-        (domain.id === 'main-domain-17' && (typeof input.source === 'string' || typeof input.request === 'string')) ||
-        (domain.id === 'main-domain-18' && (typeof input.scope === 'string' || Array.isArray(input.keys) || typeof input.operation === 'string')) ||
-        (domain.id === 'main-domain-19' && (Array.isArray(input.targets) || typeof input.target === 'string' || capability === 'Gestion des connexions')) ||
-        (domain.id === 'main-domain-20') ||
-        (domain.id === 'main-domain-21' || domain.id === 'main-domain-22' || domain.id === 'main-domain-23' || domain.id === 'main-domain-24' || domain.id === 'main-domain-25' || domain.id === 'main-domain-28' || domain.id === 'main-domain-30') && (typeof input.request === 'string' || typeof input.data === 'string') ||
-        (domain.id === 'main-domain-26' && (typeof input.origin === 'string' || typeof input.destination === 'string')) ||
-        (domain.id === 'main-domain-27' && (typeof input.scenario === 'string' || typeof input.deviceId === 'string' || capability === 'Supervision domotique')) ||
-        (domain.id === 'main-domain-29' && (Array.isArray(input.items) || input.principal !== undefined || typeof input.data === 'string')) ||
-        (domain.id === 'main-domain-31' && (Array.isArray(input.rows) || Array.isArray(input.values))) ||
-        (domain.id === 'main-domain-32' && (typeof input.scope === 'string' || true)) ||
-        (domain.id === 'main-domain-09' && (
-          (capability === 'Liste de tâches' && (input.action !== 'create' || input.explicitUserConsent === true)) ||
-          capability === 'Priorisation' ||
-          (capability === 'Suivi d’avancement' && (input.status === undefined || input.explicitUserConsent === true))
-        )) ||
-        domain.id === 'main-domain-10' ||
-        domain.id === 'main-domain-11' ||
-        domain.id === 'main-domain-12' ||
-        (domain.id === 'main-domain-13' && (
-          capability === 'Recherche documentaire' || this.externalSearchEnabled()
-        )) ||
-        domain.id === 'main-domain-14' ||
-        domain.id === 'main-domain-15' ||
-        (domain.id === 'main-domain-16' && (
-          capability !== 'Veille' || this.externalSearchEnabled()
-        )) ||
-        domain.id === 'main-domain-17' ||
-        domain.id === 'main-domain-18' ||
-        domain.id === 'main-domain-19' ||
-        domain.id === 'main-domain-20' ||
-        domain.id === 'main-domain-21' || domain.id === 'main-domain-22' ||
-        domain.id === 'main-domain-23' || domain.id === 'main-domain-24' ||
-        domain.id === 'main-domain-25' ||
-        (domain.id === 'main-domain-26' && (capability === 'Géolocalisation autorisée' || input.explicitUserConsent === true)) ||
-        domain.id === 'main-domain-27' || domain.id === 'main-domain-28' ||
-        domain.id === 'main-domain-29' || domain.id === 'main-domain-30' ||
-        domain.id === 'main-domain-31' || domain.id === 'main-domain-32'
-      ) &&
-      domain.capabilities.includes(capability) &&
-      context.requestedBy === 'core' &&
-      (
-        (domain.id === 'main-domain-06' && capability !== 'Reconnaissance vocale') ||
-        (domain.id === 'main-domain-07' && (typeof input.imageDataUrl === 'string' || input.source === 'camera')) ||
-        (domain.id === 'main-domain-08' && Array.isArray(input.modalities)) ||
-        typeof input.message === 'string' || typeof input.text === 'string'
-      )
-    );
+            this.groupsManager.listGroups().find((group) => group.id === 7)?.state === 'ACTIVE';
+        case 'main-domain-07':
+          if (input.source === 'camera') {
+            return input.explicitUserConsent === true &&
+              this.groupsManager.getSensors().camera &&
+              this.groupsManager.listGroups().find((group) => group.id === 7)?.state === 'ACTIVE';
+          }
+          return typeof input.imageDataUrl === 'string';
+        case 'main-domain-08':
+          return Array.isArray(input.modalities);
+        case 'main-domain-09':
+          if (capability === 'Liste de tâches') return input.action !== 'create' || input.explicitUserConsent === true;
+          if (capability === 'Priorisation') return true;
+          return input.status === undefined || input.explicitUserConsent === true;
+        case 'main-domain-10':
+          return true;
+        case 'main-domain-11':
+          return typeof input.project === 'string' || typeof input.message === 'string';
+        case 'main-domain-12':
+          return typeof input.request === 'string' || typeof input.message === 'string';
+        case 'main-domain-13':
+          return typeof input.query === 'string' &&
+            (capability === 'Recherche documentaire' || this.externalSearchEnabled());
+        case 'main-domain-14':
+          return capability === 'Vérification dimensionnelle' ||
+            typeof input.problem === 'string' || typeof input.message === 'string';
+        case 'main-domain-15':
+          return typeof input.content === 'string' || input.data !== undefined || Array.isArray(input.rows);
+        case 'main-domain-16':
+          return (typeof input.query === 'string' || Array.isArray(input.items)) &&
+            (capability !== 'Veille' || this.externalSearchEnabled());
+        case 'main-domain-17':
+          return typeof input.source === 'string' || typeof input.request === 'string';
+        case 'main-domain-18':
+          return typeof input.scope === 'string' || Array.isArray(input.keys) || typeof input.operation === 'string';
+        case 'main-domain-19':
+          return Array.isArray(input.targets) || typeof input.target === 'string' || capability === 'Gestion des connexions';
+        case 'main-domain-20':
+          return true;
+        case 'main-domain-21':
+        case 'main-domain-22':
+        case 'main-domain-23':
+        case 'main-domain-24':
+        case 'main-domain-25':
+        case 'main-domain-28':
+        case 'main-domain-30':
+          return typeof input.request === 'string' || typeof input.data === 'string';
+        case 'main-domain-26':
+          return input.explicitUserConsent === true &&
+            (typeof input.origin === 'string' || typeof input.destination === 'string');
+        case 'main-domain-27':
+          return typeof input.scenario === 'string' || typeof input.deviceId === 'string' || capability === 'Supervision domotique';
+        case 'main-domain-29':
+          return Array.isArray(input.items) || input.principal !== undefined || typeof input.data === 'string';
+        case 'main-domain-31':
+          return Array.isArray(input.rows) || Array.isArray(input.values);
+        case 'main-domain-32':
+          return true;
+        default:
+          return false;
+      }
+    });
     this.personalTaskManager = params.personalTaskManager ?? null;
     this.intelligentMemory = params.intelligentMemory ?? null;
     this.externalSearchEnabled = params.externalSearchEnabled ?? (() => true);
