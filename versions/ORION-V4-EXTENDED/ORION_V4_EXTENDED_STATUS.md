@@ -37,10 +37,13 @@ Cette arborescence est une copie de travail autonome de la V4 présente sur `mai
 - Test Vitest dédié ajouté : `src/test/OrionApiAdapter.security.test.ts`.
 - État de validation : correctif et test déposés sur la branche ; exécution Vitest/TypeScript non effectuée dans cet environnement GitHub. Le test doit encore être exécuté dans le clone local avant de considérer le correctif validé.
 
-## Point d'intégration Qwen confirmé par inspection des scripts
-- `termux-widget/bin/orion-start` démarre encore directement `llama-server` lorsqu'un GGUF est trouvé ; il ne lance pas `orion_qwen_gateway.py`.
-- En conséquence, le contrôle SHA-256 strict du superviseur adaptatif n'est pas appliqué au démarrage actuel par ce script. Le module adaptatif reste isolé tant que son cycle de vie, son port, son jeton et son arrêt propre ne sont pas raccordés.
-- Aucun changement du cycle de démarrage n'est appliqué ici : préserver le comportement V4 existant sans essais Termux/Android est prioritaire. Le raccordement devra être accompagné de tests de démarrage, d'échec partiel et d'arrêt sur le clone local.
+## Point d'intégration Qwen — raccordement opt-in
+- `termux-widget/bin/orion-start` conserve le démarrage direct V4 par défaut ; le mode adaptatif est opt-in via `ORION_QWEN_ADAPTIVE=1`.
+- En mode adaptatif, le script démarre la passerelle sur loopback, vérifie son endpoint `/health` authentifié, transmet le fichier de jeton privé au pont V4 et conserve un PID distinct.
+- Le pont V4 transmet le jeton Bearer Qwen uniquement depuis un fichier régulier privé (permissions 0600), refuse les liens symboliques, et authentifie aussi ses sondes de disponibilité.
+- `orion-stop` arrête la passerelle adaptative ; le délai d'arrêt commun laisse davantage de temps au superviseur pour terminer son processus `llama-server` enfant.
+- Aucun modèle, binaire, empreinte ou jeton n'est généré automatiquement. La configuration et les ressources doivent être fournies avant activation.
+- Le code raccordé n'a pas été exécuté ici. Les essais Termux et second client sont réservés aux environnements de test indiqués par l'utilisateur.
 
 ## Dépendances et sécurité
 - La passerelle Qwen exige un fichier actif `~/.orion/qwen-models.json`, des chemins GGUF existants et les SHA-256 réels correspondants. `qwen-models.example.json` est un modèle de configuration, jamais une configuration opérationnelle.
