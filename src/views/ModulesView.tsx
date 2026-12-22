@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
   Brain,
+  BookOpen,
   Compass,
   Database,
   FileUp,
@@ -16,6 +17,7 @@ import {
 } from '../core/types';
 import { OrionModal } from '../components/OrionModal';
 import { toSafeExternalUrl } from '../core/OrionApiAdapter';
+import { KiwixLibraryPanel } from '../components/KiwixLibraryPanel';
 
 interface ModulesViewProps {
   capabilities: OrionCapabilityDescriptor[];
@@ -23,6 +25,7 @@ interface ModulesViewProps {
   onNavigate: (page: OrionPageId) => void;
   onImportDocument: (file: File) => void;
   onTestSearch: (query: string) => Promise<OrionKnowledgeItem[]>;
+  bridgeToken: string;
 }
 
 export const ModulesView: React.FC<ModulesViewProps> = ({
@@ -31,6 +34,7 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
   onNavigate,
   onImportDocument,
   onTestSearch,
+  bridgeToken,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [searchModalOpen, setSearchModalOpen] = useState(false);
@@ -38,6 +42,7 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
   const [searchResults, setSearchResults] = useState<OrionKnowledgeItem[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [systemModalOpen, setSystemModalOpen] = useState(false);
+  const [kiwixModalOpen, setKiwixModalOpen] = useState(false);
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -83,6 +88,12 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
         'Recherche distante via Wikipédia en français. Tester une requête et examiner les sources.',
       icon: Globe,
       action: () => setSearchModalOpen(true),
+    },
+    {
+      title: 'Bibliothèque hors ligne',
+      description: 'Catalogue Kiwix, acquisition ZIM avec consentement et lecture locale des archives vérifiées.',
+      icon: BookOpen,
+      action: () => setKiwixModalOpen(true),
     },
     {
       title: 'Master Agent',
@@ -284,6 +295,12 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
           ))}
         </div>
       </OrionModal>
+
+      <KiwixLibraryPanel
+        open={kiwixModalOpen}
+        onClose={() => setKiwixModalOpen(false)}
+        bridgeToken={bridgeToken}
+      />
     </div>
   );
 };
