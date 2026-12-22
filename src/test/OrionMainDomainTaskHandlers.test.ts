@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createOrionMainDomain09Handlers } from '../core/OrionMainDomainTaskHandlers';
 import { ORION_MAIN_DOMAIN_DEFINITIONS } from '../core/OrionMainDomainCatalog';
-import type { OrionPersonalTask } from '../core/types';
+import type { OrionPersonalTask, OrionTaskPriority, OrionTaskStatus } from '../core/types';
 
 const task = (id: string, priority: OrionPersonalTask['priority']): OrionPersonalTask => ({
   id, title: 'Task ' + id, notes: '', priority, status: 'pending',
@@ -14,8 +14,8 @@ describe('main domain 09 — personal task management', () => {
   const port = {
     list: vi.fn(() => tasks),
     stats: vi.fn(() => ({ total: 3, pending: 3, inProgress: 0, completed: 0, cancelled: 0, overdue: 0 })),
-    add: vi.fn((input) => ({ ...task('4', input.priority ?? 'medium'), title: input.title })),
-    setStatus: vi.fn((id, status) => ({ ...task(id, 'medium'), status })),
+    add: vi.fn((input: { title: string; priority?: OrionTaskPriority }) => ({ ...task('4', input.priority ?? 'medium'), title: input.title })),
+    setStatus: vi.fn((id: string, status: OrionTaskStatus) => ({ ...task(id, 'medium'), status })),
   };
   const handlers = createOrionMainDomain09Handlers(port);
 
