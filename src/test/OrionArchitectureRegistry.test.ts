@@ -77,6 +77,20 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
       hasBackupSupport: true,
     });
     expect(offline).toHaveLength(12);
+    expect(offline.map((connection) => connection.id)).toEqual([
+      'core-to-families',
+      'core-to-domains',
+      'core-to-groups',
+      'domains-to-groups',
+      'domains-to-domains',
+      'domains-to-tools',
+      'domains-to-engines',
+      'engines-to-adapters',
+      'memory-to-core',
+      'ui-to-core',
+      'security-to-operations',
+      'resource-guard-to-components',
+    ]);
     expect(offline.find((c) => c.id === 'engines-to-adapters')?.status).toBe('PREPAREE');
     expect(offline.find((c) => c.id === 'core-to-domains')?.status).toBe('DEGRADE');
     expect(offline.find((c) => c.id === 'domains-to-tools')?.status).toBe('BLOQUE');
