@@ -49,6 +49,7 @@ import {
 } from './OrionMasterArchitecture';
 import { OrionKiwixLibrary } from './OrionKiwixLibrary';
 import { OrionMainDomainRegistry } from './OrionMainDomainRegistry';
+import { ORION_CAPABILITY_TRACEABILITY, getOrionCapabilityTraceabilitySummary } from './OrionCapabilityTraceability';
 import {
   OrionAgentTaskState,
   OrionAssistantReply,
@@ -635,6 +636,8 @@ export class OrionCore {
       subCapabilities14: OFFICIAL_14_SUB_CAPABILITIES,
       fiftyCapabilitiesSections: FIFTY_CAPABILITIES_SECTIONS,
       capabilities50: ORION_OFFICIAL_50_CAPABILITIES,
+      capabilityTraceability64: ORION_CAPABILITY_TRACEABILITY,
+      capabilityTraceabilitySummary: getOrionCapabilityTraceabilitySummary(),
       comparativeSubCapabilities14: ORION_COMPARATIVE_14_SUB_CAPABILITIES,
       mainDomainSlots32: ORION_MAIN_DOMAIN_SLOTS,
       mainDomainDefinitions: this.mainDomainRegistry.list(),

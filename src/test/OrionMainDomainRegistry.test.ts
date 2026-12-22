@@ -114,6 +114,8 @@ describe('OrionMainDomainRegistry — récupération stricte des 32 fiches', () 
     expect(overview.mainDomainDefinitionStatus.specificationsMissing).toBe(31);
     expect(overview.missingMainDomains.recoveredCount).toBe(1);
     expect(overview.mainDomainDefinitionStatus.executableDomains).toBe(0);
+    expect(overview.capabilityTraceability64).toHaveLength(64);
+    expect(overview.capabilityTraceabilitySummary).toMatchObject({ total: 64, phase1: 50, phase2: 14 });
   });
 
   it('returns defensive copies so callers cannot mutate stored fiches', () => {
