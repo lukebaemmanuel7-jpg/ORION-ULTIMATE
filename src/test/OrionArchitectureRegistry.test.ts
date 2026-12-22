@@ -23,6 +23,22 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
     expect(OFFICIAL_INTERNAL_ROLES).toHaveLength(11);
     expect(OFFICIAL_INTERNAL_ROLES.every((r) => r.delegationNeverTransfersCoreAuthority)).toBe(true);
     expect(OFFICIAL_14_SUB_CAPABILITIES).toHaveLength(14);
+    expect(OFFICIAL_14_SUB_CAPABILITIES.map((item) => item.label)).toEqual([
+      'Compréhension du langage naturel',
+      'Compréhension contextuelle',
+      'Reconnaissance des intentions et formulations',
+      'Gestion des conversations longues',
+      'Raisonnement et résolution de problèmes',
+      'Analyse des situations complexes',
+      'Comparaison de plusieurs solutions',
+      'Argumentation et explication',
+      'Détection des contradictions',
+      'Autocorrection',
+      'Réflexion adaptative',
+      'Questions de clarification',
+      'Initiatives et suggestions pertinentes',
+      'Gestion de demandes multiples',
+    ]);
     expect(FIFTY_CAPABILITIES_SECTIONS.reduce((sum, s) => sum + s.count, 0)).toBe(50);
   });
 

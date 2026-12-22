@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { OrionCore } from '../core/OrionCore';
+import { OrionMasterAgent, createBuiltInSpecialists } from '../core/OrionMasterAgent';
 import {
   OrionMainDomainRegistry,
   validateOrionMainDomainDefinition,
@@ -11,9 +13,9 @@ function fiche(overrides: Partial<OrionMainDomainDefinition> = {}): OrionMainDom
   return {
     id: 'main-domain-slot-01',
     ordinal: 1,
-    officialName: 'Domaine historique récupéré',
+    officialName: 'Domaine de test (fixture)',
     familyId: 1,
-    mission: 'Mission issue de la fiche officielle source.',
+    mission: 'Mission de test de la fiche.',
     objectives: ['Objectif documenté'],
     responsibilities: ['Responsabilité documentée'],
     capabilities: ['Capacité documentée'],
@@ -28,7 +30,7 @@ function fiche(overrides: Partial<OrionMainDomainDefinition> = {}): OrionMainDom
     permissions: ['CORE_INTERNAL'],
     lifecycle: ['ON_DEMAND'],
     tests: ['main-domain-01.contract'],
-    source: { path: 'docs/historical/main-domain-01.md', commitSha: SHA, blobSha: SHA },
+    source: { path: 'tests/fixtures/main-domain-01.md', commitSha: SHA, blobSha: SHA },
     ...overrides,
   };
 }
@@ -89,9 +91,33 @@ describe('OrionMainDomainRegistry — récupération stricte des 32 fiches', () 
     expect(registry.list()).toEqual([]);
   });
 
+  it('exposes recovered specifications through the CORE architecture overview without marking them executable', () => {
+    const modelGateway = { generate: async () => null };
+    const searchProvider = { id: 'test-search', label: 'Test Search', search: async () => [] };
+    const masterAgent = new OrionMasterAgent(createBuiltInSpecialists({
+      modelGateway,
+      searchMemory: () => [],
+      searchProvider,
+    }));
+    const registry = new OrionMainDomainRegistry([fiche()]);
+    const core = new OrionCore({
+      modelGateway,
+      searchMemory: () => [],
+      searchLocalKnowledge: () => [],
+      saveKnowledge: () => true,
+      searchProvider,
+      masterAgent,
+      mainDomainRegistry: registry,
+    });
+    const overview = core.getArchitectureOverview();
+    expect(overview.mainDomainDefinitions).toHaveLength(1);
+    expect(overview.mainDomainDefinitionStatus.specificationsMissing).toBe(31);
+    expect(overview.mainDomainDefinitionStatus.executableDomains).toBe(0);
+  });
+
   it('returns defensive copies so callers cannot mutate stored fiches', () => {
     const registry = new OrionMainDomainRegistry([fiche()]);
-    registry.get('main-domain-slot-01')?.objectives.push('Mutation externe');
+    (registry.get('main-domain-slot-01')?.objectives as string[] | undefined)?.push('Mutation externe');
     expect(registry.get('main-domain-slot-01')?.objectives).toEqual(['Objectif documenté']);
   });
 });
