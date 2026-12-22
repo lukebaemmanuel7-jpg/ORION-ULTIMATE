@@ -249,7 +249,7 @@ La matrice des 14 sous-capacités est également restaurée dans le document sou
 
 **Important :** la présence des 50 capacités et des 14 sous-capacités dans la documentation ne signifie pas que toutes sont déjà implémentées ou validées sur appareil. Leur couverture doit être auditée séparément.
 
-Les 32 fiches officielles des domaines principaux restent une lacune documentaire distincte. Aucune définition historique ne doit être inventée pour les remplacer.
+Les 32 domaines principaux font partie de l’architecture ORION décrite dans ce brouillon maître. Leur représentation technique ne requiert pas 32 fichiers distincts ; le registre runtime ne doit ni créer de faux emplacements ni déclarer ces domaines absents.
 
 ## 13. Cycle de vie des composants
 
@@ -482,7 +482,7 @@ Les comptes rendus fournis pendant les travaux annoncent :
 Ces résultats sont des déclarations issues des rapports transmis. Avant de les considérer comme l'état actuel du dépôt, l'agent doit les vérifier dans le code, les rapports, les artefacts et les tests.
 
 Éléments signalés comme absents ou non validés :
-- fiches officielles détaillées des 32 domaines ;
+- portage et validation runtime des définitions des 32 domaines (sans exigence d’un fichier séparé par domaine) ;
 - définitions exactes des 50 capacités et matrice historique des 14 sous-capacités ;
 - llama-server et modèles GGUF réels ;
 - archives Kiwix/ZIM ;
