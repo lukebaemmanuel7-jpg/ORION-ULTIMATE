@@ -1,0 +1,11 @@
+{
+  "name": "ORION — Assistant personnel",
+  "short_name": "ORION",
+  "description": "Assistant personnel ORION — interface web locale installable",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#050b14",
+  "theme_color": "#07111f",
+  "lang": "fr",
+  "version": "2.4.0"
+}

@@ -1,0 +1,5 @@
+# Dépendances du moteur documentaire existant
+pypdf>=4.0.0
+python-docx>=1.1.0
+beautifulsoup4>=4.12.0
+# Le serveur et le cerveau utilisent aussi la bibliothèque standard Python.

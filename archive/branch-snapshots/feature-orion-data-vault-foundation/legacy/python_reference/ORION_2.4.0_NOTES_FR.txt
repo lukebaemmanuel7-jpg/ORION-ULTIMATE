@@ -1,0 +1,4 @@
+ORION ULTIMATE 2.4.0
+Voir INSTALLATION_FR.md pour l'installation Termux et la compilation/installation APK.
+Voir CHANGELOG_2.4.0_FR.md pour les nouveautés.
+Important : ORION CONNECT est actuellement un registre d'appareils, pas une commande à distance.

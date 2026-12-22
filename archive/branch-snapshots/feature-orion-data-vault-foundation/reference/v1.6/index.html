@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07111f">
+  <title>ORION — Assistant personnel</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand-mark">O</div>
+      <div>
+        <div class="brand">ORION</div>
+        <div class="tagline">ASSISTANT PERSONNEL INTELLIGENT</div>
+      </div>
+      <div class="status"><span class="pulse"></span> PROTOTYPE EN LIGNE</div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="orb-wrap"><div class="orb"><div class="orb-core"></div></div></div>
+        <p class="eyebrow">SYSTÈME ORION · VERSION 0.1</p>
+        <h1>Bonjour. Je suis <span>ORION</span>.</h1>
+        <p class="intro">Ton assistant personnel commence ici. Tu peux écrire ou utiliser le microphone si ton navigateur le permet.</p>
+      </section>
+
+      <section class="workspace">
+        <div class="panel chat-panel">
+          <div class="panel-heading">
+            <div><span class="live-dot"></span> CONVERSATION</div>
+            <button id="clearBtn" class="text-button" type="button">Effacer</button>
+          </div>
+          <div id="messages" class="messages" aria-live="polite">
+            <div class="message orion-message">
+              <div class="avatar">O</div>
+              <div class="bubble"><strong>ORION</strong><p>Bonjour ! Je suis prêt. Pour le moment, je fonctionne en mode prototype : je peux discuter avec des réponses de démonstration et lire mes réponses à voix haute.</p></div>
+            </div>
+          </div>
+          <form id="chatForm" class="composer">
+            <input id="prompt" type="text" autocomplete="off" placeholder="Écris un message à ORION…" aria-label="Ton message">
+            <button id="micBtn" class="icon-button" type="button" title="Dicter un message" aria-label="Dicter un message">🎙</button>
+            <button class="send-button" type="submit">Envoyer <span>➤</span></button>
+          </form>
+          <div id="voiceStatus" class="voice-status">Microphone non activé.</div>
+        </div>
+
+        <aside class="panel side-panel">
+          <div class="panel-heading">MODULES DU PROJET</div>
+          <div class="module"><span class="module-icon">✦</span><div><b>Conversation</b><small>Mode démonstration actif</small></div><span class="badge demo">DÉMO</span></div>
+          <div class="module"><span class="module-icon">◖</span><div><b>Voix</b><small>Selon les capacités du navigateur</small></div><span class="badge ready">PRÊT</span></div>
+          <div class="module"><span class="module-icon">⌁</span><div><b>Mémoire</b><small>Non activée dans cette version</small></div><span class="badge soon">À VENIR</span></div>
+          <div class="module"><span class="module-icon">⌘</span><div><b>Automatisation</b><small>Actions système non connectées</small></div><span class="badge soon">À VENIR</span></div>
+          <div class="module"><span class="module-icon">⌬</span><div><b>Électronique / IoT</b><small>Arduino et ESP32 à intégrer</small></div><span class="badge soon">À VENIR</span></div>
+          <div class="note"><b>Confidentialité</b><p>Cette première version ne transmet pas tes messages à un service IA. N'entre pas de mot de passe ni d'information personnelle sensible.</p></div>
+        </aside>
+      </section>
+    </main>
+    <footer>ORION · Un projet évolutif · Version 0.1</footer>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
