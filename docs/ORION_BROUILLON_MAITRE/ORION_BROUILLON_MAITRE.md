@@ -228,34 +228,28 @@ Les actions sont classées selon les huit niveaux de risque enregistrés dans le
 
 ## 12. Référentiel des 50 capacités et des 14 sous-capacités
 
-Retrouver les références historiques indiquées dans les travaux précédents :
-- commit de référence annoncé pour les 50 capacités : `9472e02` ;
-- référence annoncée pour la matrice des 14 sous-capacités : `6101639`.
+<status historique récupéré — source conservée>
 
-Les cinq sections du référentiel des 50 capacités sont :
-- A. Langage : capacités 1 à 11 ;
-- B. Conversation : capacités 12 à 20 ;
-- C. Raisonnement et résolution de problèmes : capacités 21 à 32 ;
-- D. Construction des réponses : capacités 33 à 42 ;
-- E. Intelligence adaptative : capacités 43 à 50.
+Les références historiques ont été retrouvées dans le dépôt :
 
-Les 14 sous-capacités sont regroupées autour de :
-1. Langage naturel.
-2. Compréhension contextuelle.
-3. Reconnaissance des intentions et formulations.
-4. Conversations longues.
-5. Raisonnement et résolution de problèmes.
-6. Situations complexes.
-7. Comparaison de solutions.
-8. Argumentation et explication.
-9. Détection des contradictions.
-10. Autocorrection.
-11. Réflexion adaptative.
-12. Questions de clarification.
-13. Initiatives et suggestions pertinentes.
-14. Demandes multiples.
+- Référentiel des 50 capacités : commit complet `9472e0290f623f1db65f1f254e759fb4fdd4829d`.
+- Matrice des 14 sous-capacités : commit complet `6101639c772de0c449caf8291dc6ab39b989e44e`.
+- Document source restauré dans cette branche : `docs/specifications/intelligence/point-2-1-comprehension-et-raisonnement.md`.
 
-Les intitulés et définitions exacts doivent être récupérés des sources originales. La présence de ces catégories dans ce brouillon ne remplace pas la matrice officielle. Chaque capacité doit être reliée à des fonctions, composants propriétaires, tests et critères d'acceptation.
+Le document restauré conserve les intitulés historiques et les tableaux de référence. Il doit être utilisé comme source normative pour les capacités, sans transformer une exigence cible en preuve d'implémentation.
+
+Les 50 capacités sont réparties en cinq catégories :
+- A. Compréhension du langage : 1 à 11.
+- B. Compréhension conversationnelle : 12 à 20.
+- C. Raisonnement et résolution de problèmes : 21 à 32.
+- D. Construction des réponses : 33 à 42.
+- E. Adaptation de l'intelligence : 43 à 50.
+
+La matrice des 14 sous-capacités est également restaurée dans le document source. Chaque capacité doit ensuite être reliée à un composant propriétaire, à des interfaces, à des tests et à un état de validation.
+
+**Important :** la présence des 50 capacités et des 14 sous-capacités dans la documentation ne signifie pas que toutes sont déjà implémentées ou validées sur appareil. Leur couverture doit être auditée séparément.
+
+Les 32 fiches officielles des domaines principaux restent une lacune documentaire distincte. Aucune définition historique ne doit être inventée pour les remplacer.
 
 ## 13. Cycle de vie des composants
 
