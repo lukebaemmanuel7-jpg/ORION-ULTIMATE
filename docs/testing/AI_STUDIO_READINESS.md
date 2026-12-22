@@ -1,118 +1,151 @@
 # ORION — dossier de préparation aux tests externes / AI Studio
 
-## Objet
+## Objet et périmètre
 
-Ce dossier définit les critères à satisfaire avant de remettre cette branche à une campagne de tests externe. Il ne constitue pas un rapport de réussite : aucune ligne ne doit être cochée sans preuve d'exécution, résultat conservé et environnement identifié.
+Ce document définit les contrôles à effectuer sur la branche unifiée Web, Android, Kotlin partagé et Termux. Il ne constitue pas un rapport de réussite. Aucune ligne ne doit être marquée PASS sans preuve d'exécution, commit exact et environnement identifié.
 
-**Périmètre testé :** client React/Vite, CORE web, adaptateurs injectés, passerelle Qwen/Termux lorsqu'elle est disponible, ressources locales et services externes configurés.
+**Branche candidate :** \`orion/unified-runtime-ai-studio-20261222\`
 
-**Hors périmètre automatique :** la simple présence d'un domaine, d'une route, d'un bouton ou d'un contrat n'est pas une preuve d'exécution.
+**Périmètre source :**
+- client Web React/Vite et CORE TypeScript ;
+- application Android Kotlin et intégrations natives ;
+- bibliothèque partagée \`orion-core\` ;
+- runtime Python Termux, scripts, mémoire, recherche, synchronisation et Kiwix ;
+- documentation, tests et ressources locales.
 
-## 1. Préconditions bloquantes
+AI Studio doit d'abord annoncer les capacités réelles de son environnement. Si aucun terminal, shell ou exécuteur de code n'est disponible, il peut effectuer un audit statique, mais il ne doit pas prétendre avoir exécuté les commandes.
 
-| Contrôle | Preuve attendue | État initial |
-|---|---|---|
-| Installation reproductible | installation npm terminée sans erreur, versions Node/npm consignées | À exécuter |
-| TypeScript | \`npm run lint\` terminé avec code 0 | À exécuter |
-| Tests unitaires/intégration | \`npm test\` terminé avec code 0 et rapport archivé | À exécuter |
-| Build production | \`npm run build\` terminé avec code 0 ; bundle et taille consignés | À exécuter |
-| Ressources de vision | modèle et WASM présents, empreintes/tailles relevées, chargement confirmé | À installer/vérifier |
-| Ressources OCR | worker, core et langues Tesseract présents et testés | À installer/vérifier |
-| Runtime cible | navigateur/appareil, version OS, mémoire disponible et résolution consignés | À relever |
-| Services externes | URL, version, disponibilité, droits et limites documentés sans exposer les secrets | Selon besoin |
+## 1. Préconditions et outils
 
-Ne pas lancer la campagne AI Studio tant que les quatre premiers contrôles ne sont pas verts. Les validations matérielles restent en plus nécessaires pour les fonctions qui dépendent d'Android ou de ressources locales.
+| Surface | Prérequis | Commandes prévues | État initial |
+|---|---|---|---|
+| Web | Node.js, npm | \`npm install\`, \`npm run lint\`, \`npm test\`, \`npm run build\` | À exécuter |
+| Kotlin partagé | JDK 17, Gradle compatible | \`gradle :orion-core:test\` | À exécuter |
+| Android JVM | JDK 17, Gradle, SDK Android | \`gradle :android-app:app:testDebugUnitTest\` | À exécuter |
+| Android APK | SDK 35, NDK 27.2.12479018, CMake 3.22.1 | \`gradle :android-app:app:assembleDebug\` | À exécuter |
+| Android instrumenté | Émulateur ou appareil Android | tâches connectedAndroidTest pertinentes | À exécuter sur appareil |
+| Termux | Python, pytest | \`python -m compileall -q termux-runtime\`, \`python -m pytest termux-runtime/tests\` | À exécuter |
+| Ressources locales | Modèles, WASM, OCR, langues | vérification présence, taille, empreinte et chargement | À installer/vérifier |
+| Services externes | Instances et accès de test autorisés | essais dédiés, secrets non exposés | Selon disponibilité |
 
-## 2. Matrice fonctionnelle
+Le dépôt ne fournit actuellement aucun Gradle Wrapper. Ne pas supposer que \`./gradlew\` existe. Les commandes Gradle supposent une installation Gradle compatible disponible dans l'environnement.
 
-### CORE et architecture
-- Vérifier que les 32 domaines ont un gestionnaire et que les emplacements d'exécution correspondent aux contrats.
-- Vérifier séparément les domaines disposant de leurs adaptateurs obligatoires ; aucun domaine ne doit être déclaré opérationnel par défaut.
-- Vérifier les 10 domaines spécialisés : activation seulement à la demande, refus des capacités non autorisées et retour à l'état inactif après la tâche.
-- Vérifier les 12 groupes transversaux, les six espaces mémoire et les contrats de connexion sans confondre visibilité et exécution.
-- Vérifier que les requêtes sont séquencées par CORE, qu'une opération inconnue est refusée et que les résultats sont validés avant restitution.
-- Vérifier qu'une réponse Qwen ne peut ni se substituer à l'identité ORION ni contourner les contrôles CORE.
+Les workflows GitHub Actions ne sont pas la voie de validation de cette campagne. Les résultats attendus doivent provenir de l'exécution AI Studio et des environnements matériels dédiés.
 
-### Interfaces
-- Ouvrir chacune des 15 routes déclarées depuis la navigation.
-- Contrôler affichage mobile, navigation retour, état vide, erreurs, chargement, clavier et débordements.
-- Pour chaque action visible, vérifier qu'elle appelle le handler attendu et affiche un succès seulement après retour effectif.
-- Vérifier que les permissions caméra/microphone ne sont pas demandées au chargement et que les sessions s'arrêtent à la demande.
+## 2. Instructions générales à l'exécutant
 
-### Qwen / Termux
-- Vérifier séparément la passerelle, le serveur de modèle et une vraie génération.
-- Tester serveur arrêté, délai dépassé, réponse invalide, modèle indisponible et récupération après redémarrage.
-- Une réponse \`/health\` seule ne constitue pas un succès d'inférence.
-- Vérifier les origines CORS et les adresses autorisées. Ne jamais inscrire un jeton ou une clé dans le rapport.
+1. Identifier le commit exact et confirmer que l'arbre correspond à la branche candidate.
+2. Lire \`docs/INTEGRATION_BRANCH_MANIFEST.md\`, le présent dossier, le guide Android–Termux et les documents d'architecture.
+3. Inspecter les scripts et dépendances avant toute installation.
+4. Exécuter les contrôles Web, Kotlin et Termux séparément ; ne pas confondre leur réussite.
+5. Pour chaque commande, conserver la commande exacte, le code de sortie, la durée, les versions d'outils et les extraits de logs non sensibles.
+6. Ne pas modifier le comportement produit pour faire passer un test. Toute correction doit être isolée, documentée et suivie d'une nouvelle exécution.
+7. Ne pas créer de secrets, ne pas exposer de jetons, ne pas utiliser de données personnelles réelles et ne pas restaurer une sauvegarde sur le profil principal.
+8. Si une capacité de l'environnement manque, inscrire **BLOQUÉ — environnement indisponible** au lieu de PASS.
 
-### Documents, OCR et vision
-- Tester TXT, MD, CSV, JSON, XML, DOCX, XLSX, PPTX, PDF texte, PDF scanné et image.
-- Tester fichiers vides, extension incohérente, UTF-8 invalide, archives trop volumineuses, PDF dépassant la limite et OCR sans texte.
-- Mesurer temps total, temps par page, mémoire maximale, langue reconnue et taux d'erreur sur un corpus non sensible.
-- Vision : images valides, image trop grande, format non pris en charge, modèle absent, WASM absent et résultat sans détection.
-- Vérifier que le test de vision utilise l'image fournie et n'ouvre pas la caméra.
+## 3. Matrice CORE et architecture
 
-### Médias
-- Vérifier génération et lecture du WAV, durée, fréquence et fichier téléchargé.
-- Vérifier génération et lecture du WebM, durée, dimensions, fréquence d'images et compatibilité navigateur.
-- Tester MediaRecorder indisponible, format non pris en charge et permission refusée.
-- Ne pas qualifier ces fonctions de studio audiovisuel complet : le périmètre actuel est synthétique et borné.
+- Vérifier que le CORE demeure l'autorité unique de routage, d'autorisation, d'ordonnancement et de validation.
+- Vérifier que Qwen est un moteur linguistique facultatif, jamais l'identité ou l'autorité d'ORION.
+- Vérifier les 32 domaines principaux : catalogue, gestionnaires, emplacements d'exécution et adaptateurs requis, séparément.
+- Vérifier les 10 domaines spécialisés : activation à la demande, autorisation, retour au repos et absence de chargement permanent non requis.
+- Vérifier les 12 groupes transversaux, les six espaces mémoire et les contrats d'intégration.
+- Vérifier le séquencement des tâches, les limites de ressources et le plafond opérationnel prévu d'une tâche active plus une en attente.
+- Vérifier que les actions inconnues, non autorisées ou sans adaptateur requis échouent de façon explicite et sûre.
+- Vérifier que l'état affiché distingue « déclaré », « enregistré », « adaptateur injecté », « exécutable » et « validé par essai réel ».
 
-### Mémoire et sauvegardes
-- Vérifier séparation KNOWLEDGE / mémoire personnelle / mémoire de mission / coffre PRIVATE.
-- Vérifier consentement explicite pour toute écriture durable et absence d'enregistrement implicite.
-- Exécuter l'auto-test de sauvegarde sur données fictives : aller-retour, mauvaise phrase secrète, archive altérée et trois politiques de conflit.
-- Faire ensuite un essai de restauration dans un profil de test vide, jamais directement sur les données personnelles principales.
-- Vérifier l'absence de secret dans logs, exports non chiffrés et messages d'erreur.
+## 4. Matrice Web et interfaces
 
-### Services externes
-- Home Assistant : instance de test, jeton à privilèges minimaux, états en lecture seule, CORS, panne, expiration et révocation. Vérifier qu'aucune requête d'écriture n'est envoyée.
-- Mobilité : voiture, marche et vélo ; vérifier erreurs de géocodage, absence d'itinéraire et attribution des fournisseurs.
-- Transports collectifs : non testable tant qu'un flux GTFS/NeTEx actuel, sa licence et sa couverture ne sont pas validés.
-- Kiwix : vérifier disponibilité catalogue, budget, consentement de téléchargement, reprise, hash, corruption et espace disque sur le runtime qui possède réellement la bibliothèque.
+- Exécuter lint, tests unitaires/intégration et build.
+- Ouvrir les routes déclarées et vérifier navigation, affichage mobile, erreurs, états vides et chargement.
+- Vérifier que chaque action visible appelle son gestionnaire réel et qu'un succès n'est affiché qu'après confirmation.
+- Tester l'importation de documents : texte, Office, PDF natif, PDF scanné et images.
+- Vérifier les limites de taille, de pages, les formats invalides, les ressources OCR absentes et les erreurs de parsing.
+- Vérifier la vision avec image fournie ; aucun test ne doit activer la caméra implicitement.
+- Vérifier les sorties WAV/WebM synthétiques sans les qualifier de studio audio/vidéo complet.
+- Vérifier Home Assistant en lecture seule avec instance de test et permissions minimales.
 
-## 3. Données de test et sécurité
+## 5. Matrice Kotlin / Android
 
-- Employer des documents, images et données domotiques synthétiques ou dont l'utilisation est autorisée.
-- Ne pas fournir de données personnelles, jetons, mots de passe, clés privées ou archives personnelles à un service de test tiers.
-- Utiliser des identifiants temporaires à privilèges minimaux et les révoquer après la campagne.
-- Ne pas tester une restauration destructive sur le profil réel.
-- Ne pas activer microphone, caméra, géolocalisation ou domotique sans action explicite et visible.
-- Enregistrer pour chaque test : identifiant, version/commit, environnement, préconditions, résultat attendu, résultat observé, durée, preuve et anomalie.
+- Vérifier la configuration Gradle, les dépendances, les versions Kotlin/AGP et la compilation de \`orion-core\`.
+- Exécuter les tests JVM disponibles.
+- Si Android SDK/NDK/CMake sont disponibles, construire l'APK et exécuter les tests Android adaptés.
+- Vérifier le routage Android vers CORE, la passerelle de modèle et le coordinateur Termux.
+- Vérifier les permissions, le stockage chiffré, la sauvegarde/restauration, les rappels et les états d'activité.
+- Vérifier que caméra et microphone restent inactifs jusqu'à une demande explicite, avec état visible et arrêt possible.
+- Vérifier sur appareil réel les performances, le démarrage, la mémoire, la compatibilité ABI et l'inférence locale. Un environnement cloud ne peut pas remplacer ces essais.
 
-## 4. Règle de décision
+## 6. Matrice Termux
 
-La branche est **prête à être remise aux tests externes** uniquement lorsque :
-1. lint, tests automatisés et build production réussissent sur le commit candidat ;
-2. les ressources locales nécessaires sont installées et vérifiées ;
-3. aucune régression bloquante n'est ouverte sur CORE, interfaces, mémoire, permissions ou sécurité ;
-4. les limites et dépendances non disponibles sont explicitement listées ;
-5. un paquet de test reproductible est identifié par son commit exact.
+- Vérifier la syntaxe des scripts shell et la compilation syntaxique Python.
+- Exécuter les tests pytest du runtime.
+- Vérifier installation, mise à jour, verrouillage, transactions, rollback et préservation des données utilisateur.
+- Vérifier le bridge local, les ports, les délais d'attente et les erreurs serveur/modèle.
+- Vérifier qu'une réponse health ne vaut pas preuve d'inférence : effectuer une vraie génération uniquement dans un environnement disposant du modèle local et de ressources suffisantes.
+- Vérifier la mémoire, le coffre privé, la recherche Web avec consentement, la synchronisation et Kiwix selon les dépendances réellement installées.
+- Vérifier le widget Termux et les raccourcis sur un appareil Android ; l'absence d'Android ne doit pas être présentée comme un succès.
 
-La branche est **validée pour usage réel** seulement après les tests matériels et services externes correspondants. La validation AI Studio ne remplace pas les tests Android/Termux.
+## 7. Sécurité, confidentialité et résilience
 
-## 5. Rapport de campagne
+- Aucune donnée personnelle réelle ou aucun secret ne doit être transmis à l'environnement AI Studio.
+- Les écritures durables, l'apprentissage, les exports et les restaurations doivent respecter le consentement explicite.
+- La mémoire PRIVATE doit rester isolée des espaces ordinaires.
+- Tester les erreurs de permissions, les fichiers corrompus, les interruptions, les délais dépassés et les ressources absentes.
+- Vérifier qu'aucune action externe sensible n'est exécutée automatiquement.
+- Vérifier l'absence de clés, jetons, mots de passe ou données privées dans les logs et artefacts.
 
-À compléter par l'exécutant, sans estimation inventée :
+## 8. Services et capacités non simulables
 
-- Commit testé :
-- Date / environnement :
-- Node / npm / navigateur / Android :
+- **Qwen / llama.cpp réel** : modèle et runtime local nécessaires.
+- **Android natif** : SDK/NDK pour compilation ; émulateur/appareil pour les tests instrumentés.
+- **Termux et widgets** : appareil Android avec Termux configuré.
+- **Caméra/microphone** : matériel et permissions explicites.
+- **Home Assistant** : instance dédiée et jeton temporaire à privilèges minimaux.
+- **Kiwix** : stockage disponible, dépendances natives et catalogue accessible.
+- **Transports collectifs** : aucun fournisseur ne doit être déclaré actif sans flux actuel, licence et couverture vérifiés.
+
+Ces contrôles doivent être notés BLOQUÉS ou À EFFECTUER SUR APPAREIL si l'environnement AI Studio ne les fournit pas.
+
+## 9. Critères de décision
+
+**Prêt pour audit AI Studio :** dépôt importé, commit identifié, instructions et matrice accessibles.
+
+**Contrôles de code réussis :** lint, tests et build Web réussis ; tests Kotlin/Termux exécutés lorsque les outils sont disponibles ; anomalies bloquantes documentées.
+
+**Prêt pour essais matériels :** builds disponibles, ressources installées, aucun blocage critique non résolu et plan d'essais appareil préparé.
+
+**Validé en usage réel :** essais sur Android/Termux et services externes réalisés avec preuves.
+
+Ne jamais transformer un contrôle indisponible en PASS. La validation AI Studio ne prouve pas automatiquement le fonctionnement sur le téléphone.
+
+## 10. Rapport de campagne
+
+- Commit exact :
+- Environnement AI Studio et capacités d'exécution :
+- Node / npm / navigateur :
 - \`npm run lint\` :
 - \`npm test\` :
 - \`npm run build\` :
-- Tests CORE / domaines :
-- Tests des 15 routes :
-- Qwen / Termux :
-- Documents / OCR / vision :
-- Médias :
-- Mémoire / sauvegarde :
+- Gradle / JDK :
+- \`orion-core:test\` :
+- Android unit tests :
+- APK build :
+- Tests instrumentés :
+- Python / pytest :
+- Tests Termux :
+- Ressources modèles / OCR / vision :
+- CORE / domaines / cycle de vie :
+- Mémoire / sauvegardes / sécurité :
+- Qwen / llama.cpp réel :
 - Home Assistant :
-- Mobilité / transports collectifs :
 - Kiwix :
-- Anomalies bloquantes :
-- Décision : NON PRÊT / PRÊT POUR TESTS EXTERNES / VALIDÉ SUR ENVIRONNEMENT CIBLE
+- Essais sur appareil :
+- Contrôles BLOQUÉS :
+- Anomalies :
+- Décision : AUDIT STATIQUE / TESTS PARTIELS / TESTS DE CODE RÉUSSIS / PRÊT POUR ESSAIS MATÉRIELS / VALIDÉ SUR APPAREIL
 
-## 6. État au moment de la rédaction
+## 11. État initial de cette branche unifiée
 
-Ce dossier et le README ont été alignés sur les raccordements présents dans la branche. Aucun lint, test, build, workflow GitHub Actions, test Android ou test réel de service externe n'est déclaré comme exécuté dans cette session. Le statut reste donc **NON PRÊT — validation technique requise**.
+La branche rassemble maintenant les fichiers Web, Android, Kotlin partagé et Termux. Cette consolidation est une opération d'arbre Git, pas une preuve de compatibilité entre les modules.
+
+Aucun lint, test, build, APK, installation Android ou essai matériel n'a été exécuté par l'assistant lors de cette consolidation. Le statut de validation reste **EN ATTENTE — campagne AI Studio requise**.
