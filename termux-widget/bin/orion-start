@@ -69,6 +69,7 @@ else
     --host "$ORION_LLM_HOST" \
     --port "$ORION_LLM_PORT" \
     --upstream-port "$ORION_LLM_UPSTREAM_PORT" \
+    --token-file "$ORION_TOKEN_FILE" \
     >> "$ORION_LLM_LOG" 2>&1 < /dev/null &
   qwen_pid="$!"
   echo "$qwen_pid" > "$ORION_LLM_PID_FILE"
