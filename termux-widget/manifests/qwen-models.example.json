@@ -1,0 +1,25 @@
+{
+  "schema": "ORION-QWEN-MODELS-V1",
+  "llama_server": "~/.orion/bin/llama-server",
+  "primary": {
+    "id": "qwen2.5-1.5b-instruct-q4_k_m",
+    "path": "~/.orion/models/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+    "sha256": "",
+    "context_tokens": 1024,
+    "threads": 2,
+    "minimum_available_ram_mib": 1536
+  },
+  "fallback": {
+    "id": "qwen2.5-0.5b-instruct-q4_k_m",
+    "path": "~/.orion/models/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+    "sha256": "",
+    "context_tokens": 2048,
+    "threads": 3,
+    "minimum_available_ram_mib": 900
+  },
+  "fallback_minimum_available_mib": 512,
+  "downgrade_below_mib": 900,
+  "upgrade_at_mib": 1792,
+  "startup_timeout_seconds": 90,
+  "api_key_file": null
+}
