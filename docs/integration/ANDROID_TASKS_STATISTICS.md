@@ -5,7 +5,7 @@
 - `OrionTaskManager` persiste via `AndroidEncryptedOrionTaskStore`, dans les préférences déjà chiffrées par Android Keystore.
 - `OrionTaskCapabilities` enregistre `tasks.list`, `tasks.create` et `tasks.complete`. Les créations et clôtures sont destructives et exigent la confirmation à usage unique du registre CORE.
 
-Limites : l'écran natif de gestion des tâches et les rappels ne sont pas raccordés. Les tests Kotlin sont inclus, mais non exécutés.
+Limites : les échéances sont saisies sous forme de délai relatif en minutes ; il n'y a pas encore de calendrier/date-picker. Les rappels sont ponctuels via `OrionReminderScheduler` ; les tests Kotlin sont inclus, mais non exécutés.
 
 
 ## Interface native — mise à jour
