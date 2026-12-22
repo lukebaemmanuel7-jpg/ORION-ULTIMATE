@@ -27,10 +27,14 @@ const PROMPTS: Record<string, string> = {
 };
 
 function readInput(input: Readonly<Record<string, unknown>>): string {
-  const value = typeof input.request === 'string' ? input.request : typeof input.data === 'string' ? input.data : '';
+  const keys = ['request', 'data', 'brief', 'question', 'project', 'specification', 'context', 'hypotheses', 'objective', 'source'];
+  const sections = keys
+    .filter((key) => typeof input[key] === 'string' && (input[key] as string).trim())
+    .map((key) => key + ': ' + (input[key] as string).trim());
+  const value = sections.join('\\n\\n');
   if (!value.trim()) throw new Error('DOMAIN_INPUT_REQUIRED');
   if (value.length > 18_000) throw new Error('DOMAIN_INPUT_TOO_LONG');
-  return value.trim();
+  return value;
 }
 function modelHandler(model: OrionModelGateway, domainId: string, capability: string): OrionMainDomainCapabilityHandlers[string] {
   return async (input, context) => {
