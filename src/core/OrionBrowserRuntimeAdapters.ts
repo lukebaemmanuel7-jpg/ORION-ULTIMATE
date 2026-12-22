@@ -66,7 +66,7 @@ async function boundedFetch(url: URL, signal?: AbortSignal, timeoutMs = 5_000, m
 const VISION_MODEL_PATH = '/models/efficientdet_lite0.tflite';
 const VISION_WASM_PATH = '/mediapipe/wasm';
 
-export function createOrionBrowserVisualAdapter(): OrionVisualRuntimeAdapter {
+export function createOrionBrowserVisualAdapter(onCameraState?: (active: boolean) => void): OrionVisualRuntimeAdapter {
   let detectorPromise: Promise<ObjectDetector> | null = null;
   const getDetector = (): Promise<ObjectDetector> => {
     if (!detectorPromise) {
@@ -134,7 +134,7 @@ export function createOrionBrowserVisualAdapter(): OrionVisualRuntimeAdapter {
     detectRelevantElements: ({ imageDataUrl, criteria, signal }) => analyze(imageDataUrl, criteria, signal),
     captureFrame,
     cameraAuthorized: () => typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia),
-    onCameraState: () => undefined,
+    onCameraState: (active) => onCameraState?.(active),
   };
 }
 
