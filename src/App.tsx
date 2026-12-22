@@ -267,7 +267,7 @@ export const App: React.FC = () => {
     setCheckingRuntime(true);
     try {
       const [profile, snapshot] = await Promise.all([
-        probeRuntimeProfile(),
+        probeRuntimeProfile(prefsRef.current.termuxBridgeToken),
         inspectLocalRuntime(prefsRef.current.termuxBridgeToken),
       ]);
       setRuntimeProfile(profile);
