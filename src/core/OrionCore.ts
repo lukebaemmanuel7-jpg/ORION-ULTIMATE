@@ -497,6 +497,7 @@ export class OrionCore {
       availableDiskMb: options?.availableDiskMb ?? options?.resourceOverrides?.availableStorageMb ?? null,
     });
 
+    const pendingConnectionTests = connections.filter((connection) => connection.validationStatus !== 'PASSED').length;
     const alerts = [
       ...resources.alerts,
       ...pillars.filter((pillar) => !pillar.healthy).map((pillar) => `${pillar.label} : ${pillar.detail}`),
@@ -506,15 +507,15 @@ export class OrionCore {
       ...lifecycle
         .filter((component) => component.state === 'EN_ERREUR')
         .map((component) => `Composant ${component.label} en erreur : ${component.lastError ?? 'erreur non précisée'}`),
-      ...connections
-        .filter((connection) => connection.status !== 'OK')
-        .map((connection) => `${connection.destination} : ${connection.detail}`),
-      ...connections
-        .filter((connection) => connection.validationStatus !== 'PASSED')
-        .map((connection) => `Validation en attente : ${connection.testId}.`),
       ...Object.entries(options?.modelGatewayHealth ?? {})
         .filter(([, health]) => health.coolingDown)
         .map(([id, health]) => `Passerelle ${id} en refroidissement jusqu’à ${new Date(health.retryAtMillis ?? Date.now()).toLocaleTimeString()}.`),
+      ...connections
+        .filter((connection) => connection.status !== 'OK')
+        .map((connection) => `${connection.destination} : ${connection.detail}`),
+      ...(pendingConnectionTests > 0
+        ? [`${pendingConnectionTests} tests de connexion restent à exécuter ou valider.`]
+        : []),
     ];
 
     const domainCounts = {
