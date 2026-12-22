@@ -204,9 +204,9 @@ describe('OrionCore', () => {
     expect(core.listSpecializedDomains().find((domain) => domain.id === 'legal_intelligence')?.state).toBe('IDLE');
   });
 
-  it('routes domain-to-domain dependencies sequentially through CORE', () => {
+  it('routes domain-to-domain dependencies sequentially through CORE', async () => {
     const { core } = makeCore({ answer: 'OK' });
-    const result = core.executeDomainPipeline([
+    const result = await core.executeDomainPipeline([
       {
         stepId: 'solar-sizing',
         domainId: 'energy',
@@ -236,9 +236,9 @@ describe('OrionCore', () => {
     expect(core.getLifecycleManager().get('domain:risk_continuity')?.state).toBe('PRET');
   });
 
-  it('rejects a domain pipeline whose dependency has not completed', () => {
+  it('rejects a domain pipeline whose dependency has not completed', async () => {
     const { core } = makeCore({ answer: 'OK' });
-    const result = core.executeDomainPipeline([
+    const result = await core.executeDomainPipeline([
       {
         stepId: 'first',
         domainId: 'energy',
