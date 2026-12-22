@@ -298,7 +298,7 @@ export const App: React.FC = () => {
       personalTaskManager: taskManagerRef.current!,
       intelligentMemory: memoryStoreRef.current!,
       documentRuntimeAdapter: { parseFile: (file) => parseImportedDocument(file) },
-      visualRuntimeAdapter: createOrionBrowserVisualAdapter(),
+      visualRuntimeAdapter: createOrionBrowserVisualAdapter((active) => setToast(active ? 'CAMÉRA ACTIVE — capture unique en cours' : null)),
       systemRuntimeAdapter,
       networkRuntimeAdapter,
       hardwareRuntimeAdapter,
