@@ -554,6 +554,7 @@ export class OrionCore {
     this.mainDomainRegistry = params.mainDomainRegistry ?? new OrionMainDomainRegistry();
     this.mainDomainAdapterReadiness = {
       'main-domain-07': Boolean(params.visualRuntimeAdapter),
+      'main-domain-15': Boolean(params.documentRuntimeAdapter),
       'main-domain-18': Boolean(params.systemRuntimeAdapter),
       'main-domain-19': Boolean(params.networkRuntimeAdapter),
       'main-domain-20': Boolean(params.hardwareRuntimeAdapter),
@@ -1044,6 +1045,7 @@ export class OrionCore {
       runtimeArchitecture: {
         validation: validateOrionRuntimeArchitecture(specializedDomains.length),
         mainDomains: ORION_MAIN_DOMAIN_RUNTIME_CONTRACTS,
+        mainDomainExecutionCoverage: this.getMainDomainExecutorCoverage(),
         specializedDomains: buildOrionSpecializedDomainRuntimeContracts(specializedDomains),
         groupings: ORION_GROUPING_RUNTIME_CONTRACTS,
         memories: ORION_MEMORY_RUNTIME_CONTRACTS,
@@ -1124,7 +1126,7 @@ export class OrionCore {
       hasMemorySpaces: probe.hasMemorySpaces ?? this.memorySpaces.listPolicies().length === 6,
       hasBackupSupport: probe.hasBackupSupport ?? true,
       hasMainDomainCatalog: ORION_MAIN_DOMAIN_RUNTIME_CONTRACTS.length === 32,
-      executableMainDomains: 0,
+      executableMainDomains: this.getMainDomainExecutorCoverage().domainsWithHandlersAndRequiredAdapters,
       hasUnifiedMemoryFacade: this.memorySpaces.hasCompleteBackendCoverage(),
       hasMemoryAccessRouted: false,
       hasArchitectureDashboard: true,
