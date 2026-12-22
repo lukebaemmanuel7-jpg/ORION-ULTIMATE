@@ -1,4 +1,5 @@
 import type { OrionSystemRuntimeAdapter } from './OrionMainDomainSystemHandlers';
+import type { OrionVisualRuntimeAdapter, OrionVisualAnalysisResult } from './OrionMainDomainVisualHandlers';
 import type { OrionNetworkRuntimeAdapter } from './OrionMainDomainNetworkHandlers';
 import type { OrionHardwareRuntimeAdapter } from './OrionMainDomainHardwareHandlers';
 import type { OrionMobilityRuntimeAdapter, OrionResilienceRuntimeAdapter } from './OrionMainDomainRemainingHandlers';
@@ -56,6 +57,56 @@ async function boundedFetch(url: URL, signal?: AbortSignal, timeoutMs = 5_000, m
     globalThis.clearTimeout(timer);
     signal?.removeEventListener('abort', relay);
   }
+}
+
+
+type NativeTextDetector = {
+  detect(source: ImageBitmap): Promise<Array<{ rawValue?: string; boundingBox?: { x: number; y: number; width: number; height: number } }>>;
+};
+type NativeTextDetectorConstructor = new () => NativeTextDetector;
+
+/** Optional native browser OCR bridge. It never opens the camera and never uploads image bytes. */
+export function createOrionBrowserVisualAdapter(): OrionVisualRuntimeAdapter | undefined {
+  const Detector = (globalThis as typeof globalThis & { TextDetector?: NativeTextDetectorConstructor }).TextDetector;
+  if (typeof Detector !== 'function' || typeof createImageBitmap !== 'function') return undefined;
+  const detector = new Detector();
+  const inspect = async (imageDataUrl: string, capability: string, criteria?: string, signal?: AbortSignal): Promise<OrionVisualAnalysisResult> => {
+    abortIfNeeded(signal);
+    const response = await fetch(imageDataUrl);
+    const blob = await response.blob();
+    const bitmap = await createImageBitmap(blob);
+    try {
+      const blocks = await detector.detect(bitmap);
+      abortIfNeeded(signal);
+      const textBlocks = blocks.map((block) => ({
+        text: (block.rawValue ?? '').trim().slice(0, 1_000),
+        bounds: block.boundingBox ? {
+          x: block.boundingBox.x, y: block.boundingBox.y,
+          width: block.boundingBox.width, height: block.boundingBox.height,
+        } : null,
+      })).filter((block) => block.text);
+      const filtered = criteria
+        ? textBlocks.filter((block) => block.text.toLocaleLowerCase().includes(criteria.toLocaleLowerCase()))
+        : textBlocks;
+      const extractedText = textBlocks.map((block) => block.text).join('\\n').slice(0, 12_000);
+      return {
+        summary: capability + ' : ' + textBlocks.length + ' zone(s) de texte détectée(s) par OCR natif; aucune reconnaissance sémantique d’objets n’est revendiquée.',
+        extractedText,
+        relevantElements: filtered.map((block) => block.text).slice(0, 50),
+        uncertainties: ['OCR natif du navigateur uniquement', 'La reconnaissance d’objets et de scènes nécessite un modèle visuel dédié'],
+        provenance: 'user-provided-image',
+      };
+    } finally {
+      bitmap.close();
+    }
+  };
+  return {
+    analyzeImage: ({ imageDataUrl, prompt, signal }) => inspect(imageDataUrl, 'Analyse visuelle OCR', prompt, signal),
+    readDocument: ({ imageDataUrl, signal }) => inspect(imageDataUrl, 'Lecture visuelle de document', undefined, signal),
+    detectRelevantElements: ({ imageDataUrl, criteria, signal }) => inspect(imageDataUrl, 'Détection textuelle', criteria, signal),
+    cameraAuthorized: () => false,
+    onCameraState: () => undefined,
+  };
 }
 
 export function createOrionBrowserSystemAdapter(snapshot: RuntimeSnapshot): OrionSystemRuntimeAdapter {
