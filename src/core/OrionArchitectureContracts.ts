@@ -299,6 +299,77 @@ export const ORION_ARCHITECTURE_GOVERNANCE_CONTRACTS: readonly OrionArchitecture
   { id: 'recovery-and-continuity', rule: 'Les erreurs sont isolées, tracées et récupérées sans masquer les échecs ni détruire les données.', enforcementOwner: 'MANAGER', requiredEvidence: ['error-record', 'recovery-result'] },
 ] as const;
 
+export interface OrionScenarioContract {
+  readonly id: string;
+  readonly title: string;
+  readonly familyIds: readonly number[];
+  readonly coreStages: readonly string[];
+  readonly expectedOutcome: string;
+  readonly safeFallback: string;
+  readonly origin: 'MASTER_BLUEPRINT_SCENARIO';
+  readonly implementationStatus: 'CONTRACT_DEFINED';
+}
+
+export const ORION_SCENARIO_CONTRACTS: readonly OrionScenarioContract[] = [
+  { id: 'scenario-01', title: 'Question simple', familyIds: [1, 2], coreStages: ['qualifier la demande', 'répondre avec les capacités disponibles', 'vérifier la cohérence'], expectedOutcome: 'Réponse directe proportionnée à la demande.', safeFallback: 'Réponse CORE déterministe avec limites explicites.', origin: 'MASTER_BLUEPRINT_SCENARIO', implementationStatus: 'CONTRACT_DEFINED' },
+  { id: 'scenario-02', title: 'Recherche scientifique', familyIds: [1, 4, 5], coreStages: ['définir la question', 'rechercher et qualifier les sources', 'analyser ou calculer', 'vérifier unités et provenance', 'valider la synthèse'], expectedOutcome: 'Analyse sourcée distinguant faits, hypothèses et incertitudes.', safeFallback: 'Calcul déterministe ou explication des sources indisponibles.', origin: 'MASTER_BLUEPRINT_SCENARIO', implementationStatus: 'CONTRACT_DEFINED' },
+  { id: 'scenario-03', title: 'Organisation personnelle', familyIds: [3], coreStages: ['extraire objectif et échéance', 'préparer les tâches', 'vérifier les conflits', 'demander confirmation avant écriture durable'], expectedOutcome: 'Plan de tâches avec statuts et dépendances.', safeFallback: 'Proposer un plan sans modifier le calendrier ni envoyer de rappel externe.', origin: 'MASTER_BLUEPRINT_SCENARIO', implementationStatus: 'CONTRACT_DEFINED' },
+  { id: 'scenario-04', title: 'Diagnostic Android', familyIds: [5, 8], coreStages: ['collecter les métriques autorisées', 'évaluer ressources et santé', 'identifier les risques', 'proposer une intervention réversible'], expectedOutcome: 'Diagnostic traçable sans opération destructive non autorisée.', safeFallback: 'Rapport en lecture seule si les métriques ne sont pas disponibles.', origin: 'MASTER_BLUEPRINT_SCENARIO', implementationStatus: 'CONTRACT_DEFINED' },
+  { id: 'scenario-05', title: 'Conception énergétique', familyIds: [1, 4, 7, 8], coreStages: ['collecter les besoins', 'valider unités et hypothèses', 'dimensionner', 'calculer marges', 'présenter les limites'], expectedOutcome: 'Dimensionnement calculé et hypothèses visibles.', safeFallback: 'Calcul partiel avec paramètres manquants explicitement signalés.', origin: 'MASTER_BLUEPRINT_SCENARIO', implementationStatus: 'CONTRACT_DEFINED' },
+  { id: 'scenario-06', title: 'Suivi des habitudes de santé et du sommeil, sans diagnostic', familyIds: [3, 7], coreStages: ['obtenir les données volontairement fournies', 'résumer les tendances', 'signaler les limites', 'préparer des questions de suivi'], expectedOutcome: 'Résumé informatif sans diagnostic ni prescription.', safeFallback: 'Conseils généraux prudents et orientation vers un professionnel si nécessaire.', origin: 'MASTER_BLUEPRINT_SCENARIO', implementationStatus: 'CONTRACT_DEFINED' },
+  { id: 'scenario-07', title: 'Incident de sécurité', familyIds: [1, 5, 8], coreStages: ['contenir le périmètre concerné', 'préserver les preuves', 'évaluer les permissions', 'isoler le composant', 'préparer la récupération'], expectedOutcome: 'Incident tracé, contenu et traité sans effacer les éléments utiles.', safeFallback: 'Refus des opérations risquées et maintien des protections CORE.', origin: 'MASTER_BLUEPRINT_SCENARIO', implementationStatus: 'CONTRACT_DEFINED' },
+  { id: 'scenario-08', title: 'Création immersive et simulation', familyIds: [1, 6], coreStages: ['qualifier le brief', 'définir les hypothèses', 'produire ou simuler', 'distinguer contenu simulé et observation', 'valider le livrable'], expectedOutcome: 'Livrable créatif ou résultat de simulation clairement qualifié.', safeFallback: 'Spécification textuelle si le moteur média ou simulation manque.', origin: 'MASTER_BLUEPRINT_SCENARIO', implementationStatus: 'CONTRACT_DEFINED' },
+  { id: 'scenario-09', title: 'Évolution des connaissances', familyIds: [1, 4], coreStages: ['identifier une lacune', 'rechercher des sources', 'évaluer fiabilité et fraîcheur', 'comparer les informations', 'soumettre une proposition'], expectedOutcome: 'Proposition sourcée de mise à jour soumise à approbation.', safeFallback: 'Rapport de lacunes sans écriture durable.', origin: 'MASTER_BLUEPRINT_SCENARIO', implementationStatus: 'CONTRACT_DEFINED' },
+  { id: 'scenario-10', title: 'Projet entrepreneurial global', familyIds: [1, 3, 4, 8], coreStages: ['définir objectifs et contraintes', 'analyser marché et ressources', 'construire scénarios', 'évaluer risques', 'préparer le plan', 'faire valider les décisions engageantes'], expectedOutcome: 'Dossier structuré avec hypothèses, coûts, risques et étapes.', safeFallback: 'Étude préparatoire sans transaction ni engagement externe.', origin: 'MASTER_BLUEPRINT_SCENARIO', implementationStatus: 'CONTRACT_DEFINED' },
+] as const;
+
+export type OrionExceptionalCaseId =
+  | 'internet-outage'
+  | 'memory-unavailable'
+  | 'low-ram'
+  | 'domain-failure'
+  | 'qwen-unavailable'
+  | 'contradictory-information'
+  | 'permission-denied'
+  | 'low-storage'
+  | 'low-battery-or-overheat'
+  | 'impossible-mission'
+  | 'abrupt-interruption'
+  | 'simultaneous-incidents';
+
+export interface OrionExceptionalCasePolicy {
+  readonly id: OrionExceptionalCaseId;
+  readonly title: string;
+  readonly coreDecision: string;
+  readonly immediateActions: readonly string[];
+  readonly preserve: readonly string[];
+  readonly fallback: string;
+  readonly userNotice: string;
+  readonly recoveryCondition: string;
+  readonly requiresUserDecision: boolean;
+}
+
+export const ORION_EXCEPTIONAL_CASE_POLICIES: readonly OrionExceptionalCasePolicy[] = [
+  { id: 'internet-outage', title: 'Coupure Internet', coreDecision: 'Passer en mode local et bloquer les opérations distantes.', immediateActions: ['marquer les connexions distantes indisponibles', 'conserver les fonctions locales', 'ne pas simuler de résultat web'], preserve: ['CORE', 'données locales', 'tâches en cours'], fallback: 'Recherche locale, connaissances déjà indexées et calcul déterministe.', userNotice: 'La connexion Internet est indisponible ; les résultats distants ne sont pas accessibles.', recoveryCondition: 'Une sonde réseau autorisée confirme le rétablissement.', requiresUserDecision: false },
+  { id: 'memory-unavailable', title: 'Mémoire centrale indisponible', coreDecision: 'Continuer sans mémoire et interdire toute reconstruction supposée.', immediateActions: ['isoler le service mémoire', 'désactiver les lectures/écritures concernées', 'continuer les fonctions sans mémoire'], preserve: ['données mémoire intactes', 'coffre privé verrouillé'], fallback: 'Conversation sans mémoire personnelle ni contexte persistant.', userNotice: 'La mémoire est indisponible ; aucune information manquante ne sera supposée.', recoveryCondition: 'Le gestionnaire mémoire est restauré et son intégrité vérifiée.', requiresUserDecision: false },
+  { id: 'low-ram', title: 'RAM insuffisante', coreDecision: 'Réduire la charge et préserver CORE.', immediateActions: ['refuser les nouvelles tâches lourdes', 'suspendre les groupes non vitaux', 'sélectionner un moteur plus léger si disponible'], preserve: ['CORE', 'groupe 4 sécurité', 'état des tâches'], fallback: 'Mode léger déterministe et traitement séquentiel.', userNotice: 'La mémoire vive disponible est insuffisante ; les opérations lourdes sont différées.', recoveryCondition: 'Les métriques RAM repassent au-dessus du seuil de reprise.', requiresUserDecision: false },
+  { id: 'domain-failure', title: 'Domaine défaillant', coreDecision: 'Isoler le domaine et empêcher la propagation de l’erreur.', immediateActions: ['marquer le domaine en erreur', 'arrêter ses étapes dépendantes', 'journaliser le code d’erreur'], preserve: ['CORE', 'résultats déjà validés', 'autres domaines sains'], fallback: 'Repli vers un domaine autorisé ou réponse CORE limitée.', userNotice: 'Un domaine a échoué ; les étapes dépendantes sont suspendues.', recoveryCondition: 'Contrôle de santé réussi puis transition autorisée vers PRET.', requiresUserDecision: false },
+  { id: 'qwen-unavailable', title: 'Qwen indisponible', coreDecision: 'Ne pas confondre moteur linguistique et identité ORION.', immediateActions: ['marquer la passerelle indisponible', 'appliquer le cooldown', 'éviter les appels répétés inutiles'], preserve: ['identité ORION', 'CORE', 'calculs déterministes'], fallback: 'Thoth et capacités CORE déterministes ; signaler les limites linguistiques.', userNotice: 'Le moteur linguistique local est indisponible ; CORE reste actif en mode dégradé.', recoveryCondition: 'La passerelle et le moteur répondent à une sonde valide.', requiresUserDecision: false },
+  { id: 'contradictory-information', title: 'Informations contradictoires', coreDecision: 'Conserver les deux versions et arbitrer selon provenance et fraîcheur.', immediateActions: ['ne pas écraser les données', 'comparer les sources', 'marquer l’incertitude', 'demander précision si nécessaire'], preserve: ['sources originales', 'horodatages', 'historique de décision'], fallback: 'Présenter les contradictions sans conclure au-delà des preuves.', userNotice: 'Des informations contradictoires ont été détectées ; leur origine est indiquée.', recoveryCondition: 'Une source fiable ou une clarification résout le conflit.', requiresUserDecision: true },
+  { id: 'permission-denied', title: 'Permission refusée', coreDecision: 'Refuser l’action protégée sans contournement.', immediateActions: ['arrêter l’opération concernée', 'ne pas essayer une voie alternative non autorisée', 'journaliser le refus sans contenu privé'], preserve: ['état précédent', 'données non modifiées'], fallback: 'Lecture seule ou explication de la permission manquante.', userNotice: 'L’opération est bloquée car la permission requise n’a pas été accordée.', recoveryCondition: 'L’utilisateur accorde explicitement la permission appropriée.', requiresUserDecision: true },
+  { id: 'low-storage', title: 'Stockage presque plein', coreDecision: 'Protéger les données existantes et suspendre les écritures non essentielles.', immediateActions: ['bloquer les téléchargements', 'arrêter les écritures volumineuses', 'préserver les sauvegardes et modèles'], preserve: ['données utilisateur', 'sauvegardes', 'modèles installés'], fallback: 'Mode lecture seule et nettoyage proposé sans suppression automatique.', userNotice: 'Le stockage est presque plein ; les opérations volumineuses sont suspendues.', recoveryCondition: 'L’espace libre dépasse le seuil de reprise après vérification.', requiresUserDecision: true },
+  { id: 'low-battery-or-overheat', title: 'Batterie faible ou surchauffe', coreDecision: 'Réduire immédiatement la charge et arrêter les tâches lourdes non essentielles.', immediateActions: ['différer les calculs lourds', 'réduire l’activité des moteurs', 'suspendre les groupes non vitaux'], preserve: ['CORE', 'état de reprise', 'données déjà validées'], fallback: 'Mode minimal jusqu’au retour à des conditions matérielles sûres.', userNotice: 'Les conditions matérielles imposent une réduction de charge.', recoveryCondition: 'Batterie et état thermique repassent dans les seuils autorisés.', requiresUserDecision: false },
+  { id: 'impossible-mission', title: 'Mission impossible', coreDecision: 'Ne pas déclarer un succès ; expliquer le blocage et proposer un périmètre réalisable.', immediateActions: ['identifier la contrainte bloquante', 'arrêter les étapes impossibles', 'conserver les résultats valides'], preserve: ['résultats partiels vérifiés', 'motifs d’échec'], fallback: 'Proposition de sous-tâche réalisable ou demande de clarification.', userNotice: 'La mission ne peut pas être terminée dans les contraintes actuelles.', recoveryCondition: 'Les données, permissions ou ressources manquantes deviennent disponibles.', requiresUserDecision: true },
+  { id: 'abrupt-interruption', title: 'Interruption brutale', coreDecision: 'Reprendre uniquement depuis un état cohérent et vérifié.', immediateActions: ['détecter les tâches interrompues', 'vérifier le dernier point de reprise', 'réconcilier les écritures incomplètes'], preserve: ['sauvegardes', 'journal de reprise', 'résultats validés'], fallback: 'Recommencer l’étape non confirmée sans dupliquer une action externe.', userNotice: 'Une interruption a été détectée ; l’état de reprise est en cours de vérification.', recoveryCondition: 'Intégrité vérifiée et reprise explicitement autorisée par CORE.', requiresUserDecision: false },
+  { id: 'simultaneous-incidents', title: 'Incidents simultanés', coreDecision: 'Appliquer une priorité séquentielle : sécurité/CORE, continuité, ressources, puis tâches ordinaires.', immediateActions: ['regrouper les incidents', 'bloquer les opérations risquées', 'traiter un incident prioritaire à la fois'], preserve: ['CORE', 'protections permanentes', 'journaux minimisés'], fallback: 'Mode sûr dégradé avec incidents restants mis en attente.', userNotice: 'Plusieurs incidents sont actifs ; ils sont traités séquentiellement par priorité.', recoveryCondition: 'Chaque incident prioritaire est clos ou placé dans un état sûr.', requiresUserDecision: false },
+] as const;
+
+export function resolveOrionExceptionalCase(
+  id: OrionExceptionalCaseId
+): OrionExceptionalCasePolicy | null {
+  return ORION_EXCEPTIONAL_CASE_POLICIES.find((policy) => policy.id === id) ?? null;
+}
+
 export interface OrionArchitectureContractValidation {
   readonly valid: boolean;
   readonly errors: readonly string[];
