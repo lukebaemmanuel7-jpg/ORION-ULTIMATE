@@ -71,11 +71,24 @@ export function createOrionMainDomain08Handlers(modelGateway: OrionModelGateway)
       foundIn: evidence.filter((item) => item.content.toLocaleLowerCase().includes(term.toLocaleLowerCase()))
         .map((item) => ({ modality: item.kind, provenance: item.provenance })),
     }));
+    const response = await modelGateway.generate({
+      userMessage: [
+        'Compare les modalités, relève les éléments communs et divergents et cite la provenance pour chaque constat.',
+        'Ne transforme pas une simple ressemblance en preuve. Les correspondances littérales suivantes sont des indices, pas une validation sémantique.',
+        JSON.stringify(evidence.map(({ kind, content, provenance }) => ({ kind, content, provenance }))),
+        'Termes ciblés : ' + terms.join(', '),
+      ].join('\\n\\n'),
+      conversation: [], memories: [], knowledge: [], languageHint: 'fr', maxOutputCharacters: 4_000,
+    });
+    if (context.signal?.aborted) throw new Error('ABORTED');
+    if (!response?.answer.trim()) throw new Error('MULTIMODAL_ENGINE_UNAVAILABLE');
     return {
+      analysis: response.answer.trim(),
+      engine: response.provider,
       matches,
       evidenceCount: evidence.length,
-      method: 'literal-cross-modal-search',
-      limitation: 'La recherche est littérale; elle ne prouve pas une équivalence sémantique.',
+      method: 'qwen-analysis-plus-literal-cross-check',
+      limitation: 'Les correspondances littérales ne prouvent pas à elles seules une équivalence sémantique.',
       persistence: 'NONE',
       requiresCoreValidation: true,
     };
