@@ -43,10 +43,6 @@ import com.orion.assistant.core.OrionModelGatewayRouter
 import com.orion.assistant.core.OrionModelCandidate
 import com.orion.assistant.core.OrionModelRequirements
 import com.orion.assistant.core.OrionCapabilityRegistry
-import com.orion.assistant.core.OrionStatisticsEngine
-import com.orion.assistant.core.OrionStatisticsCapability
-import com.orion.assistant.core.OrionTaskManager
-import com.orion.assistant.core.OrionTaskCapabilities
 import com.orion.assistant.core.OrionCapabilityPermission
 import com.orion.assistant.core.OrionRuntimeProfileCapability
 import com.orion.assistant.core.OrionModelRouterDiagnosticsCapability
@@ -85,8 +81,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var learningStore: AndroidEncryptedOrionLearningStore
     private lateinit var knowledgeGapStore: AndroidEncryptedOrionKnowledgeGapStore
     private lateinit var capabilityRegistryForSkills: OrionCapabilityRegistry
-    private val statisticsEngine = OrionStatisticsEngine()
-    private lateinit var taskManager: OrionTaskManager
     private lateinit var actionConfirmationAuthority: OrionActionConfirmationAuthority
     private lateinit var capabilityAuditSink: AndroidEncryptedOrionCapabilityAuditSink
 
@@ -139,7 +133,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
         securePrefs = AndroidEncryptedOrionPreferences(java.io.File(filesDir, "data/preferences/settings.enc"))
-        taskManager = OrionTaskManager(AndroidEncryptedOrionTaskStore(securePrefs))
         watchStore = AndroidEncryptedOrionWatchStore(securePrefs)
         watchtowerEngine = OrionWatchtowerEngine(watchStore)
         skillFactory = OrionSkillFactory(AndroidEncryptedOrionSkillStore(securePrefs))
@@ -221,8 +214,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             auditSink = capabilityAuditSink
         )
         capabilityRegistryForSkills = capabilityRegistry
-        check(OrionStatisticsCapability.register(capabilityRegistry, statisticsEngine))
-        check(OrionTaskCapabilities.register(capabilityRegistry, taskManager))
         // Expose measured Android resources through the CORE permission/capability gate.
         OrionRuntimeProfileCapability.register(capabilityRegistry) { runtimeProbe.snapshot() }
         OrionModelRouterDiagnosticsCapability.register(capabilityRegistry) { modelRouter.healthSnapshot() }
@@ -399,9 +390,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        when (intent.getStringExtra("orion_open_section")) {
-            "watchtower" -> showWatchtower()
-            "statistics" -> showStatistics()
+        if (intent.getStringExtra("orion_open_section") == "watchtower") {
+            showWatchtower()
         }
     }
 
@@ -1658,58 +1648,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // MODULES
     // ------------------------------------------------
 
-    private fun showStatistics() {
-        page = "STATISTIQUES"
-        createBase("STATISTIQUES")
-        addTitle("ANALYSE QUANTITATIVE LOCALE")
-
-        val valuesInput = EditText(this).apply {
-            hint = "Valeurs séparées par des espaces, virgules ou points-virgules"
-            minLines = 2
-            maxLines = 4
-            setTextColor(textColor())
-            setHintTextColor(Color.LTGRAY)
-            setPadding(dp(12f), dp(12f), dp(12f), dp(12f))
-        }
-        content.addView(valuesInput)
-
-        val resultView = TextView(this).apply {
-            text = "Les résultats apparaîtront ici."
-            textSize = 14f
-            setTextColor(textColor())
-            setPadding(dp(12f), dp(16f), dp(12f), dp(16f))
-        }
-        content.addView(resultView)
-
-        content.addView(makeButton("CALCULER").apply {
-            setOnClickListener {
-                val values = statisticsEngine.parseValues(valuesInput.text.toString())
-                if (values == null) {
-                    resultView.text = "Format invalide ou données hors limites."
-                    return@setOnClickListener
-                }
-                val stats = statisticsEngine.compute(values)
-                if (stats == null) {
-                    resultView.text = "Aucune donnée exploitable."
-                    return@setOnClickListener
-                }
-                resultView.text = buildString {
-                    append("N = ").append(stats.count).append("\\n")
-                    append("Somme : ").append(stats.sum.toPlainString()).append("\\n")
-                    append("Moyenne : ").append(stats.mean.toPlainString()).append("\\n")
-                    append("Médiane : ").append(stats.median.toPlainString()).append("\\n")
-                    append("Minimum : ").append(stats.min.toPlainString()).append("\\n")
-                    append("Maximum : ").append(stats.max.toPlainString()).append("\\n")
-                    append("Étendue : ").append(stats.range.toPlainString()).append("\\n")
-                    append("Variance (population) : ").append(stats.variance.toPlainString()).append("\\n")
-                    append("Écart-type : ").append(stats.standardDeviation.toPlainString()).append("\\n")
-                    append("Q1 : ").append(stats.q1.toPlainString()).append("\\n")
-                    append("Q3 : ").append(stats.q3.toPlainString())
-                }
-            }
-        })
-    }
-
     private fun showModules() {
 
         page = "MODULES"
@@ -1743,13 +1681,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "Fiches de révision issues des connaissances enregistrées, évaluations indicatives et progression chiffrée.",
         ) {
             showLearning()
-        }
-
-        addCard(
-            "📊 STATISTIQUES",
-            "Calculs descriptifs locaux : moyenne, médiane, variance, écart-type et quartiles.",
-        ) {
-            showStatistics()
         }
 
         addCard(
