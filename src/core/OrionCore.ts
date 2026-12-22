@@ -639,7 +639,15 @@ export class OrionCore {
       capabilityTraceability64: ORION_CAPABILITY_TRACEABILITY,
       capabilityTraceabilitySummary: getOrionCapabilityTraceabilitySummary(),
       comparativeSubCapabilities14: ORION_COMPARATIVE_14_SUB_CAPABILITIES,
-      mainDomainSlots32: ORION_MAIN_DOMAIN_SLOTS,
+      mainDomainSlots32: ORION_MAIN_DOMAIN_SLOTS.map((slot) => {
+        const definition = this.mainDomainRegistry.get(slot.id);
+        return {
+          ...slot,
+          officialName: definition?.officialName ?? slot.officialName,
+          familyId: definition?.familyId ?? slot.familyId,
+          definitionStatus: definition ? 'SPECIFICATION_RECOVERED' : 'MISSING',
+        };
+      }),
       mainDomainDefinitions: this.mainDomainRegistry.list(),
       mainDomainDefinitionStatus,
       specializedDomains,

@@ -43,7 +43,7 @@ interface ArchitectureOverviewProp {
   fiftyCapabilitiesSections?: readonly { code: string; label: string; range: string; count: number }[];
   externalResourceSlots: OrionExternalResourceSlot[];
   missingMainDomains: { expectedCount: number; recoveredCount: number; note: string };
-  mainDomainSlots32?: readonly { id: string; ordinal: number; officialName: string | null; status: string }[];
+  mainDomainSlots32?: readonly { id: string; ordinal: number; officialName: string | null; status: string; definitionStatus?: string; familyId?: number | null }[];
   capabilities50?: readonly string[];
   capabilityTraceability64?: readonly OrionCapabilityTraceabilityRecord[];
   capabilityTraceabilitySummary?: OrionCapabilityTraceabilitySummary;
@@ -1222,7 +1222,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                       {String(slot.ordinal).padStart(2, '0')} · {slot.officialName ?? 'Domaine à identifier'}
                     </div>
                     <div className="mt-1" style={{ color: 'var(--orion-warning)' }}>
-                      {slot.status} — aucune mission fictive attribuée
+                      {slot.definitionStatus === 'SPECIFICATION_RECOVERED' ? 'FICHE SOURCE RÉCUPÉRÉE — NON EXÉCUTABLE' : `${slot.status} — aucune mission fictive attribuée`}
                     </div>
                   </div>
                 ))}

@@ -942,9 +942,9 @@ export const ORION_CAPABILITY_TRACEABILITY: readonly OrionCapabilityTraceability
 ] as const;
 
 export interface OrionCapabilityTraceabilitySummary {
-  total: 64;
-  phase1: 50;
-  phase2: 14;
+  total: number;
+  phase1: number;
+  phase2: number;
   byStatus: Record<OrionCapabilityAuditStatus, number>;
   linkedTests: number;
   evidenceItems: number;
@@ -995,7 +995,7 @@ export function getOrionCapabilityTraceabilitySummary(
     evidenceItems += record.evidence.length;
   }
   return {
-    total: 64,
+    total: records.length,
     phase1: records.filter((record) => record.phase === 1).length,
     phase2: records.filter((record) => record.phase === 2).length,
     byStatus,
