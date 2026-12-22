@@ -9,6 +9,7 @@ import {
   extractExplicitMemoryText,
 } from '../core/OrionCore';
 import { OrionMasterAgent, createBuiltInSpecialists } from '../core/OrionMasterAgent';
+import type { OrionDomainContext } from '../core/OrionSpecializedDomains';
 import { OrionTaskManager } from '../core/OrionTaskManager';
 import { OrionIntelligentMemory } from '../core/OrionIntelligentMemory';
 import {
@@ -27,7 +28,7 @@ function makeCore(options: {
   onlineKnowledge?: OrionKnowledgeItem[];
   saveSpy?: (item: OrionKnowledgeItem) => boolean;
   allowRetrievedKnowledgePersistence?: () => boolean;
-  domainContextProvider?: () => { availableRamMb?: number | null; availableStorageMb?: number | null; cpuCores?: number; thermalStatus?: 'nominal' | 'warm' | 'hot' | 'critical' };
+  domainContextProvider?: () => OrionDomainContext;
   modelGatewayOverride?: OrionModelGateway;
   personalTaskManager?: OrionPersonalTaskManagerPort;
   intelligentMemory?: OrionIntelligentMemoryPort;
@@ -321,6 +322,38 @@ describe('OrionCore', () => {
     expect(core.getLifecycleManager().get('engine-qwen')?.state).toBe('PRET');
   });
 
+  it('serializes circular specialist input safely for the local model', async () => {
+    const capturedMessages: string[] = [];
+    const localModel: OrionModelGateway = {
+      generate: vi.fn(async (request) => {
+        capturedMessages.push(request.userMessage);
+        return { answer: 'Analyse locale terminée.', provider: 'qwen-local' };
+      }),
+    };
+    const router = new OrionModelGatewayRouter([
+      {
+        id: 'qwen-local',
+        label: 'Qwen local',
+        gateway: localModel,
+        requirements: {
+          minimumAvailableRamBytes: 0,
+          minimumAvailableStorageBytes: 0,
+          minimumCpuCores: 1,
+          requiresNetwork: false,
+          localOnly: true,
+          preferred: true,
+        },
+      },
+    ]);
+    const { core } = makeCore({ answer: 'OK', modelGatewayOverride: router });
+    const circularInput: Record<string, unknown> = { text: 'Clause à analyser et résilier.' };
+    circularInput.self = circularInput;
+
+    const result = await core.invokeDomainWithLocalModel('legal_intelligence', circularInput, true);
+    expect(result.ok).toBe(true);
+    expect(capturedMessages[0]).toContain('[Circular]');
+  });
+
   it('routes natural-language specialist work back through CORE lifecycle management', async () => {
     const { core, gateway } = makeCore({ answer: 'unused' });
     const reply = await core.respond(
@@ -328,7 +361,7 @@ describe('OrionCore', () => {
       []
     );
 
-    expect(reply.text).toContain('Dimensionnement énergétique');
+    expect(reply.text).toContain('Dimensionnement solaire autonome');
     expect(gateway.generate).not.toHaveBeenCalled();
     expect(core.getLifecycleManager().get('domain:energy')?.state).toBe('PRET');
     expect(core.listTransversalGroups().find((group) => group.id === 9)?.state).toBe('IDLE');
@@ -427,6 +460,32 @@ describe('OrionCore', () => {
       hasBackupSupport: true,
     });
     expect(core.getLifecycleManager().get('engine-qwen')?.state).toBe('INDISPONIBLE');
+  });
+
+  it('recovers Qwen through the official lifecycle path after an error', () => {
+    const { core } = makeCore({ answer: 'OK' });
+    core.verifyConnections({ bridgeReachable: true, modelReachable: true });
+    expect(core.getLifecycleManager().transition('engine-qwen', 'EN_ERREUR', 'test error').ok).toBe(true);
+
+    core.verifyConnections({ bridgeReachable: true, modelReachable: false });
+    expect(core.getLifecycleManager().get('engine-qwen')?.state).toBe('EN_ATTENTE');
+
+    expect(core.getLifecycleManager().transition('engine-qwen', 'EN_ERREUR', 'second test error').ok).toBe(true);
+    core.verifyConnections({ bridgeReachable: true, modelReachable: true });
+    expect(core.getLifecycleManager().get('engine-qwen')?.state).toBe('PRET');
+  });
+
+  it('does not mutate lifecycle state when a render-only supervision snapshot is requested', () => {
+    const { core } = makeCore({ answer: 'OK' });
+    core.verifyConnections({ bridgeReachable: true, modelReachable: true });
+    core.getLifecycleManager().transition('engine-qwen', 'EN_ERREUR', 'test error');
+
+    core.getSupervisionSnapshot({
+      probe: { bridgeReachable: false, modelReachable: false },
+      syncLifecycle: false,
+    });
+
+    expect(core.getLifecycleManager().get('engine-qwen')?.state).toBe('EN_ERREUR');
   });
 
   it('returns EMPTY_INPUT for blank messages', async () => {

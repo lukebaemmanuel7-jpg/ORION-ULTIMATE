@@ -42,7 +42,7 @@ interface ArchitectureOverviewProp {
   fiftyCapabilitiesSections?: readonly { code: string; label: string; range: string; count: number }[];
   externalResourceSlots: OrionExternalResourceSlot[];
   missingMainDomains: { expectedCount: number; recoveredCount: number; note: string };
-  mainDomainSlots32?: Array<{ id: string; ordinal: number; officialName: string | null; status: string }>;
+  mainDomainSlots32?: readonly { id: string; ordinal: number; officialName: string | null; status: string }[];
   capabilities50?: readonly string[];
   comparativeSubCapabilities14?: readonly { id: number; label: string; orionNative: boolean; reportedState: string }[];
   scenarios?: readonly string[];

@@ -93,6 +93,7 @@ describe('ORION end-to-end integration', () => {
       saveKnowledge,
       searchProvider: searchEngine,
       masterAgent,
+      allowRetrievedKnowledgePersistence: () => true,
     });
 
     // 1. Explicit memory capture

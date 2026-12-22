@@ -71,6 +71,24 @@ import {
   OrionMemoryWriteResult,
 } from './types';
 
+function safeSerializeInput(value: unknown, maxLength: number): string {
+  try {
+    const ancestors: object[] = [];
+    const serialized = JSON.stringify(value, function (_key, current: unknown) {
+      if (typeof current === 'bigint') return current.toString();
+      if (current && typeof current === 'object') {
+        while (ancestors.length > 0 && ancestors[ancestors.length - 1] !== this) ancestors.pop();
+        if (ancestors.includes(current)) return '[Circular]';
+        ancestors.push(current);
+      }
+      return current;
+    });
+    return (serialized ?? String(value)).slice(0, maxLength);
+  } catch {
+    return '[Unserializable input]';
+  }
+}
+
 export const ORION_IDENTITY = 'Omniscient Responsive Information & Operations Network';
 export const ORION_MOTTO = 'Comprendre. Anticiper. Analyser. Agir.';
 
@@ -628,26 +646,58 @@ export class OrionCore {
     };
   }
 
-  verifyConnections(probe: Partial<OrionConnectionProbe>): OrionConnectionRecord[] {
-    const qwenLifecycle = this.lifecycleManager.get('engine-qwen');
+  private syncQwenLifecycleFromProbe(probe: Partial<OrionConnectionProbe>): void {
+    let state = this.lifecycleManager.get('engine-qwen')?.state;
+    if (!state) return;
+    const move = (next: OrionLifecycleRecord['state']): boolean => {
+      if (state === next) return true;
+      const result = this.lifecycleManager.transition('engine-qwen', next);
+      if (result.ok) state = next;
+      return result.ok;
+    };
+    const recoverToReady = (): boolean => {
+      if (state === 'EN_ERREUR' && !move('EN_RECUPERATION')) return false;
+      if (state === 'ACTIF' || state === 'OCCUPE') return false;
+      return state === 'PRET' || move('PRET');
+    };
+
     if (probe.modelReachable) {
-      this.lifecycleManager.transition('engine-qwen', 'PRET');
-    } else if (probe.bridgeReachable) {
-      if (qwenLifecycle?.state === 'INDISPONIBLE') {
-        this.lifecycleManager.transition('engine-qwen', 'PRET');
-      }
-      this.lifecycleManager.transition('engine-qwen', 'EN_ATTENTE');
-    } else if (qwenLifecycle && qwenLifecycle.state !== 'INDISPONIBLE') {
-      if (qwenLifecycle.state === 'ACTIF' || qwenLifecycle.state === 'OCCUPE') {
-        this.lifecycleManager.transition('engine-qwen', 'PRET');
-      }
-      this.lifecycleManager.transition('engine-qwen', 'INDISPONIBLE');
+      if (state === 'ACTIF' || state === 'OCCUPE') return;
+      recoverToReady();
+      return;
     }
+    if (probe.bridgeReachable) {
+      if (state === 'ACTIF' || state === 'OCCUPE') {
+        move('EN_ATTENTE');
+        return;
+      }
+      if (state === 'EN_ATTENTE') return;
+      if (recoverToReady()) move('EN_ATTENTE');
+      return;
+    }
+    if (state === 'INDISPONIBLE' || state === 'ABSENT' || state === 'NON_INSTALLE') return;
+    if (state === 'EN_ERREUR') {
+      move('INDISPONIBLE');
+      return;
+    }
+    if (state === 'ACTIF' || state === 'OCCUPE' || state === 'EN_ATTENTE' ||
+        state === 'SUSPENDU' || state === 'EN_RECUPERATION' || state === 'ARRETE' ||
+        state === 'DISPONIBLE' || state === 'CONFIGURE') {
+      if (!recoverToReady()) return;
+    }
+    move('INDISPONIBLE');
+  }
+
+  verifyConnections(
+    probe: Partial<OrionConnectionProbe>,
+    options?: { syncLifecycle?: boolean }
+  ): OrionConnectionRecord[] {
+    if (options?.syncLifecycle !== false) this.syncQwenLifecycleFromProbe(probe);
     return verifyConnectionRegistry({
       bridgeReachable: probe.bridgeReachable ?? false,
       modelReachable: probe.modelReachable ?? false,
       externalSearchEnabled: probe.externalSearchEnabled ?? this.externalSearchEnabled(),
-      personalMemoryEnabled: probe.personalMemoryEnabled ?? true,
+      personalMemoryEnabled: probe.personalMemoryEnabled ?? this.domainContextProvider().personalMemoryEnabled ?? true,
       hasDomains: probe.hasDomains ?? this.domainsEngine.listDomains().length === 10,
       hasGroups: probe.hasGroups ?? this.groupsManager.listGroups().length === 12,
       hasMemorySpaces: probe.hasMemorySpaces ?? this.memorySpaces.listPolicies().length === 6,
@@ -661,18 +711,19 @@ export class OrionCore {
     modelGatewayHealth?: Record<string, OrionModelCandidateHealth>;
     hasBackup?: boolean;
     availableDiskMb?: number | null;
+    syncLifecycle?: boolean;
   }): OrionSupervisionSnapshot {
     const probe: OrionConnectionProbe = {
       bridgeReachable: options?.probe?.bridgeReachable ?? false,
       modelReachable: options?.probe?.modelReachable ?? false,
       externalSearchEnabled: options?.probe?.externalSearchEnabled ?? this.externalSearchEnabled(),
-      personalMemoryEnabled: options?.probe?.personalMemoryEnabled ?? true,
+      personalMemoryEnabled: options?.probe?.personalMemoryEnabled ?? this.domainContextProvider().personalMemoryEnabled ?? true,
       hasDomains: this.domainsEngine.listDomains().length === 10,
       hasGroups: this.groupsManager.listGroups().length === 12,
       hasMemorySpaces: this.memorySpaces.listPolicies().length === 6,
       hasBackupSupport: options?.probe?.hasBackupSupport ?? true,
     };
-    const connections = this.verifyConnections(probe);
+    const connections = this.verifyConnections(probe, { syncLifecycle: options?.syncLifecycle });
     const domains = this.domainsEngine.listDomains();
     const groups = this.groupsManager.listGroups();
     const queue = this.getQueueStatus();
@@ -1072,7 +1123,7 @@ export class OrionCore {
           'Analyse complémentaire locale à partir des seuls éléments ci-dessous.',
           'Ne crée aucun fait, aucune source ni donnée manquante. Signale explicitement les incertitudes.',
           'Ne remplace pas le résultat déterministe et ne prétends pas effectuer une action externe.',
-          `Entrée fournie : ${JSON.stringify(input).slice(0, 6000)}`,
+          `Entrée fournie : ${safeSerializeInput(input, 6000)}`,
           `Résultat déterministe CORE : ${baseResult.summary.slice(0, 6000)}`,
         ].join('\n'),
         conversation: [],

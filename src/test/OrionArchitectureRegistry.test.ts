@@ -135,6 +135,14 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
     });
     expect(denied.ok).toBe(false);
 
+    const missingApproval = spaces.record('experiential', {
+      title: 'Fait sans approbation',
+      content: 'Ne doit pas être classé comme vérifié.',
+      source: 'test',
+      epistemicStatus: 'verified_fact',
+    });
+    expect(missingApproval.ok).toBe(false);
+
     const verified = spaces.record('experiential', {
       title: 'Règle validée',
       content: 'Vérifier SHA-256 avant indexation ZIM.',

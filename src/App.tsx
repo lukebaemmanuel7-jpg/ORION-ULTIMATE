@@ -279,6 +279,7 @@ export const App: React.FC = () => {
             case 'NETWORK':
               return prefsRef.current.externalSearchEnabled && (typeof navigator !== 'undefined' ? navigator.onLine : false);
             case 'WRITE_MEMORY':
+              return prefsRef.current.personalMemoryEnabled;
             case 'WRITE_FILES':
               return true;
             default:
@@ -310,6 +311,25 @@ export const App: React.FC = () => {
   useEffect(() => {
     void refreshRuntime();
   }, [refreshRuntime]);
+
+  useEffect(() => {
+    engine.core.verifyConnections(
+      {
+        bridgeReachable: runtimeSnapshot.bridgeReachable,
+        modelReachable: runtimeSnapshot.modelReachable,
+        externalSearchEnabled: preferences.externalSearchEnabled,
+        personalMemoryEnabled: preferences.personalMemoryEnabled,
+        hasBackupSupport: true,
+      },
+      { syncLifecycle: true }
+    );
+  }, [
+    engine.core,
+    runtimeSnapshot.bridgeReachable,
+    runtimeSnapshot.modelReachable,
+    preferences.externalSearchEnabled,
+    preferences.personalMemoryEnabled,
+  ]);
 
   useEffect(() => {
     if (!experientialHydratedRef.current) {
@@ -681,6 +701,17 @@ export const App: React.FC = () => {
     [notify, updatePreferences]
   );
 
+  const handleStartVoiceListening = useCallback(() => {
+    const perceptionGroup = engine.core.listTransversalGroups().find((group) => group.id === 7);
+    const microphoneEnabled = engine.core.getSensors().microphone;
+    if (perceptionGroup?.state !== 'ACTIVE' || !microphoneEnabled) {
+      notify('Activez explicitement le groupe de perception 7 et le microphone avant de lancer la reconnaissance vocale.');
+      return;
+    }
+    const ok = voice.startListening();
+    if (!ok) notify('Reconnaissance vocale indisponible sur ce navigateur.');
+  }, [engine.core, notify, voice]);
+
   const handleSpeakGreeting = useCallback(() => {
     const ok = voice.speak('ORION est opérationnel. En attente de vos instructions.');
     if (!ok) {
@@ -689,6 +720,7 @@ export const App: React.FC = () => {
   }, [notify, voice]);
 
   const supervision = engine.core.getSupervisionSnapshot({
+    syncLifecycle: false,
     probe: {
       bridgeReachable: runtimeSnapshot.bridgeReachable,
       modelReachable: runtimeSnapshot.modelReachable,
@@ -875,10 +907,7 @@ export const App: React.FC = () => {
               sending={sending}
               pendingMessage={pendingMessage}
               onSendMessage={(msg) => void processMessage(msg)}
-              onStartVoice={() => {
-                const ok = voice.startListening();
-                if (!ok) notify('Reconnaissance vocale indisponible sur ce navigateur.');
-              }}
+              onStartVoice={handleStartVoiceListening}
               recognitionSupported={voice.recognitionSupported}
               voiceListening={voice.voiceState === 'ÉCOUTE EN COURS'}
             />
@@ -890,10 +919,7 @@ export const App: React.FC = () => {
               lastTranscript={voice.lastTranscript}
               recognitionSupported={voice.recognitionSupported}
               synthesisSupported={voice.synthesisSupported}
-              onStartListening={() => {
-                const ok = voice.startListening();
-                if (!ok) notify('Reconnaissance vocale indisponible sur ce navigateur.');
-              }}
+              onStartListening={handleStartVoiceListening}
               onStopVoice={voice.stop}
               onTestSpeech={() => {
                 voice.speak('Le système vocal est prêt.');
@@ -949,6 +975,7 @@ export const App: React.FC = () => {
                   ? engine.core.activateTransversalGroup(id, explicitConsent)
                   : engine.core.suspendTransversalGroup(id);
                 if (!res.ok && res.reason) notify(res.reason);
+                if (res.ok && id === 7 && !active) voice.stop();
                 bumpCoreUi();
               }}
               onToggleSensor={(sensor, enabled) => {
@@ -960,6 +987,7 @@ export const App: React.FC = () => {
                     `${sensor === 'camera' ? 'Caméra' : 'Microphone'} ${enabled ? 'activé(e) explicitement' : 'désactivé(e)'}.`
                   );
                 }
+                if (res.ok && sensor === 'microphone' && !enabled) voice.stop();
                 bumpCoreUi();
               }}
               candidates={engine.candidates}

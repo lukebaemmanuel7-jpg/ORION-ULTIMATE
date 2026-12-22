@@ -241,7 +241,7 @@ describe('OrionMasterAgent (exécution séquentielle par défaut)', () => {
     expect(events).toEqual(['start:t1', 'end:t1', 'start:t2', 'end:t2']);
   });
 
-  it('exécute en parallèle uniquement lorsque maxParallelism > 1 est explicitement demandé', async () => {
+  it('maintient une exécution strictement séquentielle même si maxParallelism > 1 est demandé', async () => {
     const events: string[] = [];
     const agent = new OrionMasterAgent(
       { worker: makeTimedSpecialist(events, 30) },
@@ -255,7 +255,7 @@ describe('OrionMasterAgent (exécution séquentielle par défaut)', () => {
       ],
     });
     expect(result.success).toBe(true);
-    expect(events.slice(0, 2)).toEqual(['start:t1', 'start:t2']);
+    expect(events).toEqual(['start:t1', 'end:t1', 'start:t2', 'end:t2']);
   });
 });
 
