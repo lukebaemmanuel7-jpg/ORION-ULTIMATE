@@ -108,6 +108,7 @@ import { createOrionMainDomain16Handlers } from './OrionMainDomainKnowledgeHandl
 import { createOrionMainDomain17Handlers } from './OrionMainDomainSoftwareHandlers';
 import { createOrionMainDomain18Handlers, type OrionSystemRuntimeAdapter } from './OrionMainDomainSystemHandlers';
 import { createOrionMainDomain19Handlers, type OrionNetworkRuntimeAdapter } from './OrionMainDomainNetworkHandlers';
+import { createOrionMainDomain20Handlers, type OrionHardwareRuntimeAdapter } from './OrionMainDomainHardwareHandlers';
 import {
   OrionAgentTaskState,
   OrionAssistantReply,
@@ -518,6 +519,7 @@ export class OrionCore {
     visualRuntimeAdapter?: OrionVisualRuntimeAdapter;
     systemRuntimeAdapter?: OrionSystemRuntimeAdapter;
     networkRuntimeAdapter?: OrionNetworkRuntimeAdapter;
+    hardwareRuntimeAdapter?: OrionHardwareRuntimeAdapter;
   }) {
     this.modelGateway = params.modelGateway;
     this.searchMemory = (query, limit) => {
@@ -558,6 +560,7 @@ export class OrionCore {
       ...createOrionMainDomain17Handlers(this.modelGateway),
       ...createOrionMainDomain18Handlers(params.systemRuntimeAdapter),
       ...createOrionMainDomain19Handlers(params.networkRuntimeAdapter),
+      ...createOrionMainDomain20Handlers(params.hardwareRuntimeAdapter, () => this.groupsManager.getSensors()),
       ...createOrionMainDomain16Handlers({
         searchLocal: (query, limit) => this.searchLocalKnowledge(query, limit),
         searchProvider: this.searchProvider,
@@ -608,6 +611,7 @@ export class OrionCore {
         (domain.id === 'main-domain-17' && (typeof input.source === 'string' || typeof input.request === 'string')) ||
         (domain.id === 'main-domain-18' && (typeof input.scope === 'string' || Array.isArray(input.keys) || typeof input.operation === 'string')) ||
         (domain.id === 'main-domain-19' && (Array.isArray(input.targets) || typeof input.target === 'string' || capability === 'Gestion des connexions')) ||
+        (domain.id === 'main-domain-20') ||
         (domain.id === 'main-domain-09' && (
           (capability === 'Liste de tâches' && (input.action !== 'create' || input.explicitUserConsent === true)) ||
           capability === 'Priorisation' ||
@@ -626,7 +630,8 @@ export class OrionCore {
         )) ||
         domain.id === 'main-domain-17' ||
         domain.id === 'main-domain-18' ||
-        domain.id === 'main-domain-19'
+        domain.id === 'main-domain-19' ||
+        domain.id === 'main-domain-20'
       ) &&
       domain.capabilities.includes(capability) &&
       context.requestedBy === 'core' &&
