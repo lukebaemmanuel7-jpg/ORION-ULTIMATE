@@ -43,6 +43,7 @@ import {
   ORION_EXCEPTIONAL_CASES,
   ORION_FUNCTIONAL_SCENARIOS,
   ORION_PROTECTION_PILLARS,
+  ORION_INTERACTION_RULES,
 } from './OrionMasterArchitecture';
 import { OrionKiwixLibrary } from './OrionKiwixLibrary';
 import {
@@ -494,18 +495,7 @@ export class OrionCore {
   }
 
   getInteractionRules(): Array<{ id: number; title: string; enforcedBy: string }> {
-    return [
-      { id: 1, title: 'Circuit central d’exécution CORE', enforcedBy: 'OrionCore.respond / invokeDomain' },
-      { id: 2, title: 'Coopération multi-domaines', enforcedBy: 'OrionMasterAgent DAG' },
-      { id: 3, title: 'Partage selon les permissions', enforcedBy: 'OrionMemorySpaces + consentements' },
-      { id: 4, title: 'Arbitrage des conflits', enforcedBy: 'OrionIntelligentMemory (détection contradictions)' },
-      { id: 5, title: 'Isolation des erreurs et repli', enforcedBy: 'try/finally IDLE + fallback CORE' },
-      { id: 6, title: 'Priorité et ressources', enforcedBy: 'File séquentielle 1 active / 1 en attente' },
-      { id: 7, title: 'Contrôle des actions externes', enforcedBy: 'Passerelle loopback + consentement recherche' },
-      { id: 8, title: 'Communication et traçabilité', enforcedBy: 'Journal d’audit sans texte utilisateur' },
-      { id: 9, title: 'Apprentissage contrôlé', enforcedBy: 'Mémoire expérientielle explicite' },
-      { id: 10, title: 'Continuité et récupération', enforcedBy: 'Sauvegarde chiffrée ORIONBK1 + orion-recover' },
-    ];
+    return ORION_INTERACTION_RULES.map((rule) => ({ ...rule }));
   }
 
   getSixPillarsStatus(ctx?: {
