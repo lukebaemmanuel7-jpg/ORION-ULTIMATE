@@ -141,6 +141,7 @@ export function validateOrionMainDomainDefinition(
 
 export class OrionMainDomainRegistry {
   private readonly definitions = new Map<string, OrionMainDomainDefinition>();
+  private readonly sourceVerifiedIds = new Set<string>();
 
   constructor(initial: readonly OrionMainDomainDefinition[] = []) {
     const result = this.registerMany(initial);
@@ -158,14 +159,21 @@ export class OrionMainDomainRegistry {
       definition.source.contentSha256,
     );
     if (!integrityVerified) return { ok: false, errors: ['SOURCE_INTEGRITY_NOT_VERIFIED'] };
-    return this.register({
+    const result = this.register({
       ...definition,
       source: { ...definition.source, integrityVerified: true, identityReviewed: true },
     });
+    if (result.ok) this.sourceVerifiedIds.add(definition.id);
+    return result;
   }
 
   register(definition: OrionMainDomainDefinition): OrionMainDomainRegistrationResult {
     return this.registerMany([definition]);
+  }
+
+  /** True only when this process verified the exact source bytes with SHA-256. */
+  isSourceVerified(id: string): boolean {
+    return this.sourceVerifiedIds.has(id);
   }
 
   /** Atomic: one invalid domain definition rejects the whole batch without partial writes. */

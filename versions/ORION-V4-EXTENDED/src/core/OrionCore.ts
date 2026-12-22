@@ -36,6 +36,14 @@ import {
 } from './OrionResourceGuard';
 import { OrionKiwixLibrary } from './OrionKiwixLibrary';
 import { OrionMainDomainRegistry } from './OrionMainDomainRegistry';
+import {
+  OrionMainDomainRuntime,
+  type OrionMainDomainHandler,
+  type OrionMainDomainPermissionCheck,
+  type OrionMainDomainPipelineStep,
+  type OrionMainDomainPipelineResult,
+  type OrionMainDomainExecutionResult,
+} from './OrionMainDomainRuntime';
 import { searchDocumentPassagesHybrid } from './OrionRagIndex';
 import { ORION_PHASE1_CAPABILITIES, ORION_PHASE2_SUBCAPABILITIES, getOrionCapabilityTraceabilitySummary } from './OrionCapabilityTraceability';
 import { ORION_SCENARIO_COVERAGE, ORION_EXCEPTION_COVERAGE, getOrionScenarioCoverageSummary } from './OrionScenarioCoverage';
@@ -76,6 +84,43 @@ export interface OrionPillarStatus {
   healthy: boolean;
   detail: string;
 }
+
+export interface OrionCapabilityExecutionResult {
+  ok: boolean;
+  phase: 1 | 2;
+  capabilityId: number;
+  label: string;
+  module: 'language' | 'context' | 'adaptation' | 'reasoning' | 'response';
+  route: 'deterministic-thoth' | 'specialized-domain' | 'conversation-pipeline' | 'unavailable';
+  output: string;
+  provider: string | null;
+  errorCode?: string;
+}
+
+function resolveCapabilityModule(phase: 1 | 2, id: number): OrionCapabilityExecutionResult['module'] {
+  if (phase === 1) {
+    if (id >= 1 && id <= 11) return 'language';
+    if (id >= 12 && id <= 18) return 'context';
+    if (id === 19 || (id >= 48 && id <= 50)) return 'adaptation';
+    if ((id >= 20 && id <= 32) || (id >= 43 && id <= 47)) return 'reasoning';
+    return 'response';
+  }
+  if (id <= 3) return 'language';
+  if (id === 4) return 'context';
+  if (id >= 5 && id <= 10) return 'reasoning';
+  if (id === 11) return 'adaptation';
+  if (id === 12) return 'language';
+  if (id === 13) return 'response';
+  return 'reasoning';
+}
+
+const CAPABILITY_MODULE_INSTRUCTIONS: Record<OrionCapabilityExecutionResult['module'], string> = {
+  language: 'Module LANGAGE : identifie la demande, son intention et ses nuances avant de répondre.',
+  context: 'Module CONTEXTE : exploite uniquement le contexte conversationnel fourni et signale toute référence non résolue.',
+  adaptation: 'Module ADAPTATION : adapte la forme à la demande sans créer ni modifier de préférence durable.',
+  reasoning: 'Module RAISONNEMENT : décompose le problème, vérifie les hypothèses et distingue faits, calculs et incertitudes.',
+  response: 'Module RÉPONSE : produis une réponse structurée, proportionnée et explicite sur ses limites.',
+};
 
 export interface OrionModelCandidate {
   id: string;
@@ -312,6 +357,7 @@ export class OrionCore {
   private readonly resourceGuard = new OrionResourceGuard();
   private readonly kiwixLibrary = new OrionKiwixLibrary();
   private readonly mainDomainRegistry: OrionMainDomainRegistry;
+  private readonly mainDomainRuntime: OrionMainDomainRuntime;
   private readonly embedKnowledge?: (texts: string[]) => Promise<number[][] | null>;
   private readonly domainContextProvider: () => OrionDomainContext;
   private activeCalls = 0;
@@ -350,6 +396,18 @@ export class OrionCore {
     this.lifecycleManager.register('transversal-groups', '12 groupes transversaux', 'group', 'ACTIF');
     this.lifecycleManager.register('main-domains-32', '32 domaines principaux', 'domain', 'EN_ATTENTE');
     this.lifecycleManager.register('kiwix-zim', 'Bibliothèque Kiwix / ZIM', 'adapter', 'NON_INSTALLE');
+    this.mainDomainRuntime = new OrionMainDomainRuntime(this.mainDomainRegistry, this.lifecycleManager);
+    for (const domain of this.domainsEngine.listDomains()) {
+      this.lifecycleManager.register(`domain:${domain.id}`, domain.name, 'domain', 'PRET');
+    }
+    for (const group of this.groupsManager.listGroups()) {
+      const initialState = group.classification === 'A'
+        ? 'ACTIF'
+        : group.classification === 'B'
+          ? 'PRET'
+          : 'SUSPENDU';
+      this.lifecycleManager.register(`group:${group.id}`, group.name, 'group', initialState);
+    }
   }
 
   getArchitectureOverview() {
@@ -365,12 +423,21 @@ export class OrionCore {
         phase2: ORION_PHASE2_SUBCAPABILITIES,
         summary: getOrionCapabilityTraceabilitySummary(),
       },
+      capabilityExecution: {
+        phase1: ORION_PHASE1_CAPABILITIES.length,
+        phase2: ORION_PHASE2_SUBCAPABILITIES.length,
+        totalDispatchable: ORION_PHASE1_CAPABILITIES.length + ORION_PHASE2_SUBCAPABILITIES.length,
+        entryPoint: 'OrionCore.executeCapability',
+        modules: ['language', 'context', 'adaptation', 'reasoning', 'response'],
+        validationStatus: 'NOT_VALIDATED',
+      },
       scenarioCoverage: ORION_SCENARIO_COVERAGE,
       exceptionCoverage: ORION_EXCEPTION_COVERAGE,
       scenarioCoverageSummary: getOrionScenarioCoverageSummary(),
       externalResourceSlots: EXTERNAL_RESOURCE_SLOTS,
       mainDomainDefinitions: this.mainDomainRegistry.list(),
       mainDomainDefinitionStatus,
+      mainDomainRuntime: this.mainDomainRuntime.getSnapshot(),
       historicalSourceGaps: ORION_HISTORICAL_SOURCE_GAPS,
       lifecycle: this.lifecycleManager.list(),
     };
@@ -387,15 +454,160 @@ export class OrionCore {
       modelReachable: probe.modelReachable ?? false,
       externalSearchEnabled: probe.externalSearchEnabled ?? this.externalSearchEnabled(),
       personalMemoryEnabled: probe.personalMemoryEnabled ?? this.domainContextProvider().personalMemoryEnabled ?? false,
-      hasDomains: probe.hasDomains ?? true,
-      hasGroups: probe.hasGroups ?? true,
-      hasMemorySpaces: probe.hasMemorySpaces ?? true,
+      hasDomains: probe.hasDomains ?? this.domainsEngine.listDomains().length === 10,
+      hasMainDomains: this.mainDomainRuntime.getSnapshot().executableDomains === 32,
+      hasGroups: probe.hasGroups ?? this.groupsManager.listGroups().length === 12,
+      hasMemorySpaces: probe.hasMemorySpaces ?? this.memorySpaces.listPolicies().length === 6,
       hasBackupSupport: probe.hasBackupSupport ?? Boolean(this.domainContextProvider().hasBackup),
     };
     this.syncQwenLifecycleFromProbe(normalizedProbe);
     return verifyConnectionRegistry(normalizedProbe);
   }
 
+
+  /** Register an executable adapter only for a source-verified official domain definition. */
+  registerMainDomainHandler(
+    id: string,
+    handler: OrionMainDomainHandler,
+    authorize: OrionMainDomainPermissionCheck
+  ): { ok: boolean; reason?: string } {
+    return this.mainDomainRuntime.registerHandler(id, handler, authorize);
+  }
+
+  getMainDomainRuntimeSnapshot() {
+    return this.mainDomainRuntime.getSnapshot();
+  }
+
+  recoverMainDomain(
+    id: string,
+    healthCheck: (definition: import('./OrionMainDomainRegistry').OrionMainDomainDefinition) => boolean | Promise<boolean>
+  ): Promise<{ ok: boolean; reason?: string }> {
+    return this.mainDomainRuntime.recover(id, healthCheck);
+  }
+
+  async invokeMainDomain(
+    id: string,
+    input: Record<string, unknown>,
+    signal?: AbortSignal
+  ): Promise<OrionMainDomainExecutionResult> {
+    const result = await this.executeMainDomainPipeline(
+      [{ stepId: 'main-domain-call', domainId: id, input }],
+      signal
+    );
+    return result.results['main-domain-call'] ?? {
+      ok: false,
+      domainId: id,
+      errorCode: result.errorCode ?? 'MAIN_DOMAIN_PIPELINE_FAILED',
+    };
+  }
+
+  /** Sequential CORE-owned pipeline for source-verified main domains. */
+  async executeMainDomainPipeline(
+    steps: readonly OrionMainDomainPipelineStep[],
+    signal?: AbortSignal
+  ): Promise<OrionMainDomainPipelineResult> {
+    if (signal?.aborted) {
+      return { success: false, results: {}, executionOrder: [], errorCode: 'CANCELLED' };
+    }
+
+    let waitForTurn: Promise<void> | null = null;
+    if (this.activeCalls === 0) {
+      this.activeCalls = 1;
+    } else if (this.waitingCalls === 0) {
+      this.waitingCalls = 1;
+      waitForTurn = this.sequentialTail;
+    } else {
+      this.recordAudit('rejected', 'BUSY', 'main-domain-pipeline');
+      return { success: false, results: {}, executionOrder: [], errorCode: 'QUEUE_FULL' };
+    }
+
+    let release!: () => void;
+    this.sequentialTail = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    if (waitForTurn) {
+      await waitForTurn;
+      this.waitingCalls = 0;
+      this.activeCalls = 1;
+    }
+
+    try {
+      const result = await this.mainDomainRuntime.executePipeline(steps, signal);
+      this.recordAudit(
+        'orchestrated-mission',
+        result.success ? 'SUCCESS' : 'ERROR',
+        'main-domain-pipeline'
+      );
+      return result;
+    } finally {
+      if (this.waitingCalls === 0) this.activeCalls = 0;
+      release();
+    }
+  }
+
+  /** Executes one of the 50 Phase-1 or 14 Phase-2 requirements through CORE. */
+  async executeCapability(
+    phase: 1 | 2,
+    capabilityId: number,
+    request: string,
+    conversation: OrionConversationTurn[] = []
+  ): Promise<OrionCapabilityExecutionResult> {
+    const catalogue = phase === 1 ? ORION_PHASE1_CAPABILITIES : ORION_PHASE2_SUBCAPABILITIES;
+    const capability = catalogue.find((item) => item.id === capabilityId);
+    if (!capability) {
+      return {
+        ok: false, phase, capabilityId, label: 'Capacité inconnue', module: 'reasoning',
+        route: 'unavailable', output: '', provider: null, errorCode: 'UNKNOWN_CAPABILITY',
+      };
+    }
+    if (!request.trim() || request.length > 8000) {
+      return {
+        ok: false, phase, capabilityId, label: capability.label, module: resolveCapabilityModule(phase, capabilityId),
+        route: 'unavailable', output: '', provider: null, errorCode: 'INVALID_CAPABILITY_REQUEST',
+      };
+    }
+
+    const module = resolveCapabilityModule(phase, capabilityId);
+
+    if (phase === 1 && capabilityId >= 21 && capabilityId <= 32) {
+      const deterministic = trySolveDeterministically(request);
+      if (deterministic) {
+        this.recordAudit('deterministic-thoth', 'SUCCESS', `capability:${phase}:${capabilityId}`);
+        return {
+          ok: true, phase, capabilityId, label: capability.label, module,
+          route: 'deterministic-thoth', output: deterministic.answer,
+          provider: 'orion-thoth-deterministic',
+        };
+      }
+    }
+
+    const reply = await this.respond(
+      [
+        `Capacité ORION Phase ${phase} — ${capabilityId} : ${capability.label}.`,
+        CAPABILITY_MODULE_INSTRUCTIONS[module],
+        'Traite la demande par le circuit normal de CORE. Ne prétends pas exécuter une action externe et ne mémorise rien durablement.',
+        `Demande : ${request.trim()}`,
+      ].join('\n'),
+      conversation
+    );
+    return {
+      ok: reply.state === OrionReplyState.MODEL_ANSWER,
+      phase,
+      capabilityId,
+      label: capability.label,
+      module,
+      route: reply.state !== OrionReplyState.MODEL_ANSWER
+        ? 'unavailable'
+        : reply.provider === 'orion-thoth-deterministic'
+          ? 'deterministic-thoth'
+          : reply.provider?.startsWith('orion-domain:')
+            ? 'specialized-domain'
+            : 'conversation-pipeline',
+      output: reply.text,
+      provider: reply.provider ?? null,
+      ...(reply.state === OrionReplyState.MODEL_ANSWER ? {} : { errorCode: reply.state }),
+    };
+  }
 
   getLifecycleManager(): OrionLifecycleManager {
     return this.lifecycleManager;
@@ -426,18 +638,102 @@ export class OrionCore {
     input: Record<string, unknown>,
     ctxOverride?: OrionDomainContext
   ): OrionDomainResult {
-    // Activate transversal group 9 (Connaissances spécialisées et sciences) during domain execution
-    this.groupsManager.activateGroup(9);
+    const descriptor = this.domainsEngine.getDomain(id);
+    if (!descriptor) {
+      return {
+        domainId: id,
+        domainName: id,
+        ok: false,
+        summary: 'Domaine spécialisé inconnu.',
+        warnings: [],
+        errorCode: 'UNKNOWN_SPECIALIZED_DOMAIN',
+        requiresQwen: false,
+        deterministic: true,
+        returnedToIdle: true,
+      };
+    }
+
+    const domainComponentId = `domain:${id}`;
+    const lifecycleRecord = this.lifecycleManager.get(domainComponentId);
+    if (!lifecycleRecord || lifecycleRecord.state !== 'PRET') {
+      return {
+        domainId: id,
+        domainName: descriptor.name,
+        ok: false,
+        summary: lifecycleRecord?.state === 'EN_ERREUR'
+          ? 'Le domaine est en erreur et exige une récupération contrôlée.'
+          : 'Le cycle de vie du domaine ne permet pas son activation.',
+        warnings: [],
+        errorCode: lifecycleRecord?.state === 'EN_ERREUR'
+          ? 'SPECIALIZED_DOMAIN_RECOVERY_REQUIRED'
+          : 'SPECIALIZED_DOMAIN_LIFECYCLE_NOT_READY',
+        requiresQwen: descriptor.requiresQwenForDeepAnalysis,
+        deterministic: true,
+        returnedToIdle: true,
+      };
+    }
+
+    const groupActivation = this.activateTransversalGroup(9);
+    if (!groupActivation.ok) {
+      return {
+        domainId: id,
+        domainName: descriptor.name,
+        ok: false,
+        summary: groupActivation.reason ?? 'Groupe transversal spécialisé indisponible.',
+        warnings: [],
+        errorCode: 'SPECIALIST_GROUP_UNAVAILABLE',
+        requiresQwen: descriptor.requiresQwenForDeepAnalysis,
+        deterministic: true,
+        returnedToIdle: true,
+      };
+    }
+
+    const lifecycleActivation = this.lifecycleManager.transition(domainComponentId, 'ACTIF');
+    if (!lifecycleActivation.ok) {
+      this.suspendTransversalGroup(9);
+      return {
+        domainId: id,
+        domainName: descriptor.name,
+        ok: false,
+        summary: lifecycleActivation.reason ?? 'Cycle de vie du domaine indisponible.',
+        warnings: [],
+        errorCode: 'SPECIALIZED_DOMAIN_LIFECYCLE_UNAVAILABLE',
+        requiresQwen: descriptor.requiresQwenForDeepAnalysis,
+        deterministic: true,
+        returnedToIdle: true,
+      };
+    }
+
     try {
       const mergedCtx: OrionDomainContext = {
         ...this.domainContextProvider(),
         ...ctxOverride,
       };
       const result = this.domainsEngine.invoke(id, input, mergedCtx);
+      if (!result.ok && result.errorCode === 'DOMAIN_EXCEPTION') {
+        this.lifecycleManager.transition(domainComponentId, 'EN_ERREUR', 'SPECIALIZED_DOMAIN_EXCEPTION');
+      }
       this.recordAudit('specialized-domain', result.ok ? 'SUCCESS' : 'ERROR', `orion-domain:${id}`);
       return result;
+    } catch {
+      this.lifecycleManager.transition(domainComponentId, 'EN_ERREUR', 'SPECIALIZED_DOMAIN_UNEXPECTED_FAILURE');
+      this.recordAudit('specialized-domain', 'ERROR', `orion-domain:${id}`);
+      return {
+        domainId: id,
+        domainName: descriptor.name,
+        ok: false,
+        summary: 'Échec isolé du domaine spécialisé.',
+        warnings: [],
+        errorCode: 'SPECIALIZED_DOMAIN_UNEXPECTED_FAILURE',
+        requiresQwen: descriptor.requiresQwenForDeepAnalysis,
+        deterministic: true,
+        returnedToIdle: true,
+      };
     } finally {
-      this.groupsManager.suspendGroup(9);
+      if (this.lifecycleManager.get(domainComponentId)?.state === 'ACTIF') {
+        this.lifecycleManager.transition(domainComponentId, 'PRET');
+      }
+      this.suspendTransversalGroup(9);
     }
   }
 
@@ -445,20 +741,83 @@ export class OrionCore {
     return this.groupsManager.listGroups();
   }
 
+  /** Recover a failed specialized domain only after a successful health check. */
+  async recoverSpecializedDomain(
+    id: OrionSpecializedDomainId,
+    healthCheck: (domain: OrionSpecializedDomainDescriptor) => boolean | Promise<boolean>
+  ): Promise<{ ok: boolean; reason?: string }> {
+    const descriptor = this.domainsEngine.getDomain(id);
+    if (!descriptor) return { ok: false, reason: 'UNKNOWN_SPECIALIZED_DOMAIN' };
+    const componentId = `domain:${id}`;
+    const current = this.lifecycleManager.get(componentId);
+    if (!current || (current.state !== 'EN_ERREUR' && current.state !== 'INDISPONIBLE')) {
+      return { ok: false, reason: 'SPECIALIZED_DOMAIN_NOT_IN_RECOVERABLE_STATE' };
+    }
+
+    let healthy = false;
+    try {
+      healthy = await healthCheck(descriptor);
+    } catch {
+      healthy = false;
+    }
+    if (!healthy) return { ok: false, reason: 'SPECIALIZED_DOMAIN_HEALTH_CHECK_FAILED' };
+
+    const recovering = this.lifecycleManager.transitionTo(componentId, 'EN_RECUPERATION');
+    if (!recovering.ok) return { ok: false, reason: recovering.reason ?? 'SPECIALIZED_DOMAIN_RECOVERY_FAILED' };
+    const ready = this.lifecycleManager.transitionTo(componentId, 'PRET');
+    if (!ready.ok) return { ok: false, reason: ready.reason ?? 'SPECIALIZED_DOMAIN_RECOVERY_INCOMPLETE' };
+    return { ok: true };
+  }
+
   getSensors(): OrionSensorState {
     return this.groupsManager.getSensors();
   }
 
   setSensor(sensor: 'camera' | 'microphone', enabled: boolean, explicitUserConsent: boolean) {
+    if (enabled && this.groupsManager.listGroups().find((group) => group.id === 7)?.state !== 'ACTIVE') {
+      return {
+        ok: false,
+        reason: 'Le groupe de perception 7 doit être activé explicitement avant tout capteur.',
+      };
+    }
     return this.groupsManager.setSensor(sensor, enabled, explicitUserConsent);
   }
 
   activateTransversalGroup(id: number, explicitUserConsent = false) {
-    return this.groupsManager.activateGroup(id, { explicitUserConsent });
+    const current = this.lifecycleManager.get(`group:${id}`);
+    if (!current) return { ok: false, reason: 'GROUP_LIFECYCLE_RECORD_MISSING' };
+    if (current.state === 'EN_ERREUR' || current.state === 'INDISPONIBLE' || current.state === 'ARRETE') {
+      return { ok: false, reason: 'GROUP_RECOVERY_REQUIRED' };
+    }
+
+    const result = this.groupsManager.activateGroup(id, { explicitUserConsent });
+    if (result.ok && result.group && result.group.classification !== 'A' && current.state !== 'ACTIF') {
+      const lifecycle = this.lifecycleManager.transition(`group:${id}`, 'ACTIF');
+      if (!lifecycle.ok) {
+        this.groupsManager.suspendGroup(id);
+        return { ok: false, reason: lifecycle.reason ?? 'GROUP_LIFECYCLE_UNAVAILABLE' };
+      }
+    }
+    return result;
   }
 
   suspendTransversalGroup(id: number) {
-    return this.groupsManager.suspendGroup(id);
+    const current = this.lifecycleManager.get(`group:${id}`);
+    if (!current) return { ok: false, reason: 'GROUP_LIFECYCLE_RECORD_MISSING' };
+    if (current.state === 'EN_ERREUR' || current.state === 'INDISPONIBLE' || current.state === 'ARRETE') {
+      return { ok: false, reason: 'GROUP_RECOVERY_REQUIRED' };
+    }
+
+    const result = this.groupsManager.suspendGroup(id);
+    if (result.ok && result.group) {
+      if (id === 7) {
+        this.groupsManager.setSensor('camera', false, false);
+        this.groupsManager.setSensor('microphone', false, false);
+      }
+      const target = result.group.classification === 'B' ? 'PRET' : 'SUSPENDU';
+      if (current.state !== target) this.lifecycleManager.transition(`group:${id}`, target);
+    }
+    return result;
   }
 
   listMemorySpacePolicies(): OrionMemorySpacePolicy[] {
@@ -600,20 +959,10 @@ export class OrionCore {
       };
     }
 
-    // Deterministic specialized domain routing under CORE authority (10 official domains).
-    this.groupsManager.activateGroup(9);
-    let domainResult: OrionDomainResult | null = null;
-    try {
-      domainResult = this.domainsEngine.tryHandleNaturalPrompt(normalized, this.domainContextProvider());
-    } finally {
-      this.groupsManager.suspendGroup(9);
-    }
-    if (domainResult) {
-      this.recordAudit(
-        'specialized-domain',
-        domainResult.ok ? 'SUCCESS' : 'ERROR',
-        `orion-domain:${domainResult.domainId}`
-      );
+    // Deterministic specialized-domain routing passes through the same CORE lifecycle gate as direct calls.
+    const domainRequest = this.domainsEngine.matchNaturalPrompt(normalized);
+    if (domainRequest) {
+      const domainResult = this.invokeDomain(domainRequest.id, domainRequest.input);
       return {
         text: domainResult.summary,
         state: domainResult.ok ? OrionReplyState.MODEL_ANSWER : OrionReplyState.PROVIDER_ERROR,

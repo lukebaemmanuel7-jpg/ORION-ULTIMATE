@@ -560,6 +560,8 @@ export interface OrionConnectionProbe {
   externalSearchEnabled: boolean;
   personalMemoryEnabled: boolean;
   hasDomains: boolean;
+  /** True only when all 32 source-verified main-domain executors are ready. */
+  hasMainDomains?: boolean;
   hasGroups: boolean;
   hasMemorySpaces: boolean;
   hasBackupSupport: boolean;
@@ -593,12 +595,14 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
       id: 'core-to-main-domains',
       origin: 'ORION-CORE',
       destination: '32 domaines principaux',
-      protocol: 'OrionMainDomainRegistry — enregistrement runtime séparé',
-      owner: 'OrionMainDomainRegistry',
-      fallback: 'Domaines spécialisés + Thoth',
-      status: 'CONNEXION_PREPAREE',
+      protocol: 'CORE.executeMainDomainPipeline → OrionMainDomainRuntime → handler source vérifiée',
+      owner: 'OrionCore / OrionMainDomainRuntime',
+      fallback: 'Domaines spécialisés et Thoth, sans usurper les 32 domaines principaux',
+      status: probe.hasMainDomains ? 'OK' : 'CONNEXION_PREPAREE',
       validationStatus: 'PENDING',
-      detail: 'Les 32 domaines principaux relèvent du référentiel maître ; leur enregistrement et leur validation runtime sont suivis séparément.',
+      detail: probe.hasMainDomains
+        ? '32/32 handlers de domaines principaux sont enregistrés et prêts ; les validations de bout en bout restent en attente.'
+        : 'Le jeu complet de 32 handlers source-vérifiés n’est pas prêt ; le raccordement reste préparé.',
     },
     {
       id: 'core-to-transversal-groups',

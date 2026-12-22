@@ -28,6 +28,11 @@ export interface OrionSpecializedDomainDescriptor {
   disclaimer?: string;
 }
 
+export interface OrionSpecializedDomainRequest {
+  id: OrionSpecializedDomainId;
+  input: Record<string, unknown>;
+}
+
 export interface OrionDomainContext {
   hasBackup?: boolean;
   availableRamMb?: number | null;
@@ -942,110 +947,102 @@ export class OrionSpecializedDomainEngine {
   /**
    * Lightweight natural-language routing for deterministic specialized domain queries inside CORE.
    */
-  tryHandleNaturalPrompt(message: string, ctx: OrionDomainContext = {}): OrionDomainResult | null {
+  /** Parse a natural-language request without executing a domain outside CORE. */
+  matchNaturalPrompt(message: string): OrionSpecializedDomainRequest | null {
     const lower = message.toLowerCase();
 
-    // Solar / energy sizing: e.g. "dimensionnement solaire 600 Wh 2 jours 12V"
     if (/solaire|panneau|batterie|autonomie/.test(lower) && /\d+\s*wh/i.test(message)) {
       const whMatch = message.match(/(\d+(?:[.,]\d+)?)\s*wh/i);
       const daysMatch = message.match(/(\d+(?:[.,]\d+)?)\s*j(?:ours?)?\b/i);
       const voltMatch = message.match(/(\d+(?:[.,]\d+)?)\s*v\b/i);
       const sunMatch = message.match(/(\d+(?:[.,]\d+)?)\s*h(?:eures?)?\s*(?:de\s*)?soleil/i);
       if (whMatch) {
-        return this.invoke(
-          'energy',
-          {
+        return {
+          id: 'energy',
+          input: {
             dailyWh: Number(whMatch[1].replace(',', '.')),
             autonomyDays: daysMatch ? Number(daysMatch[1].replace(',', '.')) : 2,
             systemVoltage: voltMatch ? Number(voltMatch[1].replace(',', '.')) : 12,
             peakSunHours: sunMatch ? Number(sunMatch[1].replace(',', '.')) : 5,
           },
-          ctx
-        );
+        };
       }
     }
 
-    // Hardware diagnostic prompt
     if (/(diagnostic|etat|état)\s+(mat[eé]riel|android|infinix|termux|appareil)/i.test(lower)) {
-      return this.invoke('equipment_hardware', {}, ctx);
+      return { id: 'equipment_hardware', input: {} };
     }
 
-    // Break-even prompt: "seuil rentabilité fixes 1000 prix 25 coût 10"
     if (/seuil\s+(?:de\s+)?rentabilit[eé]/i.test(lower)) {
       const fixedMatch = message.match(/fix(?:es?|e)\s*:?\s*(\d+(?:[.,]\d+)?)/i);
       const priceMatch = message.match(/prix\s*:?\s*(\d+(?:[.,]\d+)?)/i);
       const costMatch = message.match(/co[uû]t(?:\s+variable)?\s*:?\s*(\d+(?:[.,]\d+)?)/i);
       if (fixedMatch && priceMatch && costMatch) {
-        return this.invoke(
-          'business_entrepreneurship',
-          {
+        return {
+          id: 'business_entrepreneurship',
+          input: {
             fixedCosts: Number(fixedMatch[1].replace(',', '.')),
             unitPrice: Number(priceMatch[1].replace(',', '.')),
             unitVariableCost: Number(costMatch[1].replace(',', '.')),
           },
-          ctx
-        );
+        };
       }
     }
 
-    // JSON validation prompt
     const jsonMatch = message.match(/(?:valide|v[eé]rifie)\s+(?:ce\s+)?json\s*:?\s*(\{[\s\S]*\}|\[[\s\S]*\])/i);
-    if (jsonMatch) {
-      return this.invoke('software_dev', { mode: 'json', json: jsonMatch[1] }, ctx);
-    }
+    if (jsonMatch) return { id: 'software_dev', input: { mode: 'json', json: jsonMatch[1] } };
 
-    // Sleep tracking prompt: "sommeil 6, 7, 6.5, 8 heures"
     if (/sommeil/i.test(lower) && /\d/.test(lower)) {
-      const nums = message.match(/\d+(?:[.,]\d+)?/g)?.map((s) => Number(s.replace(',', '.'))) ?? [];
-      if (nums.length >= 2 && nums.every((n) => n >= 0 && n <= 24)) {
-        return this.invoke('sport_performance', { sleepHours: nums }, ctx);
+      const nums = message.match(/\d+(?:[.,]\d+)?/g)?.map((value) => Number(value.replace(',', '.'))) ?? [];
+      if (nums.length >= 2 && nums.every((value) => value >= 0 && value <= 24)) {
+        return { id: 'sport_performance', input: { sleepHours: nums } };
       }
     }
 
-    // Agriculture prompt: "culture tomate 100 m2" / "irrigation maïs 50 m²"
     if (/(culture|irrigation|plantation|arrosage)/i.test(lower) && /\d+(?:[.,]\d+)?\s*m(?:2|²)/i.test(message)) {
       const areaMatch = message.match(/(\d+(?:[.,]\d+)?)\s*m(?:2|²)/i);
       const cropMatch = lower.match(/\b(tomate|ma[iï]s|riz|manioc|haricot|oignon)\b/);
       if (areaMatch) {
-        return this.invoke(
-          'agriculture_food',
-          {
+        return {
+          id: 'agriculture_food',
+          input: {
             crop: cropMatch ? cropMatch[1] : 'tomate',
             areaM2: Number(areaMatch[1].replace(',', '.')),
           },
-          ctx
-        );
+        };
       }
     }
 
-    // Risk & continuity prompt: "risque probabilité 4 impact 5"
     if (/risque/i.test(lower) && /probabilit[eé]/i.test(lower) && /impact/i.test(lower)) {
-      const pMatch = message.match(/probabilit[eé]\s*:?\s*(\d+)/i);
-      const iMatch = message.match(/impact\s*:?\s*(\d+)/i);
-      if (pMatch && iMatch) {
-        return this.invoke(
-          'risk_continuity',
-          {
+      const probabilityMatch = message.match(/probabilit[eé]\s*:?\s*(\d+)/i);
+      const impactMatch = message.match(/impact\s*:?\s*(\d+)/i);
+      if (probabilityMatch && impactMatch) {
+        return {
+          id: 'risk_continuity',
+          input: {
             name: message.slice(0, 80),
-            likelihood: Number(pMatch[1]),
-            impact: Number(iMatch[1]),
+            likelihood: Number(probabilityMatch[1]),
+            impact: Number(impactMatch[1]),
           },
-          ctx
-        );
+        };
       }
     }
 
-    // Collective knowledge audit prompt
     if (/(audit|v[eé]rifie|doublons?)\s+(?:des\s+|de\s+la\s+|les\s+)?connaissances?/i.test(lower)) {
-      return this.invoke('collective_knowledge', {}, ctx);
+      return { id: 'collective_knowledge', input: {} };
     }
 
-    // Legal clause check prompt: "analyse clause : ..."
     const legalMatch = message.match(/(?:analyse|v[eé]rifie)\s+(?:cette\s+|la\s+)?clause\s*:?\s*(.+)/i);
     if (legalMatch && legalMatch[1].trim().length >= 8) {
-      return this.invoke('legal_intelligence', { text: legalMatch[1].trim() }, ctx);
+      return { id: 'legal_intelligence', input: { text: legalMatch[1].trim() } };
     }
 
     return null;
+  }
+
+  /** Backwards-compatible direct API; CORE uses matchNaturalPrompt + invokeDomain instead. */
+  tryHandleNaturalPrompt(message: string, ctx: OrionDomainContext = {}): OrionDomainResult | null {
+    const request = this.matchNaturalPrompt(message);
+    return request ? this.invoke(request.id, request.input, ctx) : null;
   }
 }
