@@ -1673,6 +1673,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { showCreateTaskDialog() }
         })
 
+        val activeReminderIds = runCatching {
+            OrionReminderScheduler(this).pending().map { it.id }.toSet()
+        }.getOrDefault(emptySet())
         val tasks = taskManager.listTasks(limit = 100)
         if (tasks.isEmpty()) {
             addCard("AUCUNE TÂCHE", "Les tâches personnelles créées apparaîtront ici. Leur stockage est chiffré.") {}
@@ -1683,7 +1686,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val due = task.dueAtMillis?.let {
                 java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))
             } ?: "Aucune échéance"
-            val reminder = task.reminderId?.let { "Rappel Android associé (#$it)" } ?: "Aucun rappel associé"
+            val reminder = task.reminderId?.takeIf { it in activeReminderIds }
+                ?.let { "Rappel Android actif (#$it)" } ?: "Aucun rappel actif"
             addCard(
                 task.title,
                 "État : ${task.state}\nPriorité : ${task.priority}\nÉchéance : $due\n$reminder" +
@@ -1701,7 +1705,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 capabilityId = "tasks.complete",
                                 arguments = mapOf("id" to task.id),
                                 summary = "Terminer la tâche « ${task.title.take(100)} ».",
-                                onCompleted = { _ -> showTasks() }
+                                onCompleted = { result ->
+                                    if (result.status == com.orion.assistant.core.OrionCapabilityStatus.SUCCESS) {
+                                        task.reminderId?.let { reminderId ->
+                                            runCatching { OrionReminderScheduler(this@MainActivity).cancel(reminderId) }
+                                        }
+                                    }
+                                    showTasks()
+                                }
                             )
                         }
                         .show()
