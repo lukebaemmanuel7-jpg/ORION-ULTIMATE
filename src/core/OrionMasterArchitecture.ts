@@ -10,56 +10,10 @@ import {
 } from './OrionArchitectureRegistry';
 import type { OrionSpecializedDomainDescriptor } from './OrionSpecializedDomains';
 import type { OrionTransversalGroup } from './OrionTransversalGroups';
-
-/**
- * Official main-domain definitions are still unavailable. These slots are
- * stable integration points only: they intentionally contain no invented
- * names, family assignments, missions, permissions, or behavior.
- */
-export interface OrionMainDomainSlot {
-  id: string;
-  ordinal: number;
-  officialName: null;
-  familyId: null;
-  mission: null;
-  status: 'RESSOURCE_ABSENTE';
-  definitionSource: null;
-  requiredFields: readonly string[];
-}
-
-const MAIN_DOMAIN_REQUIRED_FIELDS = [
-  'officialName',
-  'familyId',
-  'mission',
-  'objectives',
-  'responsibilities',
-  'capabilities',
-  'allowedActions',
-  'forbiddenActions',
-  'inputs',
-  'outputs',
-  'memoryAccess',
-  'tools',
-  'engines',
-  'dependencies',
-  'permissions',
-  'lifecycle',
-  'tests',
-] as const;
-
-export const ORION_MAIN_DOMAIN_SLOTS: readonly OrionMainDomainSlot[] = Array.from(
-  { length: 32 },
-  (_, index) => ({
-    id: `main-domain-slot-${String(index + 1).padStart(2, '0')}`,
-    ordinal: index + 1,
-    officialName: null,
-    familyId: null,
-    mission: null,
-    status: 'RESSOURCE_ABSENTE' as const,
-    definitionSource: null,
-    requiredFields: MAIN_DOMAIN_REQUIRED_FIELDS,
-  })
-);
+import {
+  ORION_MAIN_DOMAIN_DEFINITIONS,
+  type OrionMainDomainDefinition,
+} from './OrionMainDomainCatalog';
 
 /** Exact 50 capability labels restored from the master-draft source document. */
 export const ORION_OFFICIAL_50_CAPABILITIES = [
@@ -205,7 +159,7 @@ export interface OrionArchitectureManifest {
     protectionPillars: 6;
   };
   families: typeof OFFICIAL_FUNCTIONAL_FAMILIES;
-  mainDomains: readonly OrionMainDomainSlot[];
+  mainDomains: readonly OrionMainDomainDefinition[];
   specializedDomains: readonly OrionSpecializedDomainDescriptor[];
   transversalGroups: readonly OrionTransversalGroup[];
   functionalGroupings: typeof OFFICIAL_FUNCTIONAL_GROUPINGS;
@@ -246,7 +200,7 @@ export function buildOrionArchitectureManifest(
       protectionPillars: 6,
     },
     families: OFFICIAL_FUNCTIONAL_FAMILIES,
-    mainDomains: ORION_MAIN_DOMAIN_SLOTS,
+    mainDomains: ORION_MAIN_DOMAIN_DEFINITIONS,
     specializedDomains,
     transversalGroups,
     functionalGroupings: OFFICIAL_FUNCTIONAL_GROUPINGS,
@@ -261,7 +215,7 @@ export function buildOrionArchitectureManifest(
     scenarios: ORION_FUNCTIONAL_SCENARIOS,
     exceptionalCases: ORION_EXCEPTIONAL_CASES,
     protectionPillars: ORION_PROTECTION_PILLARS,
-    mainDomainsStatus: 'RESSOURCE_ABSENTE',
+    mainDomainsStatus: 'NON_IMPLEMENTE',
   };
 }
 
@@ -270,7 +224,12 @@ export function validateOrionArchitectureManifest(
 ): string[] {
   const errors: string[] = [];
   if (manifest.families.length !== manifest.counts.families) errors.push('FAMILY_COUNT_MISMATCH');
-  if (manifest.mainDomains.length !== manifest.counts.mainDomains) errors.push('MAIN_DOMAIN_SLOT_COUNT_MISMATCH');
+  if (manifest.mainDomains.length !== manifest.counts.mainDomains) errors.push('MAIN_DOMAIN_COUNT_MISMATCH');
+  if (manifest.mainDomains.some((domain, index) =>
+    domain.ordinal !== index + 1 ||
+    domain.id !== `main-domain-${String(index + 1).padStart(2, '0')}` ||
+    domain.implementationStatus !== 'SPECIFICATION_ONLY'
+  )) errors.push('MAIN_DOMAIN_CATALOG_ORDER_OR_STATUS_ERROR');
   if (manifest.specializedDomains.length !== manifest.counts.specializedDomains) errors.push('SPECIALIZED_DOMAIN_COUNT_MISMATCH');
   if (manifest.transversalGroups.length !== manifest.counts.transversalGroups) errors.push('TRANSVERSAL_GROUP_COUNT_MISMATCH');
   if (manifest.functionalGroupings.length !== manifest.counts.functionalGroupings) errors.push('FUNCTIONAL_GROUPING_COUNT_MISMATCH');
@@ -283,15 +242,8 @@ export function validateOrionArchitectureManifest(
   if (manifest.scenarios.length !== manifest.counts.scenarios) errors.push('SCENARIO_COUNT_MISMATCH');
   if (manifest.exceptionalCases.length !== manifest.counts.exceptionalCases) errors.push('EXCEPTIONAL_CASE_COUNT_MISMATCH');
   if (manifest.protectionPillars.length !== manifest.counts.protectionPillars) errors.push('PROTECTION_PILLAR_COUNT_MISMATCH');
-  if (manifest.mainDomains.some((slot, index) =>
-    slot.ordinal !== index + 1 ||
-    slot.officialName !== null ||
-    slot.familyId !== null ||
-    slot.mission !== null ||
-    slot.status !== 'RESSOURCE_ABSENTE'
-  )) errors.push('MAIN_DOMAIN_SLOT_FABRICATION_OR_ORDER_ERROR');
-  if (new Set(manifest.mainDomains.map((slot) => slot.id)).size !== manifest.counts.mainDomains) {
-    errors.push('MAIN_DOMAIN_SLOT_ID_COLLISION');
+  if (new Set(manifest.mainDomains.map((domain) => domain.id)).size !== manifest.counts.mainDomains) {
+    errors.push('MAIN_DOMAIN_ID_COLLISION');
   }
   if (manifest.capabilities.length !== new Set(manifest.capabilities).size) errors.push('DUPLICATE_CAPABILITY_LABEL');
   return errors;
