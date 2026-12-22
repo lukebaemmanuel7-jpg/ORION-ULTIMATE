@@ -447,6 +447,22 @@ export const App: React.FC = () => {
     if (!outcome.ok) notify(outcome.summary);
   }, [engine.core, notify]);
 
+  const handleTestHomeAssistant = useCallback(async () => {
+    const outcome = await engine.core.executeMainDomainCapability(
+      'main-domain-27',
+      'Supervision domotique',
+      { operation: 'read-only-connection-check' },
+      { taskId: 'home-assistant-check-' + Date.now(), requestedBy: 'core' }
+    );
+    if (!outcome.ok) {
+      notify('Home Assistant : ' + outcome.summary);
+      return;
+    }
+    const output = outcome.output as { state?: { entities?: unknown[] } } | undefined;
+    const count = Array.isArray(output?.state?.entities) ? output.state.entities.length : 0;
+    notify('Home Assistant connecté en lecture seule : ' + count + ' entité(s) reçue(s). Aucun appareil commandé.');
+  }, [engine.core, notify]);
+
   const finishAssistantTurn = useCallback(
     (answer: string) => {
       setPendingMessage(null);
@@ -1278,6 +1294,7 @@ export const App: React.FC = () => {
               }}
               onExportBackup={handleExportBackup}
               onImportBackup={handleImportBackup}
+              onTestHomeAssistant={handleTestHomeAssistant}
               onTogglePersonalMemory={(enabled) => {
                 updatePreferences({ personalMemoryEnabled: enabled });
                 notify(
