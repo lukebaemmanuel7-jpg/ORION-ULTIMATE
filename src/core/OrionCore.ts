@@ -564,7 +564,7 @@ export class OrionCore {
         },
       }),
       ...createOrionMainDomain07Handlers(params.visualRuntimeAdapter),
-      ...createOrionMainDomain08Handlers(),
+      ...createOrionMainDomain08Handlers(this.modelGateway),
       ...createOrionMainDomain10Handlers(),
       ...createOrionMainDomain11Handlers(this.modelGateway),
       ...createOrionMainDomain12Handlers(this.modelGateway),
