@@ -43,12 +43,13 @@ describe('main domains 21–32 — remaining capability contracts', () => {
 
   it('keeps creative and physical automation capabilities as proposals only', async () => {
     const visual = await factories[1]['main-domain-22:Production média'](
-      { request: 'Créer un court générique animé.' }, context, ORION_MAIN_DOMAIN_DEFINITIONS[21],
+      { brief: 'Créer une affiche de lancement.', title: 'ORION', subtitle: 'Comprendre. Anticiper. Analyser. Agir.' }, context, ORION_MAIN_DOMAIN_DEFINITIONS[21],
     ) as Record<string, unknown>;
     const robot = await factories[3]['main-domain-24:Automatisation logicielle'](
       { request: 'Préparer un scénario simulé.' }, context, ORION_MAIN_DOMAIN_DEFINITIONS[23],
     ) as Record<string, unknown>;
-    expect(visual).toMatchObject({ persistence: 'NONE', externalAction: 'NONE' });
+    expect(visual).toMatchObject({ generationMethod: 'deterministic-safe-svg-template', persistence: 'NONE', externalAction: 'NONE' });
+    expect((visual.artifact as { content: string }).content).toContain('<svg');
     expect(robot).toMatchObject({ persistence: 'NONE', externalAction: 'NONE' });
   });
 
