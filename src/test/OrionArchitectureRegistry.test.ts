@@ -98,6 +98,7 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
     expect(offline.find((c) => c.id === 'core-to-groups')?.status).toBe('OK');
     expect(offline.every((c) => c.interface && c.protocol && c.dataSchema && c.testId && c.errorPolicy)).toBe(true);
     expect(offline.every((c) => Array.isArray(c.permissions) && Array.isArray(c.dependencies))).toBe(true);
+    expect(offline.every((c) => c.validationStatus === 'PENDING')).toBe(true);
 
     const online = verifyConnectionRegistry({
       bridgeReachable: true,
