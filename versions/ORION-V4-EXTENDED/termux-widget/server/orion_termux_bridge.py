@@ -18,6 +18,8 @@ Sécurité :
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
 import glob
 import hmac
 import http.server
@@ -28,6 +30,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import signal
 import sys
 import threading
@@ -484,6 +487,10 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
             path = self._parse_path()
             origin = self.headers.get("Origin")
 
+            if path == "/v1/ocr":
+                self._handle_ocr(origin)
+                return
+
             extension_paths = {
                 "/v1/kiwix/catalogue", "/v1/kiwix/download",
                 "/v1/kiwix/search", "/v1/kiwix/article", "/v1/research",
@@ -754,6 +761,112 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
                     )
             finally:
                 config.inference_lock.release()
+
+        def _handle_ocr(self, origin: Optional[str]) -> None:
+            if not self._check_origin_or_reject(origin):
+                return
+            if not self._require_auth(origin):
+                return
+            try:
+                content_length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                self._send_json(400, {"error": "BAD_LENGTH"}, origin)
+                return
+            if content_length < 1 or content_length > 7 * 1024 * 1024:
+                self._send_json(413, {"error": "PAYLOAD_TOO_LARGE"}, origin)
+                return
+            try:
+                payload = json.loads(self.rfile.read(content_length).decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                self._send_json(400, {"error": "INVALID_JSON"}, origin)
+                return
+            if not isinstance(payload, dict) or payload.get("user_approved") is not True:
+                self._send_json(403, {"error": "USER_APPROVAL_REQUIRED"}, origin)
+                return
+            mime = payload.get("mime_type")
+            encoded = payload.get("data")
+            if mime not in {"image/png", "image/jpeg"} or not isinstance(encoded, str):
+                self._send_json(415, {"error": "UNSUPPORTED_IMAGE"}, origin)
+                return
+            if len(encoded) > 7 * 1024 * 1024:
+                self._send_json(413, {"error": "PAYLOAD_TOO_LARGE"}, origin)
+                return
+            try:
+                image_bytes = base64.b64decode(encoded, validate=True)
+            except (ValueError, binascii.Error):
+                self._send_json(400, {"error": "INVALID_BASE64"}, origin)
+                return
+            if not image_bytes or len(image_bytes) > 5 * 1024 * 1024:
+                self._send_json(413, {"error": "IMAGE_SIZE_OUT_OF_RANGE"}, origin)
+                return
+            if (mime == "image/png" and not image_bytes.startswith(b"\x89PNG\r\n\x1a\n")) or (
+                mime == "image/jpeg" and not image_bytes.startswith(b"\xff\xd8\xff")
+            ):
+                self._send_json(415, {"error": "IMAGE_SIGNATURE_MISMATCH"}, origin)
+                return
+            tesseract = shutil.which("tesseract")
+            if not tesseract:
+                self._send_json(503, {"error": "OCR_ENGINE_ABSENT", "message": "Tesseract absent ; aucune image conservée."}, origin)
+                return
+            temp_root = os.path.join(config.orion_home, "tmp")
+            temp_path = None
+            try:
+                if os.path.lexists(temp_root) and (os.path.islink(temp_root) or not os.path.isdir(temp_root)):
+                    raise OSError("Répertoire temporaire OCR non sûr.")
+                os.makedirs(temp_root, mode=0o700, exist_ok=True)
+                os.chmod(temp_root, 0o700)
+                fd, temp_path = tempfile.mkstemp(
+                    prefix=".orion-ocr-",
+                    suffix=".png" if mime == "image/png" else ".jpg",
+                    dir=temp_root,
+                )
+                os.fchmod(fd, 0o600)
+                with os.fdopen(fd, "wb") as stream:
+                    stream.write(image_bytes)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                languages_result = subprocess.run(
+                    [tesseract, "--list-langs"], capture_output=True, text=True, timeout=5, check=False
+                )
+                languages = set((languages_result.stdout or "").splitlines()[1:])
+                if "fra" in languages and "eng" in languages:
+                    language = "fra+eng"
+                elif "fra" in languages:
+                    language = "fra"
+                elif "eng" in languages:
+                    language = "eng"
+                else:
+                    self._send_json(503, {"error": "OCR_LANGUAGE_ABSENT"}, origin)
+                    return
+                result = subprocess.run(
+                    [tesseract, temp_path, "stdout", "-l", language, "--psm", "6"],
+                    capture_output=True, text=True, timeout=45, check=False,
+                )
+                if result.returncode != 0:
+                    self._send_json(503, {"error": "OCR_FAILED"}, origin)
+                    return
+                extracted = (result.stdout or "").strip()
+                if not extracted:
+                    self._send_json(422, {"error": "OCR_NO_TEXT"}, origin)
+                    return
+                self._send_json(200, {
+                    "text": extracted[:64000],
+                    "characters": min(len(extracted), 64000),
+                    "truncated": len(extracted) > 64000,
+                    "engine": "tesseract-termux",
+                    "language": language,
+                    "temporary_image_deleted": True,
+                }, origin)
+            except subprocess.TimeoutExpired:
+                self._send_json(504, {"error": "OCR_TIMEOUT"}, origin)
+            except Exception:
+                self._send_json(503, {"error": "OCR_UNAVAILABLE"}, origin)
+            finally:
+                if temp_path:
+                    try:
+                        os.unlink(temp_path)
+                    except OSError:
+                        pass
 
         def _serve_static(self, raw_path: str) -> None:
             if not config.web_dir or not os.path.isdir(config.web_dir):
