@@ -25,6 +25,23 @@ export type OrionComponentLifecycleState =
   | 'EN_RECUPERATION'
   | 'ARRETE';
 
+export const OFFICIAL_LIFECYCLE_STATES: readonly OrionComponentLifecycleState[] = [
+  'NON_INSTALLE',
+  'ABSENT',
+  'DISPONIBLE',
+  'INSTALLE',
+  'CONFIGURE',
+  'PRET',
+  'ACTIF',
+  'OCCUPE',
+  'EN_ATTENTE',
+  'SUSPENDU',
+  'EN_ERREUR',
+  'INDISPONIBLE',
+  'EN_RECUPERATION',
+  'ARRETE',
+] as const;
+
 const ALLOWED_LIFECYCLE_TRANSITIONS: Record<OrionComponentLifecycleState, OrionComponentLifecycleState[]> = {
   NON_INSTALLE: ['INSTALLE', 'ABSENT', 'INDISPONIBLE'],
   ABSENT: ['INSTALLE', 'DISPONIBLE', 'NON_INSTALLE'],
