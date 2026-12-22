@@ -96,6 +96,7 @@ import { ORION_CAPABILITY_TRACEABILITY, getOrionCapabilityTraceabilitySummary } 
 import { createOrionMainDomain01Handlers, createOrionMainDomain02Handlers, createOrionMainDomain03Handlers, createOrionMainDomain04Handlers, createOrionMainDomain05Handlers } from './OrionMainDomainIntelligenceHandlers';
 import { createOrionMainDomain06Handlers } from './OrionMainDomainVoiceHandlers';
 import { createOrionMainDomain07Handlers, type OrionVisualRuntimeAdapter } from './OrionMainDomainVisualHandlers';
+import { createOrionMainDomain08Handlers } from './OrionMainDomainMultimodalHandlers';
 import {
   OrionAgentTaskState,
   OrionAssistantReply,
@@ -535,6 +536,7 @@ export class OrionCore {
         },
       }),
       ...createOrionMainDomain07Handlers(params.visualRuntimeAdapter),
+      ...createOrionMainDomain08Handlers(),
       ...(params.mainDomainCapabilityHandlers ?? {}),
     };
     // CORE authorizes only the low-risk, current-message linguistic domain by default.
@@ -556,13 +558,15 @@ export class OrionCore {
           (input.explicitUserConsent === true &&
             this.groupsManager.getSensors().camera &&
             this.groupsManager.listGroups().find((group) => group.id === 7)?.state === 'ACTIVE')
-        ))
+        )) ||
+        (domain.id === 'main-domain-08' && Array.isArray(input.modalities))
       ) &&
       domain.capabilities.includes(capability) &&
       context.requestedBy === 'core' &&
       (
         (domain.id === 'main-domain-06' && capability !== 'Reconnaissance vocale') ||
         (domain.id === 'main-domain-07' && (typeof input.imageDataUrl === 'string' || input.source === 'camera')) ||
+        (domain.id === 'main-domain-08' && Array.isArray(input.modalities)) ||
         typeof input.message === 'string' || typeof input.text === 'string'
       )
     );
