@@ -28,3 +28,10 @@ npm run dev
 - L'OCR local pour PDF et images (`Google ML Kit`) et le lancement direct des scripts Termux (`RUN_COMMAND`) sont spécifiques à Android natif.
 - Les adaptateurs DuckDuckGo Instant Answer et Bing RSS étant bloqués par CORS côté navigateur, seule l'API publique Wikipédia FR est active directement.
 - Le moteur IA local nécessite un serveur compatible OpenAI démarré sur `localhost:8080` avec CORS activé.
+
+## Extensions locales et Android natif (preview isolé)
+
+- Les manifestes Qwen GGUF indiquent maintenant des sources et SHA-256 à vérifier localement avant activation.
+- Le manifeste embeddings Qwen3 0.6B est optionnel et désactivé par défaut. Le script Termux bin/orion-embeddings start|stop|status vérifie la taille et le SHA-256 avant de démarrer le serveur sur loopback.
+- Le module android-native/ est un hôte Android WebView séparé avec navigation tactile par balayement. Il n'est pas une réécriture native complète et n'utilise pas la caméra pour reconnaître des gestes.
+- Les 32 fiches officielles restent non récupérées. Un registre de lacunes les suit sans inventer leur contenu.
