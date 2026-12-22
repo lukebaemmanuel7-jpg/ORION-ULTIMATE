@@ -2938,6 +2938,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 responseExecutor.execute {
                     var dataRestored = false
                     val result = runCatching {
+                        orionCore.executeHeavyTask("data.backup.restore") {
                         val manager = OrionDataBackupManager()
                         val temporary = java.io.File(cacheDir, "orion-data-backup-${System.nanoTime()}.tmp")
                         try {
@@ -2969,6 +2970,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 "Restauration terminée : $restored fichier(s) importé(s)."
                             }
                         } finally { temporary.delete(); passphrase.fill(0.toChar()) }
+                        }
                     }.getOrElse { "Échec de la sauvegarde/restauration : ${it.message ?: "erreur inconnue"}" }
                     updateActivityStatus(if (result.startsWith("Sauvegarde ORION DATA chiffrée créée") || result.startsWith("Restauration terminée")) "✓" else "⚠️", if (result.startsWith("Sauvegarde ORION DATA chiffrée créée")) "Sauvegarde chiffrée" else if (result.startsWith("Restauration terminée")) "Restauration terminée" else "Opération limitée", result.take(140))
                     runOnUiThread {
