@@ -17,6 +17,7 @@ La branche source est `integration/orion-v4-extended`. La V4 originale et `main`
   npm run lint
   npm test
   npm run build
+  python -m unittest discover -s termux-widget/tests -v
   ```
 - Fournir les sorties complètes, le code de retour et les erreurs, sans modifier les tests pour faire disparaître un échec.
 - Effectuer une revue des imports, des routes CORE, de l'adaptateur embeddings, du panneau Kiwix, des dépendances et de la cohérence des contrats API.
@@ -38,6 +39,7 @@ bash -n termux-widget/bin/orion-stop
 bash -n termux-widget/bin/orion-status
 bash -n termux-widget/lib/orion_common.sh
 python -m compileall -q termux-widget/server
+python -m unittest discover -s termux-widget/tests -v
 ```
 
 Ne lancer l'installation que dans une copie de test et après sauvegarde. Ne pas exécuter `orion-uninstall --purge-all`.
