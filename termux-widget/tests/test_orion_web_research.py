@@ -7,12 +7,66 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from orion_conversation import analyze
 from orion_web_research import (
-    DuckDuckGoHtmlProvider, GoogleCustomSearchProvider, SearchHit, WebResearchService, _DuckDuckGoResultParser,
+    BingRssProvider, CompositeSearchProvider, DuckDuckGoHtmlProvider, GoogleCustomSearchProvider, SearchHit, WebResearchService, _DuckDuckGoResultParser,
     canonicalize_url, may_save_knowledge, plan_query, should_fallback_to_web, source_tier,
 )
 
 
+class FakeBingResponse:
+    status = 200
+    headers = {"Content-Type": "application/rss+xml; charset=utf-8"}
+
+    def __init__(self, body):
+        self.body = body
+
+    def read(self, limit):
+        return self.body[:limit]
+
+    def close(self):
+        return None
+
+
+class FakeBingOpener:
+    def __init__(self, body):
+        self.body = body
+        self.requested_url = None
+
+    def open(self, request, timeout):
+        self.requested_url = request.full_url
+        return FakeBingResponse(self.body)
+
+
+class FakeProvider:
+    def __init__(self, provider_id):
+        self.provider_id = provider_id
+
+    def search(self, query, limit):
+        return [
+            SearchHit(f"https://{self.provider_id}.example/{index}", f"{self.provider_id} {index}", "snippet", self.provider_id)
+            for index in range(min(limit, 2))
+        ]
+
+
 class WebResearchTests(unittest.TestCase):
+    def test_bing_rss_provider_parses_bounded_search_results(self):
+        body = b"""<?xml version="1.0"?><rss><channel>
+        <item><title>Resultat un</title><link>https://example.org/one</link><description>Extrait un</description><pubDate>Tue, 22 Dec 2026 00:00:00 GMT</pubDate></item>
+        </channel></rss>"""
+        opener = FakeBingOpener(body)
+        provider = BingRssProvider(opener=opener)
+        results = provider.search("ondes radio", 5)
+        self.assertEqual(1, len(results))
+        self.assertEqual("bing-rss", results[0].provider_id)
+        self.assertIn("format=rss", opener.requested_url)
+
+    def test_composite_search_provider_interleaves_independent_sources(self):
+        provider = CompositeSearchProvider([FakeProvider("duckduckgo"), FakeProvider("bing")])
+        results = provider.search("science", 4)
+        self.assertEqual(
+            ["duckduckgo", "bing", "duckduckgo", "bing"],
+            [item.provider_id for item in results],
+        )
+
     def test_query_planner_bounds_and_extracts_query(self):
         self.assertEqual("la 5G en Afrique", plan_query("Recherche sur le web : la 5G en Afrique"))
         self.assertIsNone(plan_query("Cherche sur internet"))
