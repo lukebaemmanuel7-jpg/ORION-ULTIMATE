@@ -595,7 +595,10 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
                 req = urllib.request.Request(
                     upstream_url,
                     data=json.dumps(sanitized_payload).encode("utf-8"),
-                    headers={"Content-Type": "application/json"},
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": "Bearer " + config.token,
+                    },
                     method="POST",
                 )
                 try:
