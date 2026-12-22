@@ -15,7 +15,8 @@ function normalizedWebSource(raw?: string | null): string | null {
   try {
     const url = new URL(value);
     if (url.protocol === 'kiwix:') {
-      if (url.hostname !== 'local' || !/^\\/[a-f0-9]{64}\\//i.test(url.pathname)) return null;
+      const segments = url.pathname.split('/');
+      if (url.hostname !== 'local' || segments.length < 3 || !/^[a-f0-9]{64}$/i.test(segments[1])) return null;
       url.hash = '';
       return url.toString();
     }
