@@ -103,6 +103,7 @@ export interface OrionPersonalTaskManagerPort {
   setStatus(id: string, status: OrionTaskStatus): OrionPersonalTask | null;
   remove(id: string): boolean;
   clear(): void;
+  restore(items: OrionPersonalTask[]): void;
   snapshot(): OrionPersonalTask[];
   stats(): OrionPersonalTaskStats;
 }
@@ -497,6 +498,13 @@ export class OrionCore {
     if (!this.personalTaskManager) return;
     this.personalTaskManager.clear();
     this.recordAudit('personal-task', 'SUCCESS', 'task-manager');
+  }
+
+  restorePersonalTasks(items: OrionPersonalTask[]): OrionPersonalTask[] {
+    if (!this.personalTaskManager) return [];
+    this.personalTaskManager.restore(items);
+    this.recordAudit('personal-task', 'SUCCESS', 'task-manager');
+    return this.personalTaskManager.snapshot();
   }
 
   getArchitectureOverview() {
