@@ -102,6 +102,7 @@ import { createOrionMainDomain10Handlers } from './OrionMainDomainPlanningHandle
 import { createOrionMainDomain11Handlers } from './OrionMainDomainProjectHandlers';
 import { createOrionMainDomain12Handlers } from './OrionMainDomainAssistanceHandlers';
 import { createOrionMainDomain13Handlers } from './OrionMainDomainResearchHandlers';
+import { createOrionMainDomain14Handlers } from './OrionMainDomainScientificHandlers';
 import {
   OrionAgentTaskState,
   OrionAssistantReply,
@@ -545,6 +546,7 @@ export class OrionCore {
       ...createOrionMainDomain10Handlers(),
       ...createOrionMainDomain11Handlers(this.modelGateway),
       ...createOrionMainDomain12Handlers(this.modelGateway),
+      ...createOrionMainDomain14Handlers(this.modelGateway),
       ...createOrionMainDomain13Handlers({
         searchProvider: this.searchProvider,
         searchLocal: (query, limit) => this.searchLocalKnowledge(query, limit),
@@ -584,6 +586,7 @@ export class OrionCore {
         (domain.id === 'main-domain-11' && (typeof input.project === 'string' || typeof input.message === 'string')) ||
         (domain.id === 'main-domain-12' && (typeof input.request === 'string' || typeof input.message === 'string')) ||
         (domain.id === 'main-domain-13' && typeof input.query === 'string') ||
+        (domain.id === 'main-domain-14' && (capability === 'Vérification dimensionnelle' || typeof input.problem === 'string' || typeof input.message === 'string')) ||
         (domain.id === 'main-domain-09' && (
           (capability === 'Liste de tâches' && (input.action !== 'create' || input.explicitUserConsent === true)) ||
           capability === 'Priorisation' ||
@@ -594,7 +597,8 @@ export class OrionCore {
         domain.id === 'main-domain-12' ||
         (domain.id === 'main-domain-13' && (
           capability === 'Recherche documentaire' || this.externalSearchEnabled()
-        ))
+        )) ||
+        domain.id === 'main-domain-14'
       ) &&
       domain.capabilities.includes(capability) &&
       context.requestedBy === 'core' &&
