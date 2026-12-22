@@ -252,6 +252,7 @@ export const App: React.FC = () => {
       masterAgent,
       personalTaskManager: taskManagerRef.current!,
       intelligentMemory: memoryStoreRef.current!,
+      documentRuntimeAdapter: { parseFile: (file) => parseImportedDocument(file) },
       externalSearchEnabled: () => prefsRef.current.externalSearchEnabled,
       domainContextProvider: () => ({
         hasBackup: hasExportedBackupRef.current,
