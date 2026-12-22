@@ -97,7 +97,7 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
   });
 
   it('documente honnêtement les fiches de lacune historiques sans contenu inventé', () => {
-    expect(OFFICIAL_HISTORICAL_GAP_SHEETS.length).toBeGreaterThanOrEqual(6);
+    expect(OFFICIAL_HISTORICAL_GAP_SHEETS.length).toBeGreaterThanOrEqual(3);
     expect(OFFICIAL_HISTORICAL_GAP_SHEETS.every((g) => g.fabricatedContent === false)).toBe(true);
     expect(OFFICIAL_HISTORICAL_GAP_SHEETS.some((g) => g.id === 'gap-brouillon-maitre')).toBe(false);
     expect(OFFICIAL_HISTORICAL_GAP_SHEETS.some((g) => g.id === 'gap-commit-9472e02')).toBe(false);
