@@ -34,6 +34,7 @@ describe('ORION master architecture manifest', () => {
       exceptionalCases: 12,
       protectionPillars: 6,
     });
+    expect(manifest.lifecycleStates).toHaveLength(14);
     expect(validateOrionArchitectureManifest(manifest)).toEqual([]);
   });
 
