@@ -135,6 +135,43 @@ export const ORION_COMPARATIVE_14_SUB_CAPABILITIES = [
   { id: 14, label: 'Gestion de demandes multiples', chatgptReference: true, orionNative: true, reportedState: 'PARTIEL' },
 ] as const;
 
+export const ORION_FUNCTIONAL_SCENARIOS = [
+  'Question simple',
+  'Recherche scientifique',
+  'Organisation personnelle',
+  'Diagnostic Android',
+  'Conception énergétique',
+  'Suivi des habitudes de santé et du sommeil, sans diagnostic',
+  'Incident de sécurité',
+  'Création immersive et simulation',
+  'Évolution des connaissances',
+  'Projet entrepreneurial global',
+] as const;
+
+export const ORION_EXCEPTIONAL_CASES = [
+  'Coupure Internet',
+  'Mémoire centrale indisponible',
+  'RAM insuffisante',
+  'Domaine défaillant',
+  'Qwen indisponible',
+  'Informations contradictoires',
+  'Permission refusée',
+  'Stockage presque plein',
+  'Batterie faible ou surchauffe',
+  'Mission impossible',
+  'Interruption brutale',
+  'Incidents simultanés',
+] as const;
+
+export const ORION_PROTECTION_PILLARS = [
+  'Sécurité',
+  'Continuité',
+  'Confidentialité',
+  'Résilience',
+  'Gestion des ressources',
+  'Gouvernance',
+] as const;
+
 export interface OrionArchitectureManifest {
   identity: 'ORION';
   authority: 'CORE';
@@ -219,6 +256,6 @@ export function validateOrionArchitectureManifest(
   if (new Set(manifest.mainDomains.map((slot) => slot.id)).size !== manifest.counts.mainDomains) {
     errors.push('MAIN_DOMAIN_SLOT_ID_COLLISION');
   }
-  if (manifest.capabilities.length !== new Set(manifest.capabilities).size) errors.push('DUPLICATE_CAPABILITY_LABEL');
+  if (manifest.scenarios.length !== manifest.counts.scenarios) errors.push('SCENARIO_COUNT_MISMATCH');\n  if (manifest.exceptionalCases.length !== manifest.counts.exceptionalCases) errors.push('EXCEPTIONAL_CASE_COUNT_MISMATCH');\n  if (manifest.protectionPillars.length !== manifest.counts.protectionPillars) errors.push('PROTECTION_PILLAR_COUNT_MISMATCH');\n  if (manifest.capabilities.length !== new Set(manifest.capabilities).size) errors.push('DUPLICATE_CAPABILITY_LABEL');
   return errors;
 }
