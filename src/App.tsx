@@ -379,6 +379,16 @@ export const App: React.FC = () => {
     }
   });
 
+  const handleSpeakText = useCallback(async (text: string) => {
+    const outcome = await engine.core.executeMainDomainCapability(
+      'main-domain-06',
+      'Synthèse vocale',
+      { text, language: 'fr-FR' },
+      { taskId: 'voice-synthesis-' + Date.now(), requestedBy: 'core' }
+    );
+    if (!outcome.ok) notify(outcome.summary);
+  }, [engine.core, notify]);
+
   const finishAssistantTurn = useCallback(
     (answer: string) => {
       setPendingMessage(null);
@@ -738,16 +748,6 @@ export const App: React.FC = () => {
     );
     voice.stop();
   }, [engine.core, voice]);
-
-  const handleSpeakText = useCallback(async (text: string) => {
-    const outcome = await engine.core.executeMainDomainCapability(
-      'main-domain-06',
-      'Synthèse vocale',
-      { text, language: 'fr-FR' },
-      { taskId: 'voice-synthesis-' + Date.now(), requestedBy: 'core' }
-    );
-    if (!outcome.ok) notify(outcome.summary);
-  }, [engine.core, notify]);
 
   const handleSpeakGreeting = useCallback(() => {
     void handleSpeakText('ORION est opérationnel. En attente de vos instructions.');
