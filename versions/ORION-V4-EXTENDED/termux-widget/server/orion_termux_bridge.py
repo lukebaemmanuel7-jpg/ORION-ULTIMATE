@@ -164,7 +164,7 @@ def check_llm_reachable(llm_url: str, timeout: float = 0.8, token_file: Optional
             headers["Authorization"] = "Bearer " + token
         except (OSError, UnicodeError):
             return False
-    for probe_path in ("/health", "/v1/models"):
+    for probe_path in ("/v1/models",):
         req = urllib.request.Request(f"{llm_url.rstrip('/')}{probe_path}", headers=headers, method="GET")
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
