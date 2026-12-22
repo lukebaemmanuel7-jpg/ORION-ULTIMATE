@@ -18,6 +18,7 @@ function makeAdapter(): OrionVisualRuntimeAdapter {
     detectRelevantElements: vi.fn(async () => result),
     captureFrame: vi.fn(async () => image),
     cameraAuthorized: vi.fn(() => true),
+    onCameraState: vi.fn(),
   };
 }
 
