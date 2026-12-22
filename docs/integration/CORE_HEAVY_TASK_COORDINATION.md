@@ -2,7 +2,7 @@
 
 Le CORE Android enveloppe maintenant les générations de modèle dans un coordinateur partagé : une seule opération lourde active et au plus une opération en attente. Le surplus est rejeté, les appels imbriqués du même thread sont réentrants et les attentes interrompues sont retirées.
 
-Les adaptateurs non liés au modèle peuvent utiliser `OrionCore.executeHeavyTask(name) { ... }`. Cela ne prouve pas encore que tous les adaptateurs OCR, synchronisation, restauration et import l'utilisent ; AI Studio doit identifier les voies qui restent hors du coordinateur.
+Les adaptateurs non liés au modèle utilisent `OrionCore.executeHeavyTask(name) { ... }` ou une instance de `OrionHeavyTaskCoordinator` ; le verrou compagnon est partagé dans le processus Android. Les chemins documentaires, sauvegardes/restaurations et synchronisation listés ci-dessous sont raccordés. Les workers de veille/audit et tout traitement exécuté dans un autre processus restent à examiner.
 
 
 ## Raccordement des opérations Android
