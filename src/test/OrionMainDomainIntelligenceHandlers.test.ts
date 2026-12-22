@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createOrionMainDomain01Handlers, createOrionMainDomain02Handlers, createOrionMainDomain03Handlers } from '../core/OrionMainDomainIntelligenceHandlers';
+import { createOrionMainDomain01Handlers, createOrionMainDomain02Handlers, createOrionMainDomain03Handlers, createOrionMainDomain04Handlers } from '../core/OrionMainDomainIntelligenceHandlers';
 import { ORION_MAIN_DOMAIN_DEFINITIONS } from '../core/OrionMainDomainCatalog';
 
 describe('main domain 01 — linguistic capabilities', () => {
@@ -93,6 +93,31 @@ describe('main domain 01 — linguistic capabilities', () => {
       });
     }
     expect(generate).toHaveBeenCalledTimes(decisionDomain.capabilities.length);
+  });
+
+  it('provides and executes every contextual-intelligence capability of main domain 04', async () => {
+    const contextDomain = ORION_MAIN_DOMAIN_DEFINITIONS[3];
+    const generate = vi.fn(async () => ({
+      answer: 'Contexte analysé avec incertitudes explicites.',
+      provider: 'mock-qwen',
+      model: 'mock-model',
+    }));
+    const handlers = createOrionMainDomain04Handlers({ generate });
+    expect(Object.keys(handlers)).toHaveLength(contextDomain.capabilities.length);
+    for (const capability of contextDomain.capabilities) {
+      const result = await handlers['main-domain-04:' + capability](
+        { message: 'Adapter la réponse à cet objectif et relever les contradictions.' },
+        context,
+        contextDomain,
+      );
+      expect(result).toMatchObject({
+        capability,
+        contextEngine: 'mock-qwen',
+        source: 'current-task-input-only',
+        requiresCoreValidation: true,
+      });
+    }
+    expect(generate).toHaveBeenCalledTimes(contextDomain.capabilities.length);
   });
 
   it('rejects missing messages and unavailable language engines', async () => {
