@@ -147,9 +147,25 @@ def read_disk_mb(path: str) -> Dict[str, Optional[int]]:
         return {"totalMb": None, "freeMb": None}
 
 
-def check_llm_reachable(llm_url: str, timeout: float = 0.8) -> bool:
+def check_llm_reachable(llm_url: str, timeout: float = 0.8, token_file: Optional[str] = None) -> bool:
+    headers = {}
+    if token_file:
+        path = os.path.expanduser(token_file)
+        try:
+            if os.path.islink(path) or not os.path.isfile(path):
+                return False
+            info = os.stat(path)
+            if info.st_mode & 0o077:
+                return False
+            with open(path, "r", encoding="ascii") as handle:
+                token = handle.read().strip()
+            if not TOKEN_RE.fullmatch(token):
+                return False
+            headers["Authorization"] = "Bearer " + token
+        except (OSError, UnicodeError):
+            return False
     for probe_path in ("/health", "/v1/models"):
-        req = urllib.request.Request(f"{llm_url.rstrip('/')}{probe_path}", method="GET")
+        req = urllib.request.Request(f"{llm_url.rstrip('/')}{probe_path}", headers=headers, method="GET")
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 if 200 <= resp.status < 300:
@@ -305,7 +321,7 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
                     return
                 if not self._require_auth(origin):
                     return
-                model_ready = check_llm_reachable(config.llm_base_url)
+                model_ready = check_llm_reachable(config.llm_base_url, token_file=config.llm_token_file)
                 if path == "/health":
                     self._send_json(
                         200,
