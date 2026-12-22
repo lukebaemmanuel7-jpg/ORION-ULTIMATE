@@ -1,4 +1,5 @@
 import type { OrionMainDomainCapabilityHandlers } from './OrionMainDomainExecutors';
+import type { OrionModelGateway } from './types';
 
 type ModalityKind = 'text' | 'image' | 'audio';
 interface ModalityEvidence {
@@ -33,21 +34,33 @@ function readEvidence(input: Readonly<Record<string, unknown>>): ModalityEvidenc
   });
 }
 
-export function createOrionMainDomain08Handlers(): OrionMainDomainCapabilityHandlers {
-  const fusion = (input: Readonly<Record<string, unknown>>) => {
+export function createOrionMainDomain08Handlers(modelGateway: OrionModelGateway): OrionMainDomainCapabilityHandlers {
+  const fusion = async (input: Readonly<Record<string, unknown>>, context: { signal?: AbortSignal }) => {
     const evidence = readEvidence(input);
     if (new Set(evidence.map((item) => item.kind)).size < 2) throw new Error('MULTIPLE_MODALITIES_REQUIRED');
+    if (context.signal?.aborted) throw new Error('ABORTED');
+    const response = await modelGateway.generate({
+      userMessage: [
+        'Analyse les modalités autorisées fournies. Aligne les informations, identifie les accords et contradictions explicites, et conserve la provenance de chaque affirmation.',
+        'Ne suppose pas que deux formulations sont équivalentes sans justification. Distingue les observations, les interprétations et les incertitudes.',
+        JSON.stringify(evidence.map(({ kind, content, provenance }) => ({ kind, content, provenance }))),
+      ].join('\\n\\n'),
+      conversation: [], memories: [], knowledge: [], languageHint: 'fr', maxOutputCharacters: 5_000,
+    });
+    if (context.signal?.aborted) throw new Error('ABORTED');
+    if (!response?.answer.trim()) throw new Error('MULTIMODAL_ENGINE_UNAVAILABLE');
     return {
       modalities: evidence.map(({ kind, provenance }) => ({ kind, provenance })),
       alignedEvidence: evidence.map(({ kind, content, provenance }) => ({ kind, content, provenance })),
-      conflicts: [],
-      uncertainty: 'Aucune comparaison sémantique automatique n’est revendiquée par cet agrégateur.',
+      analysis: response.answer.trim(),
+      engine: response.provider,
+      conflicts: 'À examiner dans l’analyse fournie; non inférés par simple correspondance littérale.',
       persistence: 'NONE',
       requiresCoreValidation: true,
     };
   };
 
-  const crossExtract = (input: Readonly<Record<string, unknown>>) => {
+  const crossExtract = async (input: Readonly<Record<string, unknown>>, context: { signal?: AbortSignal }) => {
     const evidence = readEvidence(input);
     if (new Set(evidence.map((item) => item.kind)).size < 2) throw new Error('MULTIPLE_MODALITIES_REQUIRED');
     const terms = typeof input.terms === 'string'
@@ -71,7 +84,7 @@ export function createOrionMainDomain08Handlers(): OrionMainDomainCapabilityHand
   const provenance = (input: Readonly<Record<string, unknown>>) => {
     const evidence = readEvidence(input);
     return {
-      verified: true,
+      structurallyValid: true,\n      provenanceClaimValidation: 'LABEL_ALLOWLIST_ONLY_NOT_CRYPTOGRAPHIC_PROOF',
       items: evidence.map(({ kind, provenance, authorized, content }) => ({
         kind, provenance, authorized, contentLength: content.length,
       })),
@@ -82,8 +95,8 @@ export function createOrionMainDomain08Handlers(): OrionMainDomainCapabilityHand
   };
 
   return {
-    'main-domain-08:Fusion multimodale': (input) => fusion(input),
-    'main-domain-08:Extraction croisée': (input) => crossExtract(input),
+    'main-domain-08:Fusion multimodale': (input, context) => fusion(input, context),
+    'main-domain-08:Extraction croisée': (input, context) => crossExtract(input, context),
     'main-domain-08:Contrôle de provenance': (input) => provenance(input),
   };
 }
