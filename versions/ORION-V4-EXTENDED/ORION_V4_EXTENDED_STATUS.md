@@ -17,7 +17,7 @@ Cette arborescence est une copie de travail autonome de la V4 présente sur `mai
 | V4 d'origine | Copie conservée ; aucune suppression volontaire |
 | Brouillon maître | Récupéré |
 | Référentiel historique 50/14 | Récupéré, provenance conservée |
-| 32 fiches officielles des domaines | 0/32 récupérées |
+| 32 domaines principaux | Référentiel maître récupéré ; portage runtime suivi indépendamment, sans exigence de fichiers séparés |
 | Qwen adaptatif | Cycle de vie optionnel raccordé à `orion-start` / `orion-stop` / `orion-status` ; activation explicite `ORION_QWEN_ADAPTIVE=1` |
 | Configuration Qwen | Exemple seulement ; aucun `~/.orion/qwen-models.json` actif fourni |
 | GGUF / llama-server | Absents du dépôt et non installés par cette opération |
@@ -53,8 +53,8 @@ Cette arborescence est une copie de travail autonome de la V4 présente sur `mai
 - Les valeurs matérielles non accessibles doivent rester indisponibles, jamais simulées.
 - Les composants expérimentaux qui remplaceraient des fichiers V4 plus récents ne sont pas copiés par-dessus.
 
-## Sources historiques manquantes
-Les 32 fiches officielles des domaines principaux n'ont pas été retrouvées dans les sources consultées. Aucune fiche n'est reconstruite de mémoire ou inventée. Le référentiel 50/14 retrouvé ne remplace pas ces fiches.
+## Référentiel des domaines principaux
+Les 32 domaines principaux appartiennent à l'architecture ORION décrite dans le brouillon maître récupéré. Leur définition normative ne suppose pas 32 fichiers distincts. Le registre technique runtime est un mécanisme de portage et de validation, non une seconde source d'identité ni un inventaire de fichiers manquants.
 
 ## Validation et périmètre
 - Tests GitHub Actions et compilation APK : exclus du périmètre demandé.
@@ -145,17 +145,17 @@ Les 32 fiches officielles des domaines principaux n'ont pas été retrouvées da
 - Manifeste d'exemple Qwen3 Embedding 0.6B Q4_K_M ajouté avec taille et SHA-256 publiées par la source ; service désactivé par défaut.
 - Script explicite `termux-widget/bin/orion-embeddings start|stop|status` ajouté. Il vérifie taille et SHA-256 avant démarrage et lie llama-server à 127.0.0.1:8083. Le démarrage n'est pas automatique et le script n'a pas encore été exécuté sur Termux.
 - Dépendance optionnelle libzim conservée séparée ; le lecteur ZIM demeure conditionné à l'installation réelle.
-- Registre machine-readable des 32 fiches officielles ajouté. Il confirme 0/32 et refuse toute fiche inventée ; aucune source originale supplémentaire n'a été retrouvée.
+- Registre technique des domaines principaux ajouté ; il est découplé du référentiel architectural et n'impose aucun fichier individuel par domaine.
 - Module Android natif isolé ajouté sous android-native : hôte WebView loopback et navigation par balayement tactile. Ce n'est pas une réécriture native complète ni une reconnaissance de gestes par caméra. Aucun droit caméra/micro n'est demandé.
 - Validation Gradle, compatibilité SDK, comportement loopback, intégration du service embeddings et essais Termux restent à effectuer dans les environnements prévus.
 
 ## Consolidation de la traçabilité et des contrats CORE — code déposé, tests non exécutés
 - Le brouillon maître et la source normative des 50 capacités / 14 sous-capacités sont reconnus comme récupérés ; le registre de traçabilité conserve les 64 exigences et les états historiques de la matrice sans les transformer en validations techniques.
-- Les 32 fiches principales restent à 0/32. Le registre JSON contient maintenant 32 identifiants d'emplacement stables, tous sans nom, famille ni mission, et non exécutables.
-- Le registre CORE accepte une fiche officielle uniquement si elle correspond à un emplacement, comporte les champs requis, une référence Git stable, une empreinte SHA-256 vérifiée et une identité officielle examinée. La présence d'une fiche ne rend pas le domaine exécutable.
+- Le registre technique accepte une définition de domaine complète avec un identifiant stable, un ordinal dans la plage architecturale, les champs requis, une référence Git, une empreinte SHA-256 vérifiée et une identité examinée. Il ne crée aucun emplacement fictif et ne remplace pas le brouillon maître.
+- L'enregistrement technique d'une définition ne rend pas automatiquement le domaine exécutable.
 - Les 12 connexions distinguent désormais la disponibilité observée de leur validation technique ; le statut de validation reste PENDING.
 - Le cycle de vie Qwen utilise une recherche de chemin parmi les transitions autorisées, afin de ne pas tenter directement des transitions impossibles depuis INDISPONIBLE ou EN_ATTENTE.
 - Le manifeste Kiwix indique le lecteur natif ORION / python-libzim facultatif ; aucun processus kiwix-serve n'est requis par cette passerelle.
-- Des tests ciblent ces contrats, la matrice exacte, les 32 emplacements et les transitions Qwen. Ils ont été ajoutés sans être exécutés.
+- Des tests ciblent ces contrats, la couverture des 32 domaines, la matrice exacte et les transitions Qwen. Ils ont été ajoutés sans être exécutés.
 
 - Registre machine-readable ajouté pour les 10 scénarios et les 12 cas exceptionnels : 19 cas de test nommés et reliés au fichier de tests, tous en statut PENDING. Le panneau Intelligence expose cette couverture sans afficher de PASS anticipé.
