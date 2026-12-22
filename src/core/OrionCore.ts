@@ -65,6 +65,11 @@ import {
   OrionPersonalTask,
   OrionTaskPriority,
   OrionTaskStatus,
+  OrionMemoryFact,
+  OrionMemoryHit,
+  OrionMemoryRelation,
+  OrionMemoryScope,
+  OrionMemoryWriteResult,
 } from './types';
 
 export const ORION_IDENTITY = 'Omniscient Responsive Information & Operations Network';
@@ -78,9 +83,29 @@ export interface OrionCoreAuditEntry {
     | 'conversation-pipeline'
     | 'orchestrated-mission'
     | 'personal-task'
+    | 'memory'
     | 'rejected';
   outcome: 'SUCCESS' | 'BUSY' | 'ERROR' | 'UNAVAILABLE' | 'EMPTY';
   provider: string | null;
+}
+
+export interface OrionIntelligentMemoryPort {
+  remember(params: {
+    subject: string;
+    predicate: string;
+    value: string;
+    content: string;
+    source: string;
+    confidence?: number;
+    tags?: string[];
+    scope?: OrionMemoryScope;
+  }): OrionMemoryWriteResult;
+  search(query: string, limit?: number, options?: { scopes?: OrionMemoryScope[] }): OrionMemoryHit[];
+  conflicts(options?: { scopes?: OrionMemoryScope[] }): Array<[OrionMemoryFact, OrionMemoryFact]>;
+  remove(id: string): boolean;
+  clear(): void;
+  snapshot(): OrionMemoryFact[];
+  restore(items: OrionMemoryFact[]): void;
 }
 
 export interface OrionPersonalTaskStats {
@@ -136,6 +161,7 @@ export interface OrionSupervisionSnapshot {
   queue: { active: number; waiting: number; maxActive: 1; maxWaiting: 1 };
   audit: { entries: number; lastEventAtMillis: number | null };
   personalTasks: OrionPersonalTaskStats;
+  memory: { total: number; personal: number; mission: number; conflicts: number };
   resources: ResourceEvaluation;
   modelGatewayHealth: Record<string, OrionModelCandidateHealth>;
   alerts: string[];
@@ -371,6 +397,7 @@ export class OrionCore {
   private readonly searchProvider: OrionSearchProvider;
   private readonly masterAgent: OrionMasterAgent;
   private readonly personalTaskManager: OrionPersonalTaskManagerPort | null;
+  private readonly intelligentMemory: OrionIntelligentMemoryPort | null;
   private readonly externalSearchEnabled: () => boolean;
   private readonly allowRetrievedKnowledgePersistence: () => boolean;
   private readonly maxHistoryMessages = 24;
@@ -399,6 +426,7 @@ export class OrionCore {
     searchProvider: OrionSearchProvider;
     masterAgent: OrionMasterAgent;
     personalTaskManager?: OrionPersonalTaskManagerPort;
+    intelligentMemory?: OrionIntelligentMemoryPort;
     externalSearchEnabled?: () => boolean;
     allowRetrievedKnowledgePersistence?: () => boolean;
     domainContextProvider?: () => OrionDomainContext;
@@ -410,6 +438,7 @@ export class OrionCore {
     this.searchProvider = params.searchProvider;
     this.masterAgent = params.masterAgent;
     this.personalTaskManager = params.personalTaskManager ?? null;
+    this.intelligentMemory = params.intelligentMemory ?? null;
     this.externalSearchEnabled = params.externalSearchEnabled ?? (() => true);
     // Durable knowledge caching is opt-in; retrieval alone never authorizes storage.
     this.allowRetrievedKnowledgePersistence = params.allowRetrievedKnowledgePersistence ?? (() => false);
@@ -425,7 +454,8 @@ export class OrionCore {
     this.lifecycleManager.register('document-pipeline', 'Analyse et indexation documentaire', 'engine', 'PRET');
     this.lifecycleManager.register('task-manager', 'Gestionnaire de tâches personnelles', 'engine', this.personalTaskManager ? 'PRET' : 'ABSENT');
     this.lifecycleManager.register('master-agent', 'Orchestrateur Master Agent', 'engine', 'PRET');
-    this.lifecycleManager.register('memory-spaces', '6 espaces mémoire', 'memory', 'ACTIF');
+    this.lifecycleManager.register('memory-spaces', '6 espaces mémoire CORE', 'memory', 'ACTIF');
+    this.lifecycleManager.register('intelligent-memory', 'Mémoire intelligente personnelle / mission', 'memory', this.intelligentMemory ? 'PRET' : 'ABSENT');
     this.lifecycleManager.register('specialized-domains', '10 domaines spécialisés', 'domain', 'PRET');
     this.lifecycleManager.register('transversal-groups', '12 groupes transversaux', 'group', 'ACTIF');
     this.lifecycleManager.register('main-domains-32', '32 domaines principaux', 'domain', 'ABSENT');
@@ -442,6 +472,67 @@ export class OrionCore {
         group.classification === 'A' ? 'ACTIF' : group.classification === 'B' ? 'PRET' : 'SUSPENDU'
       );
     }
+  }
+
+  getMemoryFacts(): OrionMemoryFact[] {
+    return this.intelligentMemory?.snapshot() ?? [];
+  }
+
+  getMemoryConflicts(options?: { scopes?: OrionMemoryScope[] }): Array<[OrionMemoryFact, OrionMemoryFact]> {
+    return this.intelligentMemory?.conflicts(options) ?? [];
+  }
+
+  rememberMemory(params: {
+    subject: string;
+    predicate: string;
+    value: string;
+    content: string;
+    source: string;
+    confidence?: number;
+    tags?: string[];
+    scope?: OrionMemoryScope;
+  }): OrionMemoryWriteResult | null {
+    if (!this.intelligentMemory) {
+      this.recordAudit('memory', 'UNAVAILABLE', 'intelligent-memory');
+      return null;
+    }
+    const scope = params.scope === 'mission' ? 'mission' : 'personal';
+    if (scope === 'personal' && this.domainContextProvider().personalMemoryEnabled === false) {
+      this.recordAudit('memory', 'UNAVAILABLE', 'personal-memory-consent');
+      return null;
+    }
+    try {
+      const result = this.intelligentMemory.remember({ ...params, scope });
+      this.recordAudit('memory', 'SUCCESS', 'intelligent-memory');
+      return result;
+    } catch {
+      this.recordAudit('memory', 'ERROR', 'intelligent-memory');
+      return null;
+    }
+  }
+
+  removeMemoryFact(id: string): boolean {
+    if (!this.intelligentMemory) return false;
+    const removed = this.intelligentMemory.remove(id);
+    this.recordAudit('memory', removed ? 'SUCCESS' : 'ERROR', 'intelligent-memory');
+    return removed;
+  }
+
+  clearMemoryFacts(): void {
+    if (!this.intelligentMemory) return;
+    this.intelligentMemory.clear();
+    this.recordAudit('memory', 'SUCCESS', 'intelligent-memory');
+  }
+
+  restoreMemoryFacts(items: OrionMemoryFact[]): OrionMemoryFact[] {
+    if (!this.intelligentMemory) return [];
+    const personalMemoryEnabled = this.domainContextProvider().personalMemoryEnabled !== false;
+    const allowed = personalMemoryEnabled
+      ? items
+      : items.filter((fact) => fact.scope === 'mission');
+    this.intelligentMemory.restore(allowed);
+    this.recordAudit('memory', 'SUCCESS', 'intelligent-memory');
+    return this.intelligentMemory.snapshot();
   }
 
   getPersonalTasks(): OrionPersonalTask[] {
@@ -656,6 +747,12 @@ export class OrionCore {
         lastEventAtMillis: this.auditLog[this.auditLog.length - 1]?.timestampMillis ?? null,
       },
       personalTasks: this.getPersonalTaskStats(),
+      memory: {
+        total: this.getMemoryFacts().length,
+        personal: this.getMemoryFacts().filter((fact) => fact.scope !== 'mission').length,
+        mission: this.getMemoryFacts().filter((fact) => fact.scope === 'mission').length,
+        conflicts: this.getMemoryConflicts().length,
+      },
       resources,
       modelGatewayHealth: { ...(options?.modelGatewayHealth ?? {}) },
       alerts,
