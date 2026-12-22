@@ -85,17 +85,131 @@ function escapeSvgText(value: string): string {
 function svgColor(value: unknown, fallback: string): string {
   return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value) ? value : fallback;
 }
+function wavDataUrl(samples: Float32Array, sampleRate: number): string {
+  const bytesPerSample = 2;
+  const buffer = new ArrayBuffer(44 + samples.length * bytesPerSample);
+  const view = new DataView(buffer);
+  const writeText = (offset: number, value: string) => {
+    for (let index = 0; index < value.length; index++) view.setUint8(offset + index, value.charCodeAt(index));
+  };
+  writeText(0, 'RIFF'); view.setUint32(4, 36 + samples.length * 2, true);
+  writeText(8, 'WAVE'); writeText(12, 'fmt '); view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  writeText(36, 'data'); view.setUint32(40, samples.length * 2, true);
+  for (let index = 0; index < samples.length; index++) {
+    const sample = Math.max(-1, Math.min(1, samples[index]));
+    view.setInt16(44 + index * 2, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+  }
+  const binary = Array.from(new Uint8Array(buffer), (byte) => String.fromCharCode(byte)).join('');
+  return 'data:audio/wav;base64,' + btoa(binary);
+}
+async function createToneAudio(input: Readonly<Record<string, unknown>>) {
+  const frequency = Number(input.frequency ?? 440);
+  const duration = Number(input.durationSeconds ?? 3);
+  if (!Number.isFinite(frequency) || frequency < 110 || frequency > 880 ||
+      !Number.isFinite(duration) || duration < 1 || duration > 12) {
+    throw new Error('AUDIO_PARAMETERS_INVALID');
+  }
+  const sampleRate = 22050;
+  const frameCount = Math.floor(sampleRate * duration);
+  const OfflineContext = globalThis.OfflineAudioContext;
+  if (!OfflineContext) throw new Error('OFFLINE_AUDIO_NOT_SUPPORTED');
+  const context = new OfflineContext(1, frameCount, sampleRate);
+  const oscillator = context.createOscillator();
+  const gain = context.createGain();
+  oscillator.type = 'sine';
+  oscillator.frequency.value = frequency;
+  gain.gain.setValueAtTime(0, 0);
+  gain.gain.linearRampToValueAtTime(0.18, 0.04);
+  gain.gain.setValueAtTime(0.18, Math.max(0.04, duration - 0.08));
+  gain.gain.linearRampToValueAtTime(0, duration);
+  oscillator.connect(gain); gain.connect(context.destination);
+  oscillator.start(0); oscillator.stop(duration);
+  const rendered = await context.startRendering();
+  const samples = rendered.getChannelData(0);
+  return {
+    capability: 'Production média',
+    artifact: { filename: 'orion-audio.wav', mediaType: 'audio/wav', dataUrl: wavDataUrl(samples, sampleRate), durationSeconds: duration, sampleRate, channels: 1 },
+    generationMethod: 'local-offline-web-audio-synthesis',
+    sourceBrief: 'Signal sonore synthétique; aucun microphone ni enregistrement ambiant utilisé.',
+    persistence: 'NONE', externalAction: 'NONE', requiresCoreValidation: true,
+  };
+}
+async function createTitleVideo(input: Readonly<Record<string, unknown>>) {
+  const title = typeof input.title === 'string' ? input.title.trim() : '';
+  const subtitle = typeof input.subtitle === 'string' ? input.subtitle.trim() : '';
+  const duration = Number(input.durationSeconds ?? 4);
+  if (!title || title.length > 120 || subtitle.length > 180 || !Number.isFinite(duration) || duration < 2 || duration > 10) {
+    throw new Error('VIDEO_PARAMETERS_INVALID');
+  }
+  if (typeof document === 'undefined' || typeof MediaRecorder === 'undefined') throw new Error('VIDEO_RECORDING_NOT_SUPPORTED');
+  const canvas = document.createElement('canvas');
+  canvas.width = 960; canvas.height = 540;
+  const context = canvas.getContext('2d');
+  if (!context || typeof canvas.captureStream !== 'function') throw new Error('CANVAS_CAPTURE_NOT_SUPPORTED');
+  const stream = canvas.captureStream(24);
+  const mimeType = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((type) => MediaRecorder.isTypeSupported(type));
+  if (!mimeType) { stream.getTracks().forEach((track) => track.stop()); throw new Error('WEBM_ENCODING_NOT_SUPPORTED'); }
+  const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 1_500_000 });
+  const chunks: BlobPart[] = [];
+  recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+  const stopped = new Promise<Blob>((resolve, reject) => {
+    recorder.onerror = () => reject(new Error('VIDEO_RECORDING_FAILED'));
+    recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType }));
+  });
+  const startedAt = performance.now();
+  const draw = () => {
+    const elapsed = (performance.now() - startedAt) / 1000;
+    const pulse = 0.5 + 0.5 * Math.sin(elapsed * 2.2);
+    const gradient = context.createLinearGradient(0, 0, 960, 540);
+    gradient.addColorStop(0, '#0b1220'); gradient.addColorStop(1, '#142b45');
+    context.fillStyle = gradient; context.fillRect(0, 0, 960, 540);
+    context.fillStyle = 'rgba(57,169,255,' + (0.08 + pulse * 0.1) + ')';
+    context.beginPath(); context.arc(790, 120, 100 + pulse * 24, 0, Math.PI * 2); context.fill();
+    context.fillStyle = '#39a9ff'; context.fillRect(88, 115, 8, 280);
+    context.fillStyle = '#ffffff'; context.font = 'bold 48px Arial'; context.textBaseline = 'middle';
+    const words = title.match(/.{1,28}(\s|$)/g) ?? [title];
+    words.slice(0, 3).forEach((line, index) => context.fillText(line.trim(), 130, 230 + index * 58, 700));
+    context.fillStyle = '#cbd5e1'; context.font = '24px Arial'; context.fillText(subtitle, 132, 425, 700);
+  };
+  draw();
+  recorder.start(250);
+  const interval = globalThis.setInterval(draw, 42);
+  await new Promise((resolve) => globalThis.setTimeout(resolve, duration * 1000));
+  globalThis.clearInterval(interval);
+  if (recorder.state !== 'inactive') recorder.stop();
+  try {
+    const blob = await stopped;
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = '';
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
+    }
+    return {
+      capability: 'Production média',
+      artifact: { filename: 'orion-title-video.webm', mediaType: mimeType, dataUrl: 'data:' + mimeType + ';base64,' + btoa(binary), durationSeconds: duration, width: canvas.width, height: canvas.height, frameRate: 24 },
+      generationMethod: 'local-canvas-mediarecorder',
+      sourceBrief: 'Carton vidéo animé généré localement; aucune caméra ni piste audio capturée.',
+      persistence: 'NONE', externalAction: 'NONE', requiresCoreValidation: true,
+    };
+  } finally {
+    stream.getTracks().forEach((track) => track.stop());
+  }
+}
 export function createOrionMainDomain22Handlers(model: OrionModelGateway): OrionMainDomainCapabilityHandlers {
   return {
     'main-domain-22:Direction artistique': modelHandler(model, '22', 'Direction artistique'),
     'main-domain-22:Conception graphique': modelHandler(model, '22', 'Conception graphique'),
-    'main-domain-22:Production média': (input) => {
+    'main-domain-22:Production média': async (input) => {
+      const mediaType = input.mediaType;
+      if (mediaType === 'audio-tone') return createToneAudio(input);
+      if (mediaType === 'video-title') return createTitleVideo(input);
       const brief = typeof input.brief === 'string' ? input.brief.trim() : '';
       const title = typeof input.title === 'string' ? input.title.trim() : brief;
       const subtitle = typeof input.subtitle === 'string' ? input.subtitle.trim() : '';
-      if (!title || title.length > 180 || subtitle.length > 280 || brief.length > 2_000) {
-        throw new Error('MEDIA_TITLE_OR_BRIEF_INVALID');
-      }
+      if (!title || title.length > 180 || subtitle.length > 280 || brief.length > 2_000) throw new Error('MEDIA_TITLE_OR_BRIEF_INVALID');
       const width = Number.isInteger(input.width) && Number(input.width) >= 320 && Number(input.width) <= 2400 ? Number(input.width) : 1200;
       const height = Number.isInteger(input.height) && Number(input.height) >= 320 && Number(input.height) <= 2400 ? Number(input.height) : 675;
       const background = svgColor(input.background, '#101827');
@@ -118,9 +232,7 @@ export function createOrionMainDomain22Handlers(model: OrionModelGateway): Orion
         artifact: { filename: 'orion-composition.svg', mediaType: 'image/svg+xml', content: svg, dataUrl: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), width, height },
         generationMethod: 'deterministic-safe-svg-template',
         sourceBrief: brief || null,
-        persistence: 'NONE',
-        externalAction: 'NONE',
-        requiresCoreValidation: true,
+        persistence: 'NONE', externalAction: 'NONE', requiresCoreValidation: true,
       };
     },
   };
