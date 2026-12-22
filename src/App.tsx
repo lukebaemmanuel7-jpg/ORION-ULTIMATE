@@ -617,6 +617,7 @@ export const App: React.FC = () => {
 
   const handleImportDocument = useCallback(
     async (file: File) => {
+      const startedAtMillis = Date.now();
       setImportingDocument(true);
       notify('Import du document en cours…');
       try {
@@ -637,8 +638,9 @@ export const App: React.FC = () => {
           source: parsed.source,
           createdAtMillis: Date.now(),
         });
-        if (!saved) notify('Document déjà présent dans la base de connaissances.');
-        else notify('Document analysé par le domaine 15, validé par CORE et enregistré dans la base de connaissances.');
+        const elapsedMillis = Date.now() - startedAtMillis;
+        if (!saved) notify('Document déjà présent dans la base de connaissances. Analyse : ' + elapsedMillis + ' ms.');
+        else notify('Domaine 15 + CORE : document indexé (' + parsed.content.length + ' caractères) en ' + elapsedMillis + ' ms.');
       } catch (err) {
         notify(err instanceof Error ? err.message : "Échec de l'importation du document.");
       } finally {
