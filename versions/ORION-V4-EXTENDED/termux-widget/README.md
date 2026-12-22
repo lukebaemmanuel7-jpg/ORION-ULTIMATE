@@ -55,7 +55,7 @@ Le pont V4 fournit des routes locales authentifiées pour le catalogue OPDS, les
   ```
   Si aucune roue compatible avec l'architecture/Python n'est disponible, la consultation locale renvoie un état indisponible sans empêcher le reste du pont de fonctionner.
 - La recherche Web depuis CORE reste soumise au réglage de confidentialité de recherche externe. Les résultats sont transitoires ; aucune connaissance n'est sauvegardée automatiquement.
-- Routes : `GET /v1/kiwix/status`, `POST /v1/kiwix/catalogue`, `POST /v1/kiwix/download`, `POST /v1/kiwix/search`, `POST /v1/kiwix/article`, `POST /v1/research`.
+- Routes : `GET /v1/device`, `POST /v1/ocr` (approbation explicite), `GET /v1/kiwix/status`, `POST /v1/kiwix/catalogue`, `POST /v1/kiwix/download`, `POST /v1/kiwix/search`, `POST /v1/kiwix/article`, `POST /v1/research`.
 
 ## Mode Qwen adaptatif (optionnel, non activé par défaut)
 
