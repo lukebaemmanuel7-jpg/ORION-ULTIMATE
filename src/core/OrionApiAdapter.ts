@@ -232,10 +232,18 @@ export class OrionApiAdapter {
         };
       }
       if (!response.ok) {
+        let serverMessage = '';
+        try {
+          const errorPayload = await response.json() as Record<string, unknown>;
+          if (typeof errorPayload.message === 'string') serverMessage = errorPayload.message;
+          else if (typeof errorPayload.error === 'string') serverMessage = errorPayload.error;
+        } catch {
+          serverMessage = '';
+        }
         return {
           ok: false,
           errorCode: 'HTTP_ERROR',
-          message: `Réponse HTTP inattendue (${response.status}).`,
+          message: serverMessage || `Réponse HTTP inattendue (${response.status}).`,
           status: response.status,
           retryable: response.status >= 500,
         };
