@@ -69,7 +69,7 @@ Les workflows GitHub Actions ne sont pas la voie de validation de cette campagne
 - Vérifier les sorties WAV/WebM synthétiques sans les qualifier de studio audio/vidéo complet.
 - Vérifier Home Assistant en lecture seule avec instance de test et permissions minimales.
 - Vérifier `OrionStatisticsEngine` et `OrionStatisticsCapability`, ainsi que la validation des valeurs et les limites numériques.
-- Vérifier `OrionTaskManager`, le stockage chiffré Android, l'écran natif Tâches et les confirmations à usage unique pour `tasks.create` et `tasks.complete`. Les échéances/rappels liés aux tâches restent à raccorder.
+- Vérifier `OrionTaskManager`, le stockage chiffré Android, l'écran natif Tâches et les confirmations à usage unique pour `tasks.create` et `tasks.complete`. Les échéances relatives sont maintenant saisissables ; la planification automatique d'un rappel lié à une tâche reste à raccorder. L'écran Rappels actuel demeure distinct.
 
 ## 5. Matrice Kotlin / Android
 
