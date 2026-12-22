@@ -244,7 +244,7 @@ export function createOrionBrowserNetworkAdapter(externalSearchEnabled: () => bo
   };
 }
 
-export function createOrionBrowserHardwareAdapter(snapshot: RuntimeSnapshot, sensorState: () => Readonly<Record<string, boolean>>): OrionHardwareRuntimeAdapter {
+export function createOrionBrowserHardwareAdapter(snapshot: RuntimeSnapshot, sensorState: () => Readonly<Record<string, boolean>>, homeAdapter?: OrionHomeRuntimeAdapter): OrionHardwareRuntimeAdapter {
   return {
     async inventory({ signal }) {
       abortIfNeeded(signal);
@@ -265,7 +265,18 @@ export function createOrionBrowserHardwareAdapter(snapshot: RuntimeSnapshot, sen
     },
     async listAuthorizedIoTDevices({ signal }) {
       abortIfNeeded(signal);
-      return { devices: [], integration: 'NOT_CONFIGURED', readOnly: true, noDeviceCommandsIssued: true };
+      if (!homeAdapter) return { devices: [], integration: 'NOT_CONFIGURED', readOnly: true, noDeviceCommandsIssued: true };
+      const home = await homeAdapter.inspectHome({ signal });
+      const entities = home && typeof home === 'object' && Array.isArray((home as { entities?: unknown }).entities)
+        ? (home as { entities: Array<{ entityId?: string | null; state?: string | null; attributes?: Record<string, unknown> }> }).entities : [];
+      const supportedDomains = new Set(['sensor', 'binary_sensor', 'light', 'switch', 'climate', 'cover', 'fan', 'lock', 'media_player']);
+      const devices = entities.filter((entity) => typeof entity.entityId === 'string' &&
+        supportedDomains.has(entity.entityId.split('.')[0])).map((entity) => ({
+          id: entity.entityId, state: entity.state ?? null,
+          name: typeof entity.attributes?.friendly_name === 'string' ? entity.attributes.friendly_name : entity.entityId,
+          domain: entity.entityId?.split('.')[0] ?? null,
+        }));
+      return { devices: devices.slice(0, 200), integration: 'HOME_ASSISTANT_READ_ONLY', readOnly: true, noDeviceCommandsIssued: true };
     },
     async inspectSensors({ signal }) {
       abortIfNeeded(signal);
