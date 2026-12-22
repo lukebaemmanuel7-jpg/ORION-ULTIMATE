@@ -15,6 +15,7 @@ import re
 import socket
 import time
 import unicodedata
+import xml.etree.ElementTree as ET
 from threading import Lock, RLock
 from html.parser import HTMLParser
 from itertools import islice
@@ -430,6 +431,92 @@ class _DuckDuckGoResultParser(HTMLParser):
 class _NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+
+class BingRssProvider:
+    """Keyless, bounded Bing RSS search adapter; result URLs are never fetched here."""
+    provider_id = "bing-rss"
+    ENDPOINT = "https://www.bing.com/search"
+    MAX_RESPONSE_BYTES = 1_048_576
+
+    def __init__(self, timeout_seconds: float = 5.0, min_interval_seconds: float = 1.0,
+                 opener=None, clock: Callable[[], float] = time.monotonic):
+        if not 2 <= timeout_seconds <= 20 or not 1 <= min_interval_seconds <= 30:
+            raise ValueError("Invalid Bing provider bounds.")
+        self.timeout_seconds = timeout_seconds
+        self.min_interval_seconds = min_interval_seconds
+        self.opener = opener or build_opener(_NoRedirect())
+        self.clock = clock
+        self._last_request = float("-inf")
+        self._lock = Lock()
+
+    def search(self, query: str, limit: int) -> list[SearchHit]:
+        with self._lock:
+            if not 1 <= limit <= 20:
+                raise ValueError("Invalid result limit.")
+            now = self.clock()
+            if now - self._last_request < self.min_interval_seconds:
+                raise RuntimeError("Bing provider rate limit.")
+            self._last_request = now
+            url = self.ENDPOINT + "?" + urlencode({"format": "rss", "q": query})
+            request = Request(url, headers={
+                "User-Agent": "ORION-Research/1.0",
+                "Accept": "application/rss+xml, application/xml, text/xml",
+            })
+            response = self.opener.open(request, timeout=self.timeout_seconds)
+            try:
+                status = getattr(response, "status", 200)
+                content_type = response.headers.get("Content-Type", "").lower()
+                if status != 200 or not ("xml" in content_type or "rss" in content_type):
+                    raise RuntimeError("Unexpected Bing RSS response.")
+                payload = response.read(self.MAX_RESPONSE_BYTES + 1)
+                if len(payload) > self.MAX_RESPONSE_BYTES:
+                    raise RuntimeError("Bing RSS response exceeds the size limit.")
+            finally:
+                response.close()
+            try:
+                root = ET.fromstring(payload)
+            except ET.ParseError as exc:
+                raise RuntimeError("Invalid Bing RSS document.") from exc
+            hits = []
+            for item in root.findall("./channel/item"):
+                title = _clean(item.findtext("title", ""), 240)
+                url_value = _clean(item.findtext("link", ""), 4096)
+                snippet = _clean(item.findtext("description", ""), 1200)
+                published = _clean(item.findtext("pubDate", ""), 100) or None
+                if title and url_value and snippet:
+                    hits.append(SearchHit(url_value, title, snippet, self.provider_id, published))
+                if len(hits) >= limit:
+                    break
+            return hits
+
+
+class CompositeSearchProvider:
+    """Sequentially queries independent providers and interleaves their results."""
+
+    def __init__(self, providers: list[SearchProvider]):
+        self.providers = tuple(providers)
+        if not self.providers:
+            raise ValueError("At least one search provider is required.")
+
+    def search(self, query: str, limit: int) -> list[SearchHit]:
+        if not 1 <= limit <= 20:
+            raise ValueError("Invalid result limit.")
+        batches: list[list[SearchHit]] = []
+        for provider in self.providers:
+            try:
+                batches.append(provider.search(query, limit))
+            except Exception:
+                continue
+        merged: list[SearchHit] = []
+        max_length = max((len(batch) for batch in batches), default=0)
+        for index in range(max_length):
+            for batch in batches:
+                if index < len(batch):
+                    merged.append(batch[index])
+                if len(merged) >= limit:
+                    return merged
+        return merged
 
 
 class GoogleCustomSearchProvider:
