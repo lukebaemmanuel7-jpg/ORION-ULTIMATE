@@ -43,6 +43,9 @@ interface ArchitectureOverviewProp {
   mainDomainSlots32?: Array<{ id: string; ordinal: number; officialName: string | null; status: string }>;
   capabilities50?: readonly string[];
   comparativeSubCapabilities14?: readonly { id: number; label: string; orionNative: boolean; reportedState: string }[];
+  scenarios?: readonly string[];
+  exceptionalCases?: readonly string[];
+  protectionPillars?: readonly string[];
   lifecycle: OrionLifecycleRecord[];
 }
 
@@ -1192,6 +1195,40 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                     </span>
                   </div>
                 ))}
+              </div>
+            </details>
+          )}
+
+          {(architectureOverview.scenarios || architectureOverview.exceptionalCases || architectureOverview.protectionPillars) && (
+            <details className="rounded-xl border p-4" style={{ borderColor: 'var(--orion-border)' }}>
+              <summary className="cursor-pointer text-sm font-semibold">
+                Scénarios, cas exceptionnels et piliers de protection
+              </summary>
+              <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                {architectureOverview.scenarios && (
+                  <div>
+                    <h5 className="text-xs font-semibold" style={{ color: 'var(--orion-accent)' }}>10 scénarios</h5>
+                    <ol className="mt-2 space-y-1 text-xs">
+                      {architectureOverview.scenarios.map((item, index) => <li key={item}>{index + 1}. {item}</li>)}
+                    </ol>
+                  </div>
+                )}
+                {architectureOverview.exceptionalCases && (
+                  <div>
+                    <h5 className="text-xs font-semibold" style={{ color: 'var(--orion-accent)' }}>12 cas exceptionnels</h5>
+                    <ol className="mt-2 space-y-1 text-xs">
+                      {architectureOverview.exceptionalCases.map((item, index) => <li key={item}>{index + 1}. {item}</li>)}
+                    </ol>
+                  </div>
+                )}
+                {architectureOverview.protectionPillars && (
+                  <div>
+                    <h5 className="text-xs font-semibold" style={{ color: 'var(--orion-accent)' }}>6 piliers</h5>
+                    <ol className="mt-2 space-y-1 text-xs">
+                      {architectureOverview.protectionPillars.map((item, index) => <li key={item}>{index + 1}. {item}</li>)}
+                    </ol>
+                  </div>
+                )}
               </div>
             </details>
           )}
