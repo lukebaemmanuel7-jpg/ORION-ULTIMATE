@@ -19,11 +19,10 @@ import {
 import {
   EXTERNAL_RESOURCE_SLOTS,
   FIFTY_CAPABILITIES_SECTIONS,
-  MISSING_MAIN_DOMAINS_REPORT,
   OFFICIAL_14_SUB_CAPABILITIES,
   OFFICIAL_FUNCTIONAL_FAMILIES,
   OFFICIAL_FUNCTIONAL_GROUPINGS,
-  OFFICIAL_HISTORICAL_GAP_SHEETS,
+  ORION_HISTORICAL_SOURCE_GAPS,
   OFFICIAL_INTERNAL_ROLES,
   OrionConnectionProbe,
   OrionConnectionRecord,
@@ -349,22 +348,12 @@ export class OrionCore {
     this.lifecycleManager.register('memory-spaces', '6 espaces mémoire', 'memory', 'ACTIF');
     this.lifecycleManager.register('specialized-domains', '10 domaines spécialisés', 'domain', 'PRET');
     this.lifecycleManager.register('transversal-groups', '12 groupes transversaux', 'group', 'ACTIF');
-    this.lifecycleManager.register('main-domains-32', '32 domaines principaux', 'domain', 'ABSENT');
+    this.lifecycleManager.register('main-domains-32', '32 domaines principaux', 'domain', 'EN_ATTENTE');
     this.lifecycleManager.register('kiwix-zim', 'Bibliothèque Kiwix / ZIM', 'adapter', 'NON_INSTALLE');
   }
 
   getArchitectureOverview() {
     const mainDomainDefinitionStatus = this.mainDomainRegistry.getSnapshot();
-    const mainDomainSlots32 = MISSING_MAIN_DOMAINS_REPORT.slots.map((slot) => {
-      const definition = this.mainDomainRegistry.get(slot.id);
-      return {
-        ...slot,
-        officialName: definition?.officialName ?? slot.officialName,
-        familyId: definition?.familyId ?? null,
-        status: definition ? 'SPECIFICATION_RECOVERED' : slot.status,
-        definitionStatus: definition ? 'SPECIFICATION_RECOVERED' : 'MISSING',
-      };
-    });
     return {
       families: OFFICIAL_FUNCTIONAL_FAMILIES,
       groupings: OFFICIAL_FUNCTIONAL_GROUPINGS,
@@ -380,14 +369,8 @@ export class OrionCore {
       exceptionCoverage: ORION_EXCEPTION_COVERAGE,
       scenarioCoverageSummary: getOrionScenarioCoverageSummary(),
       externalResourceSlots: EXTERNAL_RESOURCE_SLOTS,
-      missingMainDomains: {
-        ...MISSING_MAIN_DOMAINS_REPORT,
-        recoveredCount: mainDomainDefinitionStatus.specificationsRecovered,
-        slots: mainDomainSlots32,
-      },
-      mainDomainDefinitions: this.mainDomainRegistry.list(),
+            mainDomainDefinitions: this.mainDomainRegistry.list(),
       mainDomainDefinitionStatus,
-      mainDomainSlots32,
       historicalGapSheets: OFFICIAL_HISTORICAL_GAP_SHEETS,
       lifecycle: this.lifecycleManager.list(),
     };
