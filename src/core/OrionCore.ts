@@ -67,7 +67,6 @@ import {
   OrionTaskStatus,
   OrionMemoryFact,
   OrionMemoryHit,
-  OrionMemoryRelation,
   OrionMemoryScope,
   OrionMemoryWriteResult,
 } from './types';
