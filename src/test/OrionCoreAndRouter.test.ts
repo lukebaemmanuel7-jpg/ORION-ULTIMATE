@@ -216,6 +216,7 @@ describe('OrionCore', () => {
 
     expect(core.activateTransversalGroup(5).ok).toBe(true);
     expect(core.activateTransversalGroup(8).ok).toBe(true);
+    expect(core.setSensor('camera', true, true).ok).toBe(false);
     expect(core.activateTransversalGroup(7, true).ok).toBe(true);
     expect(core.setSensor('camera', true, true).ok).toBe(true);
     expect(core.setSensor('microphone', true, true).ok).toBe(true);
