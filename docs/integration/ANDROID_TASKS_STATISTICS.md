@@ -13,4 +13,4 @@ Limites : l'écran natif de gestion des tâches et les rappels ne sont pas racco
 - Il affiche les compteurs et les tâches locales, permet de créer une tâche et de demander sa clôture.
 - Les mutations passent par `tasks.create` et `tasks.complete` dans le registre CORE, avec confirmation ponctuelle liée aux arguments exacts. Le formulaire accepte une échéance relative facultative en minutes.
 - Le stockage reste celui d'`AndroidEncryptedOrionTaskStore`.
-- Les rappels associés aux tâches ne sont pas encore planifiés automatiquement ; l'écran Rappels existant reste séparé. Les échéances facultatives sont enregistrées dans `dueAtMillis` et apparaissent dans la liste.
+- Le formulaire accepte une échéance relative facultative et un rappel relatif facultatif. Le rappel est planifié par `OrionReminderScheduler`, son identifiant est lié à la tâche chiffrée, et il est annulé lorsque la tâche est terminée. L'écran Rappels reste accessible séparément ; une annulation depuis cet écran est reflétée comme rappel inactif dans la liste des tâches.
