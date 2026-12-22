@@ -80,7 +80,7 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
     expect(offline.find((c) => c.id === 'engines-to-adapters')?.status).toBe('PREPAREE');
     expect(offline.find((c) => c.id === 'core-to-domains')?.status).toBe('DEGRADE');
     expect(offline.find((c) => c.id === 'domains-to-tools')?.status).toBe('BLOQUE');
-    expect(offline.find((c) => c.id === 'domains-to-domains')?.status).toBe('PREPAREE');
+    expect(offline.find((c) => c.id === 'domains-to-domains')?.status).toBe('OK');
     expect(offline.find((c) => c.id === 'core-to-groups')?.status).toBe('OK');
     expect(offline.every((c) => c.interface && c.protocol && c.dataSchema && c.testId && c.errorPolicy)).toBe(true);
     expect(offline.every((c) => Array.isArray(c.permissions) && Array.isArray(c.dependencies))).toBe(true);
