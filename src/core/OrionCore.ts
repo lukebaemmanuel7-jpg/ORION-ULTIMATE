@@ -526,9 +526,13 @@ export class OrionCore {
   restoreMemoryFacts(items: OrionMemoryFact[]): OrionMemoryFact[] {
     if (!this.intelligentMemory) return [];
     const personalMemoryEnabled = this.domainContextProvider().personalMemoryEnabled !== false;
+    const existing = this.intelligentMemory.snapshot();
     const allowed = personalMemoryEnabled
       ? items
-      : items.filter((fact) => fact.scope === 'mission');
+      : [
+          ...existing.filter((fact) => fact.scope !== 'mission'),
+          ...items.filter((fact) => fact.scope === 'mission'),
+        ];
     this.intelligentMemory.restore(allowed);
     this.recordAudit('memory', 'SUCCESS', 'intelligent-memory');
     return this.intelligentMemory.snapshot();
