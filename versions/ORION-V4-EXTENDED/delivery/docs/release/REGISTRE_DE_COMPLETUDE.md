@@ -14,7 +14,7 @@ Cible : **Infinix X6725 / Android 15 / ARM64 / Termux F-Droid**
 | Commit `9472e02` (libellés exacts des 50 capacités) | **RESSOURCE ABSENTE** (structure A–E 1–50 préparée sans texte inventé) |
 | Commit `6101639` (matrice historique des 14 sous-capacités) | **RESSOURCE ABSENTE** (catégories 1–14 raccordées aux moteurs réels) |
 | `docs/ORION_BROUILLON_MAITRE/ORION_BROUILLON_MAITRE.md` (branche `orion-unified-build`) | **RESSOURCE ABSENTE** (absent en local et 0 résultat public GitHub) |
-| 32 fiches officielles des domaines principaux | **RESSOURCE ABSENTE** (0/32 récupérées — aucun nom ni mission fictifs fabriqués) |
+| 32 domaines principaux | **RÉFÉRENTIEL MAÎTRE RÉCUPÉRÉ** (aucun fichier individuel requis ; portage runtime suivi séparément) |
 | Suite Python historique `termux-runtime/` | **RESSOURCE ABSENTE** |
 | Application Android native Kotlin / Keystore / ML Kit OCR | **NON IMPLÉMENTÉ** (hors périmètre Web/Termux) |
 
