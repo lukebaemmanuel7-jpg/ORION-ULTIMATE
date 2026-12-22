@@ -53,6 +53,7 @@ export function createOrionMainDomain15Handlers(adapter?: OrionDocumentRuntimeAd
         characterCount: document.content.length,
         lineCount: document.content.split(/\r?\n/).length,
         preview: document.content.slice(0, 4_000),
+        content: document.content,
         source: document.source,
         persistence: 'NONE',
         requiresCoreValidation: true,
