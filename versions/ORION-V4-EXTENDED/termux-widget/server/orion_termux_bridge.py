@@ -18,6 +18,7 @@ Sécurité :
 from __future__ import annotations
 
 import argparse
+import glob
 import hmac
 import http.server
 import ipaddress
@@ -26,6 +27,7 @@ import mimetypes
 import os
 import re
 import shutil
+import subprocess
 import signal
 import sys
 import threading
@@ -145,6 +147,78 @@ def read_disk_mb(path: str) -> Dict[str, Optional[int]]:
         }
     except OSError:
         return {"totalMb": None, "freeMb": None}
+
+
+def read_termux_battery() -> Dict[str, Any]:
+    executable = shutil.which("termux-battery-status")
+    if not executable:
+        return {"available": False, "reason": "termux-api-absent"}
+    try:
+        result = subprocess.run([executable], capture_output=True, text=True, timeout=2, check=False)
+        if result.returncode != 0:
+            return {"available": False, "reason": "termux-api-error"}
+        payload = json.loads(result.stdout)
+        if not isinstance(payload, dict):
+            return {"available": False, "reason": "invalid-response"}
+        try:
+            temperature = float(payload.get("temperature")) if payload.get("temperature") is not None else None
+        except (TypeError, ValueError):
+            temperature = None
+        try:
+            percentage = int(payload.get("percentage")) if payload.get("percentage") is not None else None
+        except (TypeError, ValueError):
+            percentage = None
+        return {
+            "available": True,
+            "percentage": percentage if percentage is None or 0 <= percentage <= 100 else None,
+            "status": str(payload.get("status", ""))[:40] or None,
+            "health": str(payload.get("health", ""))[:40] or None,
+            "plugged": str(payload.get("plugged", ""))[:40] or None,
+            "temperatureCelsius": temperature if temperature is None or -40 <= temperature <= 120 else None,
+        }
+    except (OSError, subprocess.TimeoutExpired, ValueError, json.JSONDecodeError):
+        return {"available": False, "reason": "read-failed"}
+
+
+def read_thermal_zones() -> Dict[str, Any]:
+    zones = []
+    for temperature_path in sorted(glob.glob("/sys/class/thermal/thermal_zone*/temp"))[:16]:
+        zone_dir = os.path.dirname(temperature_path)
+        try:
+            with open(temperature_path, "r", encoding="ascii") as stream:
+                raw = int(stream.read().strip())
+            celsius = raw / 1000.0 if abs(raw) >= 1000 else float(raw)
+            if not -40 <= celsius <= 150:
+                continue
+            try:
+                with open(os.path.join(zone_dir, "type"), "r", encoding="utf-8") as stream:
+                    name = stream.read().strip()[:80]
+            except OSError:
+                name = os.path.basename(zone_dir)
+            zones.append({"zone": name, "temperatureCelsius": round(celsius, 1)})
+        except (OSError, ValueError):
+            continue
+    return {"available": bool(zones), "zones": zones, "source": "sysfs-read-only"}
+
+
+def read_android_properties() -> Dict[str, Any]:
+    result: Dict[str, Any] = {"model": None, "androidVersion": None, "abi": None}
+    executable = shutil.which("getprop")
+    if not executable:
+        return result
+    for key, prop in (
+        ("model", "ro.product.model"),
+        ("androidVersion", "ro.build.version.release"),
+        ("abi", "ro.product.cpu.abi"),
+    ):
+        try:
+            value = subprocess.run(
+                [executable, prop], capture_output=True, text=True, timeout=1, check=False
+            ).stdout.strip()
+            result[key] = value[:100] or None
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+    return result
 
 
 def check_llm_reachable(llm_url: str, timeout: float = 0.8, token_file: Optional[str] = None) -> bool:
@@ -335,6 +409,21 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
         def do_GET(self) -> None:
             path = self._parse_path()
             origin = self.headers.get("Origin")
+
+            if path == "/v1/device":
+                if not self._check_origin_or_reject(origin):
+                    return
+                if not self._require_auth(origin):
+                    return
+                self._send_json(200, {
+                    "android": read_android_properties(),
+                    "battery": read_termux_battery(),
+                    "thermal": read_thermal_zones(),
+                    "memory": read_memory_mb(),
+                    "storage": read_disk_mb(config.orion_home),
+                    "cpuCores": os.cpu_count() or 1,
+                }, origin)
+                return
 
             if path == "/v1/kiwix/status":
                 if not self._check_origin_or_reject(origin):
