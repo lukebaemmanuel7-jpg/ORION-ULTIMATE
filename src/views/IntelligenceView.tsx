@@ -64,6 +64,7 @@ interface IntelligenceViewProps {
   resourceEvaluation?: ResourceEvaluation | null;
   supervision?: OrionSupervisionSnapshot | null;
   onInvokeDomain?: (id: OrionSpecializedDomainId, input: Record<string, unknown>) => OrionDomainResult;
+  onInvokeDomainWithModel?: (id: OrionSpecializedDomainId, input: Record<string, unknown>) => Promise<OrionDomainResult>;
   onToggleGroup?: (id: number, active: boolean, explicitConsent: boolean) => void;
   onToggleSensor?: (sensor: 'camera' | 'microphone', enabled: boolean) => void;
   candidates: OrionModelCandidate[];
@@ -122,6 +123,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
   resourceEvaluation = null,
   supervision = null,
   onInvokeDomain,
+  onInvokeDomainWithModel,
   onToggleGroup,
   onToggleSensor,
   candidates,
@@ -134,6 +136,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
   const [domainInputText, setDomainInputText] = useState<string>(DEFAULT_DOMAIN_INPUTS.energy);
   const [domainOutput, setDomainOutput] = useState<OrionDomainResult | null>(null);
   const [domainInputError, setDomainInputError] = useState<string | null>(null);
+  const [domainAnalysisRunning, setDomainAnalysisRunning] = useState(false);
 
   const handleSelectDomain = (id: OrionSpecializedDomainId) => {
     setSelectedDomain(id);
@@ -155,6 +158,25 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
       setDomainOutput(res);
     } catch (err) {
       setDomainInputError(err instanceof Error ? `JSON invalide : ${err.message}` : 'Paramètres invalides.');
+    }
+  };
+
+  const handleRunDomainWithModel = async () => {
+    if (!onInvokeDomainWithModel || domainAnalysisRunning) return;
+    setDomainInputError(null);
+    try {
+      const parsed: unknown = JSON.parse(domainInputText);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        setDomainInputError('Les paramètres doivent être un objet JSON valide.');
+        return;
+      }
+      setDomainAnalysisRunning(true);
+      const res = await onInvokeDomainWithModel(selectedDomain, parsed as Record<string, unknown>);
+      setDomainOutput(res);
+    } catch (err) {
+      setDomainInputError(err instanceof Error ? `Analyse locale impossible : ${err.message}` : 'Analyse locale impossible.');
+    } finally {
+      setDomainAnalysisRunning(false);
     }
   };
 
@@ -646,6 +668,21 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                   <Play className="h-3.5 w-3.5" />
                   Exécuter via CORE
                 </button>
+                {specializedDomains.find((domain) => domain.id === selectedDomain)?.requiresQwenForDeepAnalysis && onInvokeDomainWithModel && (
+                  <button
+                    type="button"
+                    onClick={() => void handleRunDomainWithModel()}
+                    disabled={domainAnalysisRunning}
+                    className="flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap disabled:opacity-50"
+                    style={{
+                      borderColor: 'var(--orion-accent)',
+                      color: 'var(--orion-accent)',
+                    }}
+                    title="Le clic autorise l’envoi des seules données de ce domaine au modèle configuré exclusivement local."
+                  >
+                    {domainAnalysisRunning ? 'Analyse locale…' : 'Analyse Qwen locale'}
+                  </button>
+                )}
               </div>
               <textarea
                 value={domainInputText}
