@@ -32,6 +32,20 @@ Référence de la branche `feat/orion-architecture-contracts-20261222`.
 - Les recherches personnelles/opérationnelles passent par les espaces mémoire correspondants ; la recherche de connaissances passe maintenant par le backend « knowledge » de la façade mémoire. Cela ne signifie pas que toutes les lectures/écritures historiques de chaque espace ont déjà été migrées ni que la gouvernance globale est complète.
 - Les 10 domaines spécialisés, 12 groupes transversaux, six espaces mémoire et connexions restent visibles dans les vues Intelligence et Modules. Leur présence dans l’interface ne vaut pas validation de toutes leurs fonctions externes.
 
+## Banc d’essai accessible depuis les interfaces
+
+- **Modules → Vision** : sélection d’une image fournie (8 Mio maximum), passage par le domaine 07 et CORE ; aucune caméra n’est ouverte.
+- **Modules → Médias** : génération et téléchargement d’un WAV synthétique et d’un carton WebM local.
+- **Modules → Documents** : import via le domaine 15 et CORE ; le temps de traitement et le nombre de caractères sont affichés pour mesurer le comportement réel du téléphone.
+- **Paramètres → Home Assistant** : test explicite de connexion REST en lecture seule après configuration de l’URL et du jeton de session.
+- **Paramètres → Sauvegarde** : auto-test isolé sur données fictives, incluant le chiffrement, la restauration, l’intégrité, les erreurs d’authentification et les politiques de conflit. Il ne modifie pas les données utilisateur.
+
+Ces commandes sont des bancs d’essai ; elles ne sont pas des preuves de validation tant qu’elles n’ont pas été exécutées sur l’appareil ou l’instance cible.
+
+## Transports collectifs — état des données
+
+Aucun planificateur de transports collectifs n’est activé. Le flux GTFS de Kinshasa référencé dans Transitland annonce une période de service allant du 31 janvier 2020 au 28 février 2022 ; il est donc trop ancien pour fournir des horaires actuels. La liste publique de lignes TRANSCO ne constitue pas à elle seule un flux GTFS/API exploitable par le moteur de routage. Le raccordement attend un flux actuel, une licence d’utilisation vérifiée et une couverture de zone confirmée. Sources de suivi : [Transitland — Kinshasa](https://www.transit.land/data/feeds/f-kinshasa~dry) ; [TRANSCO — lignes publiées](https://transco-rdc.cd/public/).
+
 ## Validation externe encore requise
 
 Les opérations suivantes ne peuvent pas être déclarées réussies depuis le dépôt seul :
