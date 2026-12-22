@@ -297,7 +297,7 @@ export class TermuxQwenModelGateway implements OrionModelGateway {
   }
 
   async generate(request: OrionModelRequest): Promise<OrionModelResult | null> {
-    const result = await this.adapter.generateChat(request, 90000);
+    const result = await this.adapter.generateChat(request, 180000);
     return result.ok ? result.data : null;
   }
 }
