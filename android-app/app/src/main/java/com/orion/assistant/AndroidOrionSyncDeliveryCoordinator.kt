@@ -5,6 +5,8 @@ import com.orion.assistant.core.OrionFederatedDevice
 import com.orion.assistant.core.OrionSyncJournalResult
 import com.orion.assistant.core.OrionSyncPeerTransport
 import com.orion.assistant.core.OrionSyncWireCipher
+import com.orion.assistant.core.OrionHeavyTaskCoordinator
+import java.util.concurrent.RejectedExecutionException
 
 /**
  * First Android delivery coordinator for the durable ORION outbox.
@@ -30,7 +32,8 @@ class AndroidOrionSyncDeliveryCoordinator(
         INVALID_ACK,
         OUTBOX_ERROR,
         IDENTITY_NOT_INITIALIZED,
-        PEER_MISMATCH
+        PEER_MISMATCH,
+        BUSY
     }
 
     /**
@@ -39,6 +42,18 @@ class AndroidOrionSyncDeliveryCoordinator(
      * automatically and leaves the immutable outbox row available for inspection.
      */
     fun deliver(
+        entryId: String,
+        expectedPeer: OrionFederatedDevice,
+        endpoint: String
+    ): Result = try {
+        OrionHeavyTaskCoordinator().execute("sync.delivery") {
+            deliverAdmitted(entryId, expectedPeer, endpoint)
+        }
+    } catch (_: RejectedExecutionException) {
+        Result.BUSY
+    }
+
+    private fun deliverAdmitted(
         entryId: String,
         expectedPeer: OrionFederatedDevice,
         endpoint: String
