@@ -95,6 +95,38 @@ Tests ajoutés ou actualisés :
 
 État de validation : tests écrits, exécution automatisée en attente. Les exécutions GitHub Actions observées pour cette branche échouent avant l’attribution d’un runner (aucune étape de job n’a démarré) ; aucun résultat PASS n’est revendiqué.
 
-## 9. Stratégie de livraison
+## 9. Raccordement fonctionnel — deuxième phase
+
+Les interfaces et mécanismes suivants sont maintenant reliés à CORE :
+
+- Le tableau Intelligence reçoit un snapshot unifié de supervision : état global, connexions, piliers, composants, domaines, groupes, capteurs, file d’attente, ressources, alertes et santé des passerelles.
+- Les 32 emplacements de domaines, les 50 capacités et la matrice comparative des 14 sous-capacités sont consultables dans l’interface. Les 32 emplacements restent explicitement non définis.
+- Les fiches des 12 connexions suivent les 12 relations exactes du chapitre 16 du brouillon maître. Chaque fiche expose propriétaire, interface, protocole, schéma de données, permissions, dépendances, délai, gestion d’erreur, repli, identifiant de test et dernière vérification.
+- Les relations domaine↔groupe sont appliquées à chaque invocation avec retour du groupe 9 à l’état de repos dans `finally`.
+- Les relations domaine↔domaine passent par `executeDomainPipeline` : étapes séquentielles, dépendances antérieures obligatoires, mapping explicite des résultats et arrêt en cas d’échec.
+- Les domaines qui demandent une analyse approfondie peuvent solliciter le routeur exclusivement local via `invokeDomainWithLocalModel`. Le clic explicite dans l’interface autorise le traitement des seules données de ce domaine ; aucun coffre privé ni historique mémoire n’est injecté.
+- Les connexions moteur↔adaptateur distinguent moteur joignable, passerelle seule joignable et adaptateur présent mais runtime absent.
+- Le garde-fou est appliqué avant les travaux lourds. Conversations, missions Master Agent et analyses locales partagent une seule file CORE (1 active + 1 en attente).
+- Les groupes B/C actifs peuvent être suspendus par politique de ressources puis restaurés lorsque les ressources redeviennent suffisantes. Les groupes A ne sont jamais suspendus ; le groupe caméra 7 n’est jamais réactivé automatiquement.
+- Les contrôles de permissions des domaines spécialisés sont raccordés au contexte d’exécution de l’application.
+
+La relation domaine↔domaine est maintenant opérationnelle au travers de CORE ; elle ne constitue pas une autorisation d’appels directs entre domaines. La relation domaine↔moteur utilise Qwen uniquement sur action explicite et lorsque le routeur est exclusivement local.
+
+## 10. Validation et limites restantes
+
+Tests ajoutés ou étendus pour :
+- les 12 contrats de connexion et leurs états ;
+- le snapshot de supervision ;
+- les transitions du cycle de vie Qwen ;
+- la suspension/restauration réversible des groupes ;
+- le partage de la file entre conversation et mission ;
+- le pipeline de dépendances entre domaines ;
+- l’analyse approfondie locale avec consentement explicite.
+
+Les tests n’ont pas encore obtenu de résultat d’exécution. GitHub Actions crée les exécutions mais les tâches échouent avant de fournir un runner ; aucun PASS n’est revendiqué. La validation TypeScript, Vitest, build, Termux et appareil reste à obtenir.
+
+Les 32 fiches officielles détaillées des domaines principaux restent absentes. Les connexions préparées, dégradées ou bloquées sont signalées comme telles et ne sont pas présentées comme opérationnelles.
+
+## 11. Stratégie de livraison
 
 Intégration par lots petits et réversibles : inventaire et cartographie, registre central, routage CORE, contrats des domaines, raccordement des spécialisations et groupes, gouvernance et sécurité, observabilité, puis validation complète. Ne pas remplacer une implémentation existante avant d’avoir compris ses usages et ses tests. Ne pas fusionner dans main sans revue et validation.
