@@ -128,3 +128,5 @@ Les 32 fiches officielles des domaines principaux n'ont pas été retrouvées da
 - La recherche CORE combine maintenant Wikipédia FR et la recherche Web Termux lorsque le pont est appairé ; le contrôle de confidentialité externe existant reste appliqué et les résultats ne sont pas enregistrés automatiquement.
 - Aucun serveur embeddings n'est ajouté par ces changements ; le repli lexical reste nécessaire.
 - Ces raccordements n'ont pas encore été exécutés. Les contrats, imports, compatibilité Android/libzim et erreurs réseau doivent être validés dans AI Studio et Termux. Ils ne constituent pas une preuve de fonctionnement.
+
+- Tests ajoutés mais non exécutés : `termux-widget/tests/test_orion_termux_extensions.py` couvre la façade Kiwix/recherche avec dépendances simulées. Il reste à compléter les tests HTTP de bout en bout dans les deux environnements.
