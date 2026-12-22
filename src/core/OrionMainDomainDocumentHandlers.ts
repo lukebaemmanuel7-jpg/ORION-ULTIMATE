@@ -32,12 +32,16 @@ export function createOrionMainDomain15Handlers(): OrionMainDomainCapabilityHand
       const extracted = (input.fields as unknown[]).map((raw) => {
         if (!raw || typeof raw !== 'object') throw new Error('INVALID_EXTRACTION_FIELD');
         const field = raw as Record<string, unknown>;
-        if (typeof field.name !== 'string' || typeof field.pattern !== 'string' ||
-            field.pattern.length > 300) throw new Error('INVALID_EXTRACTION_FIELD');
-        let match: RegExpMatchArray | null = null;
-        try { match = content.match(new RegExp(field.pattern, 'i')); }
-        catch { throw new Error('EXTRACTION_PATTERN_INVALID'); }
-        return { name: field.name.slice(0, 120), value: match?.[1] ?? match?.[0] ?? null, found: Boolean(match) };
+        if (typeof field.name !== 'string' || typeof field.marker !== 'string' ||
+            !field.marker.trim() || field.marker.length > 300) throw new Error('INVALID_EXTRACTION_FIELD');
+        const start = content.toLocaleLowerCase().indexOf(field.marker.toLocaleLowerCase());
+        const valueStart = start < 0 ? -1 : start + field.marker.length;
+        const endMarker = typeof field.endMarker === 'string' ? field.endMarker : '';
+        const end = valueStart < 0 ? -1 : endMarker
+          ? content.toLocaleLowerCase().indexOf(endMarker.toLocaleLowerCase(), valueStart)
+          : content.indexOf('\\n', valueStart);
+        const value = start < 0 ? null : content.slice(valueStart, end < 0 ? content.length : end).trim();
+        return { name: field.name.slice(0, 120), value: value || null, found: Boolean(value) };
       });
       return { extracted, method: 'user-supplied-regex-patterns', source: 'user-provided-text-content', persistence: 'NONE', requiresCoreValidation: true };
     },
