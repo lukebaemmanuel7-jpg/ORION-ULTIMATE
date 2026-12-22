@@ -175,7 +175,7 @@ describe('OrionCore', () => {
     const reply = await core.respond('ondes radio', []);
     expect(reply.state).toBe(OrionReplyState.MODEL_ANSWER);
     expect(embedKnowledge).toHaveBeenCalledTimes(1);
-    expect(captured?.knowledge[0].source).toBe('local:b');
+    expect(captured!.knowledge[0].source).toBe('local:b');
   });
 
   it('reports PROVIDER_ERROR when the model gateway throws', async () => {
