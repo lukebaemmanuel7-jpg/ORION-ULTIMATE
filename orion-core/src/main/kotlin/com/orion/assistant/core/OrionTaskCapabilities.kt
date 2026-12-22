@@ -5,6 +5,7 @@ object OrionTaskCapabilities {
     const val LIST_ID = "tasks.list"
     const val CREATE_ID = "tasks.create"
     const val COMPLETE_ID = "tasks.complete"
+    const val ATTACH_REMINDER_ID = "tasks.attach_reminder"
 
     fun register(registry: OrionCapabilityRegistry, manager: OrionTaskManager): Boolean {
         val list = registry.register(
@@ -35,6 +36,16 @@ object OrionTaskCapabilities {
             if (!result.success) throw IllegalStateException(result.message)
             mapOf("taskId" to result.task!!.id, "state" to result.task.state.name)
         }
-        return list && create && complete
+        val attachReminder = registry.register(
+            OrionCapabilityDescriptor(ATTACH_REMINDER_ID, "Associer un rappel Android à une tâche")
+        ) { args ->
+            val id = args["id"] ?: throw IllegalArgumentException("ID de tâche requis.")
+            val reminderId = args["reminderId"]?.toIntOrNull()
+                ?: throw IllegalArgumentException("ID de rappel invalide.")
+            val result = manager.updateTask(id, reminderId = reminderId)
+            if (!result.success) throw IllegalStateException(result.message)
+            mapOf("taskId" to id, "reminderId" to reminderId.toString())
+        }
+        return list && create && complete && attachReminder
     }
 }
