@@ -351,6 +351,9 @@ class PortableDataBackupWorker(
                 }
             }
         }.getOrElse {
+            if (it is java.util.concurrent.RejectedExecutionException || it is InterruptedException) {
+                return Result.retry()
+            }
             PortableDataSnapshotResult(
                 PortableDataSnapshotStatus.IO_FAILURE,
                 detail = "Snapshot worker failed safely: ${it.javaClass.simpleName}."
