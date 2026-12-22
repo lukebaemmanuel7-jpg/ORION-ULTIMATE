@@ -21,8 +21,8 @@ Cette arborescence est une copie de travail autonome de la V4 présente sur `mai
 | Qwen adaptatif | Module importé ; pas encore lancé par `orion-start` |
 | Configuration Qwen | Exemple seulement ; aucun `~/.orion/qwen-models.json` actif fourni |
 | GGUF / llama-server | Absents du dépôt et non installés par cette opération |
-| Embeddings | Client TypeScript et proxy loopback `/v1/embeddings` ajoutés ; modèle sur 8083 absent |
-| RAG hybride | Fonction ajoutée ; l'application V4 utilise encore son chemin lexical existant tant que l'appel CORE/UI n'est pas raccordé |
+| Embeddings | Adaptateur créé dans l'application et injecté au CORE ; proxy loopback `/v1/embeddings` ; modèle sur 8083 toujours absent |
+| RAG hybride | Raccordé au CORE et à l'application via adaptateur embeddings optionnel ; repli lexical conservé si service absent |
 | Kiwix Python | Modules importés ; raccordement aux routes actives de la passerelle V4 restant à faire |
 | UI Kiwix | La V4 possède déjà son interface Kiwix ; le nouveau panneau est importé séparément, pas substitué à la vue existante |
 | Recherche Web | Modules importés ; activation depuis CORE et route active restant à raccorder |
@@ -80,3 +80,12 @@ Les 32 fiches officielles des domaines principaux n'ont pas été retrouvées da
 - Ils ne constituent pas une validation de la branche `integration/orion-v4-extended`, car les extensions importées et les correctifs ajoutés depuis n'ont pas été rejoués dans le même environnement.
 - Les changements récents du CORE (persistance Web non automatique), de son test et de la sécurité des redirections ne sont donc pas couverts par les anciennes sorties de tests.
 - Toute livraison de cette version devra produire un nouveau rapport horodaté, un nouveau manifeste et de nouvelles empreintes calculées sur les artefacts réellement construits.
+
+
+## Raccordement CORE — RAG hybride (code déposé, validation à exécuter)
+- `OrionCore` accepte désormais un fournisseur d'embeddings optionnel.
+- La recherche locale peut récupérer jusqu'à 10 candidats, puis appliquer un reclassement sémantique sur les passages avec un plafond de 5 résultats.
+- Si le fournisseur est absent, indisponible, renvoie des vecteurs incohérents ou échoue, le CORE conserve le classement lexical et poursuit sa réponse.
+- `App.tsx` instancie `OrionEmbeddingAdapter` avec le jeton de la passerelle Termux et l'injecte dans le CORE.
+- Le flux reste local : l'adaptateur appelle la route authentifiée de la passerelle loopback. Aucun service d'embeddings n'est installé par ce changement.
+- Test CORE ajouté pour vérifier le reclassement des connaissances locales. Vitest, TypeScript et build non exécutés sur cette branche ; le raccordement doit être validé avant toute installation.
