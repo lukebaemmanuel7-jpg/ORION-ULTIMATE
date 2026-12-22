@@ -50,7 +50,7 @@ export const ORION_ROLE_CONTRACTS: readonly OrionRoleContract[] = [
     permissions: ['CORE_INTERNAL', 'POLICY_DECISION', 'TASK_ORCHESTRATION', 'FINAL_VALIDATION', 'SYSTEM_STATE_WRITE'],
     forbiddenActions: ['Céder son autorité à un agent ou moteur', 'Contourner le consentement utilisateur', 'Présenter une connexion préparée comme opérationnelle'],
     readableData: ['architecture', 'task', 'mission', 'process', 'event', 'permission', 'consent', 'resource', 'dependency', 'connection', 'memory_metadata', 'knowledge_metadata', 'result', 'error', 'diagnostic', 'backup_metadata', 'configuration'],
-    writableData: ['task', 'mission', 'process', 'event', 'permission_state', 'consent_state', 'resource_state', 'connection_state', 'system_memory', 'result', 'error', 'diagnostic', 'configuration'],
+    writableData: ['task', 'mission', 'process', 'event', 'permission_state', 'consent_state', 'resource_state', 'connection', 'system_memory', 'result', 'error', 'diagnostic', 'configuration'],
     mayDelegate: true,
     delegationBoundary: 'Délégation d’exécution uniquement ; aucune délégation d’autorité, de permission utilisateur ou de validation finale.',
     auditEvents: ['task_routed', 'permission_checked', 'component_activated', 'result_validated', 'fallback_used', 'recovery_started'],
@@ -62,7 +62,7 @@ export const ORION_ROLE_CONTRACTS: readonly OrionRoleContract[] = [
     responsibilities: ['Coordonner les domaines de la famille', 'Répartir les demandes entre domaines', 'Détecter les chevauchements', 'Remonter dépendances et indisponibilités'],
     permissions: ['READ_FAMILY_SCOPE', 'ROUTE_WITHIN_FAMILY', 'REPORT_STATUS'],
     forbiddenActions: ['Modifier les politiques globales', 'Autoriser une opération protégée', 'Remplacer le propriétaire d’un domaine'],
-    readableData: ['family', 'domain_metadata', 'capability_metadata', 'task_metadata', 'dependency', 'connection_state', 'result_metadata'],
+    readableData: ['family', 'domain', 'capability_metadata', 'task_metadata', 'dependency', 'connection_state', 'result_metadata'],
     writableData: ['routing_proposal', 'family_status', 'coordination_event'],
     mayDelegate: true,
     delegationBoundary: 'Peut proposer une délégation dans sa famille ; CORE valide l’admission et les permissions.',
@@ -88,7 +88,7 @@ export const ORION_ROLE_CONTRACTS: readonly OrionRoleContract[] = [
     responsibilities: ['Fournir des services communs', 'Appliquer les règles de disponibilité', 'Signaler les conflits de ressources', 'Respecter les règles de capteurs et consentement'],
     permissions: ['READ_GROUP_SCOPE', 'PROVIDE_SHARED_SERVICE', 'REPORT_GROUP_STATUS'],
     forbiddenActions: ['S’approprier une mission de domaine', 'Suspendre les groupes A', 'Activer un capteur sans consentement'],
-    readableData: ['group', 'service_request', 'resource_snapshot', 'authorized_shared_context'],
+    readableData: ['group', 'service', 'resource_snapshot', 'authorized_shared_context'],
     writableData: ['service_result', 'group_state', 'group_diagnostic'],
     mayDelegate: false,
     delegationBoundary: 'Aucune délégation autonome ; toute exécution reste commandée par CORE.',
@@ -101,7 +101,7 @@ export const ORION_ROLE_CONTRACTS: readonly OrionRoleContract[] = [
     responsibilities: ['Exécuter le mandat reçu', 'Respecter le périmètre et le budget', 'Retourner un résultat structuré', 'Signaler toute impossibilité'],
     permissions: ['READ_ASSIGNED_INPUT', 'EXECUTE_ASSIGNED_STEP', 'RETURN_RESULT'],
     forbiddenActions: ['Créer une mission autonome', 'Accéder à la mémoire privée', 'Modifier les permissions', 'Communiquer à l’extérieur sans autorisation'],
-    readableData: ['assigned_task', 'assigned_inputs', 'declared_dependencies', 'authorized_context'],
+    readableData: ['task', 'assigned_inputs', 'declared_dependencies', 'authorized_context'],
     writableData: ['step_result', 'step_error', 'execution_metrics'],
     mayDelegate: false,
     delegationBoundary: 'Aucune sous-délégation ; l’agent retourne au propriétaire de tâche.',
@@ -114,7 +114,7 @@ export const ORION_ROLE_CONTRACTS: readonly OrionRoleContract[] = [
     responsibilities: ['Effectuer le calcul ou traitement demandé', 'Respecter le schéma d’entrée/sortie', 'Déclarer indisponibilité et incertitude'],
     permissions: ['READ_ENGINE_INPUT', 'COMPUTE', 'RETURN_ENGINE_OUTPUT'],
     forbiddenActions: ['Accéder directement au coffre privé', 'Écrire dans la mémoire durable', 'Router une mission', 'Accorder une permission'],
-    readableData: ['engine_input', 'approved_context_excerpt', 'runtime_constraints'],
+    readableData: ['engine', 'source', 'knowledge', 'approved_context_excerpt', 'runtime_constraints'],
     writableData: ['engine_output', 'engine_metrics', 'engine_error'],
     mayDelegate: false,
     delegationBoundary: 'Aucune délégation ; Qwen reste un moteur linguistique et Thoth un moteur de calcul déterministe.',
@@ -127,7 +127,7 @@ export const ORION_ROLE_CONTRACTS: readonly OrionRoleContract[] = [
     responsibilities: ['Exécuter une opération déterminée', 'Valider paramètres et chemins', 'Retourner un statut vérifiable'],
     permissions: ['EXECUTE_DECLARED_OPERATION', 'READ_DECLARED_RESOURCE'],
     forbiddenActions: ['Étendre le périmètre', 'Masquer un échec', 'Effectuer une action externe non autorisée'],
-    readableData: ['tool_parameters', 'declared_resource_metadata'],
+    readableData: ['tool', 'declared_resource_metadata'],
     writableData: ['tool_output', 'tool_status', 'tool_error'],
     mayDelegate: false,
     delegationBoundary: 'Aucune délégation ; l’outil ne choisit pas la tâche suivante.',
@@ -140,7 +140,7 @@ export const ORION_ROLE_CONTRACTS: readonly OrionRoleContract[] = [
     responsibilities: ['Traduire les contrats', 'Contrôler endpoint et protocole', 'Appliquer délais et repli', 'Isoler les erreurs de transport'],
     permissions: ['CONNECT_DECLARED_ENDPOINT', 'TRANSLATE_DECLARED_SCHEMA'],
     forbiddenActions: ['Exposer un service local publiquement', 'Contourner l’authentification', 'Élargir les destinations autorisées'],
-    readableData: ['connection_contract', 'endpoint_configuration', 'request_payload'],
+    readableData: ['connection', 'endpoint_configuration', 'request_payload'],
     writableData: ['response_payload', 'connection_health', 'transport_error'],
     mayDelegate: false,
     delegationBoundary: 'Aucune délégation ; l’adaptateur ne décide pas du routage fonctionnel.',
@@ -179,7 +179,7 @@ export const ORION_ROLE_CONTRACTS: readonly OrionRoleContract[] = [
     responsibilities: ['Surveiller composants et connexions', 'Détecter anomalies', 'Produire diagnostics', 'Vérifier la traçabilité'],
     permissions: ['READ_HEALTH_METADATA', 'READ_MINIMIZED_AUDIT', 'REPORT_DIAGNOSTIC'],
     forbiddenActions: ['Lire le contenu personnel ou le coffre privé', 'Modifier les données métier', 'Exécuter une action utilisateur'],
-    readableData: ['health_metadata', 'resource_metrics', 'connection_state', 'lifecycle_state', 'audit_metadata'],
+    readableData: ['diagnostic', 'resource', 'connection_state', 'lifecycle_state', 'audit_metadata'],
     writableData: ['diagnostic', 'alert', 'supervision_snapshot'],
     mayDelegate: false,
     delegationBoundary: 'Aucune délégation ; les remédiations sont proposées à CORE.',
@@ -393,6 +393,11 @@ export function validateOrionArchitectureContracts(): OrionArchitectureContractV
   }
   if (ORION_DATA_ENTITY_CATALOG.length !== 35 || entityIds.size !== 35) errors.push('DATA_ENTITY_COUNT_OR_ID_COLLISION');
   if (ORION_FAMILY_SUBDOMAIN_INDEX.length !== 32) errors.push('FAMILY_SUBDOMAIN_COUNT_MISMATCH');
+  for (const family of OFFICIAL_FUNCTIONAL_FAMILIES) {
+    if (ORION_FAMILY_SUBDOMAIN_INDEX.filter((entry) => entry.familyId === family.id).length !== 4) {
+      errors.push(`FAMILY_SUBDOMAIN_DISTRIBUTION_ERROR:${family.id}`);
+    }
+  }
   if (ORION_FAMILY_SUBDOMAIN_INDEX.some((entry) => !OFFICIAL_FUNCTIONAL_FAMILIES.some((family) => family.id === entry.familyId))) {
     errors.push('SUBDOMAIN_UNKNOWN_FAMILY');
   }
@@ -487,6 +492,12 @@ export function evaluateOrionDataAccess(
   if ((sensitivity === 'confidentielle' || sensitivity === 'sensible' || sensitivity === 'privee_protegee') &&
       context.callerRole !== 'core' && !context.explicitConsent) {
     return { allowed: false, reason: 'EXPLICIT_CONSENT_REQUIRED' };
+  }
+  const roleContract = getOrionRoleContract(context.callerRole);
+  if (context.purpose === 'read' && context.callerRole !== 'core' &&
+      context.callerRole !== entity.ownerRole &&
+      !roleContract?.readableData.includes(entity.id)) {
+    return { allowed: false, reason: 'ROLE_READ_SCOPE_FORBIDDEN' };
   }
   if (context.purpose === 'write' && context.callerRole === 'supervisor') {
     return { allowed: false, reason: 'SUPERVISOR_READ_ONLY' };
