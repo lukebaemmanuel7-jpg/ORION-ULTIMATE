@@ -93,7 +93,7 @@ import {
   type OrionMainDomainExecutionResult,
 } from './OrionMainDomainExecutors';
 import { ORION_CAPABILITY_TRACEABILITY, getOrionCapabilityTraceabilitySummary } from './OrionCapabilityTraceability';
-import { createOrionMainDomain01Handlers, createOrionMainDomain02Handlers, createOrionMainDomain03Handlers } from './OrionMainDomainIntelligenceHandlers';
+import { createOrionMainDomain01Handlers, createOrionMainDomain02Handlers, createOrionMainDomain03Handlers, createOrionMainDomain04Handlers } from './OrionMainDomainIntelligenceHandlers';
 import {
   OrionAgentTaskState,
   OrionAssistantReply,
@@ -522,12 +522,13 @@ export class OrionCore {
       ...createOrionMainDomain01Handlers(this.modelGateway),
       ...createOrionMainDomain02Handlers(this.modelGateway),
       ...createOrionMainDomain03Handlers(this.modelGateway),
+      ...createOrionMainDomain04Handlers(this.modelGateway),
       ...(params.mainDomainCapabilityHandlers ?? {}),
     };
     // CORE authorizes only the low-risk, current-message linguistic domain by default.
     // Every other domain requires an explicit CORE-owned authorizer supplied by the host.
     this.mainDomainAuthorizer = params.mainDomainAuthorizer ?? ((domain, capability, input, context) =>
-      (domain.id === 'main-domain-01' || domain.id === 'main-domain-02' || domain.id === 'main-domain-03') &&
+      (domain.id === 'main-domain-01' || domain.id === 'main-domain-02' || domain.id === 'main-domain-03' || domain.id === 'main-domain-04') &&
       domain.capabilities.includes(capability) &&
       context.requestedBy === 'core' &&
       (typeof input.message === 'string' || typeof input.text === 'string')
