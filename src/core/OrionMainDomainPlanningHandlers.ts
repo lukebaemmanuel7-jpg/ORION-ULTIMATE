@@ -4,7 +4,7 @@ interface TimeWindow { startMillis: number; endMillis: number; }
 interface PlanningTask { id?: string; title: string; durationMinutes: number; priority?: 'low' | 'medium' | 'high'; deadlineMillis?: number; }
 function windows(value: unknown): TimeWindow[] {
   if (!Array.isArray(value) || value.length > 100) throw new Error('AVAILABILITY_WINDOWS_REQUIRED');
-  return value.map((item) => {
+  const sorted = value.map((item) => {
     if (!item || typeof item !== 'object') throw new Error('INVALID_TIME_WINDOW');
     const row = item as Record<string, unknown>;
     if (typeof row.startMillis !== 'number' || typeof row.endMillis !== 'number' ||
@@ -13,6 +13,16 @@ function windows(value: unknown): TimeWindow[] {
     }
     return { startMillis: row.startMillis, endMillis: row.endMillis };
   }).sort((a, b) => a.startMillis - b.startMillis);
+  const merged: TimeWindow[] = [];
+  for (const slot of sorted) {
+    const previous = merged[merged.length - 1];
+    if (previous && slot.startMillis <= previous.endMillis) {
+      previous.endMillis = Math.max(previous.endMillis, slot.endMillis);
+    } else {
+      merged.push({ ...slot });
+    }
+  }
+  return merged;
 }
 function detectOverlaps(items: Array<{ id?: string; startMillis: number; endMillis: number }>) {
   const sorted = [...items].sort((a, b) => a.startMillis - b.startMillis);
