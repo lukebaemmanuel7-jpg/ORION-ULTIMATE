@@ -228,7 +228,7 @@ Les actions sont classées selon les huit niveaux de risque enregistrés dans le
 
 ## 12. Référentiel des 50 capacités et des 14 sous-capacités
 
-<status historique récupéré — source conservée>
+**État : références historiques récupérées et source conservée.**
 
 Les références historiques ont été retrouvées dans le dépôt :
 
