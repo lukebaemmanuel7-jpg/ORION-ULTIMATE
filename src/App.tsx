@@ -37,6 +37,13 @@ import {
   importEncryptedDataArchive,
 } from './core/OrionDataBackup';
 import { parseImportedDocument } from './core/OrionDocumentParser';
+import {
+  createOrionBrowserHardwareAdapter,
+  createOrionBrowserNetworkAdapter,
+  createOrionBrowserResilienceAdapter,
+  createOrionBrowserSystemAdapter,
+  createOrionOpenStreetMapMobilityAdapter,
+} from './core/OrionBrowserRuntimeAdapters';
 import { searchDocumentPassages } from './core/OrionRagIndex';
 import { BridgeStatusPayload } from './core/OrionApiAdapter';
 import {
@@ -243,6 +250,32 @@ export const App: React.FC = () => {
       searchProvider: consentGatedSearchProvider,
     });
     const masterAgent = new OrionMasterAgent(specialists);
+    let coreInstance: OrionCore | null = null;
+    const runtimeSnapshotProvider = {
+      profile: () => runtimeProfileRef.current,
+      bridge: () => bridgeStatusRef.current,
+    };
+    const systemRuntimeAdapter = createOrionBrowserSystemAdapter(runtimeSnapshotProvider);
+    const networkRuntimeAdapter = createOrionBrowserNetworkAdapter();
+    const hardwareRuntimeAdapter = createOrionBrowserHardwareAdapter(
+      runtimeSnapshotProvider,
+      () => coreInstance?.getSensors() ?? { camera: false, microphone: false },
+    );
+    const mobilityRuntimeAdapter = createOrionOpenStreetMapMobilityAdapter(
+      () => prefsRef.current.externalSearchEnabled,
+    );
+    const resilienceRuntimeAdapter = createOrionBrowserResilienceAdapter({
+      hasExportedBackup: () => hasExportedBackupRef.current,
+      getStorageEstimate: async () => {
+        if (!navigator.storage?.estimate) return null;
+        try { return await navigator.storage.estimate(); } catch { return null; }
+      },
+      getCounts: () => ({
+        memories: memoryStoreRef.current!.snapshot().length,
+        knowledge: knowledgeRef.current.length,
+        tasks: taskManagerRef.current!.snapshot().length,
+      }),
+    });
     const core = new OrionCore({
       modelGateway: router,
       searchMemory: searchMemoryItems,
@@ -253,6 +286,11 @@ export const App: React.FC = () => {
       personalTaskManager: taskManagerRef.current!,
       intelligentMemory: memoryStoreRef.current!,
       documentRuntimeAdapter: { parseFile: (file) => parseImportedDocument(file) },
+      systemRuntimeAdapter,
+      networkRuntimeAdapter,
+      hardwareRuntimeAdapter,
+      mobilityRuntimeAdapter,
+      resilienceRuntimeAdapter,
       externalSearchEnabled: () => prefsRef.current.externalSearchEnabled,
       domainContextProvider: () => ({
         hasBackup: hasExportedBackupRef.current,
@@ -289,6 +327,8 @@ export const App: React.FC = () => {
         },
       }),
     });
+
+    coreInstance = core;
 
     return { searchEngine, router, core, candidates };
   }, [persistKnowledgeItem, searchLocalKnowledge, searchMemoryItems]);
