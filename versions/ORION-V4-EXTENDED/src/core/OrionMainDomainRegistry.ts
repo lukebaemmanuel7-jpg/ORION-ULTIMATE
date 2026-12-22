@@ -1,7 +1,4 @@
-import {
-  MISSING_MAIN_DOMAINS_REPORT,
-  OFFICIAL_FUNCTIONAL_FAMILIES,
-} from './OrionArchitectureRegistry';
+import { OFFICIAL_FUNCTIONAL_FAMILIES } from './OrionArchitectureRegistry';
 
 export interface OrionMainDomainSource {
   path: string;
@@ -36,9 +33,8 @@ export interface OrionMainDomainDefinition {
 }
 
 export interface OrionMainDomainRegistrySnapshot {
-  expectedCount: 32;
-  specificationsRecovered: number;
-  specificationsMissing: number;
+  expectedDomains: 32;
+  registeredDomains: number;
   executableDomains: 0;
   validationStatus: 'NOT_VALIDATED';
 }
@@ -72,7 +68,7 @@ function cloneDefinition(value: OrionMainDomainDefinition): OrionMainDomainDefin
   return cloned;
 }
 
-/** Computes the SHA-256 of the exact UTF-8 source text before a fiche can be accepted. */
+/** Computes the SHA-256 of the exact UTF-8 source text before a domain definition can be accepted. */
 export async function verifyOrionMainDomainSourceContent(
   content: string,
   expectedSha256: string,
@@ -86,7 +82,7 @@ export async function verifyOrionMainDomainSourceContent(
   return actual === expectedSha256.toLowerCase();
 }
 
-/** Validates the complete fiche contract; it never creates a domain from a placeholder. */
+/** Validates a complete domain definition without relying on synthetic placeholders. */
 export function validateOrionMainDomainDefinition(
   value: unknown,
   existing: readonly OrionMainDomainDefinition[] = [],
@@ -94,12 +90,15 @@ export function validateOrionMainDomainDefinition(
   if (!isRecord(value)) return ['DEFINITION_NOT_AN_OBJECT'];
   const errors: string[] = [];
   const id = value.id;
-  const slot = typeof id === 'string'
-    ? MISSING_MAIN_DOMAINS_REPORT.slots.find((item) => item.id === id)
-    : undefined;
-
-  if (!slot) errors.push('UNKNOWN_MAIN_DOMAIN_SLOT');
-  if (!Number.isInteger(value.ordinal) || value.ordinal !== slot?.ordinal) errors.push('MAIN_DOMAIN_ORDINAL_MISMATCH');
+  if (typeof id !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(id)) {
+    errors.push('INVALID_MAIN_DOMAIN_ID');
+  }
+  if (!Number.isInteger(value.ordinal) || Number(value.ordinal) < 1 || Number(value.ordinal) > 32) {
+    errors.push('MAIN_DOMAIN_ORDINAL_OUT_OF_RANGE');
+  }
+  if (Number.isInteger(value.ordinal) && existing.some((item) => item.ordinal === value.ordinal)) {
+    errors.push('DUPLICATE_MAIN_DOMAIN_ORDINAL');
+  }
   if (typeof value.officialName !== 'string' || !value.officialName.trim()) errors.push('OFFICIAL_NAME_REQUIRED');
   if (!Number.isInteger(value.familyId) ||
       !OFFICIAL_FUNCTIONAL_FAMILIES.some((family) => family.id === value.familyId)) {
@@ -136,7 +135,7 @@ export function validateOrionMainDomainDefinition(
       existing.some((item) => item.officialName.trim().toLocaleLowerCase() === value.officialName.trim().toLocaleLowerCase())) {
     errors.push('DUPLICATE_OFFICIAL_DOMAIN_NAME');
   }
-  if (typeof id === 'string' && existing.some((item) => item.id === id)) errors.push('DUPLICATE_MAIN_DOMAIN_SLOT');
+  if (typeof id === 'string' && existing.some((item) => item.id === id)) errors.push('DUPLICATE_MAIN_DOMAIN_ID');
   return errors;
 }
 
@@ -169,7 +168,7 @@ export class OrionMainDomainRegistry {
     return this.registerMany([definition]);
   }
 
-  /** Atomic: one invalid fiche rejects the whole batch without partial writes. */
+  /** Atomic: one invalid domain definition rejects the whole batch without partial writes. */
   registerMany(definitions: readonly OrionMainDomainDefinition[]): OrionMainDomainRegistrationResult {
     const candidate = Array.from(this.definitions.values());
     const errors: string[] = [];
@@ -195,9 +194,8 @@ export class OrionMainDomainRegistry {
   getSnapshot(): OrionMainDomainRegistrySnapshot {
     const specificationsRecovered = this.definitions.size;
     return {
-      expectedCount: 32,
-      specificationsRecovered,
-      specificationsMissing: 32 - specificationsRecovered,
+      expectedDomains: 32,
+      registeredDomains: specificationsRecovered,
       executableDomains: 0,
       validationStatus: 'NOT_VALIDATED',
     };
