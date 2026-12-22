@@ -317,36 +317,37 @@ class PortableDataBackupWorker(
         val dataRoot = context.filesDir.toPath().resolve("data")
         val snapshot = runCatching {
             OrionHeavyTaskCoordinator().execute("data.snapshot.worker") {
-            when {
-                !java.nio.file.Files.exists(dataRoot, java.nio.file.LinkOption.NOFOLLOW_LINKS) ->
-                    PortableDataSnapshotResult(
-                        PortableDataSnapshotStatus.DATA_ROOT_MISSING,
-                        detail = "Portable data/ directory does not exist."
-                    )
-                java.nio.file.Files.isSymbolicLink(dataRoot) ||
-                    !java.nio.file.Files.isDirectory(dataRoot, java.nio.file.LinkOption.NOFOLLOW_LINKS) ->
-                    PortableDataSnapshotResult(
-                        PortableDataSnapshotStatus.INVALID_DATA_TREE,
-                        detail = "Portable data/ is not a safe directory."
-                    )
-                else -> {
-                    val estimatedBytes = estimateDataBytes(dataRoot, schedule.maxEntries, schedule.maxSnapshotBytes)
-                        ?: return@runCatching PortableDataSnapshotResult(
-                            PortableDataSnapshotStatus.INVALID_DATA_TREE,
-                            detail = "Data tree scan failed, contains unsafe entries, or exceeds configured quotas."
-                        )
-                    val freeBytes = android.os.StatFs(context.filesDir.absolutePath).availableBytes
-                    val reserve = 128L * 1024L * 1024L
-                    if (freeBytes < estimatedBytes + reserve) {
+                when {
+                    !java.nio.file.Files.exists(dataRoot, java.nio.file.LinkOption.NOFOLLOW_LINKS) ->
                         PortableDataSnapshotResult(
-                            PortableDataSnapshotStatus.QUOTA_EXCEEDED,
-                            detail = "Insufficient free storage for a safe snapshot and reserve."
+                            PortableDataSnapshotStatus.DATA_ROOT_MISSING,
+                            detail = "Portable data/ directory does not exist."
                         )
-                    } else PortableDataSnapshotStore(context.filesDir.toPath()).createSnapshot(
-                        createdAtEpochMillis = System.currentTimeMillis(),
-                        maxEntries = schedule.maxEntries,
-                        maxTotalBytes = schedule.maxSnapshotBytes
-                    )
+                    java.nio.file.Files.isSymbolicLink(dataRoot) ||
+                        !java.nio.file.Files.isDirectory(dataRoot, java.nio.file.LinkOption.NOFOLLOW_LINKS) ->
+                        PortableDataSnapshotResult(
+                            PortableDataSnapshotStatus.INVALID_DATA_TREE,
+                            detail = "Portable data/ is not a safe directory."
+                        )
+                    else -> {
+                        val estimatedBytes = estimateDataBytes(dataRoot, schedule.maxEntries, schedule.maxSnapshotBytes)
+                            ?: return@execute PortableDataSnapshotResult(
+                                PortableDataSnapshotStatus.INVALID_DATA_TREE,
+                                detail = "Data tree scan failed, contains unsafe entries, or exceeds configured quotas."
+                            )
+                        val freeBytes = android.os.StatFs(context.filesDir.absolutePath).availableBytes
+                        val reserve = 128L * 1024L * 1024L
+                        if (freeBytes < estimatedBytes + reserve) {
+                            PortableDataSnapshotResult(
+                                PortableDataSnapshotStatus.QUOTA_EXCEEDED,
+                                detail = "Insufficient free storage for a safe snapshot and reserve."
+                            )
+                        } else PortableDataSnapshotStore(context.filesDir.toPath()).createSnapshot(
+                            createdAtEpochMillis = System.currentTimeMillis(),
+                            maxEntries = schedule.maxEntries,
+                            maxTotalBytes = schedule.maxSnapshotBytes
+                        )
+                    }
                 }
             }
         }.getOrElse {
@@ -354,7 +355,6 @@ class PortableDataBackupWorker(
                 PortableDataSnapshotStatus.IO_FAILURE,
                 detail = "Snapshot worker failed safely: ${it.javaClass.simpleName}."
             )
-            }
         }
 
         // A snapshot is not reported as successful until its complete manifest
