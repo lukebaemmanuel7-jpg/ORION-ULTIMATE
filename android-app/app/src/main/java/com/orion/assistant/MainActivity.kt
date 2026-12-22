@@ -2972,6 +2972,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         } finally { temporary.delete(); passphrase.fill(0.toChar()) }
                         }
                     }.getOrElse { "Échec de la sauvegarde/restauration : ${it.message ?: "erreur inconnue"}" }
+                        .also { passphrase.fill(0.toChar()) }
                     updateActivityStatus(if (result.startsWith("Sauvegarde ORION DATA chiffrée créée") || result.startsWith("Restauration terminée")) "✓" else "⚠️", if (result.startsWith("Sauvegarde ORION DATA chiffrée créée")) "Sauvegarde chiffrée" else if (result.startsWith("Restauration terminée")) "Restauration terminée" else "Opération limitée", result.take(140))
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
