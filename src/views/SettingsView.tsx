@@ -25,6 +25,7 @@ interface SettingsViewProps {
     passphrase: string,
     policy: BackupConflictPolicy
   ) => Promise<void>;
+  onTestHomeAssistant: () => Promise<void>;
   onTogglePersonalMemory: (enabled: boolean) => void;
   onToggleExternalSearch: (enabled: boolean) => void;
   onNavigate: (page: OrionPageId) => void;
@@ -39,6 +40,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onApproveAuthorityAnchor,
   onExportBackup,
   onImportBackup,
+  onTestHomeAssistant,
   onTogglePersonalMemory,
   onToggleExternalSearch,
   onNavigate,
@@ -54,6 +56,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [homeAssistantConfigured, setHomeAssistantConfigured] = useState(() => {
     try { return Boolean(JSON.parse(sessionStorage.getItem('orion.homeAssistant.session') ?? '{}').accessToken); } catch { return false; }
   });
+  const [homeAssistantTesting, setHomeAssistantTesting] = useState(false);
 
   const [authorityOpen, setAuthorityOpen] = useState(false);
   const [authorityStep, setAuthorityStep] = useState<'INPUT' | 'CONFIRM'>('INPUT');
@@ -306,6 +309,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               setHomeAssistantConfigured(false);
               onNotify('Configuration Home Assistant effacée de la session.');
             }} className="rounded-lg border px-4 py-2 text-xs" style={{ borderColor: 'var(--orion-border)' }}>Effacer</button>
+            <button type="button" disabled={!homeAssistantConfigured || homeAssistantTesting} onClick={async () => {
+              setHomeAssistantTesting(true);
+              try { await onTestHomeAssistant(); }
+              finally { setHomeAssistantTesting(false); }
+            }} className="rounded-lg border px-4 py-2 text-xs disabled:opacity-50" style={{ borderColor: 'var(--orion-border)' }}>
+              {homeAssistantTesting ? 'Test en cours…' : 'Tester la connexion'}
+            </button>
             <span className="text-xs" style={{ color: 'var(--orion-text-muted)' }}>{homeAssistantConfigured ? 'Jeton présent en session — connexion non encore vérifiée' : 'Aucune instance configurée'}</span>
           </div>
         </div>
