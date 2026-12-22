@@ -302,6 +302,7 @@ export const App: React.FC = () => {
       networkRuntimeAdapter,
       hardwareRuntimeAdapter,
       mobilityRuntimeAdapter,
+      homeRuntimeAdapter,
       resilienceRuntimeAdapter,
       externalSearchEnabled: () => prefsRef.current.externalSearchEnabled,
       domainContextProvider: () => ({
