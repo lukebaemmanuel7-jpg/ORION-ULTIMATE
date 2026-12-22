@@ -108,8 +108,8 @@ describe('OrionCore', () => {
     expect(snapshot.sensors).toEqual({ camera: false, microphone: false });
     expect(snapshot.queue).toEqual({ active: 0, waiting: 0, maxActive: 1, maxWaiting: 1 });
     expect(snapshot.connections).toHaveLength(12);
-    expect(snapshot.connections.find((item) => item.id === 'core-to-specialized-domains')?.status).toBe('OK');
-    expect(snapshot.connections.find((item) => item.id === 'core-to-main-domains')?.status).toBe('ABSENT');
+    expect(snapshot.connections.find((item) => item.id === 'core-to-domains')?.status).toBe('DEGRADE');
+    expect(snapshot.connections.find((item) => item.id === 'domains-to-domains')?.status).toBe('OK');
     expect(snapshot.lifecycle.some((item) => item.componentId === 'core-supervisor')).toBe(true);
     expect(snapshot.alerts.some((alert) => alert.includes('refroidissement'))).toBe(true);
   });
