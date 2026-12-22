@@ -250,6 +250,7 @@ export const App: React.FC = () => {
       saveKnowledge: persistKnowledgeItem,
       searchProvider: consentGatedSearchProvider,
       masterAgent,
+      personalTaskManager: taskManagerRef.current!,
       externalSearchEnabled: () => prefsRef.current.externalSearchEnabled,
       domainContextProvider: () => ({
         hasBackup: hasExportedBackupRef.current,
@@ -1066,29 +1067,30 @@ export const App: React.FC = () => {
               tasks={tasks}
               stats={taskStats}
               onAddTask={(params) => {
-                taskManagerRef.current!.add(params);
-                const next = taskManagerRef.current!.snapshot();
-                savePersonalTasks(next);
-                setTasks(next);
-                notify('Tâche personnelle ajoutée.');
+                const created = engine.core.addPersonalTask(params);
+                const updated = engine.core.getPersonalTasks();
+                savePersonalTasks(updated);
+                setTasks(updated);
+                if (created) notify('Tâche personnelle ajoutée via CORE.');
+                else notify('Le gestionnaire de tâches CORE est indisponible ou les paramètres sont invalides.');
               }}
               onSetStatus={(id, status) => {
-                taskManagerRef.current!.setStatus(id, status);
-                const next = taskManagerRef.current!.snapshot();
-                savePersonalTasks(next);
-                setTasks(next);
+                engine.core.setPersonalTaskStatus(id, status);
+                const updated = engine.core.getPersonalTasks();
+                savePersonalTasks(updated);
+                setTasks(updated);
               }}
               onRemoveTask={(id) => {
-                taskManagerRef.current!.remove(id);
-                const next = taskManagerRef.current!.snapshot();
-                savePersonalTasks(next);
-                setTasks(next);
+                engine.core.removePersonalTask(id);
+                const updated = engine.core.getPersonalTasks();
+                savePersonalTasks(updated);
+                setTasks(updated);
               }}
               onClearTasks={() => {
-                taskManagerRef.current!.clear();
+                engine.core.clearPersonalTasks();
                 savePersonalTasks([]);
                 setTasks([]);
-                notify('Tâches personnelles effacées.');
+                notify('Tâches personnelles effacées via CORE.');
               }}
             />
           )}
