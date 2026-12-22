@@ -447,6 +447,63 @@ export const App: React.FC = () => {
     if (!outcome.ok) notify(outcome.summary);
   }, [engine.core, notify]);
 
+  const handleTestVision = useCallback(async (file: File) => {
+    if (file.size > 8 * 1024 * 1024) {
+      notify('Test vision limité à 8 Mio par image pour maîtriser la mémoire du téléphone.');
+      return;
+    }
+    try {
+      const imageDataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('IMAGE_READ_FAILED'));
+        reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('IMAGE_DATA_URL_INVALID'));
+        reader.readAsDataURL(file);
+      });
+      const outcome = await engine.core.executeMainDomainCapability(
+        'main-domain-07',
+        'Analyse d’image',
+        { imageDataUrl, prompt: 'Détecte les objets visibles, indique les scores et signale les limites. Ne déduis pas d’identité personnelle.' },
+        { taskId: 'vision-image-test-' + Date.now(), requestedBy: 'core' }
+      );
+      if (!outcome.ok) throw new Error(outcome.summary);
+      const result = outcome.output as { summary?: unknown; relevantElements?: unknown[]; uncertainties?: unknown[] } | undefined;
+      notify('Vision locale : ' + String(result?.summary ?? 'Analyse terminée.') +
+        (Array.isArray(result?.relevantElements) && result.relevantElements.length
+          ? ' Éléments : ' + result.relevantElements.slice(0, 6).join(', ') : '') +
+        (Array.isArray(result?.uncertainties) && result.uncertainties.length
+          ? ' Incertitudes : ' + result.uncertainties.slice(0, 3).join('; ') : ''));
+    } catch (error) {
+      notify(error instanceof Error ? 'Test vision : ' + error.message : 'Échec du test vision.');
+    }
+  }, [engine.core, notify]);
+
+  const handleTestMedia = useCallback(async (mediaType: 'audio-tone' | 'video-title') => {
+    try {
+      const outcome = await engine.core.executeMainDomainCapability(
+        'main-domain-22',
+        'Production média',
+        mediaType === 'audio-tone'
+          ? { mediaType, frequency: 440, durationSeconds: 2 }
+          : { mediaType, title: 'ORION — Test média', subtitle: 'Génération locale validée par CORE', durationSeconds: 3 },
+        { taskId: 'media-test-' + Date.now(), requestedBy: 'core' }
+      );
+      if (!outcome.ok) throw new Error(outcome.summary);
+      const output = outcome.output as { artifact?: { dataUrl?: unknown; filename?: unknown } } | undefined;
+      if (typeof output?.artifact?.dataUrl !== 'string') throw new Error('MEDIA_ARTIFACT_MISSING');
+      const anchor = document.createElement('a');
+      anchor.href = output.artifact.dataUrl;
+      anchor.download = typeof output.artifact.filename === 'string' ? output.artifact.filename : (mediaType === 'audio-tone' ? 'orion-test.wav' : 'orion-test.webm');
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      notify(mediaType === 'audio-tone'
+        ? 'Signal WAV généré localement et téléchargé.'
+        : 'Vidéo WebM générée localement et téléchargée.');
+    } catch (error) {
+      notify(error instanceof Error ? 'Test média : ' + error.message : 'Échec du test média.');
+    }
+  }, [engine.core, notify]);
+
   const handleTestHomeAssistant = useCallback(async () => {
     const outcome = await engine.core.executeMainDomainCapability(
       'main-domain-27',
@@ -1200,6 +1257,8 @@ export const App: React.FC = () => {
             <ModulesView
               architectureOverview={engine.core.getArchitectureOverview()}
               interfaceRoutes={Object.entries(PAGE_TITLES).map(([id, title]) => ({ id, title }))}
+              onTestVision={handleTestVision}
+              onTestMedia={handleTestMedia}
               bridgeStatus={bridgeStatus}
               capabilities={capabilities}
               importingDocument={importingDocument}
