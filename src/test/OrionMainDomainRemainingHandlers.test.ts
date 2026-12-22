@@ -23,7 +23,7 @@ describe('main domains 21–32 — remaining capability contracts', () => {
       proposeScenario: vi.fn(async () => ({ steps: 2 })),
       diagnoseAvailability: vi.fn(async () => ({ available: true })),
     }),
-    createOrionMainDomain28Handlers(model), createOrionMainDomain29Handlers(),
+    createOrionMainDomain28Handlers(model), createOrionMainDomain29Handlers(model),
     createOrionMainDomain30Handlers(model), createOrionMainDomain31Handlers(),
     createOrionMainDomain32Handlers({
       inspectBackupState: vi.fn(async () => ({ backups: 1 })),
