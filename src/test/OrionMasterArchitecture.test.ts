@@ -3,6 +3,8 @@ import { OrionSpecializedDomainEngine } from '../core/OrionSpecializedDomains';
 import { OrionTransversalGroupsManager } from '../core/OrionTransversalGroups';
 import {
   ORION_ROLE_CONTRACTS,
+  ORION_FAMILY_CONTRACTS,
+  ORION_FUNCTIONAL_GROUPING_CONTRACTS,
   ORION_DATA_ENTITY_CATALOG,
   ORION_FAMILY_SUBDOMAIN_INDEX,
   ORION_ARCHITECTURE_GOVERNANCE_CONTRACTS,
@@ -74,6 +76,12 @@ describe('ORION master architecture manifest', () => {
     expect(validation.valid).toBe(true);
     expect(validation.errors).toEqual([]);
     expect(ORION_ROLE_CONTRACTS).toHaveLength(11);
+    expect(ORION_FAMILY_CONTRACTS).toHaveLength(8);
+    expect(ORION_FAMILY_CONTRACTS.every((family) => family.domainIds.length === 4)).toBe(true);
+    expect(ORION_FUNCTIONAL_GROUPING_CONTRACTS).toHaveLength(11);
+    expect(ORION_FUNCTIONAL_GROUPING_CONTRACTS.every((grouping) =>
+      grouping.responsibilities.length > 0 && grouping.constraints.length > 0
+    )).toBe(true);
     expect(ORION_DATA_ENTITY_CATALOG).toHaveLength(35);
     expect(ORION_FAMILY_SUBDOMAIN_INDEX).toHaveLength(32);
     expect(ORION_ARCHITECTURE_GOVERNANCE_CONTRACTS).toHaveLength(12);
