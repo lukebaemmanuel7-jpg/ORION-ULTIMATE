@@ -52,6 +52,14 @@ describe('main domains 21–32 — remaining capability contracts', () => {
     expect(robot).toMatchObject({ persistence: 'NONE', externalAction: 'NONE' });
   });
 
+  it('runs bounded simulations and labels results as simulated', () => {
+    const output = factories[2]['main-domain-23:Simulation'](
+      { initialValue: 100, ratePerStep: 0.1, steps: 2, modelType: 'compound-growth' },
+      context, ORION_MAIN_DOMAIN_DEFINITIONS[22],
+    ) as Record<string, unknown>;
+    expect(output).toMatchObject({ finalValue: 121, resultType: 'SIMULATED_NOT_OBSERVED' });
+  });
+
   it('requires location consent and keeps home scenarios unexecuted', async () => {
     await expect(factories[5]['main-domain-26:Planification de trajet'](
       { origin: 'A', destination: 'B' }, context, ORION_MAIN_DOMAIN_DEFINITIONS[25],
