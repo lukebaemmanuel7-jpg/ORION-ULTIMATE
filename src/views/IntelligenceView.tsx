@@ -1059,7 +1059,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
             className="font-display text-base font-semibold"
             style={{ color: 'var(--orion-accent)' }}
           >
-            Registre vérifiable des connexions ({connections.filter((c) => c.status === 'OK').length}/{connections.length} OK)
+            Registre des connexions ({connections.filter((c) => c.status === 'OK').length}/{connections.length} disponibles · {connections.filter((c) => c.validationStatus !== 'PASSED').length} validations en attente)
           </h3>
           <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {connections.map((conn) => (
@@ -1076,7 +1076,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                   <span
                     style={{
                       color:
-                        conn.status === 'OK'
+                        conn.status === 'OK' && conn.validationStatus === 'PASSED'
                           ? 'var(--orion-success)'
                           : 'var(--orion-warning)',
                     }}
@@ -1099,7 +1099,8 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                     <p><strong>Délai :</strong> {conn.timeoutMs === null ? 'Non applicable' : `${conn.timeoutMs} ms`}</p>
                     <p><strong>Gestion des erreurs :</strong> {conn.errorPolicy}</p>
                     <p><strong>Repli :</strong> {conn.fallback}</p>
-                    <p><strong>Vérification :</strong> {new Date(conn.lastCheckedAtMillis).toLocaleTimeString()}</p>
+                    <p><strong>Validation du test :</strong> <span className="font-mono-data">{conn.validationStatus}</span> · {conn.testId}</p>
+                    <p><strong>Dernière vérification de disponibilité :</strong> {new Date(conn.lastCheckedAtMillis).toLocaleTimeString()}</p>
                   </div>
                 </details>
               </div>
