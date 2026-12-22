@@ -676,7 +676,7 @@ export class OrionCore {
         case 'main-domain-25':
         case 'main-domain-28':
         case 'main-domain-30':
-          return typeof input.request === 'string' || typeof input.data === 'string';
+          return ['request', 'data', 'brief', 'question', 'project', 'specification', 'context', 'hypotheses', 'objective', 'source'].some((key) => typeof input[key] === 'string');
         case 'main-domain-26':
           return input.explicitUserConsent === true &&
             (typeof input.origin === 'string' || typeof input.destination === 'string');
