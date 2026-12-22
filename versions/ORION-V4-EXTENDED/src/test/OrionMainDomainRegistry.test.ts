@@ -6,7 +6,7 @@ import { OrionMasterAgent, createBuiltInSpecialists } from '../core/OrionMasterA
 const SHA1 = 'a'.repeat(40);
 const SHA256 = 'b'.repeat(64);
 
-function fiche(overrides: Partial<OrionMainDomainDefinition> = {}): OrionMainDomainDefinition {
+function domainDefinition(overrides: Partial<OrionMainDomainDefinition> = {}): OrionMainDomainDefinition {
   return {
     id: 'domain-test-01',
     ordinal: 1,
@@ -60,7 +60,7 @@ describe('OrionMainDomainRegistry — registre technique des domaines principaux
 
   it('accepts only a complete domain definition with verified source integrity and reviewed identity', () => {
     const registry = new OrionMainDomainRegistry();
-    expect(registry.register(fiche())).toEqual({ ok: true, errors: [] });
+    expect(registry.register(domainDefinition())).toEqual({ ok: true, errors: [] });
     expect(registry.getSnapshot().registeredDomains).toBe(1);
     expect(registry.getSnapshot().executableDomains).toBe(0);
   });
@@ -68,8 +68,8 @@ describe('OrionMainDomainRegistry — registre technique des domaines principaux
   it('registers a domain definition only after exact source bytes and official identity are verified', async () => {
     const digest = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
     const registry = new OrionMainDomainRegistry();
-    const candidate = fiche({
-      source: { ...fiche().source, contentSha256: digest, integrityVerified: false, identityReviewed: false },
+    const candidate = domainDefinition({
+      source: { ...domainDefinition().source, contentSha256: digest, integrityVerified: false, identityReviewed: false },
     });
     expect(await registry.registerVerified(candidate, 'abc', false)).toEqual({
       ok: false, errors: ['OFFICIAL_IDENTITY_NOT_REVIEWED'],
@@ -83,19 +83,19 @@ describe('OrionMainDomainRegistry — registre technique des domaines principaux
   });
 
   it('rejects absent content integrity or unreviewed official identity', () => {
-    const errors = validateOrionMainDomainDefinition(fiche({
-      source: { ...fiche().source, integrityVerified: false, identityReviewed: false },
+    const errors = validateOrionMainDomainDefinition(domainDefinition({
+      source: { ...domainDefinition().source, integrityVerified: false, identityReviewed: false },
     }));
     expect(errors).toContain('SOURCE_INTEGRITY_NOT_VERIFIED');
     expect(errors).toContain('OFFICIAL_IDENTITY_NOT_REVIEWED');
   });
 
   it('rejects missing mission, required sections, invalid family and unsafe source pointers', () => {
-    const errors = validateOrionMainDomainDefinition(fiche({
+    const errors = validateOrionMainDomainDefinition(domainDefinition({
       mission: ' ',
       familyId: 99,
       objectives: [],
-      source: { ...fiche().source, path: '../outside.md', commitSha: 'bad', blobSha: 'bad' },
+      source: { ...domainDefinition().source, path: '../outside.md', commitSha: 'bad', blobSha: 'bad' },
     }));
     expect(errors).toContain('MISSION_REQUIRED');
     expect(errors).toContain('UNKNOWN_FUNCTIONAL_FAMILY');
@@ -106,18 +106,18 @@ describe('OrionMainDomainRegistry — registre technique des domaines principaux
   });
 
   it('rejects invalid identifiers and duplicate official names', () => {
-    const registry = new OrionMainDomainRegistry([fiche()]);
-    expect(registry.register(fiche({ id: 'bad id', ordinal: 2, officialName: 'Autre domaine' })).errors)
+    const registry = new OrionMainDomainRegistry([domainDefinition()]);
+    expect(registry.register(domainDefinition({ id: 'bad id', ordinal: 2, officialName: 'Autre domaine' })).errors)
       .toContain('INVALID_MAIN_DOMAIN_ID');
-    expect(registry.register(fiche({ id: 'domain-test-02', ordinal: 2 })).errors)
+    expect(registry.register(domainDefinition({ id: 'domain-test-02', ordinal: 2 })).errors)
       .toContain('DUPLICATE_OFFICIAL_DOMAIN_NAME');
   });
 
-  it('registers batches atomically when one fiche is invalid', () => {
+  it('registers batches atomically when one domainDefinition is invalid', () => {
     const registry = new OrionMainDomainRegistry();
     const result = registry.registerMany([
-      fiche(),
-      fiche({ id: 'domain-test-02', ordinal: 2, mission: '' }),
+      domainDefinition(),
+      domainDefinition({ id: 'domain-test-02', ordinal: 2, mission: '' }),
     ]);
     expect(result.ok).toBe(false);
     expect(registry.list()).toEqual([]);
@@ -138,7 +138,7 @@ describe('OrionMainDomainRegistry — registre technique des domaines principaux
   });
 
   it('returns defensive copies so external callers cannot mutate stored domain definitions', () => {
-    const registry = new OrionMainDomainRegistry([fiche()]);
+    const registry = new OrionMainDomainRegistry([domainDefinition()]);
     (registry.get('domain-test-01')?.objectives as string[] | undefined)?.push('mutation');
     expect(registry.get('domain-test-01')?.objectives).toEqual(['objectif de test']);
   });
