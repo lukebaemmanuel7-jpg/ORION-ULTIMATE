@@ -816,6 +816,7 @@ export class OrionCore {
       this.resourceSuspendedGroups.set(id, true);
       const suspended = this.groupsManager.suspendGroup(id);
       if (suspended.ok) {
+        this.stopPerceptionSensorsForGroup(id);
         this.lifecycleManager.transition(`group:${id}`, group.classification === 'B' ? 'PRET' : 'SUSPENDU');
       }
     }
@@ -1138,6 +1139,7 @@ export class OrionCore {
     this.resourceSuspendedGroups.delete(id);
     const result = this.groupsManager.suspendGroup(id);
     if (result.ok && result.group) {
+      this.stopPerceptionSensorsForGroup(id);
       this.lifecycleManager.transition(
         `group:${id}`,
         result.group.classification === 'B' ? 'PRET' : 'SUSPENDU'
@@ -1152,6 +1154,12 @@ export class OrionCore {
 
   getMemorySpacesManager(): OrionMemorySpacesManager {
     return this.memorySpaces;
+  }
+
+  private stopPerceptionSensorsForGroup(id: number): void {
+    if (id !== 7) return;
+    this.groupsManager.setSensor('camera', false, false);
+    this.groupsManager.setSensor('microphone', false, false);
   }
 
   private markModelGatewayBusy(): void {
