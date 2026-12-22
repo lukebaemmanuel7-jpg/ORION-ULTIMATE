@@ -249,7 +249,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                   : 'DÉGRADÉ'}
             </span>
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
             {[
               { label: 'Connexions OK', value: `${supervision.connections.filter((item) => item.status === 'OK').length}/${supervision.connections.length}` },
               { label: 'Domaines au repos', value: `${supervision.domains.idle}/${supervision.domains.total}` },
