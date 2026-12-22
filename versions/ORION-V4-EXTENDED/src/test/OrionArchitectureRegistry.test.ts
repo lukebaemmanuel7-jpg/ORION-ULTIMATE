@@ -23,13 +23,33 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
     expect(OFFICIAL_INTERNAL_ROLES).toHaveLength(11);
     expect(OFFICIAL_INTERNAL_ROLES.every((r) => r.delegationNeverTransfersCoreAuthority)).toBe(true);
     expect(OFFICIAL_14_SUB_CAPABILITIES).toHaveLength(14);
+    expect(OFFICIAL_14_SUB_CAPABILITIES.map((item) => item.label)).toEqual([
+      "Compréhension du langage naturel",
+      "Compréhension contextuelle",
+      "Reconnaissance des intentions et formulations",
+      "Gestion des conversations longues",
+      "Raisonnement et résolution de problèmes",
+      "Analyse des situations complexes",
+      "Comparaison de plusieurs solutions",
+      "Argumentation et explication",
+      "Détection des contradictions",
+      "Autocorrection",
+      "Réflexion adaptative",
+      "Questions de clarification",
+      "Initiatives et suggestions pertinentes",
+      "Gestion de demandes multiples"
+    ]);
+    expect(OFFICIAL_14_SUB_CAPABILITIES.every((item) => item.validationStatus === 'PENDING')).toBe(true);
     expect(FIFTY_CAPABILITIES_SECTIONS.reduce((sum, s) => sum + s.count, 0)).toBe(50);
+    expect(FIFTY_CAPABILITIES_SECTIONS.every((section) => section.exactDraftAvailable)).toBe(true);
   });
 
   it('ne fabrique jamais les 32 domaines principaux manquants', () => {
     expect(MISSING_MAIN_DOMAINS_REPORT.expectedCount).toBe(32);
     expect(MISSING_MAIN_DOMAINS_REPORT.recoveredCount).toBe(0);
     expect(MISSING_MAIN_DOMAINS_REPORT.status).toBe('RESSOURCE_ABSENTE');
+    expect(MISSING_MAIN_DOMAINS_REPORT.slots).toHaveLength(32);
+    expect(MISSING_MAIN_DOMAINS_REPORT.slots.every((slot) => slot.officialName === null && !slot.executable)).toBe(true);
   });
 
   it('applique les 8 niveaux de risque d’action et les 6 niveaux de sensibilité des données', () => {
@@ -65,6 +85,20 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
     expect(lm.transition('qwen', 'PRET').ok).toBe(true);
   });
 
+  it('trouve un chemin de transition autorisé entre états Qwen sans sauter les préconditions', () => {
+    const lm = new OrionLifecycleManager();
+    lm.register('qwen', 'Qwen Local', 'adapter', 'INDISPONIBLE');
+    const active = lm.transitionTo('qwen', 'ACTIF');
+    expect(active.ok).toBe(true);
+    expect(active.path).toEqual(['DISPONIBLE', 'ACTIF']);
+    const waiting = lm.transitionTo('qwen', 'EN_ATTENTE');
+    expect(waiting.ok).toBe(true);
+    expect(waiting.path).toEqual(['EN_ATTENTE']);
+    const offline = lm.transitionTo('qwen', 'INDISPONIBLE');
+    expect(offline.ok).toBe(true);
+    expect(lm.get('qwen')?.state).toBe('INDISPONIBLE');
+  });
+
   it('vérifie les 12 connexions architecturales et reflète l’absence honnête de Qwen/Kiwix/32 domaines', () => {
     const offline = verifyConnectionRegistry({
       bridgeReachable: false,
@@ -77,6 +111,7 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
       hasBackupSupport: true,
     });
     expect(offline).toHaveLength(12);
+    expect(offline.every((connection) => connection.validationStatus === 'PENDING')).toBe(true);
     expect(offline.find((c) => c.id === 'core-to-qwen-adapter')?.status).toBe('ABSENT');
     expect(offline.find((c) => c.id === 'core-to-main-domains')?.status).toBe('ABSENT');
     expect(offline.find((c) => c.id === 'core-to-external-search')?.status).toBe('BLOQUE');
@@ -99,9 +134,9 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
   it('documente honnêtement les fiches de lacune historiques sans contenu inventé', () => {
     expect(OFFICIAL_HISTORICAL_GAP_SHEETS.length).toBeGreaterThanOrEqual(6);
     expect(OFFICIAL_HISTORICAL_GAP_SHEETS.every((g) => g.fabricatedContent === false)).toBe(true);
-    expect(OFFICIAL_HISTORICAL_GAP_SHEETS.some((g) => g.id === 'gap-brouillon-maitre')).toBe(true);
-    expect(OFFICIAL_HISTORICAL_GAP_SHEETS.some((g) => g.id === 'gap-commit-9472e02')).toBe(true);
-    expect(OFFICIAL_HISTORICAL_GAP_SHEETS.some((g) => g.id === 'gap-commit-6101639')).toBe(true);
+    expect(OFFICIAL_HISTORICAL_GAP_SHEETS.find((g) => g.id === 'gap-brouillon-maitre')?.status).toBe('SOURCE_RECUPEREE');
+    expect(OFFICIAL_HISTORICAL_GAP_SHEETS.find((g) => g.id === 'gap-commit-9472e02')?.status).toBe('SOURCE_RECUPEREE');
+    expect(OFFICIAL_HISTORICAL_GAP_SHEETS.find((g) => g.id === 'gap-commit-6101639')?.status).toBe('SOURCE_RECUPEREE');
     expect(OFFICIAL_HISTORICAL_GAP_SHEETS.some((g) => g.id === 'gap-32-main-domains')).toBe(true);
   });
 

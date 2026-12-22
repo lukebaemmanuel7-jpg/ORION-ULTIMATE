@@ -300,6 +300,26 @@ describe('10 scénarios fonctionnels complets routés par CORE', () => {
 });
 
 describe('12 cas exceptionnels et résilience CORE', () => {
+  it('recalcule correctement le cycle de vie Qwen depuis les états initial et dégradé', () => {
+    const { core } = createCoreHarness();
+    const initial = core.verifyConnections({ bridgeReachable: true, modelReachable: true });
+    expect(initial.find((item) => item.id === 'core-to-qwen-adapter')?.status).toBe('OK');
+    expect(core.getLifecycleManager().get('engine-qwen')?.state).toBe('ACTIF');
+
+    core.verifyConnections({ bridgeReachable: true, modelReachable: false });
+    expect(core.getLifecycleManager().get('engine-qwen')?.state).toBe('EN_ATTENTE');
+
+    core.verifyConnections({ bridgeReachable: false, modelReachable: false });
+    expect(core.getLifecycleManager().get('engine-qwen')?.state).toBe('INDISPONIBLE');
+  });
+
+  it('ne présume pas l’autorisation de mémoire personnelle ni la présence d’une sauvegarde', () => {
+    const { core } = createCoreHarness({ domainContext: () => ({ hasBackup: false }) });
+    const connections = core.verifyConnections({ bridgeReachable: false, modelReachable: false });
+    expect(connections.find((item) => item.id === 'memory-to-core')?.detail).toContain('en pause');
+    expect(connections.find((item) => item.id === 'security-to-operations')?.status).toBe('DEGRADE');
+  });
+
   it('Cas 1 & 5 : hors ligne et Qwen indisponible conservent le fonctionnement CORE', async () => {
     const { core, searchProvider } = createCoreHarness({ externalSearchEnabled: () => false });
     const reply = await core.respond('Explique la gravité', []);

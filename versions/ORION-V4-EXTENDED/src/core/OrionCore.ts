@@ -36,7 +36,9 @@ import {
   ResourceSnapshot,
 } from './OrionResourceGuard';
 import { OrionKiwixLibrary } from './OrionKiwixLibrary';
+import { OrionMainDomainRegistry } from './OrionMainDomainRegistry';
 import { searchDocumentPassagesHybrid } from './OrionRagIndex';
+import { ORION_PHASE1_CAPABILITIES, ORION_PHASE2_SUBCAPABILITIES, getOrionCapabilityTraceabilitySummary } from './OrionCapabilityTraceability';
 import {
   OrionAgentTaskState,
   OrionAssistantReply,
@@ -309,6 +311,7 @@ export class OrionCore {
   private readonly lifecycleManager = new OrionLifecycleManager();
   private readonly resourceGuard = new OrionResourceGuard();
   private readonly kiwixLibrary = new OrionKiwixLibrary();
+  private readonly mainDomainRegistry: OrionMainDomainRegistry;
   private readonly embedKnowledge?: (texts: string[]) => Promise<number[][] | null>;
   private readonly domainContextProvider: () => OrionDomainContext;
   private activeCalls = 0;
@@ -325,6 +328,7 @@ export class OrionCore {
     externalSearchEnabled?: () => boolean;
     domainContextProvider?: () => OrionDomainContext;
     embedKnowledge?: (texts: string[]) => Promise<number[][] | null>;
+    mainDomainRegistry?: OrionMainDomainRegistry;
   }) {
     this.modelGateway = params.modelGateway;
     this.searchMemory = params.searchMemory;
@@ -336,6 +340,7 @@ export class OrionCore {
     this.externalSearchEnabled = params.externalSearchEnabled ?? (() => true);
     this.domainContextProvider = params.domainContextProvider ?? (() => ({}));
     this.embedKnowledge = params.embedKnowledge;
+    this.mainDomainRegistry = params.mainDomainRegistry ?? new OrionMainDomainRegistry();
 
     this.lifecycleManager.register('orion-core', 'ORION-CORE', 'core', 'ACTIF');
     this.lifecycleManager.register('engine-thoth', 'Moteur scientifique Thoth', 'engine', 'PRET');
@@ -348,36 +353,62 @@ export class OrionCore {
   }
 
   getArchitectureOverview() {
+    const mainDomainDefinitionStatus = this.mainDomainRegistry.getSnapshot();
+    const mainDomainSlots32 = MISSING_MAIN_DOMAINS_REPORT.slots.map((slot) => {
+      const definition = this.mainDomainRegistry.get(slot.id);
+      return {
+        ...slot,
+        officialName: definition?.officialName ?? slot.officialName,
+        familyId: definition?.familyId ?? null,
+        status: definition ? 'SPECIFICATION_RECOVERED' : slot.status,
+        definitionStatus: definition ? 'SPECIFICATION_RECOVERED' : 'MISSING',
+      };
+    });
     return {
       families: OFFICIAL_FUNCTIONAL_FAMILIES,
       groupings: OFFICIAL_FUNCTIONAL_GROUPINGS,
       roles: OFFICIAL_INTERNAL_ROLES,
       subCapabilities14: OFFICIAL_14_SUB_CAPABILITIES,
       fiftyCapabilitiesSections: FIFTY_CAPABILITIES_SECTIONS,
+      capabilityTraceability: {
+        phase1: ORION_PHASE1_CAPABILITIES,
+        phase2: ORION_PHASE2_SUBCAPABILITIES,
+        summary: getOrionCapabilityTraceabilitySummary(),
+      },
       externalResourceSlots: EXTERNAL_RESOURCE_SLOTS,
-      missingMainDomains: MISSING_MAIN_DOMAINS_REPORT,
+      missingMainDomains: {
+        ...MISSING_MAIN_DOMAINS_REPORT,
+        recoveredCount: mainDomainDefinitionStatus.specificationsRecovered,
+        slots: mainDomainSlots32,
+      },
+      mainDomainDefinitions: this.mainDomainRegistry.list(),
+      mainDomainDefinitionStatus,
+      mainDomainSlots32,
       historicalGapSheets: OFFICIAL_HISTORICAL_GAP_SHEETS,
       lifecycle: this.lifecycleManager.list(),
     };
   }
 
+  private syncQwenLifecycleFromProbe(probe: OrionConnectionProbe): void {
+    const target = probe.modelReachable ? 'ACTIF' : probe.bridgeReachable ? 'EN_ATTENTE' : 'INDISPONIBLE';
+    this.lifecycleManager.transitionTo('engine-qwen', target);
+  }
+
   verifyConnections(probe: Partial<OrionConnectionProbe>): OrionConnectionRecord[] {
-    if (probe.modelReachable) {
-      this.lifecycleManager.transition('engine-qwen', 'ACTIF');
-    } else if (probe.bridgeReachable) {
-      this.lifecycleManager.transition('engine-qwen', 'EN_ATTENTE');
-    }
-    return verifyConnectionRegistry({
+    const normalizedProbe: OrionConnectionProbe = {
       bridgeReachable: probe.bridgeReachable ?? false,
       modelReachable: probe.modelReachable ?? false,
       externalSearchEnabled: probe.externalSearchEnabled ?? this.externalSearchEnabled(),
-      personalMemoryEnabled: probe.personalMemoryEnabled ?? true,
-      hasDomains: true,
-      hasGroups: true,
-      hasMemorySpaces: true,
-      hasBackupSupport: probe.hasBackupSupport ?? true,
-    });
+      personalMemoryEnabled: probe.personalMemoryEnabled ?? this.domainContextProvider().personalMemoryEnabled ?? false,
+      hasDomains: probe.hasDomains ?? true,
+      hasGroups: probe.hasGroups ?? true,
+      hasMemorySpaces: probe.hasMemorySpaces ?? true,
+      hasBackupSupport: probe.hasBackupSupport ?? Boolean(this.domainContextProvider().hasBackup),
+    };
+    this.syncQwenLifecycleFromProbe(normalizedProbe);
+    return verifyConnectionRegistry(normalizedProbe);
   }
+
 
   getLifecycleManager(): OrionLifecycleManager {
     return this.lifecycleManager;

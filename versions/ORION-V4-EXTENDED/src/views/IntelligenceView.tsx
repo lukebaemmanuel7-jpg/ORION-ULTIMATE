@@ -30,6 +30,7 @@ import {
   OrionSubCapability,
 } from '../core/OrionArchitectureRegistry';
 import { ResourceEvaluation } from '../core/OrionResourceGuard';
+import type { Phase1Capability, Phase2SubCapability } from '../core/OrionCapabilityTraceability';
 import { formatBytes } from '../core/OrionStorage';
 
 interface ArchitectureOverviewProp {
@@ -37,8 +38,13 @@ interface ArchitectureOverviewProp {
   groupings: OrionFunctionalGrouping[];
   roles: OrionInternalRole[];
   subCapabilities14: OrionSubCapability[];
+  capabilityTraceability: {
+    phase1: readonly Phase1Capability[];
+    phase2: readonly Phase2SubCapability[];
+    summary: { phase1: number; phase2: number; total: number; validationPending: number };
+  };
   externalResourceSlots: OrionExternalResourceSlot[];
-  missingMainDomains: { expectedCount: number; recoveredCount: number; note: string };
+  missingMainDomains: { expectedCount: number; recoveredCount: number; note: string; slots?: readonly { id: string; ordinal: number; officialName: string | null; status: string; executable: boolean }[] };
   lifecycle: OrionLifecycleRecord[];
 }
 
@@ -934,7 +940,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
             className="font-display text-base font-semibold"
             style={{ color: 'var(--orion-accent)' }}
           >
-            Registre vérifiable des connexions ({connections.filter((c) => c.status === 'OK').length}/{connections.length} OK)
+            Registre des connexions — {connections.filter((c) => c.status === 'OK').length}/{connections.length} joignables · {connections.filter((c) => c.validationStatus === 'VALIDATED').length}/{connections.length} validées
           </h3>
           <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {connections.map((conn) => (
@@ -962,6 +968,9 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                 <p className="mt-1" style={{ color: 'var(--orion-text-muted)' }}>
                   {conn.detail}
                 </p>
+                <p className="mt-1 font-mono-data" style={{ color: 'var(--orion-warning)' }}>
+                  Validation technique : {conn.validationStatus}
+                </p>
               </div>
             ))}
           </div>
@@ -976,6 +985,55 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
             borderColor: 'var(--orion-border)',
           }}
         >
+          <details className="rounded-xl border p-4" style={{ borderColor: 'var(--orion-border)' }}>
+            <summary className="cursor-pointer text-sm font-semibold">
+              Traçabilité des capacités — {architectureOverview.capabilityTraceability.summary.total} exigences
+            </summary>
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[
+                { label: 'Phase 1', value: architectureOverview.capabilityTraceability.summary.phase1 },
+                { label: 'Phase 2', value: architectureOverview.capabilityTraceability.summary.phase2 },
+                { label: 'Total', value: architectureOverview.capabilityTraceability.summary.total },
+                { label: 'Validation en attente', value: architectureOverview.capabilityTraceability.summary.validationPending },
+              ].map((item) => (
+                <div key={item.label} className="rounded-lg border p-2" style={{ borderColor: 'var(--orion-border)' }}>
+                  <div className="text-[11px]" style={{ color: 'var(--orion-text-muted)' }}>{item.label}</div>
+                  <div className="font-mono-data text-lg font-semibold">{item.value}</div>
+                </div>
+              ))}
+            </div>
+            <p className="mt-3 text-xs" style={{ color: 'var(--orion-warning)' }}>
+              Les exigences sont récupérées depuis le brouillon maître. Les statuts historiques sont conservés séparément ; aucune validation technique n'est attribuée avant exécution des tests.
+            </p>
+            <details className="mt-3 rounded-lg border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+              <summary className="cursor-pointer text-xs font-semibold">50 capacités — Phase 1</summary>
+              <div className="mt-2 max-h-72 space-y-1 overflow-y-auto">
+                {architectureOverview.capabilityTraceability.phase1.map((item) => (
+                  <div key={item.id} className="flex justify-between gap-3 rounded px-2 py-1 text-xs" style={{ backgroundColor: 'var(--orion-bg)' }}>
+                    <span>{String(item.id).padStart(2, '0')}. {item.label}</span>
+                    <span className="font-mono-data" style={{ color: 'var(--orion-warning)' }}>{item.validationStatus}</span>
+                  </div>
+                ))}
+              </div>
+            </details>
+            <details className="mt-2 rounded-lg border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+              <summary className="cursor-pointer text-xs font-semibold">14 sous-capacités — Phase 2</summary>
+              <div className="mt-2 max-h-72 space-y-1 overflow-y-auto">
+                {architectureOverview.capabilityTraceability.phase2.map((item) => (
+                  <div key={item.id} className="rounded px-2 py-1.5 text-xs" style={{ backgroundColor: 'var(--orion-bg)' }}>
+                    <div className="flex justify-between gap-3">
+                      <span>{String(item.id).padStart(2, '0')}. {item.label}</span>
+                      <span className="font-mono-data" style={{ color: 'var(--orion-warning)' }}>{item.validationStatus}</span>
+                    </div>
+                    <div className="mt-1 opacity-70">
+                      Référence ChatGPT : {item.referenceChatgpt ? 'oui' : 'non'} · Propre à ORION : {item.orionSpecific ? 'oui' : 'non'} · État communiqué : {item.communicatedStatus}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </details>
+          </details>
+
           <div>
             <h3
               className="font-display text-base font-semibold"
@@ -1006,6 +1064,19 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
             <p className="mt-3 text-xs" style={{ color: 'var(--orion-warning)' }}>
               32 domaines principaux : {architectureOverview.missingMainDomains.recoveredCount}/{architectureOverview.missingMainDomains.expectedCount} récupérés — {architectureOverview.missingMainDomains.note}
             </p>
+            {architectureOverview.missingMainDomains.slots && (
+              <details className="mt-2 rounded-lg border p-3" style={{ borderColor: 'var(--orion-border)' }}>
+                <summary className="cursor-pointer text-xs font-semibold">Suivi individuel des 32 emplacements de fiches</summary>
+                <div className="mt-2 grid grid-cols-1 gap-1 sm:grid-cols-2">
+                  {architectureOverview.missingMainDomains.slots.map((slot) => (
+                    <div key={slot.id} className="flex justify-between gap-2 rounded px-2 py-1 text-xs" style={{ backgroundColor: 'var(--orion-bg)' }}>
+                      <span>{String(slot.ordinal).padStart(2, '0')}. {slot.officialName ?? slot.id}</span>
+                      <span className="font-mono-data" style={{ color: 'var(--orion-warning)' }}>{slot.status}</span>
+                    </div>
+                  ))}
+                </div>
+              </details>
+            )}
           </div>
 
           <div>

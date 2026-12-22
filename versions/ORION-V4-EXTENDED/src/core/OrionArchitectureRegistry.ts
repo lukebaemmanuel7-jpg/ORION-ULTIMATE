@@ -28,13 +28,13 @@ export type OrionComponentLifecycleState =
 const ALLOWED_LIFECYCLE_TRANSITIONS: Record<OrionComponentLifecycleState, OrionComponentLifecycleState[]> = {
   NON_INSTALLE: ['INSTALLE', 'ABSENT', 'INDISPONIBLE'],
   ABSENT: ['INSTALLE', 'DISPONIBLE', 'NON_INSTALLE'],
-  DISPONIBLE: ['CONFIGURE', 'PRET', 'ACTIF', 'SUSPENDU', 'INDISPONIBLE', 'ARRETE'],
+  DISPONIBLE: ['CONFIGURE', 'PRET', 'ACTIF', 'EN_ATTENTE', 'SUSPENDU', 'INDISPONIBLE', 'ARRETE'],
   INSTALLE: ['CONFIGURE', 'PRET', 'EN_ERREUR', 'ARRETE'],
   CONFIGURE: ['PRET', 'ACTIF', 'SUSPENDU', 'EN_ERREUR', 'ARRETE'],
   PRET: ['ACTIF', 'EN_ATTENTE', 'SUSPENDU', 'EN_ERREUR', 'INDISPONIBLE', 'ARRETE'],
   ACTIF: ['OCCUPE', 'EN_ATTENTE', 'PRET', 'SUSPENDU', 'EN_ERREUR', 'ARRETE'],
   OCCUPE: ['ACTIF', 'PRET', 'EN_ERREUR', 'EN_ATTENTE', 'ARRETE'],
-  EN_ATTENTE: ['ACTIF', 'PRET', 'SUSPENDU', 'ARRETE', 'EN_ERREUR'],
+  EN_ATTENTE: ['ACTIF', 'PRET', 'SUSPENDU', 'INDISPONIBLE', 'ARRETE', 'EN_ERREUR'],
   SUSPENDU: ['PRET', 'ACTIF', 'ARRETE', 'INDISPONIBLE'],
   EN_ERREUR: ['EN_RECUPERATION', 'ARRETE', 'INDISPONIBLE'],
   INDISPONIBLE: ['DISPONIBLE', 'PRET', 'EN_RECUPERATION', 'ABSENT', 'ARRETE'],
@@ -77,6 +77,44 @@ export class OrionLifecycleManager {
 
   list(): OrionLifecycleRecord[] {
     return Array.from(this.records.values()).map((r) => ({ ...r }));
+  }
+
+  transitionTo(
+    componentId: string,
+    targetState: OrionComponentLifecycleState,
+  ): { ok: boolean; reason?: string; path?: OrionComponentLifecycleState[]; record?: OrionLifecycleRecord } {
+    const current = this.records.get(componentId);
+    if (!current) return { ok: false, reason: `Composant non enregistré : ${componentId}` };
+    if (current.state === targetState) return { ok: true, path: [], record: { ...current } };
+
+    const queue: OrionComponentLifecycleState[] = [current.state];
+    const previous = new Map<OrionComponentLifecycleState, OrionComponentLifecycleState | null>([[current.state, null]]);
+    while (queue.length > 0) {
+      const state = queue.shift()!;
+      for (const next of ALLOWED_LIFECYCLE_TRANSITIONS[state] ?? []) {
+        if (previous.has(next)) continue;
+        previous.set(next, state);
+        if (next === targetState) {
+          const path: OrionComponentLifecycleState[] = [];
+          let cursor: OrionComponentLifecycleState | null = targetState;
+          while (cursor !== null) {
+            path.unshift(cursor);
+            cursor = previous.get(cursor) ?? null;
+          }
+          path.shift();
+          for (const step of path) {
+            const result = this.transition(componentId, step);
+            if (!result.ok) return { ok: false, reason: result.reason, path };
+          }
+          return { ok: true, path, record: this.get(componentId) ?? undefined };
+        }
+        queue.push(next);
+      }
+    }
+    return {
+      ok: false,
+      reason: `Aucun chemin de cycle de vie autorisé : ${current.state} → ${targetState}`,
+    };
   }
 
   transition(
@@ -298,28 +336,33 @@ export interface OrionSubCapability {
   owner: string;
   providedBy: 'orion_native' | 'hybrid_orion_qwen' | 'qwen_required';
   status: OrionCompletenessStatus;
+  referenceChatgpt: boolean;
+  orionSpecific: boolean;
+  communicatedStatus: 'CONFIRMED' | 'PARTIAL' | 'TO_AUDIT';
+  validationStatus: 'PENDING' | 'VALIDATED';
 }
 
 export const OFFICIAL_14_SUB_CAPABILITIES: OrionSubCapability[] = [
-  { id: 1, label: 'Langage naturel', owner: 'OrionCore + TermuxQwenModelGateway', providedBy: 'hybrid_orion_qwen', status: 'PARTIELLEMENT_OPERATIONNEL' },
-  { id: 2, label: 'Compréhension contextuelle', owner: 'OrionCore.boundConversation', providedBy: 'hybrid_orion_qwen', status: 'INTEGRE_ET_CONNECTE' },
-  { id: 3, label: 'Reconnaissance des intentions et formulations', owner: 'OrionMasterAgent / OrionSpecializedDomains', providedBy: 'orion_native', status: 'CONSTRUIT_ET_TESTE' },
-  { id: 4, label: 'Conversations longues', owner: 'OrionCore (fenêtre bornée 24 tours / 8000 car.)', providedBy: 'hybrid_orion_qwen', status: 'PARTIELLEMENT_OPERATIONNEL' },
-  { id: 5, label: 'Raisonnement et résolution de problèmes', owner: 'OrionScienceEngine + OrionSpecializedDomains', providedBy: 'hybrid_orion_qwen', status: 'CONSTRUIT_ET_TESTE' },
-  { id: 6, label: 'Situations complexes', owner: 'OrionMasterAgent (DAG séquentiel)', providedBy: 'hybrid_orion_qwen', status: 'CONSTRUIT_ET_TESTE' },
-  { id: 7, label: 'Comparaison de solutions', owner: 'economic_decision (MCDA pondéré)', providedBy: 'orion_native', status: 'CONSTRUIT_ET_TESTE' },
-  { id: 8, label: 'Argumentation et explication', owner: 'TermuxQwenModelGateway (avec repli structuré)', providedBy: 'hybrid_orion_qwen', status: 'PARTIELLEMENT_OPERATIONNEL' },
-  { id: 9, label: 'Détection des contradictions', owner: 'OrionIntelligentMemory', providedBy: 'orion_native', status: 'CONSTRUIT_ET_TESTE' },
-  { id: 10, label: 'Autocorrection', owner: 'OrionMasterAgent (retry contrôlé) + validation', providedBy: 'orion_native', status: 'PARTIELLEMENT_OPERATIONNEL' },
-  { id: 11, label: 'Réflexion adaptative', owner: 'equipment_hardware + OrionModelGatewayRouter', providedBy: 'orion_native', status: 'CONSTRUIT_ET_TESTE' },
-  { id: 12, label: 'Questions de clarification', owner: 'TermuxQwenModelGateway / validation entrées', providedBy: 'hybrid_orion_qwen', status: 'PARTIELLEMENT_OPERATIONNEL' },
-  { id: 13, label: 'Initiatives et suggestions pertinentes', owner: 'risk_continuity / equipment_hardware / sport_performance', providedBy: 'hybrid_orion_qwen', status: 'PARTIELLEMENT_OPERATIONNEL' },
-  { id: 14, label: 'Demandes multiples', owner: 'OrionMasterAgent (décomposition multi-tâches)', providedBy: 'orion_native', status: 'CONSTRUIT_ET_TESTE' },
+  { id: 1, label: "Compréhension du langage naturel", owner: "OrionCore + TermuxQwenModelGateway", providedBy: 'hybrid_orion_qwen', status: 'PARTIELLEMENT_OPERATIONNEL', referenceChatgpt: true, orionSpecific: false, communicatedStatus: 'PARTIAL', validationStatus: 'PENDING' },
+  { id: 2, label: "Compréhension contextuelle", owner: "OrionCore.boundConversation", providedBy: 'hybrid_orion_qwen', status: 'INTEGRE_ET_CONNECTE', referenceChatgpt: true, orionSpecific: false, communicatedStatus: 'PARTIAL', validationStatus: 'PENDING' },
+  { id: 3, label: "Reconnaissance des intentions et formulations", owner: "OrionMasterAgent / OrionSpecializedDomains", providedBy: 'orion_native', status: 'CONSTRUIT_ET_TESTE', referenceChatgpt: true, orionSpecific: false, communicatedStatus: 'TO_AUDIT', validationStatus: 'PENDING' },
+  { id: 4, label: "Gestion des conversations longues", owner: "OrionCore (fenêtre bornée 24 tours / 8000 car.)", providedBy: 'hybrid_orion_qwen', status: 'PARTIELLEMENT_OPERATIONNEL', referenceChatgpt: true, orionSpecific: false, communicatedStatus: 'PARTIAL', validationStatus: 'PENDING' },
+  { id: 5, label: "Raisonnement et résolution de problèmes", owner: "OrionScienceEngine + OrionSpecializedDomains", providedBy: 'hybrid_orion_qwen', status: 'CONSTRUIT_ET_TESTE', referenceChatgpt: true, orionSpecific: false, communicatedStatus: 'TO_AUDIT', validationStatus: 'PENDING' },
+  { id: 6, label: "Analyse des situations complexes", owner: "OrionMasterAgent (DAG séquentiel)", providedBy: 'hybrid_orion_qwen', status: 'CONSTRUIT_ET_TESTE', referenceChatgpt: true, orionSpecific: false, communicatedStatus: 'TO_AUDIT', validationStatus: 'PENDING' },
+  { id: 7, label: "Comparaison de plusieurs solutions", owner: "economic_decision (MCDA pondéré)", providedBy: 'orion_native', status: 'CONSTRUIT_ET_TESTE', referenceChatgpt: true, orionSpecific: false, communicatedStatus: 'TO_AUDIT', validationStatus: 'PENDING' },
+  { id: 8, label: "Argumentation et explication", owner: "TermuxQwenModelGateway (avec repli structuré)", providedBy: 'hybrid_orion_qwen', status: 'PARTIELLEMENT_OPERATIONNEL', referenceChatgpt: true, orionSpecific: false, communicatedStatus: 'TO_AUDIT', validationStatus: 'PENDING' },
+  { id: 9, label: "Détection des contradictions", owner: "OrionIntelligentMemory", providedBy: 'orion_native', status: 'CONSTRUIT_ET_TESTE', referenceChatgpt: true, orionSpecific: false, communicatedStatus: 'TO_AUDIT', validationStatus: 'PENDING' },
+  { id: 10, label: "Autocorrection", owner: "OrionMasterAgent (retry contrôlé) + validation", providedBy: 'orion_native', status: 'PARTIELLEMENT_OPERATIONNEL', referenceChatgpt: true, orionSpecific: false, communicatedStatus: 'TO_AUDIT', validationStatus: 'PENDING' },
+  { id: 11, label: "Réflexion adaptative", owner: "equipment_hardware + OrionModelGatewayRouter", providedBy: 'orion_native', status: 'CONSTRUIT_ET_TESTE', referenceChatgpt: true, orionSpecific: true, communicatedStatus: 'PARTIAL', validationStatus: 'PENDING' },
+  { id: 12, label: "Questions de clarification", owner: "TermuxQwenModelGateway / validation entrées", providedBy: 'hybrid_orion_qwen', status: 'PARTIELLEMENT_OPERATIONNEL', referenceChatgpt: true, orionSpecific: false, communicatedStatus: 'TO_AUDIT', validationStatus: 'PENDING' },
+  { id: 13, label: "Initiatives et suggestions pertinentes", owner: "risk_continuity / equipment_hardware / sport_performance", providedBy: 'hybrid_orion_qwen', status: 'PARTIELLEMENT_OPERATIONNEL', referenceChatgpt: true, orionSpecific: true, communicatedStatus: 'TO_AUDIT', validationStatus: 'PENDING' },
+  { id: 14, label: "Gestion de demandes multiples", owner: "OrionMasterAgent (décomposition multi-tâches)", providedBy: 'orion_native', status: 'CONSTRUIT_ET_TESTE', referenceChatgpt: true, orionSpecific: true, communicatedStatus: 'PARTIAL', validationStatus: 'PENDING' },
 ];
 
+// 50 Capabilities Structural Reference — exact labels are restored from the master source document.
 // 50 Capabilities Structural Reference (commit 9472e02 unavailable — sections faithfully tracked without inventing missing exact texts)
 export const FIFTY_CAPABILITIES_SECTIONS = [
-  { code: 'A', label: 'Langage', range: '1–11', count: 11, exactDraftAvailable: false },
+  { code: 'A', label: 'Langage', range: '1–11', count: 11, exactDraftAvailable: true },
   { code: 'B', label: 'Conversation', range: '12–20', count: 9, exactDraftAvailable: false },
   { code: 'C', label: 'Raisonnement et résolution de problèmes', range: '21–32', count: 12, exactDraftAvailable: false },
   { code: 'D', label: 'Construction des réponses', range: '33–42', count: 10, exactDraftAvailable: false },
@@ -330,13 +373,20 @@ export const FIFTY_CAPABILITIES_SECTIONS = [
 export const MISSING_MAIN_DOMAINS_REPORT = {
   expectedCount: 32,
   recoveredCount: 0,
+  slots: Array.from({ length: 32 }, (_, index) => ({
+    id: `main-domain-slot-${String(index + 1).padStart(2, '0')}`,
+    ordinal: index + 1,
+    officialName: null as string | null,
+    status: 'RESSOURCE_ABSENTE' as const,
+    executable: false as const,
+  })),
   status: 'RESSOURCE_ABSENTE' as OrionCompletenessStatus,
   requiredFields: [
     'id', 'nom_officiel', 'famille', 'mission', 'objectifs', 'responsabilites', 'capacites',
     'actions_autorisees', 'actions_interdites', 'entrees', 'sorties', 'memoire_accessible',
     'outils', 'moteurs', 'dependances', 'permissions', 'cycle_de_vie', 'tests',
   ],
-  note: 'Les 32 fiches officielles des domaines principaux sont absentes de ce conteneur (aucun dépôt .git / brouillon accessible). Aucun nom ni mission fictifs n’ont été inventés.',
+  note: 'Le brouillon maître est récupéré ; les 32 fiches officielles détaillées restent absentes. Les 32 emplacements sont suivis individuellement sans nom ni mission fictifs.',
 };
 
 // Formal gap sheets (fiches de lacune) for inaccessible historical references
@@ -344,7 +394,9 @@ export interface OrionHistoricalGapSheet {
   id: string;
   reference: string;
   expectedLocation: string;
-  status: 'RESSOURCE_ABSENTE' | 'NON_IMPLEMENTE';
+  status: 'RESSOURCE_ABSENTE' | 'NON_IMPLEMENTE' | 'SOURCE_RECUPEREE';
+  recoveredPath?: string;
+  sourceCommit?: string;
   reason: string;
   mitigation: string;
   fabricatedContent: false;
@@ -354,37 +406,42 @@ export const OFFICIAL_HISTORICAL_GAP_SHEETS: OrionHistoricalGapSheet[] = [
   {
     id: 'gap-brouillon-maitre',
     reference: 'ORION_BROUILLON_MAITRE.md',
-    expectedLocation: 'lukebaemmanuel7-jpg/ORION-ULTIMATE (branche orion-unified-build) / docs/ORION_BROUILLON_MAITRE/',
-    status: 'RESSOURCE_ABSENTE',
-    reason: 'Aucun dépôt .git, aucun jeton GitHub et 0 résultat public indexé.',
-    mitigation: 'Architecture consolidée uniquement à partir des sources présentes et des spécifications explicitement transmises.',
+    expectedLocation: 'versions/ORION-V4-EXTENDED/docs/ORION_BROUILLON_MAITRE/',
+    status: 'SOURCE_RECUPEREE',
+    recoveredPath: 'versions/ORION-V4-EXTENDED/docs/ORION_BROUILLON_MAITRE/ORION_BROUILLON_MAITRE.md',
+    reason: 'Le document maître a été retrouvé dans la branche integration/orion-v4-extended.',
+    mitigation: 'Utiliser les 28 sections comme référence normative ; ne pas remplacer les 32 fiches officielles absentes.',
     fabricatedContent: false,
   },
   {
     id: 'gap-commit-9472e02',
     reference: 'Commit 9472e02 (50 capacités fondamentales)',
     expectedLocation: 'Historique Git ORION-ULTIMATE',
-    status: 'RESSOURCE_ABSENTE',
-    reason: 'Historique Git inaccessible dans ce conteneur.',
-    mitigation: 'Structure A–E (1–50) préservée dans FIFTY_CAPABILITIES_SECTIONS sans inventer les libellés manquants.',
+    status: 'SOURCE_RECUPEREE',
+    recoveredPath: 'versions/ORION-V4-EXTENDED/docs/specifications/intelligence/point-2-1-comprehension-et-raisonnement.md',
+    sourceCommit: '9472e0290f623f1db65f1f254e759fb4fdd4829d',
+    reason: 'Le référentiel exact des 50 capacités est présent dans le document source restauré.',
+    mitigation: 'Les 50 libellés sont désormais conservés dans le registre de traçabilité ; leur implémentation reste à auditer.',
     fabricatedContent: false,
   },
   {
     id: 'gap-commit-6101639',
     reference: 'Commit 6101639 (matrice historique des 14 sous-capacités)',
     expectedLocation: 'Historique Git ORION-ULTIMATE',
-    status: 'RESSOURCE_ABSENTE',
-    reason: 'Historique Git inaccessible dans ce conteneur.',
-    mitigation: '14 sous-capacités raccordées aux moteurs réels dans OFFICIAL_14_SUB_CAPABILITIES.',
+    status: 'SOURCE_RECUPEREE',
+    recoveredPath: 'versions/ORION-V4-EXTENDED/docs/specifications/intelligence/point-2-1-comprehension-et-raisonnement.md',
+    sourceCommit: '6101639c772de0c449caf8291dc6ab39b989e44e',
+    reason: 'La matrice comparative exacte des 14 sous-capacités est présente dans le document source restauré.',
+    mitigation: 'Les 14 libellés et les cases de comparaison sont conservés ; validation technique encore PENDING.',
     fabricatedContent: false,
   },
   {
     id: 'gap-32-main-domains',
     reference: '32 fiches officielles des domaines principaux',
-    expectedLocation: 'Brouillon maître ORION',
+    expectedLocation: 'Sources historiques ORION / archives originales',
     status: 'RESSOURCE_ABSENTE',
-    reason: '0/32 fiches présentes dans cet environnement.',
-    mitigation: 'Schéma prêt dans MISSING_MAIN_DOMAINS_REPORT ; aucun nom ni mission inventés.',
+    reason: 'Aucune des 32 fiches détaillées originales n’a été retrouvée dans les branches et documents examinés.',
+    mitigation: '32 emplacements stables sont suivis individuellement ; aucun nom, famille ou mission n’est inventé.',
     fabricatedContent: false,
   },
   {
@@ -392,8 +449,8 @@ export const OFFICIAL_HISTORICAL_GAP_SHEETS: OrionHistoricalGapSheet[] = [
     reference: 'Suite Python historique termux-runtime/ (686 tests)',
     expectedLocation: 'Ancienne branche ORION-ULTIMATE',
     status: 'RESSOURCE_ABSENTE',
-    reason: 'Dossier absent du répertoire de travail.',
-    mitigation: 'Passerelle active termux-widget/server/orion_termux_bridge.py couverte par 10 tests Python unittest.',
+    reason: 'La suite historique complète n’est pas présente dans cette copie V4.',
+    mitigation: 'La passerelle V4 conserve ses propres tests et son dossier de passation ; aucun résultat n’est présumé.',
     fabricatedContent: false,
   },
   {
@@ -401,8 +458,8 @@ export const OFFICIAL_HISTORICAL_GAP_SHEETS: OrionHistoricalGapSheet[] = [
     reference: 'Application Android native Kotlin / Keystore / ML Kit OCR',
     expectedLocation: 'android-app/',
     status: 'NON_IMPLEMENTE',
-    reason: 'Hors périmètre du runtime Web / PWA / Termux.',
-    mitigation: 'Compagnon Termux:Widget et sauvegarde chiffrée ORIONBK1 fournis.',
+    reason: 'Une application compagnon minimale ne constitue pas une intégration Android native complète.',
+    mitigation: 'Maintenir le périmètre Web/PWA/Termux explicite et isoler les travaux natifs ultérieurs.',
     fabricatedContent: false,
   },
 ];
@@ -498,7 +555,7 @@ export const EXTERNAL_RESOURCE_SLOTS: OrionExternalResourceSlot[] = [
     name: 'Archives Wikipédia / documentation hors ligne Kiwix',
     format: 'ZIM',
     targetPath: '~/.orion/knowledge/zim/',
-    adapter: 'kiwix-serve (loopback) — emplacement prêt',
+    adapter: 'OrionKiwixLibrary + lecteur python-libzim facultatif ; aucun serveur requis',
     status: 'RESSOURCE_ABSENTE',
     recommendedForInfinix: true,
   },
@@ -523,6 +580,7 @@ export interface OrionConnectionRecord {
   owner: string;
   fallback: string;
   status: 'OK' | 'DEGRADE' | 'ABSENT' | 'BLOQUE';
+  validationStatus: 'PENDING';
   detail: string;
 }
 
@@ -547,6 +605,7 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
       owner: 'OrionCore',
       fallback: 'Journal d’audit',
       status: 'OK',
+      validationStatus: 'PENDING',
       detail: '8 familles enregistrées avec propriétaires réels.',
     },
     {
@@ -557,6 +616,7 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
       owner: 'OrionSpecializedDomainEngine',
       fallback: 'Isolation d’erreur + retour IDLE',
       status: probe.hasDomains ? 'OK' : 'ABSENT',
+      validationStatus: 'PENDING',
       detail: probe.hasDomains ? '10/10 domaines connectés et testables.' : 'Moteur de domaines absent.',
     },
     {
@@ -567,6 +627,7 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
       owner: 'ORION-CORE',
       fallback: 'Domaines spécialisés + Thoth',
       status: 'ABSENT',
+      validationStatus: 'PENDING',
       detail: 'Fiches officielles des 32 domaines absentes (non inventées).',
     },
     {
@@ -577,6 +638,7 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
       owner: 'OrionCore',
       fallback: 'Classe A maintenue active',
       status: probe.hasGroups ? 'OK' : 'ABSENT',
+      validationStatus: 'PENDING',
       detail: '4 A permanents, 5 B à la demande, 3 C suspendus ; capteurs OFF.',
     },
     {
@@ -587,6 +649,7 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
       owner: 'OrionScienceEngine',
       fallback: 'Rejet sûr si syntaxe invalide',
       status: 'OK',
+      validationStatus: 'PENDING',
       detail: 'Arithmétique, statistiques, conversions physiques et loi d’Ohm actifs.',
     },
     {
@@ -597,6 +660,7 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
       owner: 'TermuxQwenModelGateway',
       fallback: 'Mode CORE autonome sans LLM',
       status: probe.modelReachable ? 'OK' : probe.bridgeReachable ? 'DEGRADE' : 'ABSENT',
+      validationStatus: 'PENDING',
       detail: probe.modelReachable
         ? 'Passerelle et modèle Qwen joignables.'
         : probe.bridgeReachable
@@ -611,6 +675,7 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
       owner: 'OrionCore',
       fallback: 'Mode dégradé sans mémoire',
       status: probe.hasMemorySpaces ? 'OK' : 'ABSENT',
+      validationStatus: 'PENDING',
       detail: `Personnelle : ${probe.personalMemoryEnabled ? 'autorisée' : 'en pause'} ; coffre privé isolé du LLM.`,
     },
     {
@@ -621,6 +686,7 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
       owner: 'OrionUnifiedSearchEngine',
       fallback: 'Connaissances locales',
       status: probe.externalSearchEnabled ? 'OK' : 'BLOQUE',
+      validationStatus: 'PENDING',
       detail: probe.externalSearchEnabled ? 'Recherche externe autorisée.' : 'Coupée par consentement utilisateur.',
     },
     {
@@ -631,6 +697,7 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
       owner: 'App.tsx / IntelligenceView / MemoryView',
       fallback: 'État réel affiché',
       status: 'OK',
+      validationStatus: 'PENDING',
       detail: 'Lanceurs domaines, groupes, capteurs, audit et coffre raccordés.',
     },
     {
@@ -641,6 +708,7 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
       owner: 'OrionCore / OrionApiAdapter / OrionDataBackup',
       fallback: 'Refus sûr par défaut',
       status: probe.hasBackupSupport ? 'OK' : 'DEGRADE',
+      validationStatus: 'PENDING',
       detail: 'Balise <donnees_non_fiables>, validation entrées et chiffrement ORIONBK1 actifs.',
     },
     {
@@ -651,6 +719,7 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
       owner: 'src/core/OrionKiwixLibrary.ts',
       fallback: 'Documents importés locaux',
       status: 'ABSENT',
+      validationStatus: 'PENDING',
       detail: 'Gestionnaire et vérification SHA-256 prêts ; aucune archive .zim installée.',
     },
     {
@@ -661,6 +730,7 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
       owner: 'OrionCore / equipment_hardware',
       fallback: 'Profil navigateur mesuré',
       status: probe.bridgeReachable ? 'OK' : 'DEGRADE',
+      validationStatus: 'PENDING',
       detail: probe.bridgeReachable
         ? 'Télémétrie Termux active.'
         : 'Mesure navigateur active (Termux hors ligne).',

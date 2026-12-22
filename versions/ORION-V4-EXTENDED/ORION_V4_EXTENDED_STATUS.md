@@ -148,3 +148,12 @@ Les 32 fiches officielles des domaines principaux n'ont pas été retrouvées da
 - Registre machine-readable des 32 fiches officielles ajouté. Il confirme 0/32 et refuse toute fiche inventée ; aucune source originale supplémentaire n'a été retrouvée.
 - Module Android natif isolé ajouté sous android-native : hôte WebView loopback et navigation par balayement tactile. Ce n'est pas une réécriture native complète ni une reconnaissance de gestes par caméra. Aucun droit caméra/micro n'est demandé.
 - Validation Gradle, compatibilité SDK, comportement loopback, intégration du service embeddings et essais Termux restent à effectuer dans les environnements prévus.
+
+## Consolidation de la traçabilité et des contrats CORE — code déposé, tests non exécutés
+- Le brouillon maître et la source normative des 50 capacités / 14 sous-capacités sont reconnus comme récupérés ; le registre de traçabilité conserve les 64 exigences et les états historiques de la matrice sans les transformer en validations techniques.
+- Les 32 fiches principales restent à 0/32. Le registre JSON contient maintenant 32 identifiants d'emplacement stables, tous sans nom, famille ni mission, et non exécutables.
+- Le registre CORE accepte une fiche officielle uniquement si elle correspond à un emplacement, comporte les champs requis, une référence Git stable, une empreinte SHA-256 vérifiée et une identité officielle examinée. La présence d'une fiche ne rend pas le domaine exécutable.
+- Les 12 connexions distinguent désormais la disponibilité observée de leur validation technique ; le statut de validation reste PENDING.
+- Le cycle de vie Qwen utilise une recherche de chemin parmi les transitions autorisées, afin de ne pas tenter directement des transitions impossibles depuis INDISPONIBLE ou EN_ATTENTE.
+- Le manifeste Kiwix indique le lecteur natif ORION / python-libzim facultatif ; aucun processus kiwix-serve n'est requis par cette passerelle.
+- Des tests ciblent ces contrats, la matrice exacte, les 32 emplacements et les transitions Qwen. Ils ont été ajoutés sans être exécutés.
