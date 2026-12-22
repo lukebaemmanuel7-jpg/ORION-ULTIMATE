@@ -13,16 +13,27 @@ Référence de la branche `feat/orion-architecture-contracts-20261222`.
 
 | Domaine | Connexion | Portée réelle et limites |
 |---|---|---|
-| 07 — Intelligence visuelle | Adaptateur OCR natif du navigateur, injecté seulement si `TextDetector` est disponible | OCR d'images fournies et extraction de texte. Pas de reconnaissance générale d'objets/scènes. Pas de capture caméra ; caméra reste inactive. |
+| 07 — Intelligence visuelle | MediaPipe Tasks Vision + EfficientDet Lite0 local, chargé à la demande | Détection de catégories d'objets et boîtes englobantes sur image fournie. Ce n'est pas une compréhension générale de scène. Capture caméra ponctuelle uniquement après autorisation CORE ; le flux est arrêté après la capture. Le modèle et les assets WASM doivent être installés localement. |
 | 14 — Intelligence scientifique | Fournisseur de recherche approuvé par CORE + Qwen | Recherche externe uniquement si l'option est active ; sources transmises comme données non fiables et référencées. |
 | 15 — Documents | PDF.js + Tesseract.js local, en plus du parseur Office/TXT existant | PDF texte et PDF numérisés (OCR page par page), JPG/PNG/WebP avec OCR anglais/français. Limites : 80 pages PDF, 12 Mio image, 10 Mio archive Office. Le script installe les workers, WASM et données linguistiques localement. |
 | 18 — Système | Profil navigateur + état de la passerelle Termux | Diagnostics et configuration en lecture seule ; maintenance = plan uniquement, aucune commande système. |
 | 19 — Réseau | API Network Information si disponible + sondes HTTPS sur liste blanche | Aucun scan de réseau, aucune énumération de sockets. Sondes externes bloquées si la recherche externe est désactivée. |
 | 20 — Matériel | Métadonnées navigateur + capteurs CORE + découverte en lecture seule des entités Home Assistant | Les entités `sensor`, `binary_sensor`, `light`, `switch`, `climate`, `cover`, `fan`, `lock` et `media_player` sont inventoriées si Home Assistant est configuré. Aucun appel de commande n’est exposé. |
-| 22 — Médias | Générateur local déterministe de compositions SVG | Produit un artefact vectoriel SVG. Ne génère pas de vidéo, d'audio ni d'images photoréalistes. |
-| 26 — Mobilité | Photon + OSRM (voiture) et Valhalla (marche/vélo) via HTTPS | Itinéraires estimatifs pour voiture, marche et vélo. Les transports collectifs restent conditionnés à une source de données/API conforme et à une couverture vérifiée. Consentement explicite obligatoire ; les lieux sont transmis aux fournisseurs ; aucune persistance locale. |
-| 27 — Domotique | Qwen pour scénarios théoriques | Supervision réelle et diagnostic d'appareils restent indisponibles sans intégration domotique configurée. Aucun appareil commandé. |
+| 22 — Médias | Génération locale SVG + Web Audio hors ligne + Canvas/MediaRecorder | SVG vectoriel ; signal sonore synthétique WAV (sinusoïde, 110–880 Hz, 1–12 s) sans microphone ; carton vidéo animé WebM (2–10 s, 960×540, 24 i/s) sans caméra ni audio. Ce n'est pas encore une génération musicale, une narration TTS, un montage multi-scènes ou une génération photoréaliste. Compatibilité d'encodage dépend du navigateur Android. |
+| 26 — Mobilité | Photon + OSRM (voiture) et Valhalla (marche/vélo) via HTTPS | Itinéraires estimatifs pour voiture, marche et vélo. Aucun fournisseur de transports collectifs n'est activé : il faut d'abord sélectionner une instance/API autorisée et vérifier la présence de données GTFS/NeTEx pour la zone de trajet. Consentement explicite obligatoire ; les lieux sont transmis aux fournisseurs ; aucune persistance locale. |
+| 27 — Domotique | Adaptateur REST Home Assistant configurable par session | Lecture des états et attributs autorisés uniquement. Un essai réel reste impossible sans URL, jeton longue durée, configuration CORS et instance accessible ; aucun appareil commandé. |
 | 32 — Résilience | Estimateur de stockage navigateur + compteurs CORE + contrats de sauvegarde | État et plans de sauvegarde/restauration. La création/restauration chiffrée reste dans le parcours explicite de l'interface ; aucune sauvegarde automatique. |
+
+## Validation externe encore requise
+
+Les opérations suivantes ne peuvent pas être déclarées réussies depuis le dépôt seul :
+
+1. **Android vision/OCR** : installer les dépendances et assets locaux, puis mesurer sur l'appareil le temps de chargement, la latence par image/page, la mémoire maximale, les langues reconnues et le taux d'erreur sur un corpus de test autorisé. Répéter en conditions de mémoire limitée et après redémarrage.
+2. **Home Assistant** : connecter une instance de test, vérifier CORS, HTTPS/HTTP local, expiration/révocation du jeton, états et erreurs réseau ; confirmer qu'aucun appel d'écriture n'est émis.
+3. **Sauvegarde/restauration** : exécuter un cycle export → contrôle de fichier → import dans un profil de test vide → comparaison de chaque espace de données → essais des trois politiques de conflit → phrase secrète erronée et archive altérée. Ne jamais faire le premier essai sur les données personnelles principales.
+4. **Transports collectifs** : choisir un serveur auto-hébergé ou un fournisseur dont les conditions autorisent l'usage prévu, obtenir des données GTFS/NeTEx couvrant explicitement la ville et la zone testées, puis contrôler fraîcheur, attribution, itinéraires sans résultat et accessibilité. Aucun résultat de couverture n'est présumé.
+
+Les médias audio/vidéo ajoutés au domaine 22 sont des productions locales bornées, pas une chaîne de production audiovisuelle complète.
 
 ## Domaines 01–32
 
