@@ -23,9 +23,9 @@ Cette arborescence est une copie de travail autonome de la V4 présente sur `mai
 | GGUF / llama-server | Absents du dépôt et non installés par cette opération |
 | Embeddings | Adaptateur créé dans l'application et injecté au CORE ; proxy loopback `/v1/embeddings` ; modèle sur 8083 toujours absent |
 | RAG hybride | Raccordé au CORE et à l'application via adaptateur embeddings optionnel ; repli lexical conservé si service absent |
-| Kiwix Python | Modules importés ; raccordement aux routes actives de la passerelle V4 restant à faire |
+| Kiwix Python | Routes actives authentifiées raccordées ; lecteur local conditionné à python-libzim et essais en attente |
 | UI Kiwix | La V4 possède déjà son interface Kiwix ; le nouveau panneau est importé séparément, pas substitué à la vue existante |
-| Recherche Web | Modules importés ; activation depuis CORE et route active restant à raccorder |
+| Recherche Web | Route active et fournisseur CORE raccordés ; soumis au consentement externe et essais en attente |
 | Télémétrie étendue / OCR | Présents dans la référence de passerelle expérimentale ; non portés dans le serveur V4 actif |
 | Termux:Widget | Cycle Qwen adaptatif raccordé dans les scripts V4 ; essais réels Termux et second client encore attendus |
 | Tests ajoutés | Importés, mais pas exécutés dans un environnement local de cette branche |
@@ -43,7 +43,7 @@ Cette arborescence est une copie de travail autonome de la V4 présente sur `mai
 - Le pont V4 transmet le jeton Bearer Qwen uniquement depuis un fichier régulier privé (permissions 0600), refuse les liens symboliques, et authentifie aussi ses sondes de disponibilité.
 - `orion-stop` arrête la passerelle adaptative ; le délai d'arrêt commun laisse davantage de temps au superviseur pour terminer son processus `llama-server` enfant.
 - Aucun modèle, binaire, empreinte ou jeton n'est généré automatiquement. La configuration et les ressources doivent être fournies avant activation.
-- Le code raccordé n'a pas été exécuté ici. Les essais Termux et second client sont réservés aux environnements de test indiqués par l'utilisateur.
+- Le code raccordé n'a pas été exécuté ici. Les essais Google AI Studio et Termux sont réservés aux environnements de test indiqués par l'utilisateur.
 
 ## Dépendances et sécurité
 - La passerelle Qwen exige un fichier actif `~/.orion/qwen-models.json`, des chemins GGUF existants et les SHA-256 réels correspondants. `qwen-models.example.json` est un modèle de configuration, jamais une configuration opérationnelle.
@@ -81,7 +81,7 @@ Les 32 fiches officielles des domaines principaux n'ont pas été retrouvées da
 ## Portée des preuves de validation héritées
 - Les rapports, journaux Vitest, manifestes et archives sous `delivery/` proviennent du paquet V4 antérieur et sont conservés comme preuves historiques de cette base.
 - Ils ne constituent pas une validation de la branche `integration/orion-v4-extended`, car les extensions importées et les correctifs ajoutés depuis n'ont pas été rejoués dans le même environnement.
-- Les changements récents du CORE (persistance Web non automatique), de son test et de la sécurité des redirections ne sont donc pas couverts par les anciennes sorties de tests.
+- Les changements récents du CORE (persistance Web non automatique), de son test, de la sécurité des redirections et des routes Kiwix/recherche ne sont donc pas couverts par les anciennes sorties de tests.
 - Toute livraison de cette version devra produire un nouveau rapport horodaté, un nouveau manifeste et de nouvelles empreintes calculées sur les artefacts réellement construits.
 
 
