@@ -114,8 +114,9 @@ export function createOrionBrowserSystemAdapter(snapshot: RuntimeSnapshot): Orio
   };
 }
 
-export function createOrionBrowserNetworkAdapter(): OrionNetworkRuntimeAdapter {
+export function createOrionBrowserNetworkAdapter(externalSearchEnabled: () => boolean): OrionNetworkRuntimeAdapter {
   const inspect = async (target: string, signal?: AbortSignal) => {
+    if (!externalSearchEnabled()) throw new Error('EXTERNAL_NETWORK_ACCESS_DISABLED');
     const url = allowedUrl(target);
     if (!url) throw new Error('NETWORK_TARGET_NOT_AUTHORIZED');
     const started = Date.now();
