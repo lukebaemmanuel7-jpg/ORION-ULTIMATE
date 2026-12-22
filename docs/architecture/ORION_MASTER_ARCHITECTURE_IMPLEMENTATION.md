@@ -134,3 +134,18 @@ Les 32 spécifications de conception V1 sont présentes ; leur validation utilis
 ## 11. Stratégie de livraison
 
 Intégration par lots petits et réversibles : inventaire et cartographie, registre central, routage CORE, contrats des domaines, raccordement des spécialisations et groupes, gouvernance et sécurité, observabilité, puis validation complète. Ne pas remplacer une implémentation existante avant d’avoir compris ses usages et ses tests. Ne pas fusionner dans main sans revue et validation.
+
+## 12. Contrats d'architecture — rôles, sous-domaines, données et exceptions
+
+Le fichier `src/core/OrionArchitectureContracts.ts` formalise les exigences de structure et de gouvernance décrites dans le brouillon maître.
+
+- **11 rôles internes** : chaque rôle possède désormais un périmètre, des responsabilités, permissions, actions interdites, données lisibles/écrivable, limites de délégation et événements d'audit. CORE demeure le seul détenteur de l'autorité centrale.
+- **32 sous-domaines de familles** : l'index rattache les 32 fiches du catalogue actuel aux huit familles, quatre par famille. Il est dérivé de `OrionMainDomainCatalog.ts` et ne prétend pas restaurer une seconde liste historique.
+- **35 entités de données** : utilisateur, identité ORION, famille, domaine, groupe, rôle, capacité, fonction, action, outil, moteur, agent, service, adaptateur, connecteur, tâche, mission, processus, événement, permission, consentement, ressource, dépendance, connexion, mémoire, document, connaissance, source, preuve, résultat, erreur, diagnostic, sauvegarde, version et configuration. Chaque contrat définit les champs requis/optionnels, le propriétaire, la sensibilité par défaut, la provenance, la rétention et les règles d'accès LLM/recherche externe.
+- **12 contrats de gouvernance** : autorité CORE, file séquentielle, permissions, moindre privilège, coffre privé, capteurs, statuts véridiques, provenance, apprentissage approuvé, actions externes, ressources et récupération.
+- **10 contrats de scénarios** : les dix scénarios du brouillon maître sont structurés en étapes CORE, familles concernées, résultat attendu et repli sûr.
+- **12 politiques de cas exceptionnels** : chaque cas possède une décision CORE, des actions immédiates, des éléments à préserver, un repli, un message utilisateur et une condition de récupération. `resolveOrionExceptionalCase()` permet de retrouver une politique sans déclencher d'action système.
+
+La fonction `evaluateOrionDataAccess()` applique les contrôles déclarés pour le rôle appelant, la sensibilité, l'accès LLM, la recherche externe, le consentement, les extraits approuvés et le coffre privé. Ces contrats sont exposés dans `OrionCore.getArchitectureOverview()` et inclus dans le manifeste architectural.
+
+**Limite explicite :** les contrats et politiques sont maintenant définis dans le code, mais cela ne prouve pas que chaque composant métier applique déjà toutes les décisions à chaque point d'entrée. Le raccordement exhaustif des contrôles, l'intégration des politiques d'exception au superviseur runtime et les tests restent à effectuer. Aucun test n'a été lancé dans le cadre de cette modification.
