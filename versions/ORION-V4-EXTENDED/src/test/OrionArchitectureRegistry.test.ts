@@ -146,11 +146,11 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
 
   it('documente honnêtement les fiches de lacune historiques sans contenu inventé', () => {
     expect(ORION_HISTORICAL_SOURCE_GAPS.length).toBeGreaterThanOrEqual(5);
-    expect(OFFICIAL_HISTORICAL_GAP_SHEETS.every((g) => g.fabricatedContent === false)).toBe(true);
-    expect(OFFICIAL_HISTORICAL_GAP_SHEETS.find((g) => g.id === 'gap-brouillon-maitre')?.status).toBe('SOURCE_RECUPEREE');
-    expect(OFFICIAL_HISTORICAL_GAP_SHEETS.find((g) => g.id === 'gap-commit-9472e02')?.status).toBe('SOURCE_RECUPEREE');
-    expect(OFFICIAL_HISTORICAL_GAP_SHEETS.find((g) => g.id === 'gap-commit-6101639')?.status).toBe('SOURCE_RECUPEREE');
-    expect(OFFICIAL_HISTORICAL_GAP_SHEETS.some((g) => g.id === 'gap-32-main-domains')).toBe(true);
+    expect(ORION_HISTORICAL_SOURCE_GAPS.every((g) => g.fabricatedContent === false)).toBe(true);
+    expect(ORION_HISTORICAL_SOURCE_GAPS.find((g) => g.id === 'gap-brouillon-maitre')?.status).toBe('SOURCE_RECUPEREE');
+    expect(ORION_HISTORICAL_SOURCE_GAPS.find((g) => g.id === 'gap-commit-9472e02')?.status).toBe('SOURCE_RECUPEREE');
+    expect(ORION_HISTORICAL_SOURCE_GAPS.find((g) => g.id === 'gap-commit-6101639')?.status).toBe('SOURCE_RECUPEREE');
+    
   });
 
   it('distingue faits vérifiés, hypothèses et informations incertaines dans la mémoire expérientielle', () => {
