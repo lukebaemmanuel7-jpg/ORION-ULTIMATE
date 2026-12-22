@@ -1,0 +1,319 @@
+# ORION — État d'intégration de la confiance fédérée
+
+Dernière mise à jour : 2026-12-09  
+Branche de travail : `convergence/orion-unified-20261208`
+
+Ce document distingue les composants présents dans le dépôt des intégrations
+encore nécessaires avant toute activation réelle. « Implémenté » ne signifie
+pas « testé sur appareil » ni « déployé ».
+
+## Composants présents
+
+| Domaine | Implémentation | Validation |
+|---|---|---|
+| Manifeste d'autorités v2 | Signature racine P-256, schéma strict, version et date monotones | Tests Python ajoutés, non exécutés |
+| Racine Termux | Empreinte DER SHA-256 indépendante, stockage privé write-once | Tests Python ajoutés, non exécutés |
+| Reprise Termux | Lecture persistante du manifeste et vérificateur racine épinglé | API runtime disponible, pas encore appelée automatiquement au démarrage |
+| Ancre Android | AES-256-GCM, clé Android Keystore non exportable, version, date, digest et clé racine; distinction ancre absente/valide/invalide | Tests instrumentés ajoutés, non exécutés |
+| Bundle local | Route GET protégée par Bearer, limitée à localhost, exporte uniquement la clé publique et le manifeste signé | Tests web Python ajoutés, non exécutés |
+| Synchronisation Android | Challenge HMAC du runtime, lecture locale sans redirection, vérification indépendante de la signature et approbation explicite | Action accessible depuis Paramètres; compilation et tests non exécutés |
+| Révocation fédérée | Registre, tombstones, anti-rejeu, ACK signé et outbox | Tests antérieurs ajoutés, exécution globale non confirmée |
+
+## Protocole actuellement disponible
+
+1. La clé publique racine P-256 est provisionnée côté Termux depuis un fichier
+   indépendant, avec une empreinte fournie hors bande.
+2. Le manifeste v2 signé est vérifié et installé dans le stockage privé Termux.
+3. Le bridge localhost peut remettre à Android la clé publique DER et les octets
+   exacts de l'enveloppe signée.
+4. Android authentifie d'abord l'identité du runtime via challenge HMAC.
+5. Android vérifie l'empreinte de la racine par rapport à la valeur indépendante,
+   reconstruit le JSON canonique, vérifie le schéma v2 et contrôle lui-même la
+   signature ECDSA P-256.
+6. Après approbation explicite, Android conserve la racine, la version, la date
+   et le digest dans un fichier AEAD chiffré par une clé Android Keystore.
+7. Les versions inférieures, les mêmes versions avec un autre digest, les dates
+   qui reculent et les changements silencieux de racine sont refusés.
+
+## Travaux restants avant activation
+
+### P0 — Consentement utilisateur et provisioning réel
+- [x] Ajouter un composant Android de vérification de l'empreinte racine,
+      avec saisie de l'empreinte complète obtenue hors bande et affichage de
+      l'ancre actuelle.
+- [x] Ajouter une confirmation explicite avant le premier épinglage et chaque
+      synchronisation/avance de manifeste.
+- [ ] Brancher ce composant dans un écran ou une action visible de MainActivity;
+      le composant existe mais n'est pas encore invoqué par l'application.
+- [ ] Provisionner une vraie clé publique racine et un manifeste signé via une
+      procédure administrée; aucune clé d'autorité ne doit être générée
+      automatiquement par l'application.
+- [ ] Relier l'écran à
+      `TermuxRuntimeCoordinator.synchronizeAuthorityManifestAnchor`.
+
+### P0 — Démarrage CORE fail-closed
+- [ ] Injecter au démarrage le registre fédéré, le vérificateur de signature
+      des pairs et l'authentificateur bridge.
+- [ ] Recharger le manifeste persistant avec l'empreinte indépendante.
+- [ ] Comparer la version et le digest Android avec la politique Termux.
+- [ ] Ne publier le handler de révocation qu'après accord de toutes les
+      vérifications.
+- [ ] Exposer des états explicites : non provisionné, vérifié, ancre absente,
+      divergence, racine inconnue, révocation désactivée.
+- [ ] Ajouter les tests de redémarrage et de refus de divergence.\n- [x] Distinguer une ancre réellement absente d'une ancre persistante corrompue; bloquer le réépinglage automatique et exposer cet état dans Paramètres.
+
+### P1 — Rotation de racine
+- [ ] Définir un format de transition signé par l'ancienne et la nouvelle racine.
+- [ ] Lier la transition au digest du nouveau manifeste et à une version future.
+- [ ] Ajouter une approbation utilisateur et un état de transition atomique.
+- [ ] Tester les transitions interrompues et les anciennes racines révoquées.
+
+### P1 — Résistance au rollback
+- [ ] Évaluer sur l'appareil si une API anti-rollback matérielle est réellement
+      disponible et accessible à l'application.
+- [ ] Si aucune API adéquate n'existe, documenter et adopter un témoin externe
+      indépendant ou accepter explicitement la limite de restauration complète.
+- [ ] Ne pas qualifier le fichier AtomicFile chiffré de compteur matériel.
+
+### P1 — Validation complète
+- [ ] Exécuter les tests Python ciblés sur Termux.
+- [ ] Exécuter les tests instrumentés Android sur émulateur compatible puis sur
+      appareil.
+- [ ] Ajouter un test E2E Android ↔ Termux du bundle, de l'approbation et du
+      refus de rollback.
+- [ ] Tester absence de clé, manifeste corrompu, racine changée, réponse HTTP
+      redirigée, bridge non authentifié, restauration d'ancienne sauvegarde.
+- [ ] Vérifier que le bridge reste lié à localhost et n'est jamais exposé sur
+      Internet.
+- [ ] Produire des preuves de tests et les consigner ici.
+
+## Limites de sécurité connues
+
+- Android Keystore rend la clé AES non exportable, mais ne fournit pas à lui
+  seul un compteur monotone matériel.
+- Un ancien fichier AEAD valide restauré avec la même clé Keystore peut
+  restaurer une ancienne version de l'ancre. La protection contre ce scénario
+  exige une ancre externe ou un service matériel anti-rollback vérifié.
+- La clé privée racine n'est jamais requise dans Termux ni dans Android.
+- Le bundle contient seulement la clé publique et le manifeste signé; il est
+  protégé par le jeton bridge et l'écoute localhost.
+- Le chargement persistant du manifeste n'est pas encore activé automatiquement
+  par le launcher.
+- Les tests listés ne sont pas considérés exécutés tant qu'une sortie de test
+  réelle n'a pas été enregistrée.
+
+## Fichiers principaux
+
+- `termux-runtime/orion_federation_root_verifier.py`
+- `termux-runtime/orion_federation_authority_policy.py`
+- `termux-runtime/orion_termux_runtime.py`
+- `termux-runtime/orion_termux_web.py`
+- `termux-runtime/start_orion_termux.py`
+- `android-app/app/src/main/java/com/orion/assistant/core/AndroidKeystoreAuthorityManifestAnchor.kt`
+- `android-app/app/src/main/java/com/orion/assistant/core/AndroidOrionFederationIdentityService.kt`
+- `android-app/app/src/main/java/com/orion/assistant/TermuxRuntimeCoordinator.kt`
+- `android-app/app/src/main/java/com/orion/assistant/OrionFederationAuthorityConsentUi.kt`
+- `android-app/app/src/androidTest/java/com/orion/assistant/AndroidKeystoreAuthorityManifestAnchorTest.kt`
+- `termux-runtime/tests/test_orion_federation_root_verifier.py`
+- `termux-runtime/tests/test_orion_termux_web.py`
+
+
+## Vague du 9 décembre 2026 — composant de consentement Android
+
+Le composant `OrionFederationAuthorityConsentUi` a été ajouté. Il :
+- exige une empreinte SHA-256 de 64 caractères fournie par l'utilisateur depuis
+  un canal indépendant de Termux;
+- affiche l'ancre actuellement épinglée (racine, version et digest) lorsqu'elle
+  existe;
+- présente une seconde boîte de confirmation nommant précisément l'empreinte
+  à approuver;
+- appelle `synchronizeAuthorityManifestAnchor` uniquement après approbation;
+- exécute le réseau et la vérification cryptographique sur un exécuteur
+  d'arrière-plan et renvoie le résultat sur le thread UI;
+- ne crée aucune clé racine et n'active pas la révocation à lui seul.
+
+**Intégration UI :** le composant est désormais instancié depuis les
+Paramètres Android, dans la section Android–Termux. L'ancre est conservée dans
+le stockage persistant protégé par Keystore et réutilisée à la recréation de
+l'activité. L'action exige un jeton bridge déjà appairé, puis affiche le
+résultat de la vérification. Le message de succès précise que cela n'active
+pas à lui seul la révocation fédérée. Les tests de compilation et
+d'instrumentation ne sont pas exécutés.
+
+
+## Vague d'intégration — 9 décembre 2026
+
+### Action Android réellement raccordée
+- `MainActivity` conserve une instance de
+  `AndroidKeystoreAuthorityManifestAnchor`, qui réutilise le même fichier
+  persistant et la même clé Keystore entre les activités.
+- Une carte « Confiance fédérée — racine d’autorité » est ajoutée aux
+  Paramètres, sous la liaison Android–Termux. Elle affiche l'empreinte, la
+  version et le digest de l'ancre lorsqu'ils sont disponibles.
+- L'action refuse de commencer si aucun jeton bridge n'est enregistré.
+- Elle ouvre le composant de consentement, qui demande l'empreinte indépendante,
+  recueille une confirmation distincte, puis appelle le coordinator sur
+  l'exécuteur d'arrière-plan.
+- Après succès, l'interface affiche la version vérifiée et rappelle que la
+  révocation n'est pas automatiquement activée.
+
+### Fichiers modifiés
+- `android-app/app/src/main/java/com/orion/assistant/MainActivity.kt`
+- `android-app/app/src/main/java/com/orion/assistant/OrionFederationAuthorityConsentUi.kt`
+- `docs/security/FEDERATION_INTEGRATION_STATUS.md`
+
+### Limites non levées
+- Le provisionnement de la racine reste une opération administrative hors bande;
+  aucune empreinte ni clé réelle ne peut être inventée par le dépôt.
+- Le launcher Termux ne charge pas encore automatiquement la politique
+  persistante : l'activation exige un vérificateur racine de confiance, un
+  registre et des callbacks d'autorité correctement provisionnés.
+- La synchronisation d'ancre ne constitue pas une preuve que les registres
+  Android et Termux sont identiques; la comparaison bidirectionnelle reste à
+  implémenter.
+- Aucune rotation de racine n'est activée.
+- Aucun test ni build n'a été exécuté dans cette phase. Un test instrumenté couvre désormais les états ancre absente, valide et corrompue, mais il reste à être exécuté. Les tests restent à
+  lancer dans un environnement Android/Termux approprié, puis à valider sur
+  émulateur avant tout essai sur appareil.
+
+
+### Durcissement de l'état de l'ancre
+Le stockage Android expose désormais `NOT_PROVISIONED`, `VALID` et
+`INVALID`. Une ancre existante illisible ou incohérente bloque l'écran de
+consentement : l'application ne présente plus cet état comme une première
+installation et n'essaie pas de remplacer le fichier. La carte Paramètres
+affiche également l'état bloqué. Un test instrumenté couvre l'absence, la
+présence valide puis la corruption du fichier et le refus de réépinglage.
+
+
+## Vague suivante — diagnostic de démarrage fédéré (9 décembre 2026)
+
+Le runtime expose désormais `federation_startup` dans `/api/status` et dans
+la commande locale `/status`. Le diagnostic est en lecture seule et distingue :
+
+- `NOT_PROVISIONED` : aucun manifeste lisible n'est installé ;
+- `MANIFEST_PRESENT_HANDLER_DISABLED` : des octets de manifeste sont présents,
+  mais le runtime ne prétend pas que leur signature a été vérifiée ;
+- `STORAGE_BLOCKED` / `STORAGE_INVALID` : stockage non privé, lien
+  symbolique, fichier non régulier ou incohérence détectée ;
+- `ROOT_KEY_NOT_PINNED` : manifeste présent, mais fichier de clé racine
+  absent ; aucune vérification d'autorité n'est possible ;
+- `MANIFEST_PRESENT_HANDLER_DISABLED` : manifeste et fichier de racine
+  présents, mais leur vérification n'est pas attestée par le runtime ;
+- `HANDLER_CONFIGURED_UNVERIFIED` : un handler a été injecté, mais aucune
+  version de manifeste persistante vérifiée n'est associée à cette activation ;
+- `ACTIVE_POLICY_VERIFIED` : handler installé et version positive d'un
+  manifeste validé par la procédure persistante.
+
+Le champ `activation_requires` énumère les dépendances nécessaires lorsque
+l'activation n'est pas confirmée. Aucun secret, clé privée, jeton bridge,
+contenu de manifeste ou fingerprint n'est exposé par ce diagnostic.
+
+Fichiers ajoutés/modifiés :
+- `termux-runtime/orion_federation_startup.py`
+- `termux-runtime/tests/test_orion_federation_startup.py`
+- `termux-runtime/orion_termux_runtime.py`
+
+Quatre tests unitaires couvrent l'absence de manifeste, la présence non
+vérifiée, l'activation confirmée et le cas d'un handler sans version vérifiée.
+Ils sont ajoutés mais **non exécutés** dans cette session.
+
+Cette amélioration ne provisionne aucune autorité et ne configure pas le
+handler au démarrage. Le launcher reste volontairement fermé tant que les
+dépendances de confiance ne sont pas fournies explicitement. Le diagnostic
+n'est pas une preuve de comparaison des registres Android et Termux, ni un
+contrôle anti-rollback matériel. Le bridge web reste lié à localhost.
+
+
+### Durcissement du diagnostic — lecture strictement passive
+
+Le module `orion_federation_startup.py` ne fait plus appel au magasin de
+manifestes pour lire l'état : cette API prépare les répertoires et n'était donc
+pas strictement en lecture seule. Le diagnostic utilise désormais `lstat()`
+sur les composants attendus, refuse les liens symboliques, vérifie le type,
+le propriétaire et les permissions, et ne crée aucun répertoire ni fichier.
+Il ne lit ni n'exporte les octets du manifeste ou de la clé.
+
+Les tests ajoutés couvrent maintenant six scénarios : stockage absent sans
+création de répertoires, manifeste non vérifié, racine absente, activation
+confirmée, handler sans version vérifiée et répertoire fédéré symbolique.
+Deux tests supplémentaires du runtime vérifient l'exposition de l'état et
+l'absence d'activation après échec de chargement du manifeste.
+
+Ces tests restent **non exécutés**. La présence d'un fichier de clé racine
+n'établit pas à elle seule que son empreinte a été comparée à une valeur
+indépendante ; seul le chemin de configuration persistante qui vérifie cette
+empreinte peut autoriser l'activation. Le diagnostic est indicatif, pas un
+audit cryptographique.
+
+### Correctif de sûreté du diagnostic — 9 décembre 2026
+
+Le diagnostic refuse désormais de rapporter `ACTIVE_POLICY_VERIFIED` si le
+manifeste ou la clé publique racine ont disparu, si un répertoire est invalide,
+ou si les permissions/propriétaires ne sont plus acceptables. Un handler déjà
+configuré et une ancienne version en mémoire ne peuvent donc plus masquer un
+stockage manquant ou invalide. Les tests couvrent explicitement ces cas.
+
+La vérification reste volontairement passive : elle confirme la présence et
+les permissions des fichiers, mais ne relit pas leur contenu pour recalculer
+la signature à chaque appel de `/api/status`. Elle n'est donc pas un audit
+cryptographique continu et ne détecte pas une modification du contenu qui
+préserve taille et permissions. Le chemin d'initialisation doit désactiver le
+handler dès qu'un rechargement ou une vérification échoue. Aucun statut
+diagnostique ne remplace cette vérification d'autorité.
+
+
+## Vague suivante — diagnostic CLI passif (9 décembre 2026)
+
+La commande locale suivante est disponible :
+
+    python start_orion_termux.py --federation-authority-status --data "$HOME/ORION_DATA"
+
+Elle inspecte uniquement les métadonnées de stockage fédéré et affiche un
+snapshot explicitement marqué `DISK_ONLY_PASSIVE`. Elle force
+`handler_configured=false` et `verified_manifest_version=null`, indique que
+la signature cryptographique n'a pas été revérifiée et ne démarre ni runtime,
+ni serveur, ni handler. Cette commande est un outil de diagnostic, pas une
+commande d'activation ou une preuve de validité cryptographique.
+
+Un test de contrat du launcher vérifie la présence de ces garde-fous. Il est
+ajouté mais non exécuté. La vérification cryptographique réelle reste la
+commande distincte `--verify-federation-authority`, qui exige l'empreinte
+indépendante de la racine.
+
+### État corrigé du chantier de consentement Android
+
+Les sections historiques de ce document décrivent plusieurs étapes successives.
+L'état le plus récent prévaut : l'action de consentement est déjà raccordée
+dans les Paramètres de `MainActivity` et appelle
+`TermuxRuntimeCoordinator.synchronizeAuthorityManifestAnchor`. Le
+provisionnement réel de la racine et du manifeste demeure une opération
+administrative hors bande. Cette synchronisation n'active pas le handler de
+révocation et ne prouve pas l'égalité des registres Android et Termux.
+
+
+## Liaison du diagnostic à l'empreinte du manifeste vérifié
+
+Le runtime conserve désormais en mémoire le SHA-256 exact des octets du
+manifeste qu'il a chargé et validé au moment de la configuration. Le diagnostic
+relit le fichier avec un descripteur non-suiveur de lien symbolique, contrôle
+son type, propriétaire, permissions et taille, puis compare son empreinte
+à celle qui a été vérifiée. Un remplacement ou une modification du manifeste
+après configuration apparaît comme `MANIFEST_CHANGED_SINCE_VERIFICATION` ;
+le diagnostic ne rapporte alors plus `ACTIVE_POLICY_VERIFIED`.
+
+Cette comparaison d'empreinte n'est pas une nouvelle validation de signature
+et ne vérifie pas l'état interne du registre, des adaptateurs ni de la clé
+racine. Le handler configuré continue d'utiliser la politique validée en
+mémoire ; l'état signale une divergence entre la copie persistée et celle
+chargée. Toute réinitialisation doit recharger et revérifier le manifeste
+avant de publier un nouveau handler.
+
+Deux tests supplémentaires couvrent le manifeste inchangé et le remplacement
+de contenu de même longueur. Ils sont ajoutés mais non exécutés.
+
+## Correctif de sûreté — publication différée du handler Termux
+
+Le chemin de configuration depuis le manifeste persistant a été renforcé : le handler est maintenant construit avec `publish=False`. Le manifeste est relu après validation cryptographique, puis relu une seconde fois après l'initialisation de l'identité. Le handler et son état de version/digest ne sont publiés qu'après concordance des deux lectures. Toute exception réinitialise l'état d'activation. Cela ferme la fenêtre où une erreur de lecture finale pouvait laisser une route de révocation active après un échec de configuration.
+
+Un test injecte les échecs de lecture avant et après la construction du candidat et vérifie que le handler reste absent, y compris pendant la seconde lecture. **Test ajouté, non exécuté.** Cette protection ne fournit pas de compteur matériel anti-rollback et ne supprime pas la nécessité de tests Android–Termux de bout en bout.

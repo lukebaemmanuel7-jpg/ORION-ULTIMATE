@@ -1,0 +1,210 @@
+"""Offline book-library coverage and explicit, integrity-checked acquisition for ORION."""
+from __future__ import annotations
+
+import hashlib
+import ipaddress
+import json
+import os
+import re
+import socket
+import tempfile
+import urllib.error
+import urllib.request
+from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler
+
+from orion_knowledge_library import MAX_KNOWLEDGE_FILE_BYTES, OrionKnowledgeLibrary
+
+# Coverage targets: one complete, locally usable reference book per discipline.
+REQUIRED_DISCIPLINES = {
+    "mathematiques": "Sciences exactes",
+    "physique": "Sciences exactes",
+    "chimie": "Sciences exactes",
+    "biologie": "Sciences du vivant",
+    "anatomie_physiologie": "Sciences du vivant",
+    "ecologie": "Sciences du vivant",
+    "astronomie": "Sciences de la Terre et de l'Univers",
+    "geologie": "Sciences de la Terre et de l'Univers",
+    "meteorologie_climatologie": "Sciences de la Terre et de l'Univers",
+    "geographie": "Sciences humaines",
+    "histoire": "Sciences humaines",
+    "philosophie": "Sciences humaines",
+    "sociologie": "Sciences humaines",
+    "psychologie": "Sciences humaines",
+    "economie": "Sciences humaines",
+    "droit_education_civique": "Sciences humaines",
+    "informatique": "Technologies",
+    "algorithmique_programmation": "Technologies",
+    "intelligence_artificielle": "Technologies",
+    "electronique": "Ingenierie",
+    "telecommunications": "Ingenierie",
+    "genie_electrique": "Ingenierie",
+    "genie_mecanique": "Ingenierie",
+    "genie_civil": "Ingenierie",
+    "francais": "Langues et litterature",
+    "anglais": "Langues et litterature",
+    "litterature": "Langues et litterature",
+    "linguistique": "Langues et litterature",
+    "arts_musique": "Arts",
+    "education_physique": "Education",
+}
+
+MAX_BOOK_BYTES = MAX_KNOWLEDGE_FILE_BYTES
+ALLOWED_BOOK_FORMATS = {".pdf", ".epub"}
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+class OrionOfflineBookLibrary:
+    """Maintains a subject coverage register and acquires books only after consent."""
+
+    def __init__(self, library: OrionKnowledgeLibrary):
+        self.library = library
+        self.books_dir = library._category_dir("books")
+        self.manifest_path = self.books_dir / "catalog.json"
+        self._ensure_manifest()
+
+    def _ensure_manifest(self):
+        if self.manifest_path.is_symlink():
+            raise ValueError("Catalogue de livres non sûr.")
+        if not self.manifest_path.exists():
+            self._write_manifest({"schema": "ORION-OFFLINE-BOOKS-V1", "books": []})
+
+    def _read_manifest(self):
+        raw = self.manifest_path.read_text(encoding="utf-8")
+        data = json.loads(raw)
+        if data.get("schema") != "ORION-OFFLINE-BOOKS-V1" or not isinstance(data.get("books"), list):
+            raise ValueError("Catalogue de livres invalide.")
+        return data
+
+    def _write_manifest(self, data):
+        encoded = (json.dumps(data, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
+        fd, tmp = tempfile.mkstemp(prefix=".orion-books-", dir=self.books_dir)
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(encoded)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(tmp, self.manifest_path)
+            os.chmod(self.manifest_path, 0o600)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+
+    @staticmethod
+    def _validate_book(raw: bytes, filename: str):
+        suffix = Path(filename).suffix.casefold()
+        if suffix not in ALLOWED_BOOK_FORMATS:
+            raise ValueError("Seuls les livres PDF et EPUB complets sont acceptés.")
+        if not raw or len(raw) > MAX_BOOK_BYTES:
+            raise ValueError("Livre vide ou taille maximale dépassée.")
+        if suffix == ".pdf" and not raw.startswith(b"%PDF-"):
+            raise ValueError("Signature PDF invalide.")
+        if suffix == ".epub" and b"mimetype" not in raw[:4096]:
+            raise ValueError("Conteneur EPUB invalide.")
+        return suffix
+
+    @staticmethod
+    def _validate_public_https_url(url: str, allowed_domains: tuple[str, ...]):
+        parsed = urlsplit(str(url))
+        host = (parsed.hostname or "").casefold().rstrip(".")
+        if (parsed.scheme != "https" or not host or parsed.username or parsed.password
+                or parsed.port not in (None, 443) or parsed.fragment):
+            raise ValueError("La ressource doit utiliser une URL HTTPS publique valide.")
+        allowed = tuple(str(d).casefold().lstrip(".").rstrip(".") for d in allowed_domains)
+        if not allowed or not any(host == d or host.endswith("." + d) for d in allowed):
+            raise PermissionError("Le domaine de téléchargement n'est pas dans la liste approuvée.")
+        try:
+            addresses = {item[4][0] for item in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)}
+            if not addresses or any(not ipaddress.ip_address(addr).is_global for addr in addresses):
+                raise PermissionError("Adresse réseau non publique refusée.")
+        except OSError:
+            raise OSError("Le domaine de la ressource est inaccessible.") from None
+        return host
+
+    def coverage(self):
+        manifest = self._read_manifest()
+        counts = {key: 0 for key in REQUIRED_DISCIPLINES}
+        for item in manifest["books"]:
+            subject = item.get("subject")
+            if subject in counts and item.get("verified") is True and item.get("local_path"):
+                local = Path(item["local_path"])
+                if local.is_file() and not local.is_symlink():
+                    counts[subject] += 1
+        gaps = [key for key, count in counts.items() if count < 1]
+        return {
+            "target_per_discipline": 1,
+            "required_disciplines": len(counts),
+            "covered_disciplines": len(counts) - len(gaps),
+            "missing_disciplines": gaps,
+            "complete": not gaps,
+            "books_registered": len(manifest["books"]),
+        }
+
+    def import_book(self, filename: str, raw: bytes, *, subject: str, title: str,
+                    author: str, source_url: str, license_name: str,
+                    user_approved: bool = False):
+        if not user_approved:
+            raise PermissionError("Autorisation explicite requise avant l'import du livre.")
+        if subject not in REQUIRED_DISCIPLINES:
+            raise ValueError("Discipline absente du référentiel de couverture.")
+        if not all(str(value).strip() for value in (title, author, source_url, license_name)):
+            raise ValueError("Titre, auteur, source et licence sont obligatoires.")
+        self._validate_book(raw, filename)
+        digest = hashlib.sha256(raw).hexdigest()
+        imported = self.library.import_knowledge_bytes(
+            filename, raw, category="books", provenance="user_approved_offline_book"
+        )
+        manifest = self._read_manifest()
+        if not any(item.get("sha256") == digest for item in manifest["books"]):
+            manifest["books"].append({
+                "title": str(title)[:240], "author": str(author)[:160],
+                "subject": subject, "discipline_group": REQUIRED_DISCIPLINES[subject],
+                "source_url": str(source_url)[:2048], "license": str(license_name)[:160],
+                "sha256": digest, "size_bytes": len(raw),
+                "local_path": imported["path"], "format": Path(filename).suffix[1:].lower(),
+                "verified": True, "offline_available": True,
+            })
+            self._write_manifest(manifest)
+        return {**imported, "subject": subject, "verified": True, "offline_available": True}
+
+    def download_book(self, *, url: str, allowed_domains: tuple[str, ...],
+                      expected_sha256: str, filename: str, subject: str,
+                      title: str, author: str, license_name: str,
+                      user_approved: bool = False, timeout: int = 20):
+        if not user_approved:
+            raise PermissionError("ORION doit présenter la ressource et obtenir ton accord avant tout téléchargement.")
+        if not re.fullmatch(r"[a-f0-9]{64}", str(expected_sha256)):
+            raise ValueError("Une empreinte SHA-256 publiée et vérifiable est obligatoire.")
+        self._validate_public_https_url(url, allowed_domains)
+        if not 1 <= int(timeout) <= 60:
+            raise ValueError("Délai de téléchargement hors limites.")
+        request = urllib.request.Request(url, headers={"User-Agent": "ORION-Offline-Library/1.0"})
+        opener = urllib.request.build_opener(_NoRedirect())
+        with opener.open(request, timeout=timeout) as response:
+            if response.status != 200:
+                raise OSError("Téléchargement refusé par le serveur.")
+            declared = response.headers.get("Content-Length")
+            if declared and (not declared.isdigit() or int(declared) > MAX_BOOK_BYTES):
+                raise ValueError("Taille annoncée supérieure à la limite autorisée.")
+            chunks, total = [], 0
+            while True:
+                part = response.read(min(1024 * 1024, MAX_BOOK_BYTES + 1 - total))
+                if not part:
+                    break
+                chunks.append(part)
+                total += len(part)
+                if total > MAX_BOOK_BYTES:
+                    raise ValueError("Livre supérieur à la limite de stockage.")
+        raw = b"".join(chunks)
+        if hashlib.sha256(raw).hexdigest() != expected_sha256:
+            raise ValueError("Empreinte SHA-256 incorrecte : livre rejeté.")
+        return self.import_book(
+            filename, raw, subject=subject, title=title, author=author,
+            source_url=url, license_name=license_name, user_approved=True,
+        )
