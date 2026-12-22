@@ -6,8 +6,8 @@ describe('main domain 17 — software engineering', () => {
   const domain = ORION_MAIN_DOMAIN_DEFINITIONS[16];
   const modelGateway = {
     generate: vi.fn(async () => ({ answer: 'Proposition technique.', provider: 'qwen-local' })),
-  } as never;
-  const handlers = createOrionMainDomain17Handlers(modelGateway);
+  };
+  const handlers = createOrionMainDomain17Handlers(modelGateway as never);
   const context = { taskId: 'software-test', requestedBy: 'core' as const };
 
   it('registers every catalog capability', () => {
