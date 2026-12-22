@@ -275,7 +275,7 @@ export const App: React.FC = () => {
             case 'READ_MEMORY':
               return true;
             case 'NETWORK':
-              return prefsRef.current.externalSearchEnabled && isOnline;
+              return prefsRef.current.externalSearchEnabled && (typeof navigator !== 'undefined' ? navigator.onLine : false);
             case 'WRITE_MEMORY':
             case 'WRITE_FILES':
               return true;
