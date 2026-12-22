@@ -48,28 +48,41 @@ export function createOrionMainDomain10Handlers(): OrionMainDomainCapabilityHand
           priority: task.priority === 'high' || task.priority === 'low' ? task.priority : 'medium',
           deadlineMillis: typeof task.deadlineMillis === 'number' ? task.deadlineMillis : Number.MAX_SAFE_INTEGER,
         };
-      }).sort((a, b) => ({ high: 0, medium: 1, low: 2 }[a.priority] - ({ high: 0, medium: 1, low: 2 }[b.priority]) || a.deadlineMillis - b.deadlineMillis);
+      }).sort((a, b) => {
+        const rank = { high: 0, medium: 1, low: 2 } as const;
+        return rank[a.priority] - rank[b.priority] || a.deadlineMillis - b.deadlineMillis;
+      });
       const scheduled: Array<{ id?: string; title: string; startMillis: number; endMillis: number; durationMinutes: number }> = [];
+      const unscheduled: string[] = [];
       let windowIndex = 0;
       let cursor = available[0]?.startMillis ?? 0;
       for (const task of tasks) {
-        let remaining = task.durationMinutes * 60_000;
-        while (remaining > 0 && windowIndex < available.length) {
+        const durationMillis = task.durationMinutes * 60_000;
+        let placed = false;
+        while (windowIndex < available.length) {
           const slot = available[windowIndex];
           cursor = Math.max(cursor, slot.startMillis);
-          const usable = slot.endMillis - cursor;
-          if (usable <= 0) { windowIndex++; cursor = available[windowIndex]?.startMillis ?? 0; continue; }
-          const allocated = Math.min(remaining, usable);
-          scheduled.push({ id: task.id, title: task.title, startMillis: cursor, endMillis: cursor + allocated, durationMinutes: allocated / 60_000 });
-          cursor += allocated;
-          remaining -= allocated;
-          if (cursor >= slot.endMillis) { windowIndex++; cursor = available[windowIndex]?.startMillis ?? 0; }
+          if (slot.endMillis - cursor >= durationMillis) {
+            scheduled.push({
+              id: task.id, title: task.title, startMillis: cursor,
+              endMillis: cursor + durationMillis, durationMinutes: task.durationMinutes,
+            });
+            cursor += durationMillis;
+            placed = true;
+            if (cursor >= slot.endMillis) {
+              windowIndex++;
+              cursor = available[windowIndex]?.startMillis ?? 0;
+            }
+            break;
+          }
+          windowIndex++;
+          cursor = available[windowIndex]?.startMillis ?? 0;
         }
+        if (!placed) unscheduled.push(task.title);
       }
-      const scheduledIds = new Set(scheduled.map((item) => item.id ?? item.title));
       return {
         scheduled,
-        unscheduled: tasks.filter((task) => !scheduledIds.has(task.id ?? task.title)).map((task) => task.title),
+        unscheduled,
         method: 'priority-first-earliest-available',
         calendarMutation: false,
         requiresConfirmationForCalendarWrite: true,
