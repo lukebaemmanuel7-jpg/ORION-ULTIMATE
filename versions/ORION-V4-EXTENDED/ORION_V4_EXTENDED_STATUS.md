@@ -26,7 +26,7 @@ Cette arborescence est une copie de travail autonome de la V4 présente sur `mai
 | Kiwix Python | Routes actives authentifiées raccordées ; lecteur local conditionné à python-libzim et essais en attente |
 | UI Kiwix | La V4 possède déjà son interface Kiwix ; le nouveau panneau est importé séparément, pas substitué à la vue existante |
 | Recherche Web | Route active et fournisseur CORE raccordés ; soumis au consentement externe et essais en attente |
-| Télémétrie étendue / OCR | Présents dans la référence de passerelle expérimentale ; non portés dans le serveur V4 actif |
+| Télémétrie Android / OCR | Routes actives `/v1/device` et `/v1/ocr` raccordées ; disponibilité des capteurs et Tesseract à valider sur Android |
 | Termux:Widget | Cycle Qwen adaptatif raccordé dans les scripts V4 ; essais réels Termux et second client encore attendus |
 | Tests ajoutés | Importés, mais pas exécutés dans un environnement local de cette branche |
 | Essais Infinix X6725 | Non effectués |
