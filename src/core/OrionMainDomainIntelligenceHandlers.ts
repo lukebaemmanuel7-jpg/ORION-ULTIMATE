@@ -116,3 +116,58 @@ export function createOrionMainDomain01Handlers(
   }
   return handlers;
 }
+
+const DOMAIN_03_INSTRUCTIONS: Readonly<Record<string, string>> = {
+  'Analyse multicritère': 'Comparer les options selon des critères explicites, des poids déclarés et des données disponibles. Signaler tout poids ou donnée manquante au lieu de l’inventer.',
+  'Scénarios': 'Construire des scénarios de référence, favorables et défavorables à partir des hypothèses fournies. Distinguer les hypothèses des faits et exposer les sensibilités.',
+  'Optimisation sous contraintes': 'Formaliser l’objectif, les variables, les contraintes dures et souples. Proposer une solution ou une méthode calculable et vérifier la faisabilité.',
+  'Analyse de risques décisionnels': 'Identifier les risques, leur probabilité et leur impact uniquement lorsque les éléments le permettent. Décrire les incertitudes et les mesures de réduction possibles.',
+};
+
+function createDomain03Handler(
+  modelGateway: OrionModelGateway,
+  capability: string,
+): OrionMainDomainCapabilityHandler {
+  return async (input, context) => {
+    const message = readMessage(input);
+    if (context.signal?.aborted) throw new Error('ABORTED');
+    const response = await modelGateway.generate({
+      userMessage: [
+        'Tu es le moteur d’analyse décisionnelle du domaine 3 d’ORION. Tu prépares une aide à la décision; CORE et l’utilisateur conservent la décision.',
+        'Capacité : ' + capability,
+        DOMAIN_03_INSTRUCTIONS[capability],
+        'Présente les critères, hypothèses, données, résultats, compromis et limites. Ne fabrique ni chiffres ni probabilités.',
+        'N’exécute aucune décision, transaction, commande ou engagement externe. Ne mémorise rien.',
+        'Demande d’analyse :',
+        message,
+      ].join('\\n\\n'),
+      conversation: [],
+      memories: [],
+      knowledge: [],
+      languageHint: 'fr',
+      maxOutputCharacters: 6_000,
+    });
+    if (context.signal?.aborted) throw new Error('ABORTED');
+    if (!response?.answer.trim()) throw new Error('DECISION_ENGINE_UNAVAILABLE');
+    return {
+      capability,
+      analysisEngine: response.provider,
+      model: response.model ?? null,
+      analysis: response.answer.trim(),
+      source: 'current-task-input-only',
+      decisionAuthority: 'CORE_AND_USER',
+      requiresCoreValidation: true,
+    };
+  };
+}
+
+/** Complete Qwen-backed handlers for the four capabilities of main domain 03. */
+export function createOrionMainDomain03Handlers(
+  modelGateway: OrionModelGateway,
+): OrionMainDomainCapabilityHandlers {
+  const handlers: Record<string, OrionMainDomainCapabilityHandler> = {};
+  for (const capability of Object.keys(DOMAIN_03_INSTRUCTIONS)) {
+    handlers['main-domain-03:' + capability] = createDomain03Handler(modelGateway, capability);
+  }
+  return handlers;
+}
