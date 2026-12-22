@@ -47,6 +47,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [pairingOpen, setPairingOpen] = useState(false);
   const [tokenInput, setTokenInput] = useState(preferences.termuxBridgeToken);
   const [unpairOpen, setUnpairOpen] = useState(false);
+  const [homeAssistantUrl, setHomeAssistantUrl] = useState(() => {
+    try { return JSON.parse(sessionStorage.getItem('orion.homeAssistant.session') ?? '{}').baseUrl ?? ''; } catch { return ''; }
+  });
+  const [homeAssistantToken, setHomeAssistantToken] = useState('');
+  const [homeAssistantConfigured, setHomeAssistantConfigured] = useState(() => {
+    try { return Boolean(JSON.parse(sessionStorage.getItem('orion.homeAssistant.session') ?? '{}').accessToken); } catch { return false; }
+  });
 
   const [authorityOpen, setAuthorityOpen] = useState(false);
   const [authorityStep, setAuthorityStep] = useState<'INPUT' | 'CONFIRM'>('INPUT');
@@ -254,6 +261,52 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 }}
               />
             </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Home Assistant — session-only credentials */}
+      <section className="space-y-4">
+        <h2 className="font-display text-xl font-bold">Domotique — Home Assistant</h2>
+        <div className="space-y-3 rounded-2xl border p-5" style={{ backgroundColor: 'var(--orion-panel)', borderColor: 'var(--orion-border)' }}>
+          <p className="text-xs leading-relaxed" style={{ color: 'var(--orion-text-muted)' }}>
+            Connexion en lecture seule. L’adresse et le jeton restent en mémoire de session du navigateur et sont effacés à la fermeture de la session. Aucun jeton n’est enregistré dans les préférences ORION.
+          </p>
+          <label className="block space-y-1 text-xs">
+            <span>Adresse de Home Assistant</span>
+            <input value={homeAssistantUrl} onChange={(event) => setHomeAssistantUrl(event.target.value)} placeholder="https://maison.example.com ou http://homeassistant.local:8123" className="h-10 w-full rounded-lg border px-3 text-sm" style={{ backgroundColor: 'var(--orion-bg)', borderColor: 'var(--orion-border)' }} />
+          </label>
+          <label className="block space-y-1 text-xs">
+            <span>Jeton d’accès longue durée</span>
+            <input type="password" autoComplete="off" value={homeAssistantToken} onChange={(event) => setHomeAssistantToken(event.target.value)} placeholder="Coller le jeton Home Assistant" className="h-10 w-full rounded-lg border px-3 text-sm" style={{ backgroundColor: 'var(--orion-bg)', borderColor: 'var(--orion-border)' }} />
+          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => {
+              try {
+                const url = new URL(homeAssistantUrl.trim());
+                const local = url.hostname === 'localhost' || url.hostname.endsWith('.local') ||
+                  /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(url.hostname) ||
+                  /^192\.168\.\d{1,3}\.\d{1,3}$/.test(url.hostname) ||
+                  /^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/.test(url.hostname);
+                if (!(url.protocol === 'https:' || (url.protocol === 'http:' && local)) || url.username || url.password || url.search || url.hash) {
+                  onNotify('Adresse refusée : HTTPS requis, sauf réseau local privé en HTTP.');
+                  return;
+                }
+                if (!homeAssistantToken.trim()) { onNotify('Le jeton Home Assistant est obligatoire.'); return; }
+                sessionStorage.setItem('orion.homeAssistant.session', JSON.stringify({ baseUrl: url.origin, accessToken: homeAssistantToken.trim() }));
+                setHomeAssistantUrl(url.origin);
+                setHomeAssistantToken('');
+                setHomeAssistantConfigured(true);
+                onNotify('Configuration Home Assistant conservée pour cette session. CORE vérifiera la connexion à la prochaine requête domotique.');
+              } catch { onNotify('Adresse Home Assistant invalide.'); }
+            }} className="rounded-lg px-4 py-2 text-xs font-semibold" style={{ backgroundColor: 'var(--orion-accent)', color: 'var(--orion-accent-ink)' }}>Enregistrer pour cette session</button>
+            <button type="button" onClick={() => {
+              sessionStorage.removeItem('orion.homeAssistant.session');
+              setHomeAssistantToken('');
+              setHomeAssistantConfigured(false);
+              onNotify('Configuration Home Assistant effacée de la session.');
+            }} className="rounded-lg border px-4 py-2 text-xs" style={{ borderColor: 'var(--orion-border)' }}>Effacer</button>
+            <span className="text-xs" style={{ color: 'var(--orion-text-muted)' }}>{homeAssistantConfigured ? 'Jeton présent en session — connexion non encore vérifiée' : 'Aucune instance configurée'}</span>
           </div>
         </div>
       </section>
