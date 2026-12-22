@@ -535,7 +535,7 @@ export const App: React.FC = () => {
             memories: memoryStoreRef.current!.snapshot(),
             knowledge: knowledgeRef.current,
             history: historyRef.current,
-            tasks: taskManagerRef.current!.snapshot(),
+            tasks: engine.core.getPersonalTasks(),
             experiential: engine.core.getMemorySpacesManager().snapshotExperiential(),
             privateVault: engine.core.getMemorySpacesManager().snapshotVaultForEncryptedBackup(),
             preferences,
@@ -595,8 +595,7 @@ export const App: React.FC = () => {
         setHistory(result.payload.history);
 
         if (result.payload.tasks) {
-          taskManagerRef.current!.restore(result.payload.tasks);
-          const nextTasks = taskManagerRef.current!.snapshot();
+          const nextTasks = engine.core.restorePersonalTasks(result.payload.tasks);
           savePersonalTasks(nextTasks);
           setTasks(nextTasks);
         }
@@ -639,7 +638,7 @@ export const App: React.FC = () => {
   );
 
   const conflicts = useMemo(() => memoryStoreRef.current!.conflicts(), [memories]);
-  const taskStats = useMemo(() => taskManagerRef.current!.stats(), [tasks]);
+  const taskStats = useMemo(() => engine.core.getPersonalTaskStats(), [tasks, engine.core]);
   const capabilities = useMemo(
     () => getRegisteredCapabilities(voice.recognitionSupported, preferences.externalSearchEnabled),
     [voice.recognitionSupported, preferences.externalSearchEnabled, isOnline]
