@@ -251,7 +251,6 @@ export async function parseImportedDocument(file: File): Promise<{
   }
 
   const title = (file.name.trim() || 'Document importé').slice(0, 180);
-  const title = (file.name.trim() || 'Document importé').slice(0, 180);
 
   if (ext === 'pdf') {
     return { title, content: await extractPdf(file), source: 'document-local-import:pdfjs-tesseract' };
