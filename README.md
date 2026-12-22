@@ -1,37 +1,52 @@
-# ORION-ULTIMATE — client React / TypeScript
+# ORION-ULTIMATE — dépôt unifié Web, Android et Termux
 
 **ORION** (« Omniscient Responsive Information & Operations Network ») est l'assistant personnel francophone. Son identité et son autorité d'orchestration appartiennent au **CORE** ; Qwen est un moteur linguistique optionnel, jamais l'identité d'ORION.
 
-Cette branche contient le client Web React/Vite et ses contrats d'intégration. Elle ne remplace pas le runtime Android/Termux : les capacités natives ou externes restent conditionnées par leurs adaptateurs, permissions, ressources et services.
+Cette branche est le point de rassemblement du projet. Elle contient les trois surfaces logicielles et leur socle partagé : client Web React/TypeScript, application Android Kotlin, module Kotlin partagé \`orion-core\` et runtime Python Termux.
 
-## Architecture et intégration
+## Architecture unifiée
 
-- **CORE unique** : routage des demandes, autorisation, ordonnancement, audit et validation des résultats.
-- **32 domaines principaux** : gestionnaires enregistrés et emplacements d'exécution isolés ; la couverture réelle des adaptateurs obligatoires est exposée dans Modules.
-- **10 domaines spécialisés** : activation à la demande, avec retour à l'état inactif selon leur cycle de vie.
-- **12 groupes transversaux**, **six espaces mémoire** et contrats de connexion : exposés dans les vues d'architecture. Leur présence ne prouve pas que toutes les fonctions externes sont disponibles.
-- **Interfaces React** : 15 routes déclarées et accessibles depuis la vue Modules. Leur déclaration ne vaut pas validation fonctionnelle de chaque écran.
-- **Qwen / Termux** : passerelle locale facultative ; l'accessibilité HTTP ne suffit pas à déclarer une génération réussie. Le serveur de modèle reste géré à l'extérieur du client Web.
+- **CORE central** : routage, autorisation, ordonnancement, audit et validation. Les moteurs linguistiques ne remplacent pas son autorité.
+- **Client Web React/Vite** : interfaces, vues d'architecture et de supervision, domaines Web et adaptateurs de navigateur.
+- **Application Android Kotlin** : interface Android, services locaux, intégrations système, passerelles de modèles et composants de sécurité.
+- **Module partagé \`orion-core\`** : contrats et logique Kotlin réutilisables par l'application Android.
+- **Runtime Termux Python** : exécution locale, Qwen/llama.cpp, mémoire, recherche, documents, synchronisation et bibliothèque Kiwix.
+- **32 domaines principaux**, **10 domaines spécialisés**, **12 groupes transversaux**, six espaces mémoire et les contrats d'intégration sont décrits dans les documents d'architecture. Un gestionnaire enregistré ne signifie pas qu'un adaptateur externe ou matériel est opérationnel.
+- Les domaines spécialisés doivent être activés à la demande puis revenir à leur état inactif. Le traitement des tâches reste sous l'autorité CORE et dans les limites de ressources configurées.
 
-## Capacités raccordées et limites
+## Arborescence des projets
 
-- **Documents (domaine 15)** : import piloté par CORE ; PDF.js pour les PDF, Tesseract.js local pour les images et pages PDF numérisées, extraction Office et texte. Limites documentées dans \`docs/architecture/ORION_DOMAIN_RUNTIME_ADAPTERS.md\`. Les ressources OCR doivent être installées.
-- **Vision (domaine 07)** : détection d'objets sur une image fournie avec MediaPipe Tasks Vision et modèle local. Ce n'est pas une compréhension générale de scène ; modèle et ressources WASM requis.
-- **Médias (domaine 22)** : SVG, tonalité WAV synthétique et carton vidéo WebM local. Pas encore un studio audio/vidéo complet, de la musique, de la narration ou du montage multi-scènes.
-- **Domotique (domaine 27)** : lecture seule des états Home Assistant après configuration d'une instance, d'une URL et d'un jeton ; aucune commande d'appareil.
-- **Mobilité (domaine 26)** : voiture, marche et vélo via les fournisseurs documentés. Les transports collectifs ne sont pas activés faute de données actuelles et de licence/couverture vérifiées.
-- **Sauvegardes** : archives ORIONBK1 chiffrées, restauration explicite et politiques de conflit. Un auto-test isolé utilise des données fictives.
+| Chemin | Rôle |
+|---|---|
+| \`src/\` | Client Web React/TypeScript, CORE Web, adaptateurs et interfaces |
+| \`android-app/\` | Application Android Kotlin et composants natifs |
+| \`orion-core/\` | Bibliothèque Kotlin partagée |
+| \`termux-runtime/\` | Runtime Python, scripts Android/Termux et tests |
+| \`docs/\` | Architecture, sécurité, installation et validation |
+| \`scripts/\` | Préparation des ressources locales Web/vision |
 
-## Démarrage
+Le registre de consolidation est dans \`docs/INTEGRATION_BRANCH_MANIFEST.md\`. Il précise les branches sources, les fichiers importés et les éléments volontairement exclus.
 
-Prérequis : Node.js compatible avec Vite 5 et npm.
+## Capacités et limites connues
+
+- **Documents (domaine 15)** : flux d'importation piloté par CORE ; PDF.js, Tesseract.js local, extraction Office et texte. Les ressources OCR doivent être installées et vérifiées.
+- **Vision (domaine 07)** : analyse d'une image fournie avec MediaPipe et modèle local. Ce n'est pas une compréhension générale de scène ; modèle et ressources WASM requis.
+- **Médias (domaine 22)** : génération locale synthétique WAV/WebM et fonctions de démonstration ; pas encore un studio audiovisuel complet.
+- **Domotique (domaine 27)** : lecture seule des états Home Assistant après configuration d'une instance, d'une URL et d'un jeton à privilèges minimaux.
+- **Mobilité (domaine 26)** : voiture, marche et vélo via les fournisseurs documentés. Les transports collectifs ne sont pas activés faute de données actuelles, de couverture et de licence vérifiées.
+- **Kiwix** : catalogue et bibliothèque hors ligne sur le runtime qui possède les fichiers ; les téléchargements volumineux exigent le consentement prévu.
+- **Android/Termux** : le code et les tests sont présents dans ce dépôt, mais leur présence ne prouve ni compilation, ni installation, ni fonctionnement sur le téléphone cible.
+
+## Démarrage Web
+
+Prérequis : Node.js et npm compatibles avec Vite 5.
 
 \`\`\`bash
 npm install
 npm run dev
 \`\`\`
 
-Pour les vérifications de développement :
+Vérifications Web prévues :
 
 \`\`\`bash
 npm run lint
@@ -39,20 +54,44 @@ npm test
 npm run build
 \`\`\`
 
-Ces commandes sont les contrôles prévus ; leur présence dans le dépôt ne signifie pas qu'elles ont été exécutées ni qu'elles réussissent sur chaque appareil.
+## Vérifications Kotlin / Android
 
-## Préparer les ressources locales
-
-Depuis la racine du projet, installer les dépendances npm puis récupérer les ressources de vision via le script du dépôt :
+Le dépôt contient \`settings.gradle.kts\`, \`build.gradle.kts\`, \`orion-core/\` et \`android-app/\`. Aucun Gradle Wrapper n'est fourni actuellement. Dans un environnement disposant de Gradle compatible, du JDK 17 et, pour Android, du SDK/NDK requis :
 
 \`\`\`bash
-bash scripts/download-orion-vision-model.sh
+gradle :orion-core:test
+gradle :android-app:app:testDebugUnitTest
+gradle :android-app:app:assembleDebug
 \`\`\`
 
-Vérifier les langues OCR et les ressources Tesseract attendues par le client. Ne pas considérer la vision ou l'OCR opérationnels tant que les fichiers locaux et leur chargement n'ont pas été vérifiés sur l'appareil cible.
+L'environnement Android doit notamment disposer du SDK 35, du NDK 27.2.12479018 et de CMake 3.22.1. Les tests instrumentés nécessitent un appareil ou émulateur Android et ne peuvent pas être remplacés par des tests JVM.
 
-## Limites et critères de validation
+## Vérifications Termux
 
-Le client navigateur ne peut pas, à lui seul, démarrer ou arrêter les services Termux, valider un appareil Android réel, garantir l'accès à une caméra ou à un microphone, ni fournir des données de transport collectif absentes. Les autorisations média restent explicites et les fonctions de lecture seule ne doivent pas être confondues avec des commandes exécutées.
+Depuis la racine du dépôt, avec Python et pytest disponibles :
 
-Avant toute qualification « prêt pour les tests externes », consulter \`docs/testing/AI_STUDIO_READINESS.md\` et exécuter la matrice de validation sur l'environnement cible. Aucune validation n'est réputée réussie sur la seule base d'un gestionnaire enregistré, d'un bouton visible ou d'un endpoint accessible.
+\`\`\`bash
+python -m compileall -q termux-runtime
+python -m pytest termux-runtime/tests
+\`\`\`
+
+Les dépendances optionnelles sont séparées dans \`termux-runtime/requirements-kiwix.txt\` et \`termux-runtime/requirements-sync.txt\`. Ne pas déclarer Kiwix natif ou la synchronisation active si leurs dépendances et adaptateurs ne sont pas installés.
+
+Le guide de démarrage Android–Termux est \`docs/android/ANDROID_TERMUX_UNIFIED_STARTUP.md\`.
+
+## Sécurité et limites d'exécution
+
+- Le microphone et la caméra ne doivent pas s'activer au démarrage ; leur utilisation exige une action explicite et un état visible.
+- Les actions sensibles exigent l'autorisation adaptée. La reconnaissance ou la personnalisation ne remplace pas l'autorisation.
+- Les données PRIVATE restent séparées des espaces de mémoire ordinaires.
+- Aucun apprentissage durable ou enregistrement personnel implicite n'est autorisé.
+- Les endpoints locaux, les modèles, les services externes et les permissions doivent être vérifiés sur leur environnement réel.
+- Ne jamais inscrire de secrets, jetons, mots de passe ou clés privées dans les rapports AI Studio.
+
+## Campagne de validation
+
+Le point d'entrée est \`docs/testing/AI_STUDIO_READINESS.md\`, accompagné du prompt prêt à copier dans \`docs/testing/AI_STUDIO_PROMPT.md\`.
+
+AI Studio doit d'abord vérifier qu'il dispose d'un environnement d'exécution avec terminal. S'il ne peut pas exécuter les commandes, il doit produire un audit statique et marquer les contrôles d'exécution comme **BLOQUÉS**, jamais comme réussis. Les essais réels Android, Termux, modèles locaux, caméra, microphone et services externes restent à effectuer sur les environnements correspondants.
+
+Aucun test, lint, build, APK ou essai matériel n'est réputé réussi par la seule présence du code ou d'un bouton.
