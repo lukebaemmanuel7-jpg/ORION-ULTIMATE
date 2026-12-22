@@ -24,6 +24,27 @@ describe('main domain 14 — scientific and technical analysis', () => {
     }));
   });
 
+  it('connects scientific research to the CORE-approved external search provider', async () => {
+    const searchProvider = {
+      id: 'test-search',
+      label: 'Test search',
+      search: vi.fn(async () => [{ title: 'Étude vérifiée', content: 'Résumé de la publication.', source: 'https://example.org/paper' }]),
+    };
+    const model = { generate: vi.fn(async () => ({ answer: 'Synthèse avec référence.', provider: 'qwen-local' })) };
+    const researchHandlers = createOrionMainDomain14Handlers(model as never, {
+      searchProvider,
+      externalSearchEnabled: () => true,
+    });
+    const output = await researchHandlers['main-domain-14:Recherche scientifique'](
+      { problem: 'Étudier les télécommunications optiques.' }, context, domain,
+    ) as Record<string, unknown>;
+    expect(searchProvider.search).toHaveBeenCalledOnce();
+    expect(output).toMatchObject({ sourceCount: 1, searchPerformed: true });
+    expect(model.generate).toHaveBeenCalledWith(expect.objectContaining({
+      userMessage: expect.stringContaining('https://example.org/paper'),
+    }));
+  });
+
   it('compares dimension vectors and reports exact mismatches', () => {
     const output = handlers['main-domain-14:Vérification dimensionnelle'](
       { leftDimension: { L: 1, T: -1 }, rightDimension: { L: 1, T: -2 } },
