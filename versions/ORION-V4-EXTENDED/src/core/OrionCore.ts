@@ -371,7 +371,7 @@ export class OrionCore {
       externalResourceSlots: EXTERNAL_RESOURCE_SLOTS,
             mainDomainDefinitions: this.mainDomainRegistry.list(),
       mainDomainDefinitionStatus,
-      historicalGapSheets: OFFICIAL_HISTORICAL_GAP_SHEETS,
+      historicalSourceGaps: ORION_HISTORICAL_SOURCE_GAPS,
       lifecycle: this.lifecycleManager.list(),
     };
   }
