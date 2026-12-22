@@ -39,6 +39,7 @@ import {
 import { parseImportedDocument } from './core/OrionDocumentParser';
 import { searchDocumentPassages } from './core/OrionRagIndex';
 import { OrionEmbeddingAdapter } from './core/OrionEmbeddingAdapter';
+import { TermuxWebResearchProvider } from './core/TermuxWebResearchProvider';
 import { BridgeStatusPayload } from './core/OrionApiAdapter';
 import {
   TermuxQwenModelGateway,
@@ -209,7 +210,10 @@ export const App: React.FC = () => {
   }, []);
 
   const engine = useMemo(() => {
-    const searchEngine = new OrionUnifiedSearchEngine([new WikipediaSearchProvider()]);
+    const searchEngine = new OrionUnifiedSearchEngine([
+      new WikipediaSearchProvider(),
+      new TermuxWebResearchProvider(() => prefsRef.current.termuxBridgeToken),
+    ]);
     const consentGatedSearchProvider: OrionSearchProvider = {
       id: searchEngine.id,
       label: searchEngine.label,
