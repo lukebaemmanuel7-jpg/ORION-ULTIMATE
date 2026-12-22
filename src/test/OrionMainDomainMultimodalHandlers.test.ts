@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createOrionMainDomain08Handlers } from '../core/OrionMainDomainMultimodalHandlers';
+import { vi } from 'vitest';
 import { ORION_MAIN_DOMAIN_DEFINITIONS } from '../core/OrionMainDomainCatalog';
 
 const modalities = [
@@ -9,7 +10,8 @@ const modalities = [
 
 describe('main domain 08 — multimodal interpretation', () => {
   const domain = ORION_MAIN_DOMAIN_DEFINITIONS[7];
-  const handlers = createOrionMainDomain08Handlers();
+  const modelGateway = { generate: vi.fn(async () => ({ answer: 'Analyse multimodale.', provider: 'qwen-local' })) } as never;
+  const handlers = createOrionMainDomain08Handlers(modelGateway);
 
   it('registers every catalog capability', () => {
     expect(Object.keys(handlers)).toHaveLength(domain.capabilities.length);
@@ -22,7 +24,7 @@ describe('main domain 08 — multimodal interpretation', () => {
     expect(output).toMatchObject({
       persistence: 'NONE',
       requiresCoreValidation: true,
-      conflicts: [],
+      engine: 'qwen-local',
     });
     expect(output.alignedEvidence).toHaveLength(2);
   });
