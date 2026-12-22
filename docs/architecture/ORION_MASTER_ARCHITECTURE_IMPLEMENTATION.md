@@ -102,6 +102,7 @@ Les interfaces et mécanismes suivants sont maintenant reliés à CORE :
 - Le tableau Intelligence reçoit un snapshot unifié de supervision : état global, connexions, piliers, composants, domaines, groupes, capteurs, file d’attente, ressources, alertes et santé des passerelles.
 - Les 32 emplacements de domaines, les 50 capacités et la matrice comparative des 14 sous-capacités sont consultables dans l’interface. Les 32 emplacements restent explicitement non définis.
 - Les fiches des 12 connexions suivent les 12 relations exactes du chapitre 16 du brouillon maître. Chaque fiche expose propriétaire, interface, protocole, schéma de données, permissions, dépendances, délai, gestion d’erreur, repli, identifiant de test et dernière vérification.
+- L’état de disponibilité d’une connexion est séparé de son état de validation : `validationStatus` reste `PENDING` jusqu’à l’exécution réussie du test associé. Aucun PASS n’est anticipé.
 - Les relations domaine↔groupe sont appliquées à chaque invocation avec retour du groupe 9 à l’état de repos dans `finally`.
 - Les relations domaine↔domaine passent par `executeDomainPipeline` : étapes séquentielles, dépendances antérieures obligatoires, mapping explicite des résultats et arrêt en cas d’échec.
 - Les domaines qui demandent une analyse approfondie peuvent solliciter le routeur exclusivement local via `invokeDomainWithLocalModel`. Le clic explicite dans l’interface autorise le traitement des seules données de ce domaine ; aucun coffre privé ni historique mémoire n’est injecté.
