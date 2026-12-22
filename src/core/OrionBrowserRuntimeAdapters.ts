@@ -1,0 +1,297 @@
+import type { OrionSystemRuntimeAdapter } from './OrionMainDomainSystemHandlers';
+import type { OrionNetworkRuntimeAdapter } from './OrionMainDomainNetworkHandlers';
+import type { OrionHardwareRuntimeAdapter } from './OrionMainDomainHardwareHandlers';
+import type { OrionMobilityRuntimeAdapter, OrionResilienceRuntimeAdapter } from './OrionMainDomainRemainingHandlers';
+import type { OrionRuntimeProfile } from './types';
+
+type RuntimeSnapshot = {
+  profile: () => OrionRuntimeProfile | null;
+  bridge: () => {
+    status: string;
+    runtimeId: string;
+    modelReady: boolean;
+    sequentialLock: boolean;
+    sequentialBusy: boolean;
+    memory: { totalMb: number | null; availableMb: number | null };
+    storage: { totalMb: number | null; freeMb: number | null };
+    cpuCores: number;
+  } | null;
+};
+
+const NETWORK_ALLOWLIST = new Set([
+  'github.com',
+  'www.wikipedia.org',
+  'wikipedia.org',
+  'library.kiwix.org',
+  'download.kiwix.org',
+  'router.project-osrm.org',
+  'photon.komoot.io',
+]);
+
+function abortIfNeeded(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new Error('ABORTED');
+}
+function safeKey(key: string): boolean {
+  return /^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/.test(key);
+}
+function allowedUrl(raw: string): URL | null {
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'https:' || url.username || url.password || url.port ||
+        !NETWORK_ALLOWLIST.has(url.hostname.toLowerCase())) return null;
+    return url;
+  } catch {
+    return null;
+  }
+}
+async function boundedFetch(url: URL, signal?: AbortSignal, timeoutMs = 5_000): Promise<Response> {
+  abortIfNeeded(signal);
+  const controller = new AbortController();
+  const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+  const relay = () => controller.abort();
+  signal?.addEventListener('abort', relay, { once: true });
+  try {
+    return await fetch(url.toString(), { method: 'GET', redirect: 'error', credentials: 'omit', cache: 'no-store', signal: controller.signal });
+  } finally {
+    globalThis.clearTimeout(timer);
+    signal?.removeEventListener('abort', relay);
+  }
+}
+
+export function createOrionBrowserSystemAdapter(snapshot: RuntimeSnapshot): OrionSystemRuntimeAdapter {
+  return {
+    async diagnose({ scope, signal }) {
+      abortIfNeeded(signal);
+      const profile = snapshot.profile();
+      const bridge = snapshot.bridge();
+      return {
+        scope,
+        environment: typeof navigator === 'undefined' ? 'unavailable' : 'browser-runtime',
+        online: typeof navigator !== 'undefined' ? navigator.onLine : false,
+        userAgent: profile?.userAgent ?? null,
+        cpuCores: profile?.cpuCores ?? null,
+        reportedRamBytes: profile?.totalRamBytes ?? null,
+        estimatedStorageFreeBytes: profile?.availableStorageBytes ?? null,
+        batteryPercent: profile?.batteryPercent ?? null,
+        termuxBridge: bridge ? {
+          status: bridge.status, runtimeId: bridge.runtimeId, modelReady: bridge.modelReady,
+          sequentialLock: bridge.sequentialLock, sequentialBusy: bridge.sequentialBusy,
+          availableMemoryMb: bridge.memory.availableMb, freeStorageMb: bridge.storage.freeMb,
+        } : { status: 'NOT_CONNECTED' },
+        diagnosticScope: 'READ_ONLY_BROWSER_AND_CONFIGURED_TERMUX_BRIDGE',
+        noSystemCommandsExecuted: true,
+      };
+    },
+    async inspectConfiguration({ keys, signal }) {
+      abortIfNeeded(signal);
+      const profile = snapshot.profile();
+      const bridge = snapshot.bridge();
+      const allowed: Record<string, unknown> = {
+        runtime.platform: typeof navigator !== 'undefined' ? navigator.platform : null,
+        runtime.userAgent: profile?.userAgent ?? null,
+        runtime.cpuCores: profile?.cpuCores ?? null,
+        runtime.networkAvailable: profile?.networkAvailable ?? null,
+        runtime.supportedAbis: profile?.supportedAbis ?? [],
+        bridge.connected: Boolean(bridge),
+        bridge.runtimeId: bridge?.runtimeId ?? null,
+        bridge.modelReady: bridge?.modelReady ?? false,
+        bridge.sequentialLock: bridge?.sequentialLock ?? false,
+      };
+      const unknown = keys.filter((key) => !safeKey(key) || !(key in allowed));
+      return { values: Object.fromEntries(keys.filter((key) => key in allowed).map((key) => [key, allowed[key]])), unavailableKeys: unknown, readOnly: true };
+    },
+    async prepareMaintenance({ operation, target, signal }) {
+      abortIfNeeded(signal);
+      return {
+        operation: operation.slice(0, 160),
+        target: target.slice(0, 240),
+        mode: 'PLAN_ONLY',
+        proposedSteps: ['Vérifier la cible et les dépendances', 'Évaluer les risques et les ressources', 'Présenter les changements à CORE pour validation', 'Attendre une approbation explicite avant toute intervention'],
+        commandsExecuted: false,
+        filesChanged: false,
+      };
+    },
+  };
+}
+
+export function createOrionBrowserNetworkAdapter(): OrionNetworkRuntimeAdapter {
+  const inspect = async (target: string, signal?: AbortSignal) => {
+    const url = allowedUrl(target);
+    if (!url) throw new Error('NETWORK_TARGET_NOT_AUTHORIZED');
+    const started = Date.now();
+    try {
+      const response = await boundedFetch(url, signal, 4_000);
+      return { target: url.origin, reachable: response.ok, httpStatus: response.status, elapsedMs: Date.now() - started };
+    } catch (error) {
+      abortIfNeeded(signal);
+      return { target: url.origin, reachable: false, httpStatus: null, elapsedMs: Date.now() - started, error: error instanceof Error ? error.name : 'NETWORK_ERROR' };
+    }
+  };
+  return {
+    isDestinationAllowed: (target) => allowedUrl(target) !== null,
+    async diagnoseConnectivity({ targets, signal }) {
+      const results = [];
+      for (const target of targets.slice(0, 20)) {
+        abortIfNeeded(signal);
+        results.push(await inspect(target, signal));
+      }
+      const nav = typeof navigator !== 'undefined' ? navigator as Navigator & { connection?: { effectiveType?: string; downlink?: number; rtt?: number; type?: string } } : null;
+      return {
+        browserOnline: typeof navigator !== 'undefined' ? navigator.onLine : false,
+        connection: nav?.connection ? { effectiveType: nav.connection.effectiveType ?? null, downlinkMbps: nav.connection.downlink ?? null, rttMs: nav.connection.rtt ?? null, type: nav.connection.type ?? null } : null,
+        probes: results,
+        scope: 'ALLOWLISTED_HTTPS_ENDPOINTS_ONLY',
+      };
+    },
+    async listConnections({ signal }) {
+      abortIfNeeded(signal);
+      const nav = typeof navigator !== 'undefined' ? navigator as Navigator & { connection?: { effectiveType?: string; downlink?: number; rtt?: number; type?: string; saveData?: boolean } } : null;
+      return {
+        online: typeof navigator !== 'undefined' ? navigator.onLine : false,
+        connection: nav?.connection ? {
+          effectiveType: nav.connection.effectiveType ?? null,
+          downlinkMbps: nav.connection.downlink ?? null,
+          rttMs: nav.connection.rtt ?? null,
+          type: nav.connection.type ?? null,
+          dataSaver: nav.connection.saveData ?? null,
+        } : null,
+        limitation: 'Le navigateur ne donne pas accès à la liste des sockets ni aux interfaces réseau natives.',
+        readOnly: true,
+      };
+    },
+    checkAvailability: ({ target, signal }) => inspect(target, signal),
+  };
+}
+
+export function createOrionBrowserHardwareAdapter(snapshot: RuntimeSnapshot, sensorState: () => Readonly<Record<string, boolean>>): OrionHardwareRuntimeAdapter {
+  return {
+    async inventory({ signal }) {
+      abortIfNeeded(signal);
+      const profile = snapshot.profile();
+      const nav = typeof navigator !== 'undefined' ? navigator as Navigator & { deviceMemory?: number } : null;
+      return {
+        platform: nav?.platform ?? null,
+        userAgent: profile?.userAgent ?? null,
+        logicalCpuCores: profile?.cpuCores ?? null,
+        approximateDeviceMemoryGb: nav?.deviceMemory ?? null,
+        supportedAbis: profile?.supportedAbis ?? [],
+        batteryPercent: profile?.batteryPercent ?? null,
+        storageEstimateBytes: profile?.availableStorageBytes ?? null,
+        inventoryScope: 'BROWSER_VISIBLE_DEVICE_METADATA_ONLY',
+        serialNumbersRead: false,
+        privilegedHardwareEnumeration: false,
+      };
+    },
+    async listAuthorizedIoTDevices({ signal }) {
+      abortIfNeeded(signal);
+      return { devices: [], integration: 'NOT_CONFIGURED', readOnly: true, noDeviceCommandsIssued: true };
+    },
+    async inspectSensors({ signal }) {
+      abortIfNeeded(signal);
+      return {
+        coreSensorAuthorizationState: sensorState(),
+        browserSensorApis: {
+          geolocation: typeof navigator !== 'undefined' && 'geolocation' in navigator,
+          mediaDevices: typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia),
+          deviceMotion: typeof DeviceMotionEvent !== 'undefined',
+          deviceOrientation: typeof DeviceOrientationEvent !== 'undefined',
+        },
+        permissionsRequested: false,
+        sensorsActivated: false,
+      };
+    },
+  };
+}
+
+export function createOrionOpenStreetMapMobilityAdapter(externalSearchEnabled: () => boolean): OrionMobilityRuntimeAdapter {
+  return {
+    async planRoute({ origin, destination, preferences, signal }) {
+      if (!externalSearchEnabled()) throw new Error('EXTERNAL_SEARCH_DISABLED');
+      if (!origin.trim() || !destination.trim() || origin.length > 300 || destination.length > 300) throw new Error('ROUTE_LOCATIONS_INVALID');
+      const geocode = async (place: string) => {
+        const url = new URL('https://photon.komoot.io/api/');
+        url.searchParams.set('q', place);
+        url.searchParams.set('limit', '1');
+        const response = await boundedFetch(url, signal, 8_000);
+        if (!response.ok) throw new Error('GEOCODING_UNAVAILABLE');
+        const body = await response.json() as { features?: Array<{ geometry?: { coordinates?: [number, number] }; properties?: { name?: string; city?: string; country?: string } }> };
+        const feature = body.features?.[0];
+        const coordinates = feature?.geometry?.coordinates;
+        if (!coordinates || !Number.isFinite(coordinates[0]) || !Number.isFinite(coordinates[1])) throw new Error('LOCATION_NOT_FOUND');
+        return { longitude: coordinates[0], latitude: coordinates[1], label: [feature.properties?.name, feature.properties?.city, feature.properties?.country].filter(Boolean).join(', ') };
+      };
+      const [from, to] = await Promise.all([geocode(origin), geocode(destination)]);
+      abortIfNeeded(signal);
+      const routeUrl = new URL('https://router.project-osrm.org/route/v1/driving/' + from.longitude + ',' + from.latitude + ';' + to.longitude + ',' + to.latitude);
+      routeUrl.searchParams.set('overview', 'false');
+      routeUrl.searchParams.set('steps', 'true');
+      const response = await boundedFetch(routeUrl, signal, 10_000);
+      if (!response.ok) throw new Error('ROUTE_PROVIDER_UNAVAILABLE');
+      const body = await response.json() as { code?: string; routes?: Array<{ distance?: number; duration?: number; legs?: Array<{ steps?: Array<{ name?: string; distance?: number; duration?: number; maneuver?: { instruction?: string; type?: string; modifier?: string } }> }> }> };
+      const route = body.routes?.[0];
+      if (body.code !== 'Ok' || !route) throw new Error('ROUTE_NOT_FOUND');
+      const steps = (route.legs ?? []).flatMap((leg) => leg.steps ?? []).slice(0, 100).map((step) => ({
+        road: step.name ?? null, distanceMeters: step.distance ?? null, durationSeconds: step.duration ?? null,
+        maneuver: [step.maneuver?.type, step.maneuver?.modifier].filter(Boolean).join(' ') || null,
+      }));
+      return {
+        provider: 'OpenStreetMap Photon + OSRM',
+        origin: from.label || origin,
+        destination: to.label || destination,
+        distanceMeters: route.distance ?? null,
+        durationSeconds: route.duration ?? null,
+        mode: 'driving',
+        preferences: preferences ?? null,
+        steps,
+        locationDataSentToExternalProvider: true,
+        persistence: 'NONE',
+        estimateOnly: true,
+      };
+    },
+  };
+}
+
+export function createOrionBrowserResilienceAdapter(input: {
+  hasExportedBackup: () => boolean;
+  getStorageEstimate: () => Promise<StorageEstimate | null>;
+  getCounts: () => { memories: number; knowledge: number; tasks: number };
+}): OrionResilienceRuntimeAdapter {
+  return {
+    async inspectBackupState({ signal }) {
+      abortIfNeeded(signal);
+      const estimate = await input.getStorageEstimate();
+      return {
+        encryptedBackupPreviouslyExportedInThisSession: input.hasExportedBackup(),
+        browserStorage: estimate ? { quotaBytes: estimate.quota ?? null, usageBytes: estimate.usage ?? null, freeQuotaBytes: estimate.quota != null && estimate.usage != null ? Math.max(0, estimate.quota - estimate.usage) : null } : null,
+        localDataCounts: input.getCounts(),
+        encryptedBackupCreation: 'EXPLICIT_USER_FLOW_ONLY',
+        automaticBackup: false,
+      };
+    },
+    async prepareBackupPlan({ scope, signal }) {
+      abortIfNeeded(signal);
+      const estimate = await input.getStorageEstimate();
+      return {
+        scope: scope.slice(0, 200),
+        includedCategories: ['personal-memory', 'knowledge', 'conversation-history', 'personal-tasks', 'experiential-memory', 'private-vault-encrypted-export', 'preferences'],
+        encryption: 'AES-256-GCM / PBKDF2-SHA-256',
+        passphraseRequired: true,
+        storageQuotaBytes: estimate?.quota ?? null,
+        executionPerformed: false,
+        privateVaultPlaintextExport: false,
+      };
+    },
+    async assessRestoreReadiness({ signal }) {
+      abortIfNeeded(signal);
+      return {
+        webCryptoAvailable: Boolean(globalThis.crypto?.subtle),
+        fileInputAvailable: typeof File !== 'undefined',
+        blobAvailable: typeof Blob !== 'undefined',
+        localStorageAvailable: typeof localStorage !== 'undefined',
+        restorationPerformed: false,
+        passphraseRequired: true,
+        conflictPolicyRequired: true,
+      };
+    },
+  };
+}
