@@ -509,6 +509,9 @@ export class OrionCore {
       ...connections
         .filter((connection) => connection.status !== 'OK')
         .map((connection) => `${connection.destination} : ${connection.detail}`),
+      ...connections
+        .filter((connection) => connection.validationStatus !== 'PASSED')
+        .map((connection) => `Validation en attente : ${connection.testId}.`),
       ...Object.entries(options?.modelGatewayHealth ?? {})
         .filter(([, health]) => health.coolingDown)
         .map(([id, health]) => `Passerelle ${id} en refroidissement jusqu’à ${new Date(health.retryAtMillis ?? Date.now()).toLocaleTimeString()}.`),
