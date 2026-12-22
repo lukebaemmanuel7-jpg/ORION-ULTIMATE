@@ -38,6 +38,7 @@ import {
 } from './core/OrionDataBackup';
 import { parseImportedDocument } from './core/OrionDocumentParser';
 import { searchDocumentPassages } from './core/OrionRagIndex';
+import { OrionEmbeddingAdapter } from './core/OrionEmbeddingAdapter';
 import { BridgeStatusPayload } from './core/OrionApiAdapter';
 import {
   TermuxQwenModelGateway,
@@ -218,6 +219,7 @@ export const App: React.FC = () => {
       },
     };
     const localGateway = new TermuxQwenModelGateway(() => prefsRef.current.termuxBridgeToken);
+    const embeddingAdapter = new OrionEmbeddingAdapter(() => prefsRef.current.termuxBridgeToken);
     const candidates: OrionModelCandidate[] = [
       {
         id: 'termux-qwen-local',
@@ -250,6 +252,7 @@ export const App: React.FC = () => {
       saveKnowledge: persistKnowledgeItem,
       searchProvider: consentGatedSearchProvider,
       masterAgent,
+      embedKnowledge: (texts) => embeddingAdapter.embed(texts),
       externalSearchEnabled: () => prefsRef.current.externalSearchEnabled,
       domainContextProvider: () => ({
         hasBackup: hasExportedBackupRef.current,
