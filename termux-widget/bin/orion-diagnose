@@ -58,10 +58,25 @@ else
   fail "python3 absent (installer avec : pkg install python)"
 fi
 
-if command -v llama-server >/dev/null 2>&1; then
-  ok "llama-server détecté (moteur Qwen local optionnel disponible)"
+if [ -f "$ORION_WIDGET_ROOT/server/orion_qwen_gateway.py" ]; then
+  ok "Passerelle Qwen adaptative présente"
 else
-  warn "llama-server absent (mode CORE autonome uniquement)"
+  fail "Passerelle Qwen adaptative absente"
+fi
+if [ -f "$ORION_QWEN_CONFIG_FILE" ]; then
+  QWEN_CONFIG_MODE="$(stat -c '%a' "$ORION_QWEN_CONFIG_FILE" 2>/dev/null || stat -f '%Lp' "$ORION_QWEN_CONFIG_FILE" 2>/dev/null || echo '?')"
+  if [ "$QWEN_CONFIG_MODE" = "600" ]; then
+    ok "Configuration Qwen privée (0600)"
+  else
+    fail "Configuration Qwen trop exposée ($QWEN_CONFIG_MODE, attendu 600)"
+  fi
+else
+  warn "Configuration Qwen absente : CORE autonome (aucun modèle ne sera chargé)"
+fi
+if command -v llama-server >/dev/null 2>&1; then
+  ok "llama-server détecté dans PATH"
+else
+  warn "llama-server non trouvé dans PATH (un chemin explicite peut être configuré dans qwen-models.json)"
 fi
 
 if command -v kiwix-serve >/dev/null 2>&1; then
