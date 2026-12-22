@@ -26,6 +26,8 @@ import mimetypes
 import os
 import re
 import shutil
+import subprocess
+import glob
 import signal
 import sys
 import threading
@@ -42,6 +44,18 @@ DEFAULT_LLM_HOST = "127.0.0.1"
 DEFAULT_LLM_PORT = 8081
 CORE_AUTHORITY = "ORION-CORE"
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
+
+try:
+    from orion_knowledge_library import OrionKnowledgeLibrary
+    from orion_kiwix_catalog import OrionKiwixCatalog, KiwixConfirmationRequired
+    from orion_kiwix_native import OrionKiwixNativeLibrary
+except Exception as _kiwix_import_error:
+    OrionKnowledgeLibrary = None
+    OrionKiwixCatalog = None
+    OrionKiwixNativeLibrary = None
+    KiwixConfirmationRequired = None
+else:
+    _kiwix_import_error = None
 
 
 def is_loopback_host(host: str) -> bool:
@@ -152,11 +166,96 @@ def check_llm_reachable(llm_url: str, timeout: float = 0.8) -> bool:
         req = urllib.request.Request(f"{llm_url.rstrip('/')}{probe_path}", method="GET")
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                if 200 <= resp.status < 300:
-                    return True
+                if not 200 <= resp.status < 300:
+                    continue
+                if probe_path == "/health":
+                    try:
+                        payload = json.loads(resp.read(65536).decode("utf-8"))
+                    except (ValueError, UnicodeDecodeError):
+                        return True
+                    if isinstance(payload, dict) and "modelReady" in payload:
+                        return payload.get("modelReady") is True
+                return True
         except Exception:
             continue
     return False
+
+
+def read_termux_battery() -> Dict[str, Any]:
+    executable = shutil.which("termux-battery-status")
+    if not executable:
+        return {"available": False, "reason": "termux-api-absent"}
+    try:
+        result = subprocess.run(
+            [executable], capture_output=True, text=True, timeout=2, check=False
+        )
+        if result.returncode != 0:
+            return {"available": False, "reason": "termux-api-error"}
+        payload = json.loads(result.stdout)
+        if not isinstance(payload, dict):
+            return {"available": False, "reason": "invalid-response"}
+        temperature = payload.get("temperature")
+        try:
+            temperature = float(temperature) if temperature is not None else None
+        except (TypeError, ValueError):
+            temperature = None
+        percentage = payload.get("percentage")
+        try:
+            percentage = int(percentage) if percentage is not None else None
+        except (TypeError, ValueError):
+            percentage = None
+        return {
+            "available": True,
+            "percentage": percentage if percentage is None or 0 <= percentage <= 100 else None,
+            "status": str(payload.get("status", ""))[:40] or None,
+            "health": str(payload.get("health", ""))[:40] or None,
+            "plugged": str(payload.get("plugged", ""))[:40] or None,
+            "temperatureCelsius": temperature if temperature is None or -40 <= temperature <= 120 else None,
+        }
+    except (OSError, subprocess.TimeoutExpired, ValueError, json.JSONDecodeError):
+        return {"available": False, "reason": "read-failed"}
+
+
+def read_thermal_zones() -> Dict[str, Any]:
+    zones = []
+    for temperature_path in sorted(glob.glob("/sys/class/thermal/thermal_zone*/temp"))[:16]:
+        zone_dir = os.path.dirname(temperature_path)
+        try:
+            with open(temperature_path, "r", encoding="ascii") as stream:
+                raw = int(stream.read().strip())
+            celsius = raw / 1000.0 if abs(raw) >= 1000 else float(raw)
+            if not -40 <= celsius <= 150:
+                continue
+            try:
+                with open(os.path.join(zone_dir, "type"), "r", encoding="utf-8") as stream:
+                    name = stream.read().strip()[:80]
+            except OSError:
+                name = os.path.basename(zone_dir)
+            zones.append({"zone": name, "temperatureCelsius": round(celsius, 1)})
+        except (OSError, ValueError):
+            continue
+    return {"available": bool(zones), "zones": zones, "source": "sysfs-read-only"}
+
+
+def read_android_properties() -> Dict[str, Any]:
+    result: Dict[str, Any] = {"model": None, "androidVersion": None, "abi": None}
+    executable = shutil.which("getprop")
+    if not executable:
+        return result
+    for key, prop in (
+        ("model", "ro.product.model"),
+        ("androidVersion", "ro.build.version.release"),
+        ("abi", "ro.product.cpu.abi"),
+    ):
+        try:
+            value = subprocess.run(
+                [executable, prop], capture_output=True, text=True,
+                timeout=1, check=False,
+            ).stdout.strip()
+            result[key] = value[:100] or None
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+    return result
 
 
 class BridgeConfig:
@@ -186,6 +285,18 @@ class BridgeConfig:
             f"http://localhost:{port}",
             f"http://[::1]:{port}",
         }
+        self.kiwix_catalog = None
+        self.kiwix_reader = None
+        self.kiwix_error = None
+        if OrionKnowledgeLibrary and OrionKiwixCatalog and OrionKiwixNativeLibrary:
+            try:
+                library = OrionKnowledgeLibrary(orion_home)
+                self.kiwix_catalog = OrionKiwixCatalog(library)
+                self.kiwix_reader = OrionKiwixNativeLibrary(self.kiwix_catalog)
+            except Exception as exc:
+                self.kiwix_error = type(exc).__name__
+        else:
+            self.kiwix_error = type(_kiwix_import_error).__name__ if _kiwix_import_error else "module-unavailable"
 
     def is_origin_allowed(self, origin: Optional[str]) -> bool:
         if not origin:
@@ -291,10 +402,37 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
             path = self._parse_path()
             origin = self.headers.get("Origin")
 
-            if path in ("/health", "/v1/status"):
+            if path in ("/health", "/v1/status", "/v1/device", "/v1/kiwix/status"):
                 if not self._check_origin_or_reject(origin):
                     return
                 if not self._require_auth(origin):
+                    return
+                if path == "/v1/device":
+                    self._send_json(200, {
+                        "android": read_android_properties(),
+                        "battery": read_termux_battery(),
+                        "thermal": read_thermal_zones(),
+                        "memory": read_memory_mb(),
+                        "storage": read_disk_mb(config.orion_home),
+                        "cpuCores": os.cpu_count() or 1,
+                    }, origin)
+                    return
+                if path == "/v1/kiwix/status":
+                    if config.kiwix_catalog is None:
+                        self._send_json(503, {
+                            "available": False,
+                            "error": "KIWIX_UNAVAILABLE",
+                            "reason": config.kiwix_error or "module-unavailable",
+                        }, origin)
+                        return
+                    status = config.kiwix_catalog.status()
+                    for book in status.get("books", []):
+                        if isinstance(book, dict):
+                            book.pop("local_path", None)
+                    status["reader"] = config.kiwix_reader.status() if config.kiwix_reader else {
+                        "available": False, "error": config.kiwix_error
+                    }
+                    self._send_json(200, status, origin)
                     return
                 model_ready = check_llm_reachable(config.llm_base_url)
                 if path == "/health":
@@ -324,6 +462,8 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
                         "memory": read_memory_mb(),
                         "storage": read_disk_mb(config.orion_home),
                         "cpuCores": os.cpu_count() or 1,
+                        "battery": read_termux_battery(),
+                        "thermal": read_thermal_zones(),
                     },
                     origin,
                 )
@@ -338,6 +478,10 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
         def do_POST(self) -> None:
             path = self._parse_path()
             origin = self.headers.get("Origin")
+
+            if path.startswith("/v1/kiwix/"):
+                self._handle_kiwix_post(path, origin)
+                return
 
             if path != "/v1/chat/completions":
                 self._send_json(404, {"error": "NOT_FOUND", "message": "Endpoint API inconnu."}, origin)
@@ -438,6 +582,107 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
                     )
             finally:
                 config.inference_lock.release()
+
+        def _handle_kiwix_post(self, path: str, origin: Optional[str]) -> None:
+            if not self._check_origin_or_reject(origin):
+                return
+            if not self._require_auth(origin):
+                return
+            if config.kiwix_catalog is None:
+                self._send_json(503, {
+                    "error": "KIWIX_UNAVAILABLE",
+                    "reason": config.kiwix_error or "module-unavailable",
+                }, origin)
+                return
+            raw_length = self.headers.get("Content-Length", "0")
+            try:
+                content_length = int(raw_length)
+            except ValueError:
+                self._send_json(400, {"error": "BAD_LENGTH"}, origin)
+                return
+            if content_length < 0 or content_length > 32 * 1024:
+                self._send_json(413, {"error": "PAYLOAD_TOO_LARGE"}, origin)
+                return
+            try:
+                payload = json.loads(self.rfile.read(content_length).decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                self._send_json(400, {"error": "INVALID_JSON"}, origin)
+                return
+            if not isinstance(payload, dict):
+                self._send_json(400, {"error": "INVALID_CONTRACT"}, origin)
+                return
+            try:
+                if path == "/v1/kiwix/catalogue":
+                    if payload.get("user_approved") is not True:
+                        self._send_json(403, {"error": "USER_APPROVAL_REQUIRED"}, origin)
+                        return
+                    query = payload.get("query", "")
+                    limit = payload.get("limit", 30)
+                    if not isinstance(query, str) or len(query) > 160:
+                        raise ValueError("Requête catalogue invalide.")
+                    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50:
+                        raise ValueError("Limite catalogue invalide.")
+                    result = config.kiwix_catalog.catalogue(query=query, limit=limit)
+                elif path == "/v1/kiwix/download":
+                    if payload.get("user_approved") is not True:
+                        self._send_json(403, {"error": "USER_APPROVAL_REQUIRED"}, origin)
+                        return
+                    entry = payload.get("entry")
+                    if not isinstance(entry, dict):
+                        raise ValueError("Entrée OPDS invalide.")
+                    confirmed = payload.get("confirmed_size_bytes")
+                    if isinstance(confirmed, bool) or not isinstance(confirmed, int):
+                        confirmed = None
+                    result = config.kiwix_catalog.download(
+                        entry, user_approved=True, confirmed_size_bytes=confirmed
+                    )
+                    result.pop("local_path", None)
+                    result.pop("path", None)
+                elif path == "/v1/kiwix/search":
+                    query = payload.get("query")
+                    if not isinstance(query, str):
+                        raise ValueError("Requête de recherche invalide.")
+                    if config.kiwix_reader is None:
+                        raise FileNotFoundError("Lecteur libzim indisponible.")
+                    result = config.kiwix_reader.search(
+                        query, sha256=payload.get("sha256"),
+                        limit=payload.get("limit", 20),
+                    )
+                elif path == "/v1/kiwix/open":
+                    digest = payload.get("sha256")
+                    if not isinstance(digest, str):
+                        raise ValueError("Empreinte SHA-256 requise.")
+                    if config.kiwix_reader is None:
+                        raise FileNotFoundError("Lecteur libzim indisponible.")
+                    result = config.kiwix_reader.open_book(digest)
+                elif path == "/v1/kiwix/article":
+                    digest = payload.get("sha256")
+                    article_path = payload.get("path")
+                    if not isinstance(digest, str) or not isinstance(article_path, str):
+                        raise ValueError("Identifiants de lecture invalides.")
+                    if config.kiwix_reader is None:
+                        raise FileNotFoundError("Lecteur libzim indisponible.")
+                    result = config.kiwix_reader.read_article(digest, article_path)
+                else:
+                    self._send_json(404, {"error": "NOT_FOUND"}, origin)
+                    return
+                self._send_json(200, result, origin)
+            except Exception as exc:
+                if KiwixConfirmationRequired is not None and isinstance(exc, KiwixConfirmationRequired):
+                    self._send_json(409, {
+                        "error": "CONFIRMATION_REQUIRED",
+                        "required_size_bytes": exc.size_bytes,
+                    }, origin)
+                elif isinstance(exc, PermissionError):
+                    self._send_json(403, {"error": "FORBIDDEN", "message": str(exc)[:200]}, origin)
+                elif isinstance(exc, FileNotFoundError):
+                    self._send_json(503, {"error": "RESOURCE_UNAVAILABLE", "message": str(exc)[:200]}, origin)
+                elif isinstance(exc, (ValueError, TypeError)):
+                    self._send_json(400, {"error": "INVALID_REQUEST", "message": str(exc)[:200]}, origin)
+                elif isinstance(exc, OSError):
+                    self._send_json(502, {"error": "KIWIX_IO_ERROR", "message": str(exc)[:200]}, origin)
+                else:
+                    self._send_json(500, {"error": "KIWIX_INTERNAL_ERROR"}, origin)
 
         def _serve_static(self, raw_path: str) -> None:
             if not config.web_dir or not os.path.isdir(config.web_dir):
