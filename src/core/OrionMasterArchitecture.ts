@@ -11,6 +11,13 @@ import {
 import type { OrionSpecializedDomainDescriptor } from './OrionSpecializedDomains';
 import type { OrionTransversalGroup } from './OrionTransversalGroups';
 import {
+  ORION_ROLE_CONTRACTS,
+  ORION_DATA_ENTITY_CATALOG,
+  ORION_FAMILY_SUBDOMAIN_INDEX,
+  ORION_ARCHITECTURE_GOVERNANCE_CONTRACTS,
+  validateOrionArchitectureContracts,
+} from './OrionArchitectureContracts';
+import {
   ORION_MAIN_DOMAIN_DEFINITIONS,
   type OrionMainDomainDefinition,
 } from './OrionMainDomainCatalog';
@@ -159,6 +166,10 @@ export interface OrionArchitectureManifest {
     protectionPillars: 6;
   };
   families: typeof OFFICIAL_FUNCTIONAL_FAMILIES;
+  familySubdomains: typeof ORION_FAMILY_SUBDOMAIN_INDEX;
+  roleContracts: typeof ORION_ROLE_CONTRACTS;
+  dataEntities: typeof ORION_DATA_ENTITY_CATALOG;
+  governanceContracts: typeof ORION_ARCHITECTURE_GOVERNANCE_CONTRACTS;
   mainDomains: readonly OrionMainDomainDefinition[];
   specializedDomains: readonly OrionSpecializedDomainDescriptor[];
   transversalGroups: readonly OrionTransversalGroup[];
@@ -200,6 +211,10 @@ export function buildOrionArchitectureManifest(
       protectionPillars: 6,
     },
     families: OFFICIAL_FUNCTIONAL_FAMILIES,
+    familySubdomains: ORION_FAMILY_SUBDOMAIN_INDEX,
+    roleContracts: ORION_ROLE_CONTRACTS,
+    dataEntities: ORION_DATA_ENTITY_CATALOG,
+    governanceContracts: ORION_ARCHITECTURE_GOVERNANCE_CONTRACTS,
     mainDomains: ORION_MAIN_DOMAIN_DEFINITIONS,
     specializedDomains,
     transversalGroups,
@@ -223,6 +238,8 @@ export function validateOrionArchitectureManifest(
   manifest: OrionArchitectureManifest
 ): string[] {
   const errors: string[] = [];
+  const contracts = validateOrionArchitectureContracts();
+  if (!contracts.valid) errors.push(...contracts.errors);
   if (manifest.families.length !== manifest.counts.families) errors.push('FAMILY_COUNT_MISMATCH');
   if (manifest.mainDomains.length !== manifest.counts.mainDomains) errors.push('MAIN_DOMAIN_COUNT_MISMATCH');
   if (manifest.mainDomains.some((domain, index) =>
