@@ -159,6 +159,15 @@ describe('OrionCore', () => {
     const rejected = await core.orchestrateRequest('Troisième tâche');
     expect(rejected.success).toBe(false);
     expect(rejected.errorCode).toBe('QUEUE_FULL');
+    const rejectedPipeline = await core.executeDomainPipeline([
+      {
+        stepId: 'solar',
+        domainId: 'energy',
+        input: { dailyWh: 600, autonomyDays: 2, systemVoltage: 12, peakSunHours: 5 },
+      },
+    ]);
+    expect(rejectedPipeline.success).toBe(false);
+    expect(rejectedPipeline.errorCode).toBe('QUEUE_FULL');
 
     finishMission({ success: true, taskResults: {}, executionOrder: [] });
     expect((await mission).success).toBe(true);
