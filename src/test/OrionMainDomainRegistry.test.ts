@@ -112,6 +112,7 @@ describe('OrionMainDomainRegistry — récupération stricte des 32 fiches', () 
     const overview = core.getArchitectureOverview();
     expect(overview.mainDomainDefinitions).toHaveLength(1);
     expect(overview.mainDomainDefinitionStatus.specificationsMissing).toBe(31);
+    expect(overview.missingMainDomains.recoveredCount).toBe(1);
     expect(overview.mainDomainDefinitionStatus.executableDomains).toBe(0);
   });
 

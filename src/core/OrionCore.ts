@@ -626,6 +626,7 @@ export class OrionCore {
   getArchitectureOverview() {
     const specializedDomains = this.domainsEngine.listDomains();
     const transversalGroups = this.groupsManager.listGroups();
+    const mainDomainDefinitionStatus = this.mainDomainRegistry.getSnapshot();
     return {
       families: OFFICIAL_FUNCTIONAL_FAMILIES,
       groupings: OFFICIAL_FUNCTIONAL_GROUPINGS,
@@ -637,7 +638,7 @@ export class OrionCore {
       comparativeSubCapabilities14: ORION_COMPARATIVE_14_SUB_CAPABILITIES,
       mainDomainSlots32: ORION_MAIN_DOMAIN_SLOTS,
       mainDomainDefinitions: this.mainDomainRegistry.list(),
-      mainDomainDefinitionStatus: this.mainDomainRegistry.getSnapshot(),
+      mainDomainDefinitionStatus,
       specializedDomains,
       transversalGroups,
       manifest: buildOrionArchitectureManifest(specializedDomains, transversalGroups),
@@ -646,7 +647,11 @@ export class OrionCore {
       exceptionalCases: ORION_EXCEPTIONAL_CASES,
       protectionPillars: ORION_PROTECTION_PILLARS,
       externalResourceSlots: EXTERNAL_RESOURCE_SLOTS,
-      missingMainDomains: MISSING_MAIN_DOMAINS_REPORT,
+      missingMainDomains: {
+        ...MISSING_MAIN_DOMAINS_REPORT,
+        recoveredCount: mainDomainDefinitionStatus.specificationsRecovered,
+        note: `${mainDomainDefinitionStatus.specificationsRecovered}/32 fiches officielles récupérées ; une fiche source ne constitue pas une implémentation exécutable. Aucun nom ni mission fictifs ne sont acceptés.`,
+      },
       historicalGapSheets: OFFICIAL_HISTORICAL_GAP_SHEETS,
       lifecycle: this.lifecycleManager.list(),
     };
