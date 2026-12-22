@@ -1,4 +1,10 @@
 import JSZip from 'jszip';
+import * as pdfjsLib from 'pdfjs-dist';
+import { createWorker } from 'tesseract.js';
+
+// PDF.js worker is bundled by Vite; OCR runs locally in a browser worker.
+(pdfjsLib as unknown as { GlobalWorkerOptions: { workerSrc: string } }).GlobalWorkerOptions.workerSrc =
+  new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
 
 export const TEXT_MAX_BYTES = 256 * 1024;
 export const TEXT_MAX_CHARACTERS = 24_000;
@@ -142,6 +148,66 @@ function resolveExtension(file: File): string {
       return 'webp';
     default:
       return 'txt';
+  }
+}
+
+
+const PDF_MAX_PAGES = 80;
+const OCR_MAX_IMAGE_BYTES = 12 * 1024 * 1024;
+const OCR_LANGUAGES = 'eng+fra';
+
+async function recognizeImage(file: File): Promise<string> {
+  if (file.size > OCR_MAX_IMAGE_BYTES) throw new Error('Image trop volumineuse pour l’OCR local (12 Mio maximum).');
+  const worker = await createWorker(OCR_LANGUAGES, 1);
+  try {
+    const result = await worker.recognize(file);
+    return result.data.text.trim();
+  } finally {
+    await worker.terminate();
+  }
+}
+
+async function extractPdf(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const task = pdfjsLib.getDocument({ data: bytes, isEvalSupported: false, useSystemFonts: false });
+  const pdf = await task.promise;
+  try {
+    if (pdf.numPages > PDF_MAX_PAGES) throw new Error('PDF trop long : limite de 80 pages par import.');
+    const worker = await createWorker(OCR_LANGUAGES, 1);
+    const lines: string[] = [];
+    try {
+      for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+        const page = await pdf.getPage(pageNumber);
+        const text = await page.getTextContent();
+        const nativeText = text.items
+          .map((item) => ('str' in item && typeof item.str === 'string' ? item.str : ''))
+          .filter(Boolean).join(' ').trim();
+        if (nativeText.length > 24) {
+          lines.push(nativeText);
+          continue;
+        }
+        const viewport = page.getViewport({ scale: 1.35 });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+        const context = canvas.getContext('2d', { alpha: false });
+        if (!context) throw new Error('PDF_CANVAS_CONTEXT_UNAVAILABLE');
+        await page.render({ canvasContext: context, viewport, canvas } as Parameters<typeof page.render>[0]).promise;
+        const image = await new Promise<Blob>((resolve, reject) =>
+          canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('PDF_PAGE_RENDER_FAILED')), 'image/png'));
+        const recognized = await worker.recognize(image);
+        lines.push(recognized.data.text.trim());
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    } finally {
+      await worker.terminate();
+    }
+    const extracted = lines.filter(Boolean).join('\\n\\n').trim();
+    if (!extracted) throw new Error('Aucun texte détectable dans le PDF.');
+    return extracted.slice(0, TEXT_MAX_CHARACTERS);
+  } finally {
+    await pdf.destroy();
   }
 }
 
