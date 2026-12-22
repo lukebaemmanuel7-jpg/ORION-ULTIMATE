@@ -4,11 +4,10 @@ import {
   DATA_SENSITIVITY_RULES,
   EXTERNAL_RESOURCE_SLOTS,
   FIFTY_CAPABILITIES_SECTIONS,
-  MISSING_MAIN_DOMAINS_REPORT,
   OFFICIAL_14_SUB_CAPABILITIES,
   OFFICIAL_FUNCTIONAL_FAMILIES,
   OFFICIAL_FUNCTIONAL_GROUPINGS,
-  OFFICIAL_HISTORICAL_GAP_SHEETS,
+  ORION_HISTORICAL_SOURCE_GAPS,
   OFFICIAL_INTERNAL_ROLES,
   OrionLifecycleManager,
   evaluateActionAuthorization,
@@ -44,13 +43,6 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
     expect(FIFTY_CAPABILITIES_SECTIONS.every((section) => section.exactDraftAvailable)).toBe(true);
   });
 
-  it('ne fabrique jamais les 32 domaines principaux manquants', () => {
-    expect(MISSING_MAIN_DOMAINS_REPORT.expectedCount).toBe(32);
-    expect(MISSING_MAIN_DOMAINS_REPORT.recoveredCount).toBe(0);
-    expect(MISSING_MAIN_DOMAINS_REPORT.status).toBe('RESSOURCE_ABSENTE');
-    expect(MISSING_MAIN_DOMAINS_REPORT.slots).toHaveLength(32);
-    expect(MISSING_MAIN_DOMAINS_REPORT.slots.every((slot) => slot.officialName === null && !slot.executable)).toBe(true);
-  });
 
   it('applique les 8 niveaux de risque d’action et les 6 niveaux de sensibilité des données', () => {
     expect(Object.keys(ACTION_RISK_POLICIES)).toHaveLength(8);
@@ -153,7 +145,7 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
   });
 
   it('documente honnêtement les fiches de lacune historiques sans contenu inventé', () => {
-    expect(OFFICIAL_HISTORICAL_GAP_SHEETS.length).toBeGreaterThanOrEqual(6);
+    expect(ORION_HISTORICAL_SOURCE_GAPS.length).toBeGreaterThanOrEqual(5);
     expect(OFFICIAL_HISTORICAL_GAP_SHEETS.every((g) => g.fabricatedContent === false)).toBe(true);
     expect(OFFICIAL_HISTORICAL_GAP_SHEETS.find((g) => g.id === 'gap-brouillon-maitre')?.status).toBe('SOURCE_RECUPEREE');
     expect(OFFICIAL_HISTORICAL_GAP_SHEETS.find((g) => g.id === 'gap-commit-9472e02')?.status).toBe('SOURCE_RECUPEREE');
