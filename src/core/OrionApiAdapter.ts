@@ -19,6 +19,26 @@ export interface BridgeHealthPayload {
   runtimeId?: string;
 }
 
+export interface OrionDeviceTelemetryPayload {
+  android: { model: string | null; androidVersion: string | null; abi: string | null };
+  battery: {
+    available: boolean;
+    percentage: number | null;
+    status: string | null;
+    health: string | null;
+    plugged: string | null;
+    temperatureCelsius: number | null;
+  };
+  thermal: {
+    available: boolean;
+    zones: Array<{ zone: string; temperatureCelsius: number }>;
+    source: string;
+  };
+  memory: { totalMb: number | null; availableMb: number | null };
+  storage: { totalMb: number | null; freeMb: number | null };
+  cpuCores: number;
+}
+
 export interface OrionWebResearchPayload {
   query: string;
   results: Array<{
@@ -250,6 +270,22 @@ export class OrionApiAdapter {
           modelReady: healthy && obj.modelReady !== false,
           runtimeId: typeof obj.runtimeId === 'string' ? obj.runtimeId : undefined,
         };
+      }
+    );
+  }
+
+  async getDeviceTelemetry(
+    timeoutMs = 2500
+  ): Promise<OrionApiResult<OrionDeviceTelemetryPayload>> {
+    return this.requestJson<OrionDeviceTelemetryPayload>(
+      '/v1/device',
+      { method: 'GET' },
+      timeoutMs,
+      (raw) => {
+        if (!raw || typeof raw !== 'object') return null;
+        const obj = raw as Record<string, unknown>;
+        if (!obj.android || !obj.battery || !obj.thermal || !obj.memory || !obj.storage) return null;
+        return obj as OrionDeviceTelemetryPayload;
       }
     );
   }
