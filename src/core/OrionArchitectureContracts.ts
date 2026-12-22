@@ -2,7 +2,6 @@ import {
   DATA_SENSITIVITY_RULES,
   OFFICIAL_FUNCTIONAL_FAMILIES,
   OFFICIAL_INTERNAL_ROLES,
-  type OrionActionRiskLevel,
   type OrionDataSensitivity,
 } from './OrionArchitectureRegistry';
 import { ORION_MAIN_DOMAIN_DEFINITIONS } from './OrionMainDomainCatalog';
@@ -62,7 +61,7 @@ export const ORION_ROLE_CONTRACTS: readonly OrionRoleContract[] = [
     responsibilities: ['Coordonner les domaines de la famille', 'Répartir les demandes entre domaines', 'Détecter les chevauchements', 'Remonter dépendances et indisponibilités'],
     permissions: ['READ_FAMILY_SCOPE', 'ROUTE_WITHIN_FAMILY', 'REPORT_STATUS'],
     forbiddenActions: ['Modifier les politiques globales', 'Autoriser une opération protégée', 'Remplacer le propriétaire d’un domaine'],
-    readableData: ['family', 'domain', 'capability_metadata', 'task_metadata', 'dependency', 'connection_state', 'result_metadata'],
+    readableData: ['family', 'domain', 'capability_metadata', 'task_metadata', 'dependency', 'connection', 'result_metadata'],
     writableData: ['routing_proposal', 'family_status', 'coordination_event'],
     mayDelegate: true,
     delegationBoundary: 'Peut proposer une délégation dans sa famille ; CORE valide l’admission et les permissions.',
@@ -467,6 +466,12 @@ export function evaluateOrionDataAccess(
   }
   if (sensitivity === 'privee_protegee' && context.callerRole !== 'core' && context.callerRole !== 'manager') {
     return { allowed: false, reason: 'PRIVATE_DATA_ROLE_FORBIDDEN' };
+  }
+  if (context.purpose === 'llm' && context.callerRole !== 'core' && context.callerRole !== 'engine') {
+    return { allowed: false, reason: 'LLM_CALLER_ROLE_FORBIDDEN' };
+  }
+  if (context.purpose === 'external_search' && context.callerRole !== 'core' && context.callerRole !== 'adapter') {
+    return { allowed: false, reason: 'EXTERNAL_SEARCH_CALLER_ROLE_FORBIDDEN' };
   }
   if (context.purpose === 'llm') {
     if (entity.llmAccess === 'NEVER') return { allowed: false, reason: 'LLM_ACCESS_FORBIDDEN' };
