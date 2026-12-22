@@ -1736,6 +1736,16 @@ export class OrionCore {
       ))
     ).length;
     const capabilityHandlers = Object.keys(this.mainDomainCapabilityHandlers).length;
+    const missingCapabilityHandlers = ORION_MAIN_DOMAIN_DEFINITIONS.flatMap((domain) =>
+      domain.capabilities
+        .filter((capability) => !this.mainDomainCapabilityHandlers[domain.id + ':' + capability])
+        .map((capability) => domain.id + ':' + capability)
+    );
+    const domainsWithAllCapabilityHandlers = ORION_MAIN_DOMAIN_DEFINITIONS.filter((domain) =>
+      domain.capabilities.every((capability) => Boolean(
+        this.mainDomainCapabilityHandlers[domain.id + ':' + capability]
+      ))
+    ).length;
     const missingRuntimeAdapters = Object.entries(this.mainDomainAdapterReadiness)
       .filter(([, ready]) => !ready)
       .map(([domainId]) => domainId);
@@ -1749,6 +1759,8 @@ export class OrionCore {
       ...coverage,
       connectedDomains,
       capabilityHandlers,
+      missingCapabilityHandlers,
+      domainsWithAllCapabilityHandlers,
       domainsWithHandlersAndRequiredAdapters,
       missingRuntimeAdapters,
     };
