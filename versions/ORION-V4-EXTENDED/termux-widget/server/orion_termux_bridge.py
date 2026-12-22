@@ -159,6 +159,11 @@ def check_llm_reachable(llm_url: str, timeout: float = 0.8) -> bool:
     return False
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class BridgeConfig:
     def __init__(
         self,
@@ -170,6 +175,7 @@ class BridgeConfig:
         web_dir: Optional[str],
         llm_base_url: str,
         orion_home: str,
+        embeddings_base_url: str = "http://127.0.0.1:8083",
         llm_timeout_s: float = 60.0,
     ) -> None:
         self.host = host
@@ -178,6 +184,7 @@ class BridgeConfig:
         self.runtime_id = runtime_id.strip() or "termux-local"
         self.web_dir = os.path.realpath(web_dir) if web_dir else None
         self.llm_base_url = llm_base_url.rstrip("/")
+        self.embeddings_base_url = embeddings_base_url.rstrip("/")
         self.orion_home = orion_home
         self.llm_timeout_s = llm_timeout_s
         self.inference_lock = threading.Lock()
@@ -338,6 +345,61 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
         def do_POST(self) -> None:
             path = self._parse_path()
             origin = self.headers.get("Origin")
+
+            if path == "/v1/embeddings":
+                if not self._check_origin_or_reject(origin):
+                    return
+                if not self._require_auth(origin):
+                    return
+                try:
+                    content_length = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    self._send_json(400, {"error": "BAD_LENGTH", "message": "Content-Length invalide."}, origin)
+                    return
+                if content_length < 1 or content_length > 262144:
+                    self._send_json(413, {"error": "PAYLOAD_TOO_LARGE", "message": "Requête embeddings trop volumineuse."}, origin)
+                    return
+                try:
+                    payload = json.loads(self.rfile.read(content_length).decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    self._send_json(400, {"error": "INVALID_JSON", "message": "Corps JSON invalide."}, origin)
+                    return
+                inputs = payload.get("input") if isinstance(payload, dict) else None
+                if not isinstance(inputs, list) or not 1 <= len(inputs) <= 16 or any(
+                    not isinstance(item, str) or not item.strip() or len(item) > 8192 for item in inputs
+                ):
+                    self._send_json(400, {"error": "INVALID_CONTRACT", "message": "Entrée embeddings invalide."}, origin)
+                    return
+                if not config.inference_lock.acquire(blocking=False):
+                    self._send_json(429, {"error": "SEQUENTIAL_BUSY", "message": "Une inférence locale est déjà en cours."}, origin)
+                    return
+                try:
+                    upstream = urllib.request.Request(
+                        f"{config.embeddings_base_url}/v1/embeddings",
+                        data=json.dumps({"model": "orion-embeddings", "input": inputs}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    opener = urllib.request.build_opener(_NoRedirect)
+                    try:
+                        with opener.open(upstream, timeout=config.llm_timeout_s) as resp:
+                            data = resp.read(MAX_LLM_RESPONSE_BYTES + 1)
+                            if len(data) > MAX_LLM_RESPONSE_BYTES:
+                                self._send_json(502, {"error": "UPSTREAM_TOO_LARGE", "message": "Réponse embeddings trop grande."}, origin)
+                                return
+                            parsed = json.loads(data.decode("utf-8"))
+                            vectors = parsed.get("data") if isinstance(parsed, dict) else None
+                            if not isinstance(vectors, list) or len(vectors) != len(inputs):
+                                self._send_json(502, {"error": "UPSTREAM_INVALID", "message": "Réponse embeddings invalide."}, origin)
+                                return
+                            self._send_json(200, parsed, origin)
+                    except urllib.error.HTTPError as err:
+                        self._send_json(503, {"error": "EMBEDDINGS_UNAVAILABLE", "message": f"Moteur embeddings indisponible (HTTP {err.code})."}, origin)
+                    except Exception:
+                        self._send_json(503, {"error": "EMBEDDINGS_UNAVAILABLE", "message": "Moteur embeddings absent ou inaccessible."}, origin)
+                finally:
+                    config.inference_lock.release()
+                return
 
             if path != "/v1/chat/completions":
                 self._send_json(404, {"error": "NOT_FOUND", "message": "Endpoint API inconnu."}, origin)
@@ -527,6 +589,10 @@ def build_server(config: BridgeConfig, allow_non_loopback: bool = False) -> Tupl
         raise ValueError(
             f"URL moteur local non-loopback refusée par sécurité ({config.llm_base_url})."
         )
+    if not allow_non_loopback and not is_loopback_url(config.embeddings_base_url):
+        raise ValueError(
+            f"URL embeddings non-loopback refusée par sécurité ({config.embeddings_base_url})."
+        )
     handler_cls = create_handler(config)
     server = http.server.ThreadingHTTPServer((config.host, config.port), handler_cls)
     server.daemon_threads = True
@@ -558,6 +624,7 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         ),
     )
     parser.add_argument("--orion-home", default=os.environ.get("ORION_HOME", os.path.expanduser("~/.orion")))
+    parser.add_argument("--embeddings-url", default=os.environ.get("ORION_EMBEDDINGS_URL", "http://127.0.0.1:8083"))
     parser.add_argument("--allow-non-loopback", action="store_true")
     return parser.parse_args(argv)
 
@@ -580,6 +647,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         web_dir=args.web_dir,
         llm_base_url=args.llm_url,
         orion_home=args.orion_home,
+        embeddings_base_url=args.embeddings_url,
     )
 
     try:
