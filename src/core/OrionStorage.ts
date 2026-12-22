@@ -200,7 +200,7 @@ export function isValidSha256Hex(value: string): boolean {
 /**
  * Measures real browser environment resources without inventing metrics.
  */
-export async function probeRuntimeProfile(): Promise<OrionRuntimeProfile> {
+export async function probeRuntimeProfile(bridgeToken = ''): Promise<OrionRuntimeProfile> {
   const nav = navigator as Navigator & { deviceMemory?: number };
   const totalRamBytes =
     typeof nav.deviceMemory === 'number' ? nav.deviceMemory * 1024 * 1024 * 1024 : null;
@@ -230,15 +230,33 @@ export async function probeRuntimeProfile(): Promise<OrionRuntimeProfile> {
     }
   }
 
+  let termuxTelemetry: Awaited<ReturnType<OrionApiAdapter['getDeviceTelemetry']>> | null = null;
+  if (bridgeToken.trim()) {
+    const adapter = new OrionApiAdapter({ tokenProvider: () => bridgeToken });
+    termuxTelemetry = await adapter.getDeviceTelemetry(2500);
+  }
+  const device = termuxTelemetry?.ok ? termuxTelemetry.data : null;
+  const termuxTotalRam = device?.memory.totalMb != null ? device.memory.totalMb * 1024 * 1024 : null;
+  const termuxAvailableRam = device?.memory.availableMb != null ? device.memory.availableMb * 1024 * 1024 : null;
+  const termuxStorageFree = device?.storage.freeMb != null ? device.storage.freeMb * 1024 * 1024 : null;
+
   return {
-    totalRamBytes,
-    availableRamBytes: totalRamBytes,
+    totalRamBytes: termuxTotalRam ?? totalRamBytes,
+    availableRamBytes: termuxAvailableRam,
     availableStorageBytes,
-    cpuCores: navigator.hardwareConcurrency || 1,
-    supportedAbis: ['web'],
-    batteryPercent,
+    cpuCores: device?.cpuCores ?? navigator.hardwareConcurrency ?? 1,
+    supportedAbis: device?.android.abi ? [device.android.abi] : ['web'],
+    batteryPercent: device?.battery.available && device.battery.percentage != null
+      ? device.battery.percentage
+      : batteryPercent,
     networkAvailable: navigator.onLine,
     userAgent: navigator.userAgent,
+    androidModel: device?.android.model ?? null,
+    androidVersion: device?.android.androidVersion ?? null,
+    batteryTemperatureCelsius: device?.battery.temperatureCelsius ?? null,
+    thermalZones: device?.thermal.zones ?? [],
+    termuxStorageFreeBytes: termuxStorageFree,
+    termuxTelemetryAvailable: device !== null,
   };
 }
 
