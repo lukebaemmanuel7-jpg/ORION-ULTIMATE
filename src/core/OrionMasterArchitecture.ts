@@ -275,6 +275,7 @@ export function validateOrionArchitectureManifest(
   if (manifest.transversalGroups.length !== manifest.counts.transversalGroups) errors.push('TRANSVERSAL_GROUP_COUNT_MISMATCH');
   if (manifest.functionalGroupings.length !== manifest.counts.functionalGroupings) errors.push('FUNCTIONAL_GROUPING_COUNT_MISMATCH');
   if (manifest.internalRoles.length !== manifest.counts.internalRoles) errors.push('INTERNAL_ROLE_COUNT_MISMATCH');
+  if (manifest.lifecycleStates.length !== manifest.counts.lifecycleStates) errors.push('LIFECYCLE_STATE_COUNT_MISMATCH');
   if (manifest.capabilities.length !== manifest.counts.capabilities) errors.push('CAPABILITY_COUNT_MISMATCH');
   if (manifest.subCapabilities.length !== manifest.counts.comparativeSubCapabilities) errors.push('SUB_CAPABILITY_COUNT_MISMATCH');
   if (manifest.comparativeSubCapabilities.length !== manifest.counts.comparativeSubCapabilities) errors.push('COMPARATIVE_MATRIX_COUNT_MISMATCH');
