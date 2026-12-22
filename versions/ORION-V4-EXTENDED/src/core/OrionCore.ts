@@ -36,6 +36,7 @@ import {
   ResourceSnapshot,
 } from './OrionResourceGuard';
 import { OrionKiwixLibrary } from './OrionKiwixLibrary';
+import { searchDocumentPassagesHybrid } from './OrionRagIndex';
 import {
   OrionAgentTaskState,
   OrionAssistantReply,
@@ -308,6 +309,7 @@ export class OrionCore {
   private readonly lifecycleManager = new OrionLifecycleManager();
   private readonly resourceGuard = new OrionResourceGuard();
   private readonly kiwixLibrary = new OrionKiwixLibrary();
+  private readonly embedKnowledge?: (texts: string[]) => Promise<number[][] | null>;
   private readonly domainContextProvider: () => OrionDomainContext;
   private activeCalls = 0;
   private waitingCalls = 0;
@@ -322,6 +324,7 @@ export class OrionCore {
     masterAgent: OrionMasterAgent;
     externalSearchEnabled?: () => boolean;
     domainContextProvider?: () => OrionDomainContext;
+    embedKnowledge?: (texts: string[]) => Promise<number[][] | null>;
   }) {
     this.modelGateway = params.modelGateway;
     this.searchMemory = params.searchMemory;
@@ -332,6 +335,7 @@ export class OrionCore {
     this.masterAgent = params.masterAgent;
     this.externalSearchEnabled = params.externalSearchEnabled ?? (() => true);
     this.domainContextProvider = params.domainContextProvider ?? (() => ({}));
+    this.embedKnowledge = params.embedKnowledge;
 
     this.lifecycleManager.register('orion-core', 'ORION-CORE', 'core', 'ACTIF');
     this.lifecycleManager.register('engine-thoth', 'Moteur scientifique Thoth', 'engine', 'PRET');
@@ -676,7 +680,7 @@ export class OrionCore {
           const seenSources = new Set<string>();
           let localKnowledge: OrionKnowledgeItem[] = [];
           try {
-            localKnowledge = this.searchLocalKnowledge(normalized, this.retrievalLimit).filter(
+            localKnowledge = this.searchLocalKnowledge(normalized, this.embedKnowledge ? 10 : this.retrievalLimit).filter(
               (item) =>
                 item.title.trim() &&
                 item.content.trim() &&
@@ -689,6 +693,21 @@ export class OrionCore {
             );
           } catch {
             localKnowledge = [];
+          }
+
+          if (this.embedKnowledge && localKnowledge.length > 1) {
+            try {
+              localKnowledge = await searchDocumentPassagesHybrid(
+                localKnowledge,
+                normalized,
+                this.embedKnowledge,
+                this.retrievalLimit
+              );
+            } catch {
+              localKnowledge = localKnowledge.slice(0, this.retrievalLimit);
+            }
+          } else {
+            localKnowledge = localKnowledge.slice(0, this.retrievalLimit);
           }
 
           let onlineKnowledge: OrionKnowledgeItem[] = [];
