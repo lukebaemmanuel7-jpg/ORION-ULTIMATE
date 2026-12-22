@@ -95,6 +95,7 @@ import {
 import { ORION_CAPABILITY_TRACEABILITY, getOrionCapabilityTraceabilitySummary } from './OrionCapabilityTraceability';
 import { createOrionMainDomain01Handlers, createOrionMainDomain02Handlers, createOrionMainDomain03Handlers, createOrionMainDomain04Handlers, createOrionMainDomain05Handlers } from './OrionMainDomainIntelligenceHandlers';
 import { createOrionMainDomain06Handlers } from './OrionMainDomainVoiceHandlers';
+import { createOrionMainDomain07Handlers, type OrionVisualRuntimeAdapter } from './OrionMainDomainVisualHandlers';
 import {
   OrionAgentTaskState,
   OrionAssistantReply,
@@ -502,6 +503,7 @@ export class OrionCore {
     mainDomainRegistry?: OrionMainDomainRegistry;
     mainDomainCapabilityHandlers?: OrionMainDomainCapabilityHandlers;
     mainDomainAuthorizer?: OrionMainDomainAuthorizer;
+    visualRuntimeAdapter?: OrionVisualRuntimeAdapter;
   }) {
     this.modelGateway = params.modelGateway;
     this.searchMemory = (query, limit) => {
@@ -532,6 +534,7 @@ export class OrionCore {
           if (!active) this.groupsManager.setSensor('microphone', false, false);
         },
       }),
+      ...createOrionMainDomain07Handlers(params.visualRuntimeAdapter),
       ...(params.mainDomainCapabilityHandlers ?? {}),
     };
     // CORE authorizes only the low-risk, current-message linguistic domain by default.
@@ -547,12 +550,19 @@ export class OrionCore {
           (capability === 'Reconnaissance vocale' && input.explicitUserConsent === true &&
             this.groupsManager.getSensors().microphone &&
             this.groupsManager.listGroups().find((group) => group.id === 7)?.state === 'ACTIVE')
+        )) ||
+        (domain.id === 'main-domain-07' && (
+          input.source !== 'camera' ||
+          (input.explicitUserConsent === true &&
+            this.groupsManager.getSensors().camera &&
+            this.groupsManager.listGroups().find((group) => group.id === 7)?.state === 'ACTIVE')
         ))
       ) &&
       domain.capabilities.includes(capability) &&
       context.requestedBy === 'core' &&
       (
         (domain.id === 'main-domain-06' && capability !== 'Reconnaissance vocale') ||
+        (domain.id === 'main-domain-07' && (typeof input.imageDataUrl === 'string' || input.source === 'camera')) ||
         typeof input.message === 'string' || typeof input.text === 'string'
       )
     );
