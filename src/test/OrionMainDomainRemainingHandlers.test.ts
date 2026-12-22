@@ -53,6 +53,21 @@ describe('main domains 21–32 — remaining capability contracts', () => {
     expect(robot).toMatchObject({ persistence: 'NONE', externalAction: 'NONE' });
   });
 
+  it('bounds local audio and video generation inputs before using browser encoders', async () => {
+    await expect(factories[1]['main-domain-22:Production média'](
+      { mediaType: 'audio-tone', frequency: 90, durationSeconds: 3 }, context, ORION_MAIN_DOMAIN_DEFINITIONS[21],
+    )).rejects.toThrow('AUDIO_PARAMETERS_INVALID');
+    await expect(factories[1]['main-domain-22:Production média'](
+      { mediaType: 'audio-tone', frequency: 440, durationSeconds: 13 }, context, ORION_MAIN_DOMAIN_DEFINITIONS[21],
+    )).rejects.toThrow('AUDIO_PARAMETERS_INVALID');
+    await expect(factories[1]['main-domain-22:Production média'](
+      { mediaType: 'video-title', title: 'ORION', durationSeconds: 1 }, context, ORION_MAIN_DOMAIN_DEFINITIONS[21],
+    )).rejects.toThrow('VIDEO_PARAMETERS_INVALID');
+    await expect(factories[1]['main-domain-22:Production média'](
+      { mediaType: 'video-title', title: 'x'.repeat(121), durationSeconds: 4 }, context, ORION_MAIN_DOMAIN_DEFINITIONS[21],
+    )).rejects.toThrow('VIDEO_PARAMETERS_INVALID');
+  });
+
   it('runs bounded simulations and labels results as simulated', () => {
     const output = factories[2]['main-domain-23:Simulation'](
       { initialValue: 100, ratePerStep: 0.1, steps: 2, modelType: 'compound-growth' },
