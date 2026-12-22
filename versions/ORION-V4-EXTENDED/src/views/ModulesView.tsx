@@ -57,7 +57,8 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
   const [searchResults, setSearchResults] = useState<OrionKnowledgeItem[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [systemModalOpen, setSystemModalOpen] = useState(false);
-  const [kiwixModalOpen, setKiwixModalOpen] = useState(false);\n  const [remoteKiwixOpen, setRemoteKiwixOpen] = useState(false);
+  const [kiwixModalOpen, setKiwixModalOpen] = useState(false);
+  const [remoteKiwixOpen, setRemoteKiwixOpen] = useState(false);
   const [kiwixQuery, setKiwixQuery] = useState('');
   const [kiwixTick, setKiwixTick] = useState(0);
   const [kiwixConsent, setKiwixConsent] = useState(false);
