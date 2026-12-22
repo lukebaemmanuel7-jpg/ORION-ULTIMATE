@@ -97,6 +97,7 @@ import { createOrionMainDomain01Handlers, createOrionMainDomain02Handlers, creat
 import { createOrionMainDomain06Handlers } from './OrionMainDomainVoiceHandlers';
 import { createOrionMainDomain07Handlers, type OrionVisualRuntimeAdapter } from './OrionMainDomainVisualHandlers';
 import { createOrionMainDomain08Handlers } from './OrionMainDomainMultimodalHandlers';
+import { createOrionMainDomain09Handlers } from './OrionMainDomainTaskHandlers';
 import {
   OrionAgentTaskState,
   OrionAssistantReply,
@@ -537,6 +538,12 @@ export class OrionCore {
       }),
       ...createOrionMainDomain07Handlers(params.visualRuntimeAdapter),
       ...createOrionMainDomain08Handlers(),
+      ...createOrionMainDomain09Handlers({
+        list: () => this.getPersonalTasks(),
+        stats: () => this.getPersonalTaskStats(),
+        add: (input) => this.addPersonalTask(input),
+        setStatus: (id, status) => this.setPersonalTaskStatus(id, status),
+      }),
       ...(params.mainDomainCapabilityHandlers ?? {}),
     };
     // CORE authorizes only the low-risk, current-message linguistic domain by default.
@@ -559,7 +566,13 @@ export class OrionCore {
             this.groupsManager.getSensors().camera &&
             this.groupsManager.listGroups().find((group) => group.id === 7)?.state === 'ACTIVE')
         )) ||
-        (domain.id === 'main-domain-08' && Array.isArray(input.modalities))
+        (domain.id === 'main-domain-08' && Array.isArray(input.modalities)) ||
+        (domain.id === 'main-domain-09') ||
+        (domain.id === 'main-domain-09' && (
+          (capability === 'Liste de tâches' && input.action !== 'create' || input.explicitUserConsent === true) ||
+          (capability === 'Priorisation') ||
+          (capability === 'Suivi d’avancement' && (input.status === undefined || input.explicitUserConsent === true))
+        ))
       ) &&
       domain.capabilities.includes(capability) &&
       context.requestedBy === 'core' &&
