@@ -233,7 +233,7 @@ export async function probeRuntimeProfile(bridgeToken = ''): Promise<OrionRuntim
   let termuxTelemetry: Awaited<ReturnType<OrionApiAdapter['getDeviceTelemetry']>> | null = null;
   if (bridgeToken.trim()) {
     const adapter = new OrionApiAdapter({ tokenProvider: () => bridgeToken });
-    termuxTelemetry = await adapter.getDeviceTelemetry(2500);
+    termuxTelemetry = await adapter.getDeviceTelemetry(7000);
   }
   const device = termuxTelemetry?.ok ? termuxTelemetry.data : null;
   const termuxTotalRam = device?.memory.totalMb != null ? device.memory.totalMb * 1024 * 1024 : null;
