@@ -74,3 +74,14 @@ Pour chaque environnement, transmettre :
 
 ## Règle de sortie
 Aucune fusion dans `main`, aucune installation sur le runtime principal et aucune déclaration « prêt pour production » avant revue des résultats des deux environnements et correction des régressions constatées.
+
+
+## Routes d'extension à valider après appairage
+- `GET /v1/kiwix/status` : statut catalogue, espace consommé et disponibilité réelle du lecteur libzim.
+- `POST /v1/kiwix/catalogue` : recherche OPDS en lecture seule.
+- `POST /v1/kiwix/download` : téléchargement uniquement après action utilisateur ; vérifier le cas 409 de confirmation de taille, l'absence de SHA-256 et le plafond 2 Gio.
+- `POST /v1/kiwix/search` et `POST /v1/kiwix/article` : doivent retourner 503 proprement si python-libzim est absent.
+- `POST /v1/research` : vérifier les délais, l'indisponibilité d'un fournisseur, le filtrage des URL et le caractère transitoire des résultats.
+- Vérifier chaque route sans jeton, avec jeton invalide, avec origine non autorisée, avec corps trop volumineux et avec champs malformés.
+- Dans l'interface Web, ouvrir le panneau « bibliothèque Termux connectée » et confirmer que les fonctions locales historiques de catalogue ZIM restent accessibles séparément.
+- Vérifier que la recherche externe reste désactivée quand le paramètre de confidentialité est désactivé et que la recherche Termux n'enregistre aucune connaissance sans approbation.
