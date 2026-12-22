@@ -241,6 +241,12 @@ export interface OrionRuntimeProfile {
   batteryPercent: number | null;
   networkAvailable: boolean;
   userAgent: string;
+  androidModel?: string | null;
+  androidVersion?: string | null;
+  batteryTemperatureCelsius?: number | null;
+  thermalZones?: Array<{ zone: string; temperatureCelsius: number }>;
+  termuxStorageFreeBytes?: number | null;
+  termuxTelemetryAvailable?: boolean;
 }
 
 export interface OrionModelRequirements {
