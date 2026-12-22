@@ -38,7 +38,8 @@ import {
   importEncryptedDataArchive,
 } from './core/OrionDataBackup';
 import { parseImportedDocument } from './core/OrionDocumentParser';
-import { searchDocumentPassages } from './core/OrionRagIndex';
+import { searchDocumentPassagesHybrid } from './core/OrionRagIndex';
+import { OrionEmbeddingAdapter } from './core/OrionEmbeddingAdapter';
 import {
   TermuxQwenModelGateway,
   getRegisteredCapabilities,
@@ -137,6 +138,13 @@ export const App: React.FC = () => {
   missionHistoryRef.current = missionHistory;
   const prefsRef = useRef(preferences);
   prefsRef.current = preferences;
+
+  const embeddingAdapterRef = useRef<OrionEmbeddingAdapter | null>(null);
+  if (!embeddingAdapterRef.current) {
+    embeddingAdapterRef.current = new OrionEmbeddingAdapter(
+      () => prefsRef.current.termuxBridgeToken
+    );
+  }
   const pageRef = useRef(page);
   pageRef.current = page;
 
@@ -180,8 +188,16 @@ export const App: React.FC = () => {
     return true;
   }, []);
 
-  const searchLocalKnowledge = useCallback((query: string, limit: number): OrionKnowledgeItem[] => {
-    return searchDocumentPassages(knowledgeRef.current, query, limit);
+  const searchLocalKnowledge = useCallback(async (
+    query: string,
+    limit: number
+  ): Promise<OrionKnowledgeItem[]> => {
+    return searchDocumentPassagesHybrid(
+      knowledgeRef.current,
+      query,
+      (texts) => embeddingAdapterRef.current!.embed(texts),
+      limit
+    );
   }, []);
 
   const searchMemoryItems = useCallback((query: string, limit: number): OrionKnowledgeItem[] => {
