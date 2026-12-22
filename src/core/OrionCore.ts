@@ -604,8 +604,7 @@ export class OrionCore {
       }),
       ...(params.mainDomainCapabilityHandlers ?? {}),
     };
-    // CORE authorizes only the low-risk, current-message linguistic domain by default.
-    // Every other domain requires an explicit CORE-owned authorizer supplied by the host.
+    // CORE authorizes only capabilities explicitly enumerated below; sensitive adapters fail closed when absent.
     this.mainDomainAuthorizer = params.mainDomainAuthorizer ?? ((domain, capability, input, context) => {
       if (context.requestedBy !== 'core' || !domain.capabilities.includes(capability)) return false;
       switch (domain.id) {
