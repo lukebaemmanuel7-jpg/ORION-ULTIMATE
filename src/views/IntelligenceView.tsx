@@ -249,7 +249,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                   : 'DÉGRADÉ'}
             </span>
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
             {[
               { label: 'Connexions OK', value: `${supervision.connections.filter((item) => item.status === 'OK').length}/${supervision.connections.length}` },
               { label: 'Domaines au repos', value: `${supervision.domains.idle}/${supervision.domains.total}` },
@@ -257,6 +257,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
               { label: 'Composants suivis', value: String(supervision.lifecycle.length) },
               { label: 'Événements d’audit', value: String(supervision.audit.entries) },
               { label: 'Tâches personnelles', value: `${supervision.personalTasks.pending} en attente · ${supervision.personalTasks.inProgress} active(s)` },
+              { label: 'Faits mémoire', value: `${supervision.memory.total} · ${supervision.memory.conflicts} conflit(s)` },
             ].map((item) => (
               <div key={item.label} className="rounded-xl border p-3" style={{ borderColor: 'var(--orion-border)' }}>
                 <div className="text-xs" style={{ color: 'var(--orion-text-muted)' }}>{item.label}</div>
