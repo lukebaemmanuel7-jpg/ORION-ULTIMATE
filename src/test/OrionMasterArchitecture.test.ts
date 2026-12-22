@@ -107,6 +107,12 @@ describe('ORION master architecture manifest', () => {
     expect(evaluateOrionDataAccess('diagnostic', 'interne', {
       callerRole: 'supervisor', purpose: 'write',
     }).allowed).toBe(false);
+    expect(evaluateOrionDataAccess('user', 'personnelle', {
+      callerRole: 'tool', purpose: 'read',
+    }).allowed).toBe(false);
+    expect(evaluateOrionDataAccess('diagnostic', 'interne', {
+      callerRole: 'supervisor', purpose: 'read',
+    }).allowed).toBe(true);
   });
 
   it('resolves all twelve exceptional cases to explicit safe recovery policies', () => {
