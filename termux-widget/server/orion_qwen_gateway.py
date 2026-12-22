@@ -30,6 +30,7 @@ from orion_resource_monitor import OrionResourceMonitor
 
 MAX_REQUEST_BYTES = 262_144
 MAX_RESPONSE_BYTES = 1_048_576
+TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
@@ -284,14 +285,24 @@ def _send_json(handler: BaseHTTPRequestHandler, status: int, payload: dict[str, 
     handler.wfile.write(body)
 
 
-def create_handler(gateway: OrionAdaptiveQwenGateway):
+def create_handler(gateway: OrionAdaptiveQwenGateway, token: str):
     class Handler(BaseHTTPRequestHandler):
         server_version = "ORION-QwenGateway/0.4.1"
 
         def log_message(self, fmt: str, *args: Any) -> None:
             sys.stderr.write("[ORION-QWEN] " + (fmt % args) + "\n")
 
+        def _authorized(self) -> bool:
+            header = self.headers.get("Authorization", "")
+            parts = header.split(" ", 1)
+            if len(parts) != 2 or parts[0].lower() != "bearer":
+                return False
+            return hmac.compare_digest(parts[1].strip().encode("utf-8"), token.encode("utf-8"))
+
         def do_GET(self) -> None:
+            if not self._authorized():
+                _send_json(self, 401, {"error": "UNAUTHORIZED"})
+                return
             if self.path == "/health":
                 snapshot = gateway.health()
                 _send_json(self, 200, snapshot)
@@ -306,6 +317,9 @@ def create_handler(gateway: OrionAdaptiveQwenGateway):
             _send_json(self, 404, {"error": "NOT_FOUND"})
 
         def do_POST(self) -> None:
+            if not self._authorized():
+                _send_json(self, 401, {"error": "UNAUTHORIZED"})
+                return
             if self.path != "/v1/chat/completions":
                 _send_json(self, 404, {"error": "NOT_FOUND"})
                 return
@@ -356,11 +370,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8081)
     parser.add_argument("--upstream-port", type=int, default=8082)
+    parser.add_argument("--token-file", required=True)
     args = parser.parse_args(argv)
     if args.host not in LOOPBACK_HOSTS:
         raise SystemExit("Qwen Gateway doit écouter uniquement sur loopback.")
+    token_path = Path(args.token_file).expanduser()
+    if token_path.is_symlink() or not token_path.is_file():
+        raise SystemExit("Jeton Qwen absent ou non sûr.")
+    token_info = token_path.stat()
+    if token_info.st_mode & 0o077:
+        raise SystemExit("Le jeton Qwen doit être privé (0600).")
+    token = token_path.read_text(encoding="ascii").strip()
+    if not TOKEN_RE.fullmatch(token):
+        raise SystemExit("Jeton Qwen invalide.")
     gateway = OrionAdaptiveQwenGateway(args.config, upstream_port=args.upstream_port)
-    server = ThreadingHTTPServer((args.host, args.port), create_handler(gateway))
+    server = ThreadingHTTPServer((args.host, args.port), create_handler(gateway, token))
     server.daemon_threads = True
     stopped = threading.Event()
 
