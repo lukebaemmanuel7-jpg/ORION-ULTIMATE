@@ -625,6 +625,23 @@ export class OrionCore {
     input: Record<string, unknown>,
     ctxOverride?: OrionDomainContext
   ): OrionDomainResult {
+    const resourceState = this.evaluateCurrentResources();
+    if (resourceState.mode === 'DEGRADED_SAFE') {
+      const descriptor = this.domainsEngine.getDomain(id);
+      this.recordAudit('specialized-domain', 'UNAVAILABLE', `resource-guard:${id}`);
+      return {
+        domainId: id,
+        domainName: descriptor?.name ?? id,
+        ok: false,
+        summary: 'Le garde-fou CORE a différé ce domaine en raison des ressources critiques.',
+        warnings: [...resourceState.alerts],
+        errorCode: 'RESOURCE_DEGRADED_SAFE',
+        requiresQwen: descriptor?.requiresQwenForDeepAnalysis ?? false,
+        deterministic: true,
+        returnedToIdle: true,
+      };
+    }
+
     // Activate transversal group 9 (Connaissances spécialisées et sciences) during domain execution
     const groupActivation = this.activateTransversalGroup(9);
     if (!groupActivation.ok) {
@@ -1124,7 +1141,10 @@ export class OrionCore {
     }
 
     // Deterministic specialized domain routing under CORE authority (10 official domains).
-    const specialistGroup = this.activateTransversalGroup(9);
+    const specialistResources = this.applyResourcePolicy();
+    const specialistGroup = specialistResources.mode === 'DEGRADED_SAFE'
+      ? { ok: false, reason: 'Le garde-fou CORE a différé les domaines spécialisés en raison des ressources critiques.' }
+      : this.activateTransversalGroup(9);
     let domainResult: OrionDomainResult | null = null;
     if (specialistGroup.ok) {
       try {
