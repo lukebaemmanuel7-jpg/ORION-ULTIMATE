@@ -176,13 +176,13 @@ orion_stop_pidfile() {
 
   kill -TERM "$pid" 2>/dev/null || true
   local i=0
-  while [ "$i" -lt 20 ]; do
+  while [ "$i" -lt 60 ]; do
     if ! kill -0 "$pid" 2>/dev/null; then
       rm -f "$pid_file"
       orion_log "INFO" "$label arrêté proprement (PID $pid)."
       return 0
     fi
-    sleep 0.2
+    sleep 0.25
     i=$((i + 1))
   done
 
