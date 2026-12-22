@@ -36,6 +36,7 @@ export function createOrionMainDomain06Handlers(
 ): OrionMainDomainCapabilityHandlers {
   let activeRecognition: SpeechRecognitionLike | null = null;
   let activeSessionId: string | null = null;
+  let cancelSpeech: (() => void) | null = null;
 
   const handlers: Record<string, OrionMainDomainCapabilityHandler> = {};
 
@@ -106,13 +107,21 @@ export function createOrionMainDomain06Handlers(
     utterance.lang = typeof input.language === 'string' ? input.language.slice(0, 20) : 'fr-FR';
     utterance.rate = typeof input.rate === 'number' ? Math.min(1.5, Math.max(0.7, input.rate)) : 1;
     await new Promise<void>((resolve, reject) => {
-      utterance.onend = () => resolve();
-      utterance.onerror = () => reject(new Error('SPEECH_SYNTHESIS_FAILED'));
-      const abort = () => {
-        window.speechSynthesis.cancel();
-        reject(new Error('ABORTED'));
+      let settled = false;
+      const finish = (error?: Error) => {
+        if (settled) return;
+        settled = true;
+        cancelSpeech = null;
+        if (error) reject(error);
+        else resolve();
       };
-      context.signal?.addEventListener('abort', abort, { once: true });
+      utterance.onend = () => finish();
+      utterance.onerror = () => finish(new Error('SPEECH_SYNTHESIS_FAILED'));
+      cancelSpeech = () => {
+        window.speechSynthesis.cancel();
+        finish(new Error('ABORTED'));
+      };
+      context.signal?.addEventListener('abort', () => cancelSpeech?.(), { once: true });
       window.speechSynthesis.speak(utterance);
     });
     return { spoken: true, characterCount: text.length, language: utterance.lang, persistence: 'NONE', requiresCoreValidation: true };
@@ -125,6 +134,7 @@ export function createOrionMainDomain06Handlers(
       try { activeRecognition?.abort(); } catch { /* no-op */ }
       activeRecognition = null;
       activeSessionId = null;
+      cancelSpeech?.();
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
       adapter.onMicrophoneState(false);
       return { stopped: true, activeSessionId: null, microphoneActive: false };
