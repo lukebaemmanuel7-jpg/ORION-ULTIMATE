@@ -237,7 +237,7 @@ function shouldSearchOnline(message: string): boolean {
 export class OrionCore {
   private readonly modelGateway: OrionModelGateway;
   private readonly searchMemory: (query: string, limit: number) => OrionKnowledgeItem[];
-  private readonly searchLocalKnowledge: (query: string, limit: number) => OrionKnowledgeItem[];
+  private readonly searchLocalKnowledge: (query: string, limit: number) => OrionKnowledgeItem[] | Promise<OrionKnowledgeItem[]>;
   private readonly saveKnowledge: (item: OrionKnowledgeItem) => boolean;
   private readonly searchProvider: OrionSearchProvider;
   private readonly masterAgent: OrionMasterAgent;
@@ -250,7 +250,7 @@ export class OrionCore {
   constructor(params: {
     modelGateway: OrionModelGateway;
     searchMemory: (query: string, limit: number) => OrionKnowledgeItem[];
-    searchLocalKnowledge: (query: string, limit: number) => OrionKnowledgeItem[];
+    searchLocalKnowledge: (query: string, limit: number) => OrionKnowledgeItem[] | Promise<OrionKnowledgeItem[]>;
     saveKnowledge: (item: OrionKnowledgeItem) => boolean;
     searchProvider: OrionSearchProvider;
     masterAgent: OrionMasterAgent;
@@ -320,7 +320,7 @@ export class OrionCore {
           const seenSources = new Set<string>();
           let localKnowledge: OrionKnowledgeItem[] = [];
           try {
-            localKnowledge = this.searchLocalKnowledge(normalized, this.retrievalLimit).filter(
+            localKnowledge = (await this.searchLocalKnowledge(normalized, this.retrievalLimit)).filter(
               (item) =>
                 item.title.trim() &&
                 item.content.trim() &&
