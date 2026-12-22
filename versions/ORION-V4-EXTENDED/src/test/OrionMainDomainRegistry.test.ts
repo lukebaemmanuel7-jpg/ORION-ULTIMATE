@@ -78,7 +78,7 @@ describe('OrionMainDomainRegistry — registre technique des domaines principaux
       ok: false, errors: ['SOURCE_INTEGRITY_NOT_VERIFIED'],
     });
     expect(await registry.registerVerified(candidate, 'abc', true)).toEqual({ ok: true, errors: [] });
-    expect(registry.getSnapshot().specificationsRecovered).toBe(1);
+    expect(registry.getSnapshot().registeredDomains).toBe(1);
     expect(registry.getSnapshot().executableDomains).toBe(0);
   });
 
@@ -140,6 +140,6 @@ describe('OrionMainDomainRegistry — registre technique des domaines principaux
   it('returns defensive copies so external callers cannot mutate stored domain definitions', () => {
     const registry = new OrionMainDomainRegistry([fiche()]);
     (registry.get('domain-test-01')?.objectives as string[] | undefined)?.push('mutation');
-    expect(registry.get('main-domain-slot-01')?.objectives).toEqual(['objectif de test']);
+    expect(registry.get('domain-test-01')?.objectives).toEqual(['objectif de test']);
   });
 });
