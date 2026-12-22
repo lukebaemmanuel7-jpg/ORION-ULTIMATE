@@ -138,12 +138,24 @@ export function useOrionVoice(onTranscript: (text: string) => void) {
     };
   }, []);
 
+  const deliverTranscript = useCallback((transcript: string) => {
+    const normalized = transcript.trim();
+    if (!normalized) return;
+    setLastTranscript(normalized);
+    onTranscriptRef.current(normalized);
+    setVoiceState('EN ATTENTE');
+  }, []);
+
+  const markAnalyzing = useCallback(() => setVoiceState('ANALYSE'), []);
+
   return {
     voiceState,
     lastTranscript,
     recognitionSupported,
     synthesisSupported,
     startListening,
+    deliverTranscript,
+    markAnalyzing,
     stop,
     speak,
   };
