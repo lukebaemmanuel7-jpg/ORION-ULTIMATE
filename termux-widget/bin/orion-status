@@ -37,7 +37,20 @@ else
 fi
 
 if orion_pid_alive "$ORION_LLM_PID_FILE"; then
-  printf 'Moteur Qwen     : ACTIF (PID %s)\n' "$(orion_read_pid "$ORION_LLM_PID_FILE")"
+  printf 'Passerelle Qwen : ACTIVE (PID %s)\n' "$(orion_read_pid "$ORION_LLM_PID_FILE")"
+  if qwen_health="$(python3 - "$ORION_LLM_HOST" "$ORION_LLM_PORT" <<'PY'
+import json, sys, urllib.request
+host, port = sys.argv[1], sys.argv[2]
+try:
+    with urllib.request.urlopen(f"http://{host}:{port}/health", timeout=2) as response:
+        data = json.loads(response.read().decode("utf-8"))
+    print(json.dumps({"modelReady": data.get("modelReady") is True, "activeModel": data.get("activeModel")}))
+except Exception:
+    print(json.dumps({"modelReady": False, "activeModel": None}))
+PY
+  )"; then
+    printf 'Modèle Qwen     : %s\n' "$qwen_health"
+  fi
 else
-  printf 'Moteur Qwen     : INACTIF (mode CORE autonome)\n'
+  printf 'Passerelle Qwen : INACTIVE (CORE autonome)\n'
 fi
