@@ -164,10 +164,11 @@ def check_llm_reachable(llm_url: str, timeout: float = 0.8, token_file: Optional
             headers["Authorization"] = "Bearer " + token
         except (OSError, UnicodeError):
             return False
+    opener = urllib.request.build_opener(_NoRedirect())
     for probe_path in ("/v1/models",):
         req = urllib.request.Request(f"{llm_url.rstrip('/')}{probe_path}", headers=headers, method="GET")
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            with opener.open(req, timeout=timeout) as resp:
                 if 200 <= resp.status < 300:
                     return True
         except Exception:
@@ -512,7 +513,10 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
                     method="POST",
                 )
                 try:
-                    with urllib.request.urlopen(req, timeout=config.llm_timeout_s) as resp:
+                    # Refuse redirects so the private Qwen gateway token is never
+                    # relayed to a redirected endpoint, even on the local network.
+                    llm_opener = urllib.request.build_opener(_NoRedirect())
+                    with llm_opener.open(req, timeout=config.llm_timeout_s) as resp:
                         upstream_data = resp.read(MAX_LLM_RESPONSE_BYTES + 1)
                         if len(upstream_data) > MAX_LLM_RESPONSE_BYTES:
                             self._send_json(
