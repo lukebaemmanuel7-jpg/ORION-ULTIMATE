@@ -52,6 +52,9 @@ import {
   ORION_DATA_ENTITY_CATALOG,
   ORION_FAMILY_SUBDOMAIN_INDEX,
   ORION_ARCHITECTURE_GOVERNANCE_CONTRACTS,
+  ORION_SCENARIO_CONTRACTS,
+  ORION_EXCEPTIONAL_CASE_POLICIES,
+  resolveOrionExceptionalCase,
   validateOrionArchitectureContracts,
 } from './OrionArchitectureContracts';
 import { OrionMainDomainRegistry } from './OrionMainDomainRegistry';
@@ -642,6 +645,8 @@ export class OrionCore {
       dataEntityCatalog: ORION_DATA_ENTITY_CATALOG,
       familySubdomains: ORION_FAMILY_SUBDOMAIN_INDEX,
       governanceContracts: ORION_ARCHITECTURE_GOVERNANCE_CONTRACTS,
+      scenarioContracts: ORION_SCENARIO_CONTRACTS,
+      exceptionalCasePolicies: ORION_EXCEPTIONAL_CASE_POLICIES,
       architectureContractValidation: validateOrionArchitectureContracts(),
       lifecycleStates: OFFICIAL_LIFECYCLE_STATES,
       subCapabilities14: OFFICIAL_14_SUB_CAPABILITIES,
@@ -660,6 +665,7 @@ export class OrionCore {
       interactionRules: this.getInteractionRules(),
       scenarios: ORION_FUNCTIONAL_SCENARIOS,
       exceptionalCases: ORION_EXCEPTIONAL_CASES,
+      exceptionalCaseResolver: resolveOrionExceptionalCase,
       protectionPillars: ORION_PROTECTION_PILLARS,
       externalResourceSlots: EXTERNAL_RESOURCE_SLOTS,
 
