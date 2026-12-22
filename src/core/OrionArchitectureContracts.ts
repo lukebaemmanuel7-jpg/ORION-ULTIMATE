@@ -502,6 +502,8 @@ export interface OrionArchitectureContractValidation {
   readonly errors: readonly string[];
   readonly counts: {
     readonly roles: number;
+    readonly families: number;
+    readonly functionalGroupings: number;
     readonly dataEntities: number;
     readonly familySubdomains: number;
     readonly governanceContracts: number;
@@ -515,6 +517,13 @@ export function validateOrionArchitectureContracts(): OrionArchitectureContractV
   const roleIds = new Set(ORION_ROLE_CONTRACTS.map((role) => role.id));
   const entityIds = new Set(ORION_DATA_ENTITY_CATALOG.map((entity) => entity.id));
   if (ORION_ROLE_CONTRACTS.length !== 11 || roleIds.size !== 11) errors.push('ROLE_CONTRACT_COUNT_OR_ID_COLLISION');
+  if (ORION_FAMILY_CONTRACTS.length !== 8 || ORION_FAMILY_CONTRACTS.some((family) => family.domainIds.length !== 4)) {
+    errors.push('FAMILY_CONTRACT_COUNT_OR_DOMAIN_DISTRIBUTION_ERROR');
+  }
+  if (ORION_FUNCTIONAL_GROUPING_CONTRACTS.length !== 11 ||
+      new Set(ORION_FUNCTIONAL_GROUPING_CONTRACTS.map((grouping) => grouping.id)).size !== 11) {
+    errors.push('FUNCTIONAL_GROUPING_CONTRACT_COUNT_OR_ID_COLLISION');
+  }
   if (OFFICIAL_INTERNAL_ROLES.length !== 11 || OFFICIAL_INTERNAL_ROLES.some((role) => !roleIds.has(role.id as OrionInternalRoleId))) {
     errors.push('ROLE_REGISTRY_CONTRACT_MISMATCH');
   }
@@ -549,6 +558,8 @@ export function validateOrionArchitectureContracts(): OrionArchitectureContractV
     errors,
     counts: {
       roles: ORION_ROLE_CONTRACTS.length,
+      families: ORION_FAMILY_CONTRACTS.length,
+      functionalGroupings: ORION_FUNCTIONAL_GROUPING_CONTRACTS.length,
       dataEntities: ORION_DATA_ENTITY_CATALOG.length,
       familySubdomains: ORION_FAMILY_SUBDOMAIN_INDEX.length,
       governanceContracts: ORION_ARCHITECTURE_GOVERNANCE_CONTRACTS.length,
