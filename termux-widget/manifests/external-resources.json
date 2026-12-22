@@ -1,0 +1,87 @@
+{
+  "schema": "ORION-EXTERNAL-RESOURCES-V1",
+  "version": "0.4.1",
+  "policy": {
+    "downloads_enabled_by_default": false,
+    "require_user_approval_for_large_downloads": true,
+    "require_sha256_before_model_load": true,
+    "no_auto_download_of_models_or_zim": true,
+    "private_vault_access": "forbidden"
+  },
+  "models": [
+    {
+      "id": "qwen2.5-1.5b-instruct-q4_k_m",
+      "role": "chat",
+      "format": "GGUF",
+      "expected_path": "~/.orion/models/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+      "expected_sha256": "",
+      "status": "external_resource_absent",
+      "minimum_available_ram_mib": 1536,
+      "context_tokens": 1024,
+      "threads": 2,
+      "load_order": 1
+    },
+    {
+      "id": "qwen2.5-0.5b-instruct-q4_k_m",
+      "role": "chat_fallback",
+      "format": "GGUF",
+      "expected_path": "~/.orion/models/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+      "expected_sha256": "",
+      "status": "external_resource_absent",
+      "minimum_available_ram_mib": 900,
+      "context_tokens": 2048,
+      "threads": 3,
+      "load_order": 2
+    },
+    {
+      "id": "orion-embedding-model",
+      "role": "embeddings",
+      "format": "GGUF",
+      "expected_path": "~/.orion/models/embedding-model.gguf",
+      "expected_sha256": "",
+      "status": "adapter_slot_prepared_resource_absent",
+      "endpoint": "http://127.0.0.1:8082/v1/embeddings"
+    }
+  ],
+  "runtimes": [
+    {
+      "id": "llama-server",
+      "executable_path": "~/.orion/bin/llama-server",
+      "status": "external_resource_absent",
+      "bind_host": "127.0.0.1",
+      "chat_gateway_port": 8081,
+      "no_gpu_layers_on_infinix_default": true
+    }
+  ],
+  "kiwix": {
+    "catalogue_url": "https://library.kiwix.org/catalog/v2/entries?count=50",
+    "allowed_hosts": [
+      "library.kiwix.org",
+      "download.kiwix.org"
+    ],
+    "archive_format": "ZIM",
+    "storage_root": "~/.orion/data/library/KNOWLEDGE/Books/kiwix",
+    "cumulative_storage_budget_bytes": 2147483648,
+    "max_archive_bytes": 8589934592,
+    "large_download_confirmation_bytes": 268435456,
+    "expected_sha256_required": true,
+    "status": "catalogue_adapter_to_integrate_archives_absent",
+    "no_auto_download": true
+  },
+  "optional_perception": {
+    "android_native_ocr": {
+      "status": "paused_with_android_native_application",
+      "adapter": "not_installed"
+    },
+    "termux_tesseract_ocr": {
+      "status": "optional_not_installed",
+      "executable": "tesseract"
+    },
+    "audio": {
+      "status": "web_speech_api_existing_browser_capability"
+    },
+    "vision": {
+      "status": "optional_adapter_slot_not_connected"
+    }
+  }
+}
