@@ -9,7 +9,7 @@ from dataclasses import asdict
 from typing import Any
 
 from orion_knowledge_library import OrionKnowledgeLibrary
-from orion_kiwix_catalog import OrionKiwixCatalog, KiwixConfirmationRequired
+from orion_kiwix_catalog import OrionKiwixCatalog
 from orion_kiwix_native import OrionKiwixNativeLibrary
 from orion_web_research import (
     BingRssProvider,
