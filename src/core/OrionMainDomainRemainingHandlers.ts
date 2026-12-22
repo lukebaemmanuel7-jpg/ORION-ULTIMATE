@@ -78,10 +78,52 @@ export function createOrionMainDomain21Handlers(model: OrionModelGateway): Orion
     'main-domain-21:' + capability, modelHandler(model, '21', capability),
   ]));
 }
+function escapeSvgText(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+}
+function svgColor(value: unknown, fallback: string): string {
+  return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value) ? value : fallback;
+}
 export function createOrionMainDomain22Handlers(model: OrionModelGateway): OrionMainDomainCapabilityHandlers {
-  return Object.fromEntries(['Direction artistique', 'Conception graphique', 'Production média'].map((capability) => [
-    'main-domain-22:' + capability, modelHandler(model, '22', capability),
-  ]));
+  return {
+    'main-domain-22:Direction artistique': modelHandler(model, '22', 'Direction artistique'),
+    'main-domain-22:Conception graphique': modelHandler(model, '22', 'Conception graphique'),
+    'main-domain-22:Production média': (input) => {
+      const brief = typeof input.brief === 'string' ? input.brief.trim() : '';
+      const title = typeof input.title === 'string' ? input.title.trim() : brief;
+      const subtitle = typeof input.subtitle === 'string' ? input.subtitle.trim() : '';
+      if (!title || title.length > 180 || subtitle.length > 280 || brief.length > 2_000) {
+        throw new Error('MEDIA_TITLE_OR_BRIEF_INVALID');
+      }
+      const width = Number.isInteger(input.width) && Number(input.width) >= 320 && Number(input.width) <= 2400 ? Number(input.width) : 1200;
+      const height = Number.isInteger(input.height) && Number(input.height) >= 320 && Number(input.height) <= 2400 ? Number(input.height) : 675;
+      const background = svgColor(input.background, '#101827');
+      const accent = svgColor(input.accent, '#39a9ff');
+      const safeTitle = escapeSvgText(title);
+      const safeSubtitle = escapeSvgText(subtitle);
+      const svg = [
+        '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '" viewBox="0 0 ' + width + ' ' + height + '">',
+        '<rect width="100%" height="100%" fill="' + background + '"/>',
+        '<circle cx="' + Math.round(width * 0.82) + '" cy="' + Math.round(height * 0.18) + '" r="' + Math.round(Math.min(width, height) * 0.22) + '" fill="' + accent + '" opacity="0.16"/>',
+        '<path d="M0 ' + Math.round(height * 0.82) + ' L' + width + ' ' + Math.round(height * 0.58) + ' L' + width + ' ' + height + ' L0 ' + height + ' Z" fill="' + accent + '" opacity="0.10"/>',
+        '<rect x="' + Math.round(width * 0.08) + '" y="' + Math.round(height * 0.17) + '" width="' + Math.round(width * 0.012) + '" height="' + Math.round(height * 0.58) + '" rx="6" fill="' + accent + '"/>',
+        '<text x="' + Math.round(width * 0.13) + '" y="' + Math.round(height * 0.43) + '" fill="#ffffff" font-family="Arial,sans-serif" font-size="' + Math.round(height * 0.09) + '" font-weight="700">' + safeTitle + '</text>',
+        '<text x="' + Math.round(width * 0.13) + '" y="' + Math.round(height * 0.54) + '" fill="#cbd5e1" font-family="Arial,sans-serif" font-size="' + Math.round(height * 0.035) + '">' + safeSubtitle + '</text>',
+        '<text x="' + Math.round(width * 0.13) + '" y="' + Math.round(height * 0.86) + '" fill="' + accent + '" font-family="Arial,sans-serif" font-size="' + Math.round(height * 0.022) + '" letter-spacing="3">ORION • COMPOSITION VECTORIELLE</text>',
+        '</svg>',
+      ].join('');
+      return {
+        capability: 'Production média',
+        artifact: { filename: 'orion-composition.svg', mediaType: 'image/svg+xml', content: svg, width, height },
+        generationMethod: 'deterministic-safe-svg-template',
+        sourceBrief: brief || null,
+        persistence: 'NONE',
+        externalAction: 'NONE',
+        requiresCoreValidation: true,
+      };
+    },
+  };
 }
 export function createOrionMainDomain23Handlers(model: OrionModelGateway): OrionMainDomainCapabilityHandlers {
   return {
