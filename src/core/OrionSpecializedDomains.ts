@@ -948,7 +948,8 @@ export class OrionSpecializedDomainEngine {
     invoker?: (id: OrionSpecializedDomainId, input: Record<string, unknown>, context: OrionDomainContext) => OrionDomainResult
   ): OrionDomainResult | null {
     const lower = message.toLowerCase();
-    const invoke = invoker ?? ((id, input, context) => invoke(id, input, context));
+    const invoke: (id: OrionSpecializedDomainId, input: Record<string, unknown>, context: OrionDomainContext) => OrionDomainResult =
+      invoker ?? ((id: OrionSpecializedDomainId, input: Record<string, unknown>, context: OrionDomainContext) => this.invoke(id, input, context));
 
     // Solar / energy sizing: e.g. "dimensionnement solaire 600 Wh 2 jours 12V"
     if (/solaire|panneau|batterie|autonomie/.test(lower) && /\d+\s*wh/i.test(message)) {
