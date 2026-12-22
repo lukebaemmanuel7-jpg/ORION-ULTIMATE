@@ -49,32 +49,36 @@ orion_ensure_runtime_id
 orion_rotate_log "$ORION_BRIDGE_LOG"
 orion_rotate_log "$ORION_LLM_LOG"
 
-# Démarrage optionnel et séquentiel du moteur linguistique local Qwen (llama-server)
+# Passerelle Qwen adaptative : un seul modèle chargé, SHA-256 obligatoire,
+# repli 1.5B -> 0.5B en cas de manque de RAM ou d'échec, puis CORE autonome.
 llm_started="no"
-if [ "${ORION_DISABLE_LLM:-0}" != "1" ] && command -v llama-server >/dev/null 2>&1; then
-  if model_path="$(orion_find_gguf_model)"; then
-    if [ "$avail_ram" -ge 0 ] 2>/dev/null && [ "$avail_ram" -lt "$ORION_LLM_MIN_RAM_MB" ] 2>/dev/null; then
-      orion_log "WARN" "Modèle GGUF détecté mais RAM libre insuffisante (${avail_ram} Mio < ${ORION_LLM_MIN_RAM_MB} Mio). Qwen non démarré."
-    else
-      orion_log "INFO" "Démarrage du moteur Qwen local ($model_path) sur $ORION_LLM_HOST:$ORION_LLM_PORT..."
-      umask 077
-      nohup llama-server \
-        -m "$model_path" \
-        --host "$ORION_LLM_HOST" \
-        --port "$ORION_LLM_PORT" \
-        -c "${ORION_LLM_CTX:-2048}" \
-        -t "${ORION_LLM_THREADS:-4}" \
-        --parallel 1 \
-        >> "$ORION_LLM_LOG" 2>&1 < /dev/null &
-      echo "$!" > "$ORION_LLM_PID_FILE"
-      chmod 600 "$ORION_LLM_PID_FILE" "$ORION_LLM_LOG" 2>/dev/null || true
-      llm_started="yes"
-    fi
-  else
-    orion_log "INFO" "Aucun fichier .gguf dans $ORION_MODELS_DIR : mode CORE autonome."
-  fi
+qwen_gateway="$ORION_WIDGET_ROOT/server/orion_qwen_gateway.py"
+if [ "${ORION_DISABLE_LLM:-0}" = "1" ]; then
+  orion_log "INFO" "Qwen désactivé par configuration : CORE autonome."
+elif [ ! -f "$ORION_QWEN_CONFIG_FILE" ]; then
+  orion_log "INFO" "Configuration Qwen absente ($ORION_QWEN_CONFIG_FILE) : CORE autonome."
+elif [ ! -f "$qwen_gateway" ]; then
+  orion_log "WARN" "Passerelle Qwen adaptative absente : CORE autonome."
 else
-  orion_log "INFO" "llama-server absent ou désactivé : mode CORE autonome."
+  orion_log "INFO" "Démarrage de la passerelle Qwen adaptative sur $ORION_LLM_HOST:$ORION_LLM_PORT."
+  umask 077
+  nohup python3 "$qwen_gateway" \
+    --config "$ORION_QWEN_CONFIG_FILE" \
+    --host "$ORION_LLM_HOST" \
+    --port "$ORION_LLM_PORT" \
+    --upstream-port "$ORION_LLM_UPSTREAM_PORT" \
+    >> "$ORION_LLM_LOG" 2>&1 < /dev/null &
+  qwen_pid="$!"
+  echo "$qwen_pid" > "$ORION_LLM_PID_FILE"
+  chmod 600 "$ORION_LLM_PID_FILE" "$ORION_LLM_LOG" 2>/dev/null || true
+  sleep 0.5
+  if kill -0 "$qwen_pid" 2>/dev/null; then
+    llm_started="yes"
+    orion_log "INFO" "Passerelle Qwen active; le modèle sera sélectionné et vérifié au premier appel."
+  else
+    rm -f "$ORION_LLM_PID_FILE"
+    orion_log "WARN" "Passerelle Qwen non démarrée (configuration ou binaire invalide) : CORE autonome."
+  fi
 fi
 
 # Démarrage de la passerelle locale + serveur PWA statique
