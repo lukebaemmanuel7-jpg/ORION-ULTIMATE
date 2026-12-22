@@ -1699,9 +1699,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             confirmAutomationCapability(
                                 capabilityId = "tasks.complete",
                                 arguments = mapOf("id" to task.id),
-                                summary = "Terminer la tâche « ${task.title.take(100)} »."
+                                summary = "Terminer la tâche « ${task.title.take(100)} ».",
+                                onCompleted = { showTasks() }
                             )
-                            showTasks()
                         }
                         .show()
                 }
@@ -1720,11 +1720,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             maxLines = 5
             gravity = Gravity.TOP
         }
+        val dueDelayInput = EditText(this).apply {
+            hint = "Échéance dans X minutes (facultatif)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setSingleLine(true)
+        }
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20f), dp(8f), dp(20f), 0)
             addView(titleInput)
             addView(descriptionInput)
+            addView(dueDelayInput)
         }
         AlertDialog.Builder(this)
             .setTitle("Nouvelle tâche")
@@ -1733,16 +1739,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setPositiveButton("Continuer") { _, _ ->
                 val title = titleInput.text.toString().trim()
                 val description = descriptionInput.text.toString().trim()
-                if (title.isBlank() || title.length > 180 || description.length > 4_000) {
-                    Toast.makeText(this, "Titre ou description invalide.", Toast.LENGTH_LONG).show()
+                val dueDelayMinutes = dueDelayInput.text.toString().trim().takeIf { it.isNotEmpty() }?.toLongOrNull()
+                if (title.isBlank() || title.length > 180 || description.length > 4_000 ||
+                    (dueDelayInput.text.isNotBlank() && (dueDelayMinutes == null || dueDelayMinutes !in 1L..525_600L))
+                ) {
+                    Toast.makeText(this, "Titre, description ou délai d'échéance invalide.", Toast.LENGTH_LONG).show()
                     return@setPositiveButton
+                }
+                val arguments = mutableMapOf("title" to title, "description" to description)
+                dueDelayMinutes?.let {
+                    arguments["dueAtMillis"] = (System.currentTimeMillis() + it * 60_000L).toString()
                 }
                 confirmAutomationCapability(
                     capabilityId = "tasks.create",
-                    arguments = mapOf("title" to title, "description" to description),
-                    summary = "Créer la tâche « ${title.take(100)} » dans le stockage chiffré ORION."
+                    arguments = arguments,
+                    summary = "Créer la tâche « ${title.take(100)} » dans le stockage chiffré ORION.",
+                    onCompleted = { showTasks() }
                 )
-                showTasks()
             }
             .show()
     }
@@ -2141,7 +2154,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun confirmAutomationCapability(
         capabilityId: String,
         arguments: Map<String, String>,
-        summary: String
+        summary: String,
+        onCompleted: (() -> Unit)? = null
     ) {
         val details = arguments["content"]?.take(500)?.let { "\n\nContenu :\n$it" }.orEmpty()
         AlertDialog.Builder(this)
@@ -2151,6 +2165,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setPositiveButton("Confirmer") { _, _ ->
                 val token = actionConfirmationAuthority.issueAfterUserApproval(capabilityId, arguments)
                 executeAutomationCapability(capabilityId, arguments, token)
+                onCompleted?.invoke()
             }
             .show()
     }
