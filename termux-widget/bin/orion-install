@@ -25,6 +25,13 @@ orion_ensure_dirs
 orion_ensure_token
 orion_ensure_runtime_id
 
+# Expose un exemple de configuration Qwen sans activer ni télécharger de modèle.
+qwen_example="$ORION_WIDGET_ROOT/manifests/qwen-models.example.json"
+if [ -f "$qwen_example" ] && [ ! -e "$ORION_HOME/qwen-models.example.json" ]; then
+  install -m 600 "$qwen_example" "$ORION_HOME/qwen-models.example.json"
+  orion_log "INFO" "Exemple Qwen copié dans $ORION_HOME/qwen-models.example.json (à compléter explicitement)."
+fi
+
 SHORTCUTS_DIR="${ORION_SHORTCUTS_DIR:-$HOME/.shortcuts}"
 mkdir -p "$SHORTCUTS_DIR"
 chmod 700 "$SHORTCUTS_DIR"
