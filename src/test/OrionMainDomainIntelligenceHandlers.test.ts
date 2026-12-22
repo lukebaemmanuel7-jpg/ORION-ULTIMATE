@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createOrionMainDomain01Handlers, createOrionMainDomain02Handlers, createOrionMainDomain03Handlers, createOrionMainDomain04Handlers } from '../core/OrionMainDomainIntelligenceHandlers';
+import { createOrionMainDomain01Handlers, createOrionMainDomain02Handlers, createOrionMainDomain03Handlers, createOrionMainDomain04Handlers, createOrionMainDomain05Handlers } from '../core/OrionMainDomainIntelligenceHandlers';
 import { ORION_MAIN_DOMAIN_DEFINITIONS } from '../core/OrionMainDomainCatalog';
 
 describe('main domain 01 — linguistic capabilities', () => {
@@ -118,6 +118,37 @@ describe('main domain 01 — linguistic capabilities', () => {
       });
     }
     expect(generate).toHaveBeenCalledTimes(contextDomain.capabilities.length);
+  });
+
+  it('provides and executes every communication capability of main domain 05', async () => {
+    const communicationDomain = ORION_MAIN_DOMAIN_DEFINITIONS[4];
+    const generate = vi.fn(async () => ({
+      answer: 'Réponse présentée clairement sans ajout de faits.',
+      provider: 'mock-qwen',
+      model: 'mock-model',
+    }));
+    const handlers = createOrionMainDomain05Handlers({ generate });
+    expect(Object.keys(handlers)).toHaveLength(communicationDomain.capabilities.length);
+    for (const capability of communicationDomain.capabilities) {
+      const result = await handlers['main-domain-05:' + capability](
+        { message: 'Contenu validé par CORE.', format: 'réponse structurée', tone: 'clair' },
+        context,
+        communicationDomain,
+      );
+      expect(result).toMatchObject({
+        capability,
+        communicationEngine: 'mock-qwen',
+        sourcePreserved: true,
+        persistence: 'NONE',
+        externalAction: 'NONE',
+        requiresCoreValidation: true,
+      });
+    }
+    expect(generate).toHaveBeenCalledTimes(communicationDomain.capabilities.length);
+    for (const call of generate.mock.calls) {
+      expect(call[0].memories).toEqual([]);
+      expect(call[0].knowledge).toEqual([]);
+    }
   });
 
   it('rejects missing messages and unavailable language engines', async () => {
