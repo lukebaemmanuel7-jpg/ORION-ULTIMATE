@@ -62,8 +62,10 @@ else:
     _kiwix_import_error = None
 
 try:
-    from orion_web_research import DuckDuckGoHtmlProvider, WebResearchService
+    from orion_web_research import BingRssProvider, CompositeSearchProvider, DuckDuckGoHtmlProvider, WebResearchService
 except Exception as _web_research_import_error:
+    BingRssProvider = None
+    CompositeSearchProvider = None
     DuckDuckGoHtmlProvider = None
     WebResearchService = None
 else:
@@ -334,9 +336,13 @@ class BridgeConfig:
             self.kiwix_error = type(_kiwix_import_error).__name__ if _kiwix_import_error else "module-unavailable"
         self.web_research = None
         self.web_research_error = None
-        if DuckDuckGoHtmlProvider and WebResearchService:
+        if DuckDuckGoHtmlProvider and BingRssProvider and CompositeSearchProvider and WebResearchService:
             try:
-                self.web_research = WebResearchService(DuckDuckGoHtmlProvider(), max_results=5)
+                providers = CompositeSearchProvider([
+                    DuckDuckGoHtmlProvider(timeout_seconds=3.0, min_interval_seconds=1.0),
+                    BingRssProvider(timeout_seconds=3.5, min_interval_seconds=1.0),
+                ])
+                self.web_research = WebResearchService(providers, max_results=5)
             except Exception as exc:
                 self.web_research_error = type(exc).__name__
         else:
