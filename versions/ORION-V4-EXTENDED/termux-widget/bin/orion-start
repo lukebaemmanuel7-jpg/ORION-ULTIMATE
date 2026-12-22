@@ -134,6 +134,8 @@ fi
 bridge_script="$ORION_WIDGET_ROOT/server/orion_termux_bridge.py"
 if [ ! -f "$bridge_script" ]; then
   orion_log "ERROR" "Script passerelle introuvable : $bridge_script"
+  [ "$llm_started" = "yes" ] && orion_stop_pidfile "$ORION_LLM_PID_FILE" "Moteur Qwen"
+  [ "$llm_started" = "adaptive" ] && orion_stop_pidfile "$ORION_QWEN_GATEWAY_PID_FILE" "Passerelle Qwen adaptative"
   exit 1
 fi
 
