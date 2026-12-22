@@ -37,6 +37,7 @@ interface ArchitectureOverviewProp {
   families: OrionFunctionalFamily[];
   groupings: OrionFunctionalGrouping[];
   roles: OrionInternalRole[];
+  lifecycleStates?: readonly string[];
   subCapabilities14: OrionSubCapability[];
   externalResourceSlots: OrionExternalResourceSlot[];
   missingMainDomains: { expectedCount: number; recoveredCount: number; note: string };
@@ -1145,6 +1146,57 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
               32 domaines principaux : {architectureOverview.missingMainDomains.recoveredCount}/{architectureOverview.missingMainDomains.expectedCount} récupérés — {architectureOverview.missingMainDomains.note}
             </p>
           </div>
+
+          <details className="rounded-xl border p-4" style={{ borderColor: 'var(--orion-border)' }}>
+            <summary className="cursor-pointer text-sm font-semibold">
+              11 regroupements, 11 rôles et 14 états du cycle de vie
+            </summary>
+            <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <h5 className="text-xs font-semibold" style={{ color: 'var(--orion-accent)' }}>Regroupements fonctionnels</h5>
+                <div className="mt-2 space-y-2">
+                  {architectureOverview.groupings.map((item) => (
+                    <div key={item.id} className="rounded-lg border p-2.5 text-xs" style={{ borderColor: 'var(--orion-border)' }}>
+                      <div className="font-semibold">{item.id}. {item.name}</div>
+                      <div className="mt-1" style={{ color: 'var(--orion-text-muted)' }}>{item.primaryOwner} · {item.status}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <h5 className="text-xs font-semibold" style={{ color: 'var(--orion-accent)' }}>Rôles internes</h5>
+                <div className="mt-2 space-y-2">
+                  {architectureOverview.roles.map((item) => (
+                    <div key={item.id} className="rounded-lg border p-2.5 text-xs" style={{ borderColor: 'var(--orion-border)' }}>
+                      <div className="font-semibold">{item.label} · <span className="font-mono-data">{item.id}</span></div>
+                      <div className="mt-1" style={{ color: 'var(--orion-text-muted)' }}>{item.authority}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <h5 className="text-xs font-semibold" style={{ color: 'var(--orion-accent)' }}>États officiels</h5>
+                <ol className="mt-2 grid grid-cols-2 gap-1 text-xs">
+                  {(architectureOverview.lifecycleStates ?? []).map((state, index) => (
+                    <li key={state} className="rounded-md border p-2 font-mono-data" style={{ borderColor: 'var(--orion-border)' }}>
+                      {String(index + 1).padStart(2, '0')} · {state}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+              <div>
+                <h5 className="text-xs font-semibold" style={{ color: 'var(--orion-accent)' }}>Composants suivis</h5>
+                <div className="mt-2 max-h-80 space-y-1.5 overflow-y-auto">
+                  {architectureOverview.lifecycle.map((item) => (
+                    <div key={item.componentId} className="flex items-start justify-between gap-2 rounded-md border p-2 text-xs" style={{ borderColor: 'var(--orion-border)' }}>
+                      <span>{item.label}</span>
+                      <span className="shrink-0 font-mono-data" style={{ color: item.state === 'EN_ERREUR' ? 'var(--orion-danger)' : 'var(--orion-text-muted)' }}>{item.state}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </details>
 
           {architectureOverview.mainDomainSlots32 && (
             <details className="rounded-xl border p-4" style={{ borderColor: 'var(--orion-border)' }}>
