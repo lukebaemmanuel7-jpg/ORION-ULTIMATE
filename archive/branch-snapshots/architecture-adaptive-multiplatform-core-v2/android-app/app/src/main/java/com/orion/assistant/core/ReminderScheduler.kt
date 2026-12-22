@@ -1,0 +1,87 @@
+package com.orion.assistant.core
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import com.orion.assistant.ReminderReceiver
+
+/** Rappels locaux persistés et restaurés après redémarrage ou mise à jour. */
+class ReminderScheduler(private val context: Context) {
+    private val prefs get() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun schedule(id: Int, title: String, delayMinutes: Long) {
+        require(title.isNotBlank()) { "Le rappel doit avoir un titre." }
+        require(delayMinutes in 1..525600) { "Délai invalide (1 minute à 365 jours)." }
+        scheduleAt(id, title, System.currentTimeMillis() + delayMinutes * 60_000L, persist = true)
+    }
+
+    private fun scheduleAt(id: Int, title: String, triggerAt: Long, persist: Boolean) {
+        require(id > 0 && title.isNotBlank()) { "Identifiant ou titre de rappel invalide." }
+        val safeTitle = title.replace("|", " ").take(180)
+        val intent = Intent(context, ReminderReceiver::class.java).apply {
+            putExtra(ReminderReceiver.EXTRA_TITLE, safeTitle)
+            putExtra(ReminderReceiver.EXTRA_ID, id)
+        }
+        val pending = PendingIntent.getBroadcast(
+            context, id, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt.coerceAtLeast(System.currentTimeMillis() + 1000L), pending)
+        if (persist) {
+            val entries = readEntries().toMutableSet()
+            entries.removeAll { it.substringBefore('|') == id.toString() }
+            entries.add("$id|$safeTitle|$triggerAt")
+            prefs.edit().putStringSet(KEY_ENTRIES, entries).apply()
+        }
+    }
+
+    /** À appeler au démarrage Android : les alarmes perdues lors du reboot sont recréées. */
+    fun restorePending() {
+        readEntries().forEach { row ->
+            val parts = row.split('|', limit = 3)
+            if (parts.size == 3) {
+                val id = parts[0].toIntOrNull() ?: return@forEach
+                val triggerAt = parts[2].toLongOrNull() ?: return@forEach
+                if (id > 0 && parts[1].isNotBlank()) {
+                    runCatching { scheduleAt(id, parts[1], triggerAt, persist = false) }
+                }
+            }
+        }
+    }
+
+    fun pending(): List<Triple<Int, String, Long>> = readEntries().mapNotNull { row ->
+        val parts = row.split('|', limit = 3)
+        if (parts.size != 3) null else runCatching {
+            Triple(parts[0].toInt(), parts[1], parts[2].toLong())
+        }.getOrNull()
+    }.filter { it.first > 0 }.sortedBy { it.third }
+
+    fun cancel(id: Int) {
+        val intent = Intent(context, ReminderReceiver::class.java)
+        val pending = PendingIntent.getBroadcast(
+            context, id, intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (pending != null) {
+            (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(pending)
+            pending.cancel()
+        }
+        removePersisted(context, id)
+    }
+
+    private fun readEntries(): Set<String> = prefs.getStringSet(KEY_ENTRIES, emptySet())?.toSet() ?: emptySet()
+
+    companion object {
+        private const val PREFS = "orion_reminders"
+        private const val KEY_ENTRIES = "entries"
+
+        fun removePersisted(context: Context, id: Int) {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val remaining = prefs.getStringSet(KEY_ENTRIES, emptySet()).orEmpty()
+                .filterNot { it.substringBefore('|') == id.toString() }.toSet()
+            prefs.edit().putStringSet(KEY_ENTRIES, remaining).apply()
+        }
+    }
+}
