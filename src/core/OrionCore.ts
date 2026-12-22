@@ -438,9 +438,9 @@ export class OrionCore {
       modelReachable: probe.modelReachable ?? false,
       externalSearchEnabled: probe.externalSearchEnabled ?? this.externalSearchEnabled(),
       personalMemoryEnabled: probe.personalMemoryEnabled ?? true,
-      hasDomains: true,
-      hasGroups: true,
-      hasMemorySpaces: true,
+      hasDomains: probe.hasDomains ?? this.domainsEngine.listDomains().length === 10,
+      hasGroups: probe.hasGroups ?? this.groupsManager.listGroups().length === 12,
+      hasMemorySpaces: probe.hasMemorySpaces ?? this.memorySpaces.listPolicies().length === 6,
       hasBackupSupport: probe.hasBackupSupport ?? true,
     });
   }
@@ -494,7 +494,7 @@ export class OrionCore {
       total: domains.length,
       idle: domains.filter((domain) => domain.state === 'IDLE').length,
       active: domains.filter((domain) => domain.state === 'ACTIVE').length,
-      error: domains.filter((domain) => domain.state === 'ERROR').length,
+      error: domains.filter((domain) => domain.lastError !== null).length,
     };
     const groupCounts = {
       total: groups.length,
