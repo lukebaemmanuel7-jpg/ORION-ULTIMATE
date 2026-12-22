@@ -1,0 +1,19 @@
+{
+  "schema": "ORION-OFFICIAL-DOMAIN-SHEETS-GAP-REGISTER-V1",
+  "expected_official_sheets": 32,
+  "recovered_official_sheets": 0,
+  "missing_official_sheets": 32,
+  "entries": [],
+  "policy": {
+    "invented_entries_allowed": false,
+    "reconstruction_from_memory_allowed": false,
+    "acceptance_requires": [
+      "original_source_file_or_authenticated_archive",
+      "stable_source_reference",
+      "content_integrity_check",
+      "reviewed_domain_identity"
+    ],
+    "status_values": ["missing", "source_found", "recovered_unreviewed", "verified_official"]
+  },
+  "note": "The 32 official sheets have not been recovered. This register tracks the gap without fabricating names, scope, or content."
+}
