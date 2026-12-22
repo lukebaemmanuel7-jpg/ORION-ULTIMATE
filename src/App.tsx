@@ -746,9 +746,16 @@ export const App: React.FC = () => {
       } catch { tamperedArchiveRejected = true; }
 
       const existing = { ...empty, knowledge: [{ title: 'Déjà présent', content: 'Conserver', source: 'self-test' }] };
+      let rejectConflictWorked = false;
+      try {
+        await importEncryptedDataArchive(encrypted, passphrase, existing, 'REJECT_EXISTING');
+      } catch (error) {
+        rejectConflictWorked = error instanceof Error && error.message.includes('Conflit détecté');
+      }
       const kept = await importEncryptedDataArchive(encrypted, passphrase, existing, 'KEEP_EXISTING');
       const replaced = await importEncryptedDataArchive(encrypted, passphrase, existing, 'REPLACE_EXISTING');
       const conflictPoliciesValid =
+        rejectConflictWorked &&
         kept.payload.knowledge[0]?.title === 'Déjà présent' &&
         replaced.payload.knowledge[0]?.title === 'ORION self-test';
 
