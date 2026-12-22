@@ -217,12 +217,15 @@ describe('OrionCore', () => {
     expect(core.activateTransversalGroup(5).ok).toBe(true);
     expect(core.activateTransversalGroup(8).ok).toBe(true);
     expect(core.activateTransversalGroup(7, true).ok).toBe(true);
+    expect(core.setSensor('camera', true, true).ok).toBe(true);
+    expect(core.setSensor('microphone', true, true).ok).toBe(true);
     const constrainedState = core.applyResourcePolicy();
     expect(constrainedState.mode).toBe('DEGRADED_SAFE');
     expect(core.listTransversalGroups().find((group) => group.id === 1)?.state).toBe('AVAILABLE');
     expect(core.listTransversalGroups().find((group) => group.id === 5)?.state).toBe('IDLE');
     expect(core.listTransversalGroups().find((group) => group.id === 8)?.state).toBe('SUSPENDED');
     expect(core.listTransversalGroups().find((group) => group.id === 7)?.state).toBe('SUSPENDED');
+    expect(core.getSensors()).toEqual({ camera: false, microphone: false });
     const blockedDomain = core.invokeDomain('energy', {
       dailyWh: 600,
       autonomyDays: 2,
