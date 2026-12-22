@@ -211,6 +211,7 @@ describe('OrionCore', () => {
     expect(withConsent.summary).toContain('Analyse complémentaire par modèle local');
     expect(localModel.generate).toHaveBeenCalledTimes(1);
     expect(core.listSpecializedDomains().find((domain) => domain.id === 'legal_intelligence')?.state).toBe('IDLE');
+    expect(core.getLifecycleManager().get('engine-qwen')?.state).toBe('PRET');
   });
 
   it('routes domain-to-domain dependencies sequentially through CORE', async () => {
