@@ -340,6 +340,7 @@ export class OrionCore {
   private activeCalls = 0;
   private waitingCalls = 0;
   private sequentialTail: Promise<void> = Promise.resolve();
+  private readonly resourceSuspendedGroups = new Map<number, boolean>();
 
   constructor(params: {
     modelGateway: OrionModelGateway;
@@ -544,11 +545,54 @@ export class OrionCore {
   }
 
   evaluateCurrentResources(overrides?: Partial<ResourceSnapshot>): ResourceEvaluation {
+    const context = this.domainContextProvider();
     return this.resourceGuard.evaluateCurrentEnvironment({
+      ...(context.availableRamMb != null ? { availableRamMb: context.availableRamMb } : {}),
+      ...(context.availableStorageMb != null ? { availableStorageMb: context.availableStorageMb } : {}),
+      ...(context.cpuCores != null ? { cpuCores: context.cpuCores } : {}),
+      ...(context.batteryPercent !== undefined ? { batteryPercent: context.batteryPercent } : {}),
+      ...(context.thermalStatus ? { thermalStatus: context.thermalStatus } : {}),
+      networkAvailable: typeof navigator !== 'undefined' ? navigator.onLine : true,
+      ...overrides,
       activeHeavyTasks: this.activeCalls,
       waitingHeavyTasks: this.waitingCalls,
-      ...overrides,
     });
+  }
+
+  /**
+   * Apply reversible resource policy before admitting a heavy task.
+   * Only groups that were active are recorded; class A is never touched.
+   * Sensor-related group 7 is never auto-reactivated after suspension.
+   */
+  applyResourcePolicy(): ResourceEvaluation {
+    const evaluation = this.evaluateCurrentResources();
+    if (evaluation.mode === 'NORMAL') {
+      for (const [id, wasActive] of this.resourceSuspendedGroups.entries()) {
+        this.resourceSuspendedGroups.delete(id);
+        if (!wasActive || id === 7) continue;
+        const restored = this.groupsManager.activateGroup(id);
+        if (restored.ok) this.lifecycleManager.transition(`group:${id}`, 'ACTIF');
+      }
+      return evaluation;
+    }
+
+    for (const id of evaluation.suspendGroupIds) {
+      const group = this.groupsManager.listGroups().find((item) => item.id === id);
+      if (!group || group.state === 'ACTIVE' || group.state === 'AVAILABLE') continue;
+      if (group.state === 'IDLE' || group.state === 'SUSPENDED') {
+        this.resourceSuspendedGroups.set(id, false);
+      }
+    }
+    for (const id of evaluation.suspendGroupIds) {
+      const group = this.groupsManager.listGroups().find((item) => item.id === id);
+      if (!group || group.state !== 'ACTIVE') continue;
+      this.resourceSuspendedGroups.set(id, true);
+      const suspended = this.groupsManager.suspendGroup(id);
+      if (suspended.ok) {
+        this.lifecycleManager.transition(`group:${id}`, group.classification === 'B' ? 'PRET' : 'SUSPENDU');
+      }
+    }
+    return evaluation;
   }
 
   listSpecializedDomains(): OrionSpecializedDomainDescriptor[] {
@@ -606,12 +650,14 @@ export class OrionCore {
   activateTransversalGroup(id: number, explicitUserConsent = false) {
     const result = this.groupsManager.activateGroup(id, { explicitUserConsent });
     if (result.ok && result.group && result.group.classification !== 'A') {
+      this.resourceSuspendedGroups.delete(id);
       this.lifecycleManager.transition(`group:${id}`, 'ACTIF');
     }
     return result;
   }
 
   suspendTransversalGroup(id: number) {
+    this.resourceSuspendedGroups.delete(id);
     const result = this.groupsManager.suspendGroup(id);
     if (result.ok && result.group) {
       this.lifecycleManager.transition(
