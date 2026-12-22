@@ -20,6 +20,8 @@ import {
   ORION_MAIN_DOMAIN_DEFINITIONS,
   ORION_MAIN_DOMAIN_CATALOG_SUMMARY,
   ORION_OFFICIAL_50_CAPABILITIES,
+  ORION_CAPABILITY_CONTRACTS,
+  ORION_PHASE2_COMPARISON_CONTRACTS,
   ORION_EXCEPTIONAL_CASES,
   ORION_FUNCTIONAL_SCENARIOS,
   ORION_PROTECTION_PILLARS,
@@ -54,6 +56,15 @@ describe('ORION master architecture manifest', () => {
 
   it('retains all 50 exact capability requirements from the recovered source', () => {
     expect(ORION_OFFICIAL_50_CAPABILITIES).toHaveLength(50);
+    expect(ORION_CAPABILITY_CONTRACTS).toHaveLength(50);
+    expect(ORION_CAPABILITY_CONTRACTS.every((contract, index) =>
+      contract.id === index + 1 &&
+      contract.label === ORION_OFFICIAL_50_CAPABILITIES[index] &&
+      contract.inputContract.length > 0 &&
+      contract.outputContract.length > 0 &&
+      contract.acceptanceCriteria.length > 0 &&
+      contract.executionStatus === 'NOT_VERIFIED'
+    )).toBe(true);
     expect(ORION_OFFICIAL_50_CAPABILITIES[0]).toBe('Compréhension du langage naturel');
     expect(ORION_OFFICIAL_50_CAPABILITIES[49]).toBe('Amélioration d’une réponse à partir des corrections reçues');
     expect(new Set(ORION_OFFICIAL_50_CAPABILITIES).size).toBe(50);
@@ -61,6 +72,11 @@ describe('ORION master architecture manifest', () => {
 
   it('keeps the separate 14-row comparison matrix intact', () => {
     expect(ORION_COMPARATIVE_14_SUB_CAPABILITIES).toHaveLength(14);
+    expect(ORION_PHASE2_COMPARISON_CONTRACTS).toHaveLength(14);
+    expect(ORION_PHASE2_COMPARISON_CONTRACTS.every((contract) =>
+      contract.independentCapability === false &&
+      contract.relationship === 'COMPARATIVE_MATRIX_FOR_PHASE1_CAPABILITIES'
+    )).toBe(true);
     expect(ORION_COMPARATIVE_14_SUB_CAPABILITIES.filter((item) => item.orionNative)).toHaveLength(3);
     expect(ORION_COMPARATIVE_14_SUB_CAPABILITIES.every((item) => item.chatgptReference)).toBe(true);
   });
