@@ -10,3 +10,14 @@ Les adaptateurs non liés au modèle peuvent utiliser `OrionCore.executeHeavyTas
 - Les générations du modèle restent enveloppées par le même coordinateur de cette instance CORE.
 - La lecture du fichier et la persistance DATA restent hors de la section critique ; seule l'extraction/parsing potentiellement coûteuse est admise par le coordinateur.
 - Les workers WorkManager (sauvegardes, veille, audits) et les traitements exécutés dans d'autres processus ne partagent pas encore cette instance. Ne pas les déclarer couverts.
+
+
+## Portée process-wide — mise à jour
+Le verrou et ses métriques résident maintenant dans le compagnon de `OrionHeavyTaskCoordinator` : toutes les instances créées dans le même processus Android partagent la même file et la même limite d'admission. Cela inclut :
+- génération de modèle via le CORE Android ;
+- extraction et parsing des documents ;
+- sauvegarde/restauration manuelle DATA ;
+- snapshots automatiques WorkManager ;
+- préparation et livraison des lots de synchronisation fédérée.
+
+La limite reste une tâche active et une seule en attente ; le surplus est refusé. La portée est le processus Android courant, pas un verrou distribué entre plusieurs processus ou appareils. Le résultat `BUSY` de la livraison de synchronisation signale un refus d'admission, pas une livraison ni une nouvelle tentative déjà planifiée.
