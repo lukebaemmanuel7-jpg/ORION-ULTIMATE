@@ -4,7 +4,6 @@ import {
   DATA_SENSITIVITY_RULES,
   EXTERNAL_RESOURCE_SLOTS,
   FIFTY_CAPABILITIES_SECTIONS,
-  MISSING_MAIN_DOMAINS_REPORT,
   OFFICIAL_14_SUB_CAPABILITIES,
   OFFICIAL_FUNCTIONAL_FAMILIES,
   OFFICIAL_FUNCTIONAL_GROUPINGS,
@@ -46,10 +45,13 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
     expect(FIFTY_CAPABILITIES_SECTIONS.reduce((sum, s) => sum + s.count, 0)).toBe(50);
   });
 
-  it('ne fabrique jamais les 32 domaines principaux manquants', () => {
-    expect(MISSING_MAIN_DOMAINS_REPORT.expectedCount).toBe(32);
-    expect(MISSING_MAIN_DOMAINS_REPORT.recoveredCount).toBe(0);
-    expect(MISSING_MAIN_DOMAINS_REPORT.status).toBe('RESSOURCE_ABSENTE');
+  it('distingue le catalogue de conception V1 des sources historiques originales', () => {
+    const historical = OFFICIAL_HISTORICAL_GAP_SHEETS.find(
+      (sheet) => sheet.id === 'gap-historical-32-domain-sources'
+    );
+    expect(historical).toBeDefined();
+    expect(historical?.fabricatedContent).toBe(false);
+    expect(historical?.reason).toContain('catalogue de conception V1');
   });
 
   it('applique les 8 niveaux de risque d’action et les 6 niveaux de sensibilité des données', () => {
@@ -141,7 +143,7 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
     expect(OFFICIAL_HISTORICAL_GAP_SHEETS.some((g) => g.id === 'gap-brouillon-maitre')).toBe(false);
     expect(OFFICIAL_HISTORICAL_GAP_SHEETS.some((g) => g.id === 'gap-commit-9472e02')).toBe(false);
     expect(OFFICIAL_HISTORICAL_GAP_SHEETS.some((g) => g.id === 'gap-commit-6101639')).toBe(false);
-    expect(OFFICIAL_HISTORICAL_GAP_SHEETS.some((g) => g.id === 'gap-32-main-domains')).toBe(true);
+    expect(OFFICIAL_HISTORICAL_GAP_SHEETS.some((g) => g.id === 'gap-historical-32-domain-sources')).toBe(true);
   });
 
   it('distingue faits vérifiés, hypothèses et informations incertaines dans la mémoire expérientielle', () => {
