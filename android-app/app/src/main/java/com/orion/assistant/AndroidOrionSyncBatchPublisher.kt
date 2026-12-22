@@ -8,6 +8,7 @@ import com.orion.assistant.core.OrionSyncJournalResult
 import com.orion.assistant.core.OrionSyncJournalState
 import com.orion.assistant.core.OrionSyncV1JsonCodec
 import com.orion.assistant.core.OrionSyncWireCipher
+import com.orion.assistant.core.OrionHeavyTaskCoordinator
 import java.security.MessageDigest
 import java.util.UUID
 
@@ -37,6 +38,7 @@ class AndroidOrionSyncBatchPublisher(
         sequence: Long = 0L,
         nowEpochSeconds: Long = System.currentTimeMillis() / 1000L
     ): PreparedBatch? = runCatching {
+        OrionHeavyTaskCoordinator().execute("sync.prepare") {
         require(localIdentity.isValid() && localIdentity.protocolVersion == 2)
         require(peerIdentity.isValid() && peerIdentity.protocolVersion == 2)
         require(localIdentity.deviceId != peerIdentity.deviceId)
@@ -119,6 +121,7 @@ class AndroidOrionSyncBatchPublisher(
         }
         val result = identities.syncOutbox().enqueue(entry, envelope, expectation)
         PreparedBatch(batchId, batchDigest, result)
+        }
     }.getOrNull()
 
     private fun sha256(bytes: ByteArray): String =
