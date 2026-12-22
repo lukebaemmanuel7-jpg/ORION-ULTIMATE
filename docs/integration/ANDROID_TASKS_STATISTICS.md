@@ -3,7 +3,7 @@
 - `OrionStatisticsEngine` et `OrionStatisticsCapability` sont enregistrés dans le registre de capacités CORE.
 - L'écran Android « Statistiques » appelle le moteur déterministe local.
 - `OrionTaskManager` persiste via `AndroidEncryptedOrionTaskStore`, dans les préférences déjà chiffrées par Android Keystore.
-- `OrionTaskCapabilities` enregistre `tasks.list`, `tasks.create` et `tasks.complete`. Les créations et clôtures sont destructives et exigent la confirmation à usage unique du registre CORE.
+- `OrionTaskCapabilities` enregistre `tasks.list`, `tasks.create`, `tasks.complete` et `tasks.attach_reminder`. Les créations et clôtures sont destructives et exigent la confirmation à usage unique du registre CORE ; l'association du rappel est une mise à jour de liaison interne auditée par CORE.
 
 Limites : les échéances sont saisies sous forme de délai relatif en minutes ; il n'y a pas encore de calendrier/date-picker. Les rappels sont ponctuels via `OrionReminderScheduler` ; les tests Kotlin sont inclus, mais non exécutés.
 
