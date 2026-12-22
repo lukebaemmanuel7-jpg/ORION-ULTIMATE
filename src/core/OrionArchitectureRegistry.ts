@@ -343,19 +343,6 @@ export const FIFTY_CAPABILITIES_SECTIONS = [
   { code: 'E', label: 'Intelligence adaptative', range: '43–50', count: 8, exactDraftAvailable: true },
 ] as const;
 
-// Explicit tracker for the 32 missing main domain sheets (ZERO fabricated names)
-export const MISSING_MAIN_DOMAINS_REPORT = {
-  expectedCount: 32,
-  recoveredCount: 0,
-  status: 'RESSOURCE_ABSENTE' as OrionCompletenessStatus,
-  requiredFields: [
-    'id', 'nom_officiel', 'famille', 'mission', 'objectifs', 'responsabilites', 'capacites',
-    'actions_autorisees', 'actions_interdites', 'entrees', 'sorties', 'memoire_accessible',
-    'outils', 'moteurs', 'dependances', 'permissions', 'cycle_de_vie', 'tests',
-  ],
-  note: 'Le brouillon maître et le référentiel des 50 capacités sont restaurés. Seules les 32 fiches officielles détaillées des domaines principaux restent absentes. Aucun nom ni mission fictifs n’ont été inventés.',
-};
-
 // Formal gap sheets (fiches de lacune) for inaccessible historical references
 export interface OrionHistoricalGapSheet {
   id: string;
@@ -369,12 +356,12 @@ export interface OrionHistoricalGapSheet {
 
 export const OFFICIAL_HISTORICAL_GAP_SHEETS: OrionHistoricalGapSheet[] = [
   {
-    id: 'gap-32-main-domains',
-    reference: '32 fiches officielles des domaines principaux',
-    expectedLocation: 'Brouillon maître ORION',
+    id: 'gap-historical-32-domain-sources',
+    reference: 'Sources historiques détaillées des 32 domaines principaux',
+    expectedLocation: 'Fiches historiques originales et archives de conception',
     status: 'RESSOURCE_ABSENTE',
-    reason: '0/32 fiches présentes dans cet environnement.',
-    mitigation: 'Schéma prêt dans MISSING_MAIN_DOMAINS_REPORT ; aucun nom ni mission inventés.',
+    reason: 'Les sources historiques originales ne sont pas retrouvées ; le catalogue de conception V1 est présent séparément.',
+    mitigation: 'Conserver la provenance DESIGNED_IN_THIS_CHANGE et ne pas présenter les fiches V1 comme une transcription historique.',
     fabricatedContent: false,
   },
   {
