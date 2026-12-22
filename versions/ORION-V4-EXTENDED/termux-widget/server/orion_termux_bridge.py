@@ -177,6 +177,7 @@ class BridgeConfig:
         orion_home: str,
         embeddings_base_url: str = "http://127.0.0.1:8083",
         llm_timeout_s: float = 60.0,
+        llm_token_file: Optional[str] = None,
     ) -> None:
         self.host = host
         self.port = port
@@ -187,6 +188,7 @@ class BridgeConfig:
         self.embeddings_base_url = embeddings_base_url.rstrip("/")
         self.orion_home = orion_home
         self.llm_timeout_s = llm_timeout_s
+        self.llm_token_file = llm_token_file
         self.inference_lock = threading.Lock()
         self.allowed_origins = {
             f"http://127.0.0.1:{port}",
@@ -471,10 +473,26 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
 
             try:
                 upstream_url = f"{config.llm_base_url}/v1/chat/completions"
+                upstream_headers = {"Content-Type": "application/json"}
+                if config.llm_token_file:
+                    token_path = os.path.expanduser(config.llm_token_file)
+                    if os.path.islink(token_path) or not os.path.isfile(token_path):
+                        self._send_json(503, {"error": "LLM_AUTH_CONFIG_UNAVAILABLE"}, origin)
+                        return
+                    token_stat = os.stat(token_path)
+                    if token_stat.st_mode & 0o077:
+                        self._send_json(503, {"error": "LLM_AUTH_CONFIG_UNSAFE"}, origin)
+                        return
+                    with open(token_path, "r", encoding="ascii") as token_handle:
+                        upstream_token = token_handle.read().strip()
+                    if not TOKEN_RE.fullmatch(upstream_token):
+                        self._send_json(503, {"error": "LLM_AUTH_TOKEN_INVALID"}, origin)
+                        return
+                    upstream_headers["Authorization"] = "Bearer " + upstream_token
                 req = urllib.request.Request(
                     upstream_url,
                     data=json.dumps(sanitized_payload).encode("utf-8"),
-                    headers={"Content-Type": "application/json"},
+                    headers=upstream_headers,
                     method="POST",
                 )
                 try:
@@ -616,6 +634,7 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     parser.add_argument("--token-file", default=os.environ.get("ORION_TOKEN_FILE"))
     parser.add_argument("--runtime-id-file", default=os.environ.get("ORION_RUNTIME_ID_FILE"))
     parser.add_argument("--web-dir", default=os.environ.get("ORION_WEB_DIR"))
+    parser.add_argument("--llm-token-file", default=os.environ.get("ORION_LLM_TOKEN_FILE"))
     parser.add_argument(
         "--llm-url",
         default=os.environ.get(
@@ -648,6 +667,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         llm_base_url=args.llm_url,
         orion_home=args.orion_home,
         embeddings_base_url=args.embeddings_url,
+        llm_token_file=args.llm_token_file,
     )
 
     try:
