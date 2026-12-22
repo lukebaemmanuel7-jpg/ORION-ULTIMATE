@@ -3,7 +3,7 @@ import { FilesetResolver, ObjectDetector } from '@mediapipe/tasks-vision';
 import type { OrionVisualRuntimeAdapter, OrionVisualAnalysisResult } from './OrionMainDomainVisualHandlers';
 import type { OrionNetworkRuntimeAdapter } from './OrionMainDomainNetworkHandlers';
 import type { OrionHardwareRuntimeAdapter } from './OrionMainDomainHardwareHandlers';
-import type { OrionMobilityRuntimeAdapter, OrionResilienceRuntimeAdapter } from './OrionMainDomainRemainingHandlers';
+import type { OrionMobilityRuntimeAdapter, OrionResilienceRuntimeAdapter, OrionHomeRuntimeAdapter } from './OrionMainDomainRemainingHandlers';
 import type { OrionRuntimeProfile } from './types';
 
 type RuntimeSnapshot = {
@@ -356,6 +356,93 @@ export function createOrionOpenStreetMapMobilityAdapter(externalSearchEnabled: (
         locationDataSentToExternalProvider: true,
         persistence: 'NONE',
         estimateOnly: true,
+      };
+    },
+  };
+}
+
+
+export interface OrionHomeAssistantSessionConfig {
+  baseUrl: string;
+  accessToken: string;
+}
+function validHomeAssistantUrl(raw: string): URL | null {
+  try {
+    const url = new URL(raw);
+    const localHost = url.hostname === 'localhost' || url.hostname.endsWith('.local') ||
+      /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(url.hostname) ||
+      /^192\.168\.\d{1,3}\.\d{1,3}$/.test(url.hostname) ||
+      /^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/.test(url.hostname);
+    if (url.username || url.password || url.search || url.hash ||
+        !(url.protocol === 'https:' || (url.protocol === 'http:' && localHost))) return null;
+    return new URL(url.origin);
+  } catch { return null; }
+}
+export function createOrionHomeAssistantAdapter(
+  configProvider: () => OrionHomeAssistantSessionConfig | null,
+): OrionHomeRuntimeAdapter | undefined {
+  const request = async (path: string, signal?: AbortSignal): Promise<unknown> => {
+    const config = configProvider();
+    const base = config ? validHomeAssistantUrl(config.baseUrl) : null;
+    if (!base || !config?.accessToken.trim()) throw new Error('HOME_ASSISTANT_NOT_CONFIGURED');
+    const url = new URL(path, base);
+    const controller = new AbortController();
+    const timer = globalThis.setTimeout(() => controller.abort(), 8_000);
+    const relay = () => controller.abort();
+    signal?.addEventListener('abort', relay, { once: true });
+    try {
+      const response = await fetch(url, {
+        method: 'GET', redirect: 'error', credentials: 'omit', cache: 'no-store',
+        headers: { Authorization: 'Bearer ' + config.accessToken, Accept: 'application/json' },
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error('HOME_ASSISTANT_HTTP_' + response.status);
+      return await response.json();
+    } finally {
+      globalThis.clearTimeout(timer);
+      signal?.removeEventListener('abort', relay);
+    }
+  };
+  return {
+    async inspectHome({ signal }) {
+      const raw = await request('/api/states', signal);
+      if (!Array.isArray(raw)) throw new Error('HOME_ASSISTANT_INVALID_STATES');
+      const allowedAttributes = ['friendly_name', 'device_class', 'unit_of_measurement', 'supported_features',
+        'current_temperature', 'temperature', 'hvac_mode', 'battery_level', 'brightness', 'volume_level'];
+      return {
+        provider: 'Home Assistant',
+        entities: raw.slice(0, 200).filter((item) => item && typeof item === 'object').map((item) => {
+          const entity = item as Record<string, unknown>;
+          const attributes = entity.attributes && typeof entity.attributes === 'object'
+            ? entity.attributes as Record<string, unknown> : {};
+          return {
+            entityId: typeof entity.entity_id === 'string' ? entity.entity_id : null,
+            state: typeof entity.state === 'string' ? entity.state : null,
+            attributes: Object.fromEntries(allowedAttributes.filter((key) => key in attributes).map((key) => [key, attributes[key]])),
+            lastChanged: typeof entity.last_changed === 'string' ? entity.last_changed : null,
+          };
+        }),
+        readOnly: true, commandsIssued: false,
+      };
+    },
+    async proposeScenario({ scenario }) {
+      return {
+        provider: 'Home Assistant',
+        proposal: scenario.slice(0, 8_000),
+        executionPerformed: false,
+        note: 'Proposition uniquement : aucune automatisation ni commande n’a été créée.',
+      };
+    },
+    async diagnoseAvailability({ deviceId, signal }) {
+      if (!/^[a-z0-9_]+\.[a-z0-9_]+$/i.test(deviceId)) throw new Error('HOME_ASSISTANT_ENTITY_ID_INVALID');
+      const raw = await request('/api/states/' + encodeURIComponent(deviceId), signal);
+      if (!raw || typeof raw !== 'object') throw new Error('HOME_ASSISTANT_INVALID_ENTITY');
+      const entity = raw as Record<string, unknown>;
+      return {
+        entityId: deviceId, state: entity.state ?? null,
+        lastChanged: entity.last_changed ?? null,
+        available: entity.state !== 'unavailable' && entity.state !== 'unknown',
+        readOnly: true, commandsIssued: false,
       };
     },
   };
