@@ -12,6 +12,7 @@ import {
   OrionReplyState,
   OrionRuntimeProfile,
   OrionTurnRole,
+  OrionModelGateway,
 } from '../core/types';
 
 function makeCore(options: {
@@ -23,9 +24,10 @@ function makeCore(options: {
   saveSpy?: (item: OrionKnowledgeItem) => boolean;
   allowRetrievedKnowledgePersistence?: () => boolean;
   domainContextProvider?: () => { availableRamMb?: number | null; availableStorageMb?: number | null; cpuCores?: number; thermalStatus?: 'nominal' | 'warm' | 'hot' | 'critical' };
+  modelGatewayOverride?: OrionModelGateway;
   captureRequest?: (req: unknown) => void;
 }) {
-  const gateway = {
+  const defaultGateway = {
     generate: vi.fn(async (req: unknown) => {
       options.captureRequest?.(req);
       if (options.throwError) throw new Error('boom');
@@ -33,6 +35,7 @@ function makeCore(options: {
       return { answer: options.answer, provider: 'mock-provider', model: 'mock-model' };
     }),
   };
+  const gateway: OrionModelGateway = options.modelGatewayOverride ?? defaultGateway;
 
   const searchProvider = {
     id: 'mock-search',
@@ -161,6 +164,44 @@ describe('OrionCore', () => {
     expect((await mission).success).toBe(true);
     expect((await conversation).state).toBe(OrionReplyState.MODEL_ANSWER);
     expect(core.getQueueStatus()).toMatchObject({ active: 0, waiting: 0 });
+  });
+
+  it('requires an explicit action and a verified local-only gateway for deep domain analysis', async () => {
+    const localModel = {
+      generate: vi.fn(async () => ({
+        answer: 'Analyse locale : les limites et hypothèses sont signalées.',
+        provider: 'qwen-local',
+      })),
+    };
+    const router = new OrionModelGatewayRouter([
+      {
+        id: 'qwen-local',
+        label: 'Qwen local',
+        gateway: localModel,
+        requirements: {
+          minimumAvailableRamBytes: 0,
+          minimumAvailableStorageBytes: 0,
+          minimumCpuCores: 1,
+          requiresNetwork: false,
+          localOnly: true,
+          preferred: true,
+        },
+      },
+    ]);
+    const { core } = makeCore({ answer: 'OK', modelGatewayOverride: router });
+    const input = { text: 'Contrat avec renouvellement automatique et clause de résiliation.' };
+
+    const withoutConsent = await core.invokeDomainWithLocalModel('legal_intelligence', input, false);
+    expect(withoutConsent.ok).toBe(true);
+    expect(withoutConsent.requiresQwen).toBe(true);
+    expect(localModel.generate).not.toHaveBeenCalled();
+
+    const withConsent = await core.invokeDomainWithLocalModel('legal_intelligence', input, true);
+    expect(withConsent.ok).toBe(true);
+    expect(withConsent.requiresQwen).toBe(false);
+    expect(withConsent.summary).toContain('Analyse complémentaire par modèle local');
+    expect(localModel.generate).toHaveBeenCalledTimes(1);
+    expect(core.listSpecializedDomains().find((domain) => domain.id === 'legal_intelligence')?.state).toBe('IDLE');
   });
 
   it('routes domain-to-domain dependencies sequentially through CORE', () => {
