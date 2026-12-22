@@ -317,13 +317,13 @@ export const OFFICIAL_14_SUB_CAPABILITIES: OrionSubCapability[] = [
   { id: 14, label: 'Demandes multiples', owner: 'OrionMasterAgent (décomposition multi-tâches)', providedBy: 'orion_native', status: 'CONSTRUIT_ET_TESTE' },
 ];
 
-// 50 Capabilities Structural Reference (commit 9472e02 unavailable — sections faithfully tracked without inventing missing exact texts)
+// 50 capability section structure; exact labels are restored in OrionMasterArchitecture.ts from the recovered source document.
 export const FIFTY_CAPABILITIES_SECTIONS = [
-  { code: 'A', label: 'Langage', range: '1–11', count: 11, exactDraftAvailable: false },
-  { code: 'B', label: 'Conversation', range: '12–20', count: 9, exactDraftAvailable: false },
-  { code: 'C', label: 'Raisonnement et résolution de problèmes', range: '21–32', count: 12, exactDraftAvailable: false },
-  { code: 'D', label: 'Construction des réponses', range: '33–42', count: 10, exactDraftAvailable: false },
-  { code: 'E', label: 'Intelligence adaptative', range: '43–50', count: 8, exactDraftAvailable: false },
+  { code: 'A', label: 'Langage', range: '1–11', count: 11, exactDraftAvailable: true },
+  { code: 'B', label: 'Conversation', range: '12–20', count: 9, exactDraftAvailable: true },
+  { code: 'C', label: 'Raisonnement et résolution de problèmes', range: '21–32', count: 12, exactDraftAvailable: true },
+  { code: 'D', label: 'Construction des réponses', range: '33–42', count: 10, exactDraftAvailable: true },
+  { code: 'E', label: 'Intelligence adaptative', range: '43–50', count: 8, exactDraftAvailable: true },
 ] as const;
 
 // Explicit tracker for the 32 missing main domain sheets (ZERO fabricated names)
@@ -336,7 +336,7 @@ export const MISSING_MAIN_DOMAINS_REPORT = {
     'actions_autorisees', 'actions_interdites', 'entrees', 'sorties', 'memoire_accessible',
     'outils', 'moteurs', 'dependances', 'permissions', 'cycle_de_vie', 'tests',
   ],
-  note: 'Les 32 fiches officielles des domaines principaux sont absentes de ce conteneur (aucun dépôt .git / brouillon accessible). Aucun nom ni mission fictifs n’ont été inventés.',
+  note: 'Le brouillon maître et le référentiel des 50 capacités sont restaurés. Seules les 32 fiches officielles détaillées des domaines principaux restent absentes. Aucun nom ni mission fictifs n’ont été inventés.',
 };
 
 // Formal gap sheets (fiches de lacune) for inaccessible historical references
@@ -351,33 +351,6 @@ export interface OrionHistoricalGapSheet {
 }
 
 export const OFFICIAL_HISTORICAL_GAP_SHEETS: OrionHistoricalGapSheet[] = [
-  {
-    id: 'gap-brouillon-maitre',
-    reference: 'ORION_BROUILLON_MAITRE.md',
-    expectedLocation: 'lukebaemmanuel7-jpg/ORION-ULTIMATE (branche orion-unified-build) / docs/ORION_BROUILLON_MAITRE/',
-    status: 'RESSOURCE_ABSENTE',
-    reason: 'Aucun dépôt .git, aucun jeton GitHub et 0 résultat public indexé.',
-    mitigation: 'Architecture consolidée uniquement à partir des sources présentes et des spécifications explicitement transmises.',
-    fabricatedContent: false,
-  },
-  {
-    id: 'gap-commit-9472e02',
-    reference: 'Commit 9472e02 (50 capacités fondamentales)',
-    expectedLocation: 'Historique Git ORION-ULTIMATE',
-    status: 'RESSOURCE_ABSENTE',
-    reason: 'Historique Git inaccessible dans ce conteneur.',
-    mitigation: 'Structure A–E (1–50) préservée dans FIFTY_CAPABILITIES_SECTIONS sans inventer les libellés manquants.',
-    fabricatedContent: false,
-  },
-  {
-    id: 'gap-commit-6101639',
-    reference: 'Commit 6101639 (matrice historique des 14 sous-capacités)',
-    expectedLocation: 'Historique Git ORION-ULTIMATE',
-    status: 'RESSOURCE_ABSENTE',
-    reason: 'Historique Git inaccessible dans ce conteneur.',
-    mitigation: '14 sous-capacités raccordées aux moteurs réels dans OFFICIAL_14_SUB_CAPABILITIES.',
-    fabricatedContent: false,
-  },
   {
     id: 'gap-32-main-domains',
     reference: '32 fiches officielles des domaines principaux',
