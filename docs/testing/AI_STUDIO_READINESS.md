@@ -170,3 +170,6 @@ Aucun lint, test, build, APK, installation Android ou essai matériel n'a été 
 - L'extraction de documents Android utilise le coordinateur des opérations lourdes.
 - L'extension d'agents Termux applique une admission bornée au niveau du processus Python, mais reste dormante et non raccordée au CORE.
 - Aucun test, lint ou build n'a été exécuté par l'assistant après ces modifications. La campagne AI Studio doit vérifier la compilation et les tests avant tout statut PASS.
+
+
+Vérifier que le worker de snapshot automatique renvoie `Result.retry()` sur saturation/interruption du coordinateur, sans classer ce refus comme une erreur d'E/S.
