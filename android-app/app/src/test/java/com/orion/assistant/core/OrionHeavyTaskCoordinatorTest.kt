@@ -63,12 +63,14 @@ class OrionHeavyTaskCoordinatorTest {
         try {
             val holder=pool.submit { gate.execute("holder") { entered.countDown(); release.await() } }
             assertTrue(entered.await(2,TimeUnit.SECONDS))
-            val waiter=pool.submit { gate.execute("waiter") { "ok" } }
+            val waiterGate = OrionHeavyTaskCoordinator()
+            val overflowGate = OrionHeavyTaskCoordinator()
+            val waiter=pool.submit { waiterGate.execute("waiter") { "ok" } }
             val deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(2)
             while ((gate.status()["waiting"] as Int)==0 && System.nanoTime()<deadline) Thread.sleep(5)
             assertEquals(1,gate.status()["waiting"])
             var rejected=false
-            try { gate.execute("overflow") { "no" } } catch (_: java.util.concurrent.RejectedExecutionException) { rejected=true }
+            try { overflowGate.execute("overflow") { "no" } } catch (_: java.util.concurrent.RejectedExecutionException) { rejected=true }
             assertTrue(rejected); release.countDown(); holder.get(2,TimeUnit.SECONDS)
             assertEquals("ok",waiter.get(2,TimeUnit.SECONDS))
         } finally { release.countDown(); pool.shutdownNow() }
