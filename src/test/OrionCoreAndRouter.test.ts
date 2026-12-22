@@ -143,7 +143,7 @@ describe('OrionCore', () => {
         execute: (...args: unknown[]) => Promise<{ success: boolean; taskResults: Record<string, never>; executionOrder: string[] }>;
       };
     };
-    internals.masterAgent.execute = vi.fn(() => new Promise((resolve) => {
+    internals.masterAgent.execute = vi.fn(() => new Promise<{ success: boolean; taskResults: Record<string, never>; executionOrder: string[] }>((resolve) => {
       finishMission = resolve;
     }));
 
