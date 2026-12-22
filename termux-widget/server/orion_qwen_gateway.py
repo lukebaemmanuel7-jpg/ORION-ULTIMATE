@@ -120,8 +120,9 @@ class OrionAdaptiveQwenGateway:
             raise ValueError("Les modèles principal et fallback doivent être distincts.")
         self.downgrade_mib = int(raw.get("downgrade_below_mib", 900))
         self.upgrade_mib = int(raw.get("upgrade_at_mib", 1792))
+        self.fallback_minimum_mib = int(raw.get("fallback_minimum_available_mib", 512))
         self.startup_timeout = float(raw.get("startup_timeout_seconds", 90))
-        if not (0 < self.downgrade_mib < self.primary.minimum_available_mib < self.upgrade_mib):
+        if not (0 < self.fallback_minimum_mib <= self.downgrade_mib < self.primary.minimum_available_mib < self.upgrade_mib):
             raise ValueError("Seuils adaptatifs Qwen incohérents.")
         if not 5 <= self.startup_timeout <= 180:
             raise ValueError("Délai de démarrage Qwen hors limites.")
@@ -189,7 +190,7 @@ class OrionAdaptiveQwenGateway:
             return False
 
     def _desired_model(self, available: int) -> ModelConfig | None:
-        if available < self.downgrade_mib:
+        if available < self.fallback_minimum_mib:
             return None
         if self._active and self._active.name == self.primary.name:
             return self.fallback if available < self.downgrade_mib else self.primary
@@ -209,7 +210,7 @@ class OrionAdaptiveQwenGateway:
             self._stop_active()
         if self._start(desired):
             return desired
-        if desired.name == self.primary.name and available >= self.fallback.minimum_available_mib:
+        if desired.name == self.primary.name and available >= self.fallback_minimum_mib:
             if self._start(self.fallback):
                 return self.fallback
         return None
@@ -246,7 +247,7 @@ class OrionAdaptiveQwenGateway:
                 self._stop_active()
                 if failed is None or failed.name != self.primary.name:
                     raise RuntimeError("Le modèle Qwen fallback est indisponible.")
-                if self._available_mib() < self.fallback.minimum_available_mib:
+                if self._available_mib() < self.fallback_minimum_mib:
                     raise RuntimeError("RAM insuffisante pour le modèle Qwen fallback.")
                 if not self._start(self.fallback):
                     raise RuntimeError("Le démarrage du modèle Qwen fallback a échoué.")
