@@ -495,7 +495,7 @@ export function evaluateOrionDataAccess(
     }
   }
   if ((sensitivity === 'confidentielle' || sensitivity === 'sensible' || sensitivity === 'privee_protegee') &&
-      context.callerRole !== 'core' && !context.explicitConsent) {
+      !context.explicitConsent) {
     return { allowed: false, reason: 'EXPLICIT_CONSENT_REQUIRED' };
   }
   const roleContract = getOrionRoleContract(context.callerRole);
