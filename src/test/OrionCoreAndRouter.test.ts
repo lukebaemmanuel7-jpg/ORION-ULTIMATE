@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   OrionCore,
   OrionPersonalTaskManagerPort,
+  OrionIntelligentMemoryPort,
   OrionModelCandidate,
   OrionModelGatewayRouter,
   evaluateModelCandidate,
@@ -9,6 +10,7 @@ import {
 } from '../core/OrionCore';
 import { OrionMasterAgent, createBuiltInSpecialists } from '../core/OrionMasterAgent';
 import { OrionTaskManager } from '../core/OrionTaskManager';
+import { OrionIntelligentMemory } from '../core/OrionIntelligentMemory';
 import {
   OrionKnowledgeItem,
   OrionReplyState,
@@ -28,6 +30,7 @@ function makeCore(options: {
   domainContextProvider?: () => { availableRamMb?: number | null; availableStorageMb?: number | null; cpuCores?: number; thermalStatus?: 'nominal' | 'warm' | 'hot' | 'critical' };
   modelGatewayOverride?: OrionModelGateway;
   personalTaskManager?: OrionPersonalTaskManagerPort;
+  intelligentMemory?: OrionIntelligentMemoryPort;
   captureRequest?: (req: unknown) => void;
 }) {
   const defaultGateway = {
@@ -61,6 +64,7 @@ function makeCore(options: {
     searchProvider,
     masterAgent: new OrionMasterAgent(specialists),
     personalTaskManager: options.personalTaskManager,
+    intelligentMemory: options.intelligentMemory,
     allowRetrievedKnowledgePersistence: options.allowRetrievedKnowledgePersistence,
     domainContextProvider: options.domainContextProvider,
   });
@@ -91,6 +95,54 @@ describe('extractExplicitMemoryText', () => {
 });
 
 describe('OrionCore', () => {
+  it('routes explicit memory writes and backup restore through CORE consent checks', () => {
+    let personalEnabled = false;
+    const memory = new OrionIntelligentMemory();
+    const { core } = makeCore({
+      answer: 'OK',
+      intelligentMemory: memory,
+      domainContextProvider: () => ({ personalMemoryEnabled: personalEnabled }),
+    });
+
+    const denied = core.rememberMemory({
+      subject: 'Préférence',
+      predicate: 'langue',
+      value: 'français',
+      content: 'La langue de réponse préférée est le français.',
+      source: 'manual:user',
+      scope: 'personal',
+    });
+    expect(denied).toBeNull();
+    expect(memory.snapshot()).toHaveLength(0);
+
+    const missionFact = core.rememberMemory({
+      subject: 'Projet',
+      predicate: 'état',
+      value: 'en cours',
+      content: 'Le projet de validation est en cours.',
+      source: 'manual:user',
+      scope: 'mission',
+    });
+    expect(missionFact).not.toBeNull();
+
+    personalEnabled = true;
+    const personalFact = core.rememberMemory({
+      subject: 'Préférence',
+      predicate: 'langue',
+      value: 'français',
+      content: 'La langue de réponse préférée est le français.',
+      source: 'manual:user',
+      scope: 'personal',
+    });
+    expect(personalFact).not.toBeNull();
+    expect(core.getSupervisionSnapshot().memory).toMatchObject({ total: 2, personal: 1, mission: 1 });
+
+    personalEnabled = false;
+    const restored = core.restoreMemoryFacts(memory.snapshot());
+    expect(restored.every((fact) => fact.scope === 'mission')).toBe(true);
+    expect(core.getSupervisionSnapshot().memory).toMatchObject({ total: 1, personal: 0, mission: 1 });
+  });
+
   it('connects personal task operations to CORE and exposes their supervision counters', () => {
     const manager = new OrionTaskManager();
     const { core } = makeCore({ answer: 'OK', personalTaskManager: manager });
