@@ -19,11 +19,12 @@ export function createOrionMainDomain16Handlers(port: OrionKnowledgeRuntimePort)
       const results = port.searchLocal(query, 30);
       return {
         query,
-        indexedResults: results.map((item) => ({
+        indexProposal: results.map((item) => ({
           id: item.id ?? null, title: item.title, source: item.source ?? null,
           createdAtMillis: item.createdAtMillis ?? null,
         })),
         total: results.length,
+        indexingProposalOnly: true,
         writePerformed: false,
         requiresCoreValidation: true,
       };
