@@ -17,7 +17,7 @@ Qwen est un moteur linguistique local interchangeable, jamais l’identité ni l
 - 10 domaines spécialisés : compétences à activation conditionnelle.
 - 12 groupes transversaux : fonctions partagées entre les domaines.
 - 11 regroupements et 11 rôles internes : structures de coordination et de délégation.
-- 50 capacités, 14 sous-capacités, 14 états de cycle de vie, 12 connexions, 10 règles d’interaction, 10 scénarios et 12 cas exceptionnels : éléments du référentiel maître à raccorder et à vérifier dans le code.
+- 50 capacités et la matrice comparative des 14 sous-capacités : références historiques restaurées dans cette branche. Les 14 états de cycle de vie et les 12 connexions sont exposés par le registre existant ; les 10 règles, 10 scénarios, 12 cas exceptionnels et 6 piliers sont raccordés au manifeste CORE.
 
 Ces catégories ne sont pas interchangeables. En particulier, les agents spécialisés ne sont pas assimilés aux 32 domaines principaux.
 
@@ -73,6 +73,28 @@ Une composante n’est déclarée opérationnelle que si :
 6. des tests unitaires et d’intégration couvrent ses comportements ;
 7. le build, le typage et la suite de tests passent.
 
-## 8. Stratégie de livraison
+## 8. État d’intégration de la première phase
+
+Le manifeste exécutable est défini dans `src/core/OrionMasterArchitecture.ts` et exposé par `OrionCore.getArchitectureOverview()`.
+
+Il regroupe :
+- les 8 familles, 32 emplacements de domaines principaux, 10 domaines spécialisés et 12 groupes transversaux ;
+- les 11 regroupements et 11 rôles internes ;
+- les 50 intitulés exacts du référentiel restauré et les deux référentiels distincts de 14 sous-capacités ;
+- les 10 règles d’interaction, 10 scénarios, 12 cas exceptionnels et 6 piliers ;
+- les ressources externes, les connexions vérifiables et les états de cycle de vie.
+
+Les 32 emplacements portent des identifiants techniques stables, mais conservent `officialName`, `familyId` et `mission` à `null` avec le statut `RESSOURCE_ABSENTE`. Ils ne sont pas exécutables et ne représentent pas des fiches officielles reconstituées.
+
+La conservation durable des résultats de recherche en ligne est désactivée par défaut dans CORE. Elle exige maintenant le callback d’autorisation explicite `allowRetrievedKnowledgePersistence`.
+
+Tests ajoutés ou actualisés :
+- `src/test/OrionMasterArchitecture.test.ts` ;
+- `src/test/OrionArchitectureRegistry.test.ts` ;
+- `src/test/OrionCoreAndRouter.test.ts`.
+
+État de validation : tests écrits, exécution automatisée en attente. Les exécutions GitHub Actions observées pour cette branche échouent avant l’attribution d’un runner (aucune étape de job n’a démarré) ; aucun résultat PASS n’est revendiqué.
+
+## 9. Stratégie de livraison
 
 Intégration par lots petits et réversibles : inventaire et cartographie, registre central, routage CORE, contrats des domaines, raccordement des spécialisations et groupes, gouvernance et sécurité, observabilité, puis validation complète. Ne pas remplacer une implémentation existante avant d’avoir compris ses usages et ses tests. Ne pas fusionner dans main sans revue et validation.
