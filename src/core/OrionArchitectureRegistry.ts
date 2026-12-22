@@ -492,11 +492,19 @@ export interface OrionConnectionRecord {
   id: string;
   origin: string;
   destination: string;
-  protocol: string;
   owner: string;
+  interface: string;
+  protocol: string;
+  dataSchema: string;
+  permissions: string[];
+  dependencies: string[];
+  timeoutMs: number | null;
+  errorPolicy: string;
   fallback: string;
-  status: 'OK' | 'DEGRADE' | 'ABSENT' | 'BLOQUE';
+  testId: string;
+  status: 'OK' | 'DEGRADE' | 'ABSENT' | 'BLOQUE' | 'PREPAREE';
   detail: string;
+  lastCheckedAtMillis: number;
 }
 
 export interface OrionConnectionProbe {
@@ -508,135 +516,240 @@ export interface OrionConnectionProbe {
   hasGroups: boolean;
   hasMemorySpaces: boolean;
   hasBackupSupport: boolean;
+  hasResourceGuard?: boolean;
 }
 
 export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConnectionRecord[] {
+  const now = Date.now();
+  const connection = (
+    record: Omit<OrionConnectionRecord, 'lastCheckedAtMillis'>
+  ): OrionConnectionRecord => ({ ...record, lastCheckedAtMillis: now });
+
+  const domainStatus = probe.hasDomains ? 'DEGRADE' : 'ABSENT';
+  const modelStatus = probe.modelReachable
+    ? 'OK'
+    : probe.bridgeReachable
+      ? 'DEGRADE'
+      : 'PREPAREE';
+
   return [
-    {
+    connection({
       id: 'core-to-families',
-      origin: 'ORION-CORE',
+      origin: 'CORE',
       destination: '8 familles fonctionnelles',
+      owner: 'OrionCore / OrionArchitectureRegistry',
+      interface: 'getArchitectureOverview()',
       protocol: 'Appel TypeScript interne',
-      owner: 'OrionCore',
-      fallback: 'Journal d’audit',
+      dataSchema: 'OrionFunctionalFamily[]',
+      permissions: ['CORE_INTERNAL'],
+      dependencies: ['OrionArchitectureRegistry'],
+      timeoutMs: null,
+      errorPolicy: 'Conserver le dernier registre valide et journaliser l’écart.',
+      fallback: 'Catalogue architectural local',
+      testId: 'architecture-registry.families',
       status: 'OK',
-      detail: '8 familles enregistrées avec propriétaires réels.',
-    },
-    {
-      id: 'core-to-specialized-domains',
-      origin: 'ORION-CORE',
-      destination: '10 domaines spécialisés',
-      protocol: 'invokeDomain (try/finally IDLE)',
-      owner: 'OrionSpecializedDomainEngine',
-      fallback: 'Isolation d’erreur + retour IDLE',
-      status: probe.hasDomains ? 'OK' : 'ABSENT',
-      detail: probe.hasDomains ? '10/10 domaines connectés et testables.' : 'Moteur de domaines absent.',
-    },
-    {
-      id: 'core-to-main-domains',
-      origin: 'ORION-CORE',
-      destination: '32 domaines principaux',
-      protocol: 'Schéma prêt',
-      owner: 'ORION-CORE',
-      fallback: 'Domaines spécialisés + Thoth',
-      status: 'ABSENT',
-      detail: 'Fiches officielles des 32 domaines absentes (non inventées).',
-    },
-    {
-      id: 'core-to-transversal-groups',
-      origin: 'ORION-CORE',
-      destination: '12 groupes transversaux (A/B/C)',
-      protocol: 'OrionTransversalGroupsManager',
-      owner: 'OrionCore',
-      fallback: 'Classe A maintenue active',
+      detail: 'Les 8 familles sont chargées depuis le registre central.',
+    }),
+    connection({
+      id: 'core-to-domains',
+      origin: 'CORE',
+      destination: '32 domaines principaux et 10 domaines spécialisés',
+      owner: 'OrionCore / OrionSpecializedDomainEngine',
+      interface: 'listSpecializedDomains() / invokeDomain() / registre des emplacements principaux',
+      protocol: 'Appels TypeScript typés avec retour IDLE garanti',
+      dataSchema: 'OrionSpecializedDomainDescriptor / OrionMainDomainSlot',
+      permissions: ['CORE_INTERNAL', 'DOMAIN_PERMISSION_CHECK'],
+      dependencies: ['OrionSpecializedDomainEngine', 'OrionMasterArchitecture'],
+      timeoutMs: null,
+      errorPolicy: 'Isoler l’erreur du domaine et conserver CORE disponible.',
+      fallback: 'Thoth déterministe et réponses CORE autonomes',
+      testId: 'core.specialized-domain-routing',
+      status: domainStatus,
+      detail: probe.hasDomains
+        ? 'Les 10 domaines spécialisés sont raccordés ; les 32 domaines principaux restent des emplacements sans fiches officielles.'
+        : 'Moteur de domaines absent.',
+    }),
+    connection({
+      id: 'core-to-groups',
+      origin: 'CORE',
+      destination: '12 groupes transversaux A/B/C',
+      owner: 'OrionCore / OrionTransversalGroupsManager',
+      interface: 'activateTransversalGroup() / suspendTransversalGroup()',
+      protocol: 'Gestionnaire d’état avec consentement explicite pour les capteurs',
+      dataSchema: 'OrionTransversalGroup / OrionSensorState',
+      permissions: ['CORE_INTERNAL', 'EXPLICIT_SENSOR_CONSENT'],
+      dependencies: ['OrionTransversalGroupsManager', 'OrionLifecycleManager'],
+      timeoutMs: null,
+      errorPolicy: 'Refuser l’activation non autorisée ; préserver les groupes A.',
+      fallback: 'Groupes A disponibles, B en veille, C suspendus',
+      testId: 'core.transversal-group-governance',
       status: probe.hasGroups ? 'OK' : 'ABSENT',
-      detail: '4 A permanents, 5 B à la demande, 3 C suspendus ; capteurs OFF.',
-    },
-    {
-      id: 'core-to-thoth-engine',
-      origin: 'ORION-CORE',
-      destination: 'Moteur scientifique Thoth',
-      protocol: 'Appel déterministe sans LLM',
-      owner: 'OrionScienceEngine',
-      fallback: 'Rejet sûr si syntaxe invalide',
-      status: 'OK',
-      detail: 'Arithmétique, statistiques, conversions physiques et loi d’Ohm actifs.',
-    },
-    {
-      id: 'core-to-qwen-adapter',
-      origin: 'ORION-CORE',
-      destination: 'Passerelle Qwen / Termux (localhost:8080)',
-      protocol: 'HTTP loopback + Bearer 0600',
-      owner: 'TermuxQwenModelGateway',
-      fallback: 'Mode CORE autonome sans LLM',
-      status: probe.modelReachable ? 'OK' : probe.bridgeReachable ? 'DEGRADE' : 'ABSENT',
+      detail: probe.hasGroups
+        ? '12 groupes raccordés ; les groupes A ne peuvent pas être suspendus et les capteurs restent OFF par défaut.'
+        : 'Gestionnaire transversal absent.',
+    }),
+    connection({
+      id: 'domains-to-groups',
+      origin: 'Domaines spécialisés',
+      destination: 'Groupes transversaux',
+      owner: 'OrionCore.invokeDomain()',
+      interface: 'Activation temporaire du groupe 9 puis suspension dans finally',
+      protocol: 'Appel interne séquentiel',
+      dataSchema: 'OrionDomainContext / OrionDomainResult',
+      permissions: ['DOMAIN_PERMISSION_CHECK'],
+      dependencies: ['OrionSpecializedDomainEngine', 'OrionTransversalGroupsManager'],
+      timeoutMs: null,
+      errorPolicy: 'Le groupe est remis en veille même si le domaine échoue.',
+      fallback: 'Refus sûr si le groupe spécialisé est indisponible',
+      testId: 'core.domain-group-lifecycle',
+      status: probe.hasDomains && probe.hasGroups ? 'OK' : 'ABSENT',
+      detail: 'Chaque invocation spécialisée active temporairement le groupe 9 et le remet au repos.',
+    }),
+    connection({
+      id: 'domains-to-domains',
+      origin: 'Domaines spécialisés',
+      destination: 'Autres domaines spécialisés',
+      owner: 'OrionMasterAgent / OrionCore',
+      interface: 'Plan de mission DAG et résultats de dépendances',
+      protocol: 'Orchestration séquentielle des agents ; délégation directe domaine-à-domaine en préparation',
+      dataSchema: 'OrionAgentPlan / OrionAgentTaskResult',
+      permissions: ['CORE_INTERNAL', 'DOMAIN_PERMISSION_CHECK'],
+      dependencies: ['OrionMasterAgent', 'OrionSpecializedDomainEngine'],
+      timeoutMs: null,
+      errorPolicy: 'Ne pas exécuter les étapes dépendantes après échec amont.',
+      fallback: 'Exécuter uniquement les étapes indépendantes validées',
+      testId: 'master-agent.dependency-order',
+      status: 'PREPAREE',
+      detail: 'Le DAG de mission est opérationnel entre agents ; les appels directs entre les 10 domaines restent à raccorder explicitement.',
+    }),
+    connection({
+      id: 'domains-to-tools',
+      origin: 'Domaines et capacités',
+      destination: 'Outils locaux et recherche documentaire',
+      owner: 'OrionSpecializedDomainEngine / OrionUnifiedSearchEngine / OrionRagIndex',
+      interface: 'Fonctions déterministes, recherche locale et adaptateur de recherche',
+      protocol: 'Appels locaux ; HTTPS uniquement lorsque la recherche externe est autorisée',
+      dataSchema: 'OrionKnowledgeItem / entrées typées des domaines',
+      permissions: ['READ_FILES', 'NETWORK_CONSENT'],
+      dependencies: ['OrionUnifiedSearchEngine', 'OrionRagIndex', 'OrionDocumentParser'],
+      timeoutMs: 15000,
+      errorPolicy: 'Ignorer l’outil indisponible et poursuivre avec les ressources locales.',
+      fallback: 'Thoth et documents indexés localement',
+      testId: 'search.local-and-consent-gate',
+      status: probe.externalSearchEnabled ? 'OK' : 'BLOQUE',
+      detail: probe.externalSearchEnabled
+        ? 'Outils locaux raccordés ; recherche distante autorisée par préférence.'
+        : 'Les outils locaux restent disponibles ; la recherche distante est bloquée par préférence.',
+    }),
+    connection({
+      id: 'domains-to-engines',
+      origin: 'Domaines spécialisés',
+      destination: 'Moteurs Thoth et Qwen',
+      owner: 'OrionCore / OrionScienceEngine / OrionModelGatewayRouter',
+      interface: 'Calcul déterministe et passerelle de génération',
+      protocol: 'Appel local typé ; Qwen facultatif pour analyse approfondie',
+      dataSchema: 'OrionModelRequest / OrionModelResult / OrionDomainResult',
+      permissions: ['CORE_INTERNAL'],
+      dependencies: ['OrionScienceEngine', 'OrionModelGatewayRouter'],
+      timeoutMs: 30000,
+      errorPolicy: 'Repli déterministe CORE ; ne pas présenter une analyse Qwen non exécutée.',
+      fallback: 'Thoth et fonctions déterministes du domaine',
+      testId: 'core.engine-fallback',
+      status: probe.modelReachable ? 'OK' : 'DEGRADE',
       detail: probe.modelReachable
-        ? 'Passerelle et modèle Qwen joignables.'
+        ? 'Moteurs déterministes et passerelle modèle disponibles.'
+        : 'Thoth et fonctions déterministes disponibles ; l’analyse approfondie via Qwen est indisponible.',
+    }),
+    connection({
+      id: 'engines-to-adapters',
+      origin: 'Moteurs d’intelligence',
+      destination: 'Adaptateurs locaux et services externes',
+      owner: 'OrionModelGatewayRouter / TermuxQwenModelGateway',
+      interface: 'OrionModelGateway.generate()',
+      protocol: 'HTTP loopback avec jeton Bearer ; aucune exposition publique requise',
+      dataSchema: 'OrionModelRequest / OrionModelResult',
+      permissions: ['LOOPBACK_ONLY', 'BEARER_TOKEN'],
+      dependencies: ['TermuxQwenModelGateway', 'llama-server'],
+      timeoutMs: 30000,
+      errorPolicy: 'Cooldown des passerelles défaillantes puis repli sur le CORE.',
+      fallback: 'Mode CORE autonome sans LLM',
+      testId: 'model-router.failover-and-cooldown',
+      status: modelStatus,
+      detail: probe.modelReachable
+        ? 'Adaptateur et moteur Qwen joignables.'
         : probe.bridgeReachable
-          ? 'Passerelle joignable mais modèle Qwen hors ligne.'
-          : 'Passerelle Termux non détectée (mode autonome actif).',
-    },
-    {
+          ? 'Adaptateur joignable, moteur Qwen indisponible.'
+          : 'Adaptateur présent dans le logiciel ; runtime Termux non détecté, connexion préparée.',
+    }),
+    connection({
       id: 'memory-to-core',
       origin: '6 espaces mémoire',
-      destination: 'ORION-CORE',
-      protocol: 'OrionIntelligentMemory + OrionMemorySpacesManager',
-      owner: 'OrionCore',
-      fallback: 'Mode dégradé sans mémoire',
+      destination: 'CORE',
+      owner: 'OrionMemorySpacesManager / OrionIntelligentMemory',
+      interface: 'listPolicies() / search() / record() avec consentement',
+      protocol: 'Appels locaux typés ; coffre privé isolé',
+      dataSchema: 'OrionMemorySpaceRecord / OrionMemoryFact',
+      permissions: ['READ_MEMORY', 'WRITE_MEMORY', 'PRIVATE_VAULT_AUTH'],
+      dependencies: ['OrionMemorySpacesManager', 'OrionIntelligentMemory'],
+      timeoutMs: null,
+      errorPolicy: 'Mode dégradé sans mémoire ; aucune injection du coffre privé dans le LLM.',
+      fallback: 'Conversation sans mémoire personnelle',
+      testId: 'memory.spaces-isolation-and-consent',
       status: probe.hasMemorySpaces ? 'OK' : 'ABSENT',
-      detail: `Personnelle : ${probe.personalMemoryEnabled ? 'autorisée' : 'en pause'} ; coffre privé isolé du LLM.`,
-    },
-    {
-      id: 'core-to-external-search',
-      origin: 'ORION-CORE',
-      destination: 'Wikipédia FR',
-      protocol: 'HTTPS avec consentement',
-      owner: 'OrionUnifiedSearchEngine',
-      fallback: 'Connaissances locales',
-      status: probe.externalSearchEnabled ? 'OK' : 'BLOQUE',
-      detail: probe.externalSearchEnabled ? 'Recherche externe autorisée.' : 'Coupée par consentement utilisateur.',
-    },
-    {
+      detail: probe.hasMemorySpaces
+        ? `Six espaces raccordés ; mémoire personnelle ${probe.personalMemoryEnabled ? 'autorisée' : 'en pause'} ; coffre privé isolé.`
+        : 'Gestionnaire mémoire absent.',
+    }),
+    connection({
       id: 'ui-to-core',
       origin: 'Interface Web PWA',
-      destination: 'ORION-CORE',
-      protocol: 'Callbacks React typés',
-      owner: 'App.tsx / IntelligenceView / MemoryView',
-      fallback: 'État réel affiché',
+      destination: 'CORE',
+      owner: 'App.tsx / IntelligenceView / vues fonctionnelles',
+      interface: 'Callbacks React typés et snapshots de supervision',
+      protocol: 'Appels locaux dans le processus UI',
+      dataSchema: 'OrionAssistantReply / OrionSupervisionSnapshot / OrionDomainResult',
+      permissions: ['USER_SESSION'],
+      dependencies: ['OrionCore', 'OrionLifecycleManager'],
+      timeoutMs: null,
+      errorPolicy: 'Afficher l’état réel et notifier les erreurs sans simuler un succès.',
+      fallback: 'Fonctions locales disponibles et état de diagnostic',
+      testId: 'ui.core.control-plane',
       status: 'OK',
-      detail: 'Lanceurs domaines, groupes, capteurs, audit et coffre raccordés.',
-    },
-    {
+      detail: 'Messagerie, domaines, groupes, capteurs, mémoire et supervision sont raccordés à CORE.',
+    }),
+    connection({
       id: 'security-to-operations',
-      origin: '6 piliers / sécurité',
-      destination: 'Toutes opérations',
-      protocol: 'CORS strict + anti-injection + ORIONBK1',
+      origin: 'Sécurité et gouvernance',
+      destination: 'Opérations protégées',
       owner: 'OrionCore / OrionApiAdapter / OrionDataBackup',
-      fallback: 'Refus sûr par défaut',
+      interface: 'Vérification des permissions, consentements et confirmations',
+      protocol: 'Validation stricte, loopback/HTTPS et sauvegarde chiffrée ORIONBK1',
+      dataSchema: 'OrionCapabilityPermission / OrionActionAuthorization',
+      permissions: ['EXPLICIT_CONSENT', 'AUTHENTICATION_WHEN_REQUIRED'],
+      dependencies: ['OrionApiAdapter', 'OrionDataBackup', 'OrionMemorySpacesManager'],
+      timeoutMs: null,
+      errorPolicy: 'Refus par défaut des opérations privées ou irréversibles non autorisées.',
+      fallback: 'Mode lecture seule ou refus sûr',
+      testId: 'security.authorization-and-private-data',
       status: probe.hasBackupSupport ? 'OK' : 'DEGRADE',
-      detail: 'Balise <donnees_non_fiables>, validation entrées et chiffrement ORIONBK1 actifs.',
-    },
-    {
-      id: 'core-to-kiwix',
-      origin: 'ORION-CORE',
-      destination: 'Kiwix / archives .zim',
-      protocol: 'OrionKiwixLibrary (SHA-256 Web Crypto) + kiwix-serve loopback',
-      owner: 'src/core/OrionKiwixLibrary.ts',
-      fallback: 'Documents importés locaux',
-      status: 'ABSENT',
-      detail: 'Gestionnaire et vérification SHA-256 prêts ; aucune archive .zim installée.',
-    },
-    {
-      id: 'diagnostics-to-components',
-      origin: 'Diagnostic / Supervision',
-      destination: 'Matériel & Passerelle Termux',
-      protocol: 'orion-diagnose + GET /v1/status',
-      owner: 'OrionCore / equipment_hardware',
-      fallback: 'Profil navigateur mesuré',
-      status: probe.bridgeReachable ? 'OK' : 'DEGRADE',
-      detail: probe.bridgeReachable
-        ? 'Télémétrie Termux active.'
-        : 'Mesure navigateur active (Termux hors ligne).',
-    },
+      detail: 'Contrôles de permission et coffre privé isolé ; disponibilité de la sauvegarde signalée séparément.',
+    }),
+    connection({
+      id: 'resource-guard-to-components',
+      origin: 'Gestionnaire de ressources',
+      destination: 'Composants CORE, groupes et moteurs',
+      owner: 'OrionResourceGuard / OrionCore',
+      interface: 'evaluateCurrentResources() / applyResourcePolicy()',
+      protocol: 'Évaluation locale et suspension/réactivation réversible des groupes non vitaux',
+      dataSchema: 'ResourceSnapshot / ResourceEvaluation',
+      permissions: ['CORE_INTERNAL'],
+      dependencies: ['OrionResourceGuard', 'OrionTransversalGroupsManager', 'OrionLifecycleManager'],
+      timeoutMs: null,
+      errorPolicy: 'Préserver CORE et les groupes A ; ne jamais réactiver automatiquement le groupe capteur 7.',
+      fallback: 'Mode dégradé sûr et fonctions locales légères',
+      testId: 'resource-guard.policy-and-restoration',
+      status: probe.hasResourceGuard === false ? 'ABSENT' : 'OK',
+      detail: 'Le garde-fou partage les seuils de ressources avec conversations et missions ; les groupes non vitaux sont suspendus de façon réversible.',
+    }),
   ];
 }
