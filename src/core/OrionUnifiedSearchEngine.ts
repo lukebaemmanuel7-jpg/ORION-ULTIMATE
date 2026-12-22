@@ -126,7 +126,7 @@ export class TermuxWebResearchProvider implements OrionSearchProvider {
     signal?: AbortSignal
   ): Promise<OrionKnowledgeItem[]> {
     if (!query.trim() || limit <= 0 || signal?.aborted) return [];
-    const result = await this.adapter.searchWeb(query, Math.min(5, limit), 3500);
+    const result = await this.adapter.searchWeb(query, Math.min(5, limit), 8500);
     if (!result.ok || signal?.aborted) return [];
     return result.data.results.map((item) => ({
       title: item.title,
@@ -167,7 +167,7 @@ export class OrionUnifiedSearchEngine implements OrionSearchProvider {
   ) {
     this.providers = [...providers];
     this.maxResults = options?.maxResults ?? 5;
-    this.timeoutMillis = options?.timeoutMillis ?? 4500;
+    this.timeoutMillis = options?.timeoutMillis ?? 9000;
     this.cacheTtlMillis = options?.cacheTtlMillis ?? 300_000;
     this.maxCacheEntries = options?.maxCacheEntries ?? 256;
   }
