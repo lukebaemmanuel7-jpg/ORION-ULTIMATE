@@ -141,6 +141,7 @@ describe('OrionCore', () => {
     expect(snapshot.connections.find((item) => item.id === 'core-to-domains')?.status).toBe('DEGRADE');
     expect(snapshot.connections.find((item) => item.id === 'domains-to-domains')?.status).toBe('OK');
     expect(snapshot.lifecycle.some((item) => item.componentId === 'core-supervisor')).toBe(true);
+    expect(snapshot.lifecycle.find((item) => item.componentId === 'task-manager')?.state).toBe('ABSENT');
     expect(snapshot.alerts.some((alert) => alert.includes('refroidissement'))).toBe(true);
   });
 
