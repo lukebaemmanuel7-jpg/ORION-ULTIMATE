@@ -122,3 +122,6 @@ Sois strict : un résultat non exécuté est NON TESTÉ ou BLOQUÉ, jamais PASS.
 - Admission des missions Termux : une active, une en attente, refus de la troisième, timeout et libération en cas d'exception. La limite est locale au processus ; ne pas extrapoler à plusieurs processus.
 - Interface native Tâches : consultation, création et clôture via capacités CORE et confirmations à usage unique. Les échéances et rappels relatifs en minutes sont intégrés ; vérifier leur validation, la programmation via `OrionReminderScheduler`, l'association de l'identifiant via `tasks.attach_reminder` dans CORE et l'annulation lors de la clôture. L'écran Rappels reste distinct.
 - Extraction/parsing des documents Android : enveloppée par le coordinateur des opérations lourdes CORE. Les workers WorkManager et les autres processus ne partagent pas cette instance.
+
+
+Vérifier que le worker de snapshot automatique renvoie `Result.retry()` sur saturation/interruption du coordinateur, sans classer ce refus comme une erreur d'E/S.
