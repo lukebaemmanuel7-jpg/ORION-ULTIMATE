@@ -11,15 +11,24 @@ describe('main domain 15 — document processing', () => {
     expect(Object.keys(handlers)).toHaveLength(domain.capabilities.length);
   });
 
-  it('reads supplied text without persisting it', () => {
-    const output = handlers['main-domain-15:Lecture documentaire'](
+  it('reads supplied text without persisting it', async () => {
+    const output = await handlers['main-domain-15:Lecture documentaire'](
       { title: 'Note', content: 'Ligne 1\nLigne 2' }, context, domain,
     ) as Record<string, unknown>;
     expect(output).toMatchObject({ characterCount: 15, lineCount: 2, persistence: 'NONE' });
   });
 
-  it('extracts structured fields from explicit patterns', () => {
-    const output = handlers['main-domain-15:Extraction structurée'](
+  it('parses a user-selected Office file through the injected local parser', async () => {
+    const file = { name: 'note.docx', size: 128, arrayBuffer: async () => new ArrayBuffer(0) } as File;
+    const fileHandlers = createOrionMainDomain15Handlers({
+      parseFile: async () => ({ title: 'note.docx', content: 'Texte extrait', source: 'document-local-import:docx' }),
+    });
+    const output = await fileHandlers['main-domain-15:Lecture documentaire']({ file }, context, domain) as Record<string, unknown>;
+    expect(output).toMatchObject({ title: 'note.docx', preview: 'Texte extrait', source: 'document-local-import:docx' });
+  });
+
+  it('extracts structured fields from explicit patterns', async () => {
+    const output = await handlers['main-domain-15:Extraction structurée'](
       { content: 'Référence: ABC-123', fields: [{ name: 'reference', marker: 'Référence:' }] },
       context, domain,
     ) as { extracted: Array<{ name: string; value: string }> };
