@@ -288,6 +288,8 @@ class OrionAgentSwarm:
                         if remaining <= 0:
                             raise TimeoutError("Délai d'admission de mission dépassé.")
                         cls._mission_condition.wait(remaining)
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("Délai d'admission de mission dépassé.")
                     cls._mission_waiting -= 1
                     cls._mission_active = True
                 except BaseException:
