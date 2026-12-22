@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Optional local embeddings server. Run explicitly; never started by ORION by default.
+set -euo pipefail
+
+ROOT="${ORION_HOME:-$HOME/.orion}"
+CONFIG="${ORION_EMBEDDINGS_CONFIG:-$ROOT/embeddings-model.json}"
+PIDFILE="$ROOT/state/embeddings.pid"
+LOG="$ROOT/logs/embeddings.log"
+PORT="${ORION_EMBEDDINGS_PORT:-8083}"
+
+usage() { echo "Usage: $0 start|stop|status"; }
+[ "$#" -eq 1 ] || { usage; exit 2; }
+mkdir -p "$ROOT/state" "$ROOT/logs"
+chmod 700 "$ROOT" "$ROOT/state" "$ROOT/logs" 2>/dev/null || true
+
+case "$1" in
+  start)
+    [ -f "$CONFIG" ] && [ ! -L "$CONFIG" ] || { echo "Configuration embeddings absente/non sûre: $CONFIG"; exit 3; }
+    command -v python3 >/dev/null 2>&1 || { echo "python3 requis"; exit 3; }
+    python3 - "$CONFIG" "$ROOT" <<'PY'
+import hashlib,json,os,sys
+cfg=json.load(open(sys.argv[1],encoding="utf-8"))
+if cfg.get("schema")!="ORION-EMBEDDINGS-MODEL-V1" or cfg.get("enabled") is not True:
+    raise SystemExit("Embeddings désactivés ou schéma invalide.")
+m=cfg.get("model") or {}
+p=os.path.expanduser(m.get("path",""))
+if not p or not os.path.isfile(p) or os.path.islink(p):
+    raise SystemExit("Fichier GGUF embeddings absent ou non régulier.")
+if os.path.getsize(p)!=m.get("size_bytes"):
+    raise SystemExit("Taille GGUF embeddings incorrecte.")
+h=hashlib.sha256()
+with open(p,"rb") as f:
+    for block in iter(lambda:f.read(1024*1024),b""): h.update(block)
+if h.hexdigest().lower()!=str(m.get("sha256","")).lower():
+    raise SystemExit("SHA-256 GGUF embeddings incorrect.")
+binary=os.path.expanduser(cfg.get("binary",""))
+if not os.path.isfile(binary) or os.path.islink(binary) or not os.access(binary,os.X_OK):
+    raise SystemExit("llama-server absent/non exécutable.")
+PY
+    if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+      echo "Service embeddings déjà actif (PID $(cat "$PIDFILE"))."; exit 0
+    fi
+    BIN="$(python3 -c 'import json,os,sys; print(os.path.expanduser(json.load(open(sys.argv[1]))["binary"]))' "$CONFIG")"
+    MODEL="$(python3 -c 'import json,os,sys; print(os.path.expanduser(json.load(open(sys.argv[1]))["model"]["path"]))' "$CONFIG")"
+    umask 077
+    nohup "$BIN" --embedding -m "$MODEL" --host 127.0.0.1 --port "$PORT" >"$LOG" 2>&1 </dev/null &
+    echo "$!" > "$PIDFILE"
+    chmod 600 "$PIDFILE" "$LOG"
+    echo "Service embeddings lancé en loopback sur 127.0.0.1:$PORT (PID $(cat "$PIDFILE")). Vérifier /health avant activation CORE."
+    ;;
+  stop)
+    if [ -f "$PIDFILE" ]; then
+      PID="$(cat "$PIDFILE")"
+      case "$PID" in *[!0-9]*|'') echo "PID invalide"; exit 4;; esac
+      kill -TERM "$PID" 2>/dev/null || true
+      rm -f "$PIDFILE"
+      echo "Arrêt demandé au service embeddings."
+    else echo "Service embeddings déjà arrêté."; fi
+    ;;
+  status)
+    if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+      echo "Service embeddings actif (PID $(cat "$PIDFILE")) sur 127.0.0.1:$PORT."
+    else echo "Service embeddings inactif."; exit 1; fi
+    ;;
+  *) usage; exit 2;;
+esac
