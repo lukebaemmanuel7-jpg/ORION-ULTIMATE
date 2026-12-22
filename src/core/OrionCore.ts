@@ -1140,20 +1140,17 @@ export class OrionCore {
       };
     }
 
-    // Deterministic specialized domain routing under CORE authority (10 official domains).
+    // Natural-language specialist routing delegates each actual invocation back through CORE.
     const specialistResources = this.applyResourcePolicy();
-    const specialistGroup = specialistResources.mode === 'DEGRADED_SAFE'
-      ? { ok: false, reason: 'Le garde-fou CORE a différé les domaines spécialisés en raison des ressources critiques.' }
-      : this.activateTransversalGroup(9);
     let domainResult: OrionDomainResult | null = null;
-    if (specialistGroup.ok) {
-      try {
-        domainResult = this.domainsEngine.tryHandleNaturalPrompt(normalized, this.domainContextProvider());
-      } finally {
-        this.suspendTransversalGroup(9);
-      }
+    if (specialistResources.mode !== 'DEGRADED_SAFE') {
+      domainResult = this.domainsEngine.tryHandleNaturalPrompt(
+        normalized,
+        this.domainContextProvider(),
+        (domainId, domainInput, domainContext) => this.invokeDomain(domainId, domainInput, domainContext)
+      );
     } else {
-      this.recordAudit('specialized-domain', 'UNAVAILABLE', 'specialist-group-9');
+      this.recordAudit('specialized-domain', 'UNAVAILABLE', 'resource-guard-specialist-routing');
     }
     if (domainResult) {
       this.recordAudit(
