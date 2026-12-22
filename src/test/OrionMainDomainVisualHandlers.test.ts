@@ -73,6 +73,17 @@ describe('main domain 07 — visual perception', () => {
     expect(adapter.captureFrame).not.toHaveBeenCalled();
   });
 
+  it('shows camera activity only around an explicitly authorized capture', async () => {
+    const adapter = makeAdapter();
+    adapter.analyzeImage = vi.fn(async () => ({ ...result, provenance: 'explicit-camera-capture' as const }));
+    const handlers = createOrionMainDomain07Handlers(adapter);
+    await handlers['main-domain-07:Analyse d’image'](
+      { source: 'camera', explicitUserConsent: true }, context, domain,
+    );
+    expect(adapter.onCameraState).toHaveBeenNthCalledWith(1, true);
+    expect(adapter.onCameraState).toHaveBeenNthCalledWith(2, false);
+  });
+
   it('fails closed when no real visual adapter is connected', async () => {
     const handlers = createOrionMainDomain07Handlers();
     await expect(
