@@ -57,6 +57,14 @@ except Exception as _kiwix_import_error:
 else:
     _kiwix_import_error = None
 
+try:
+    from orion_web_research import DuckDuckGoHtmlProvider, WebResearchService
+except Exception as _web_research_import_error:
+    DuckDuckGoHtmlProvider = None
+    WebResearchService = None
+else:
+    _web_research_import_error = None
+
 
 def is_loopback_host(host: str) -> bool:
     normalized = host.strip().lower().strip("[]")
@@ -297,6 +305,15 @@ class BridgeConfig:
                 self.kiwix_error = type(exc).__name__
         else:
             self.kiwix_error = type(_kiwix_import_error).__name__ if _kiwix_import_error else "module-unavailable"
+        self.web_research = None
+        self.web_research_error = None
+        if DuckDuckGoHtmlProvider and WebResearchService:
+            try:
+                self.web_research = WebResearchService(DuckDuckGoHtmlProvider(), max_results=5)
+            except Exception as exc:
+                self.web_research_error = type(exc).__name__
+        else:
+            self.web_research_error = type(_web_research_import_error).__name__ if _web_research_import_error else "module-unavailable"
 
     def is_origin_allowed(self, origin: Optional[str]) -> bool:
         if not origin:
@@ -482,6 +499,9 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
             if path.startswith("/v1/kiwix/"):
                 self._handle_kiwix_post(path, origin)
                 return
+            if path == "/v1/research":
+                self._handle_research_post(origin)
+                return
 
             if path != "/v1/chat/completions":
                 self._send_json(404, {"error": "NOT_FOUND", "message": "Endpoint API inconnu."}, origin)
@@ -582,6 +602,79 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
                     )
             finally:
                 config.inference_lock.release()
+
+        def _handle_research_post(self, origin: Optional[str]) -> None:
+            if not self._check_origin_or_reject(origin):
+                return
+            if not self._require_auth(origin):
+                return
+            if config.web_research is None:
+                self._send_json(503, {
+                    "error": "WEB_RESEARCH_UNAVAILABLE",
+                    "reason": config.web_research_error or "provider-unavailable",
+                }, origin)
+                return
+            raw_length = self.headers.get("Content-Length", "0")
+            try:
+                content_length = int(raw_length)
+            except ValueError:
+                self._send_json(400, {"error": "BAD_LENGTH"}, origin)
+                return
+            if content_length < 1 or content_length > 16 * 1024:
+                self._send_json(413, {"error": "PAYLOAD_TOO_LARGE"}, origin)
+                return
+            try:
+                payload = json.loads(self.rfile.read(content_length).decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                self._send_json(400, {"error": "INVALID_JSON"}, origin)
+                return
+            if not isinstance(payload, dict):
+                self._send_json(400, {"error": "INVALID_CONTRACT"}, origin)
+                return
+            if payload.get("user_approved") is not True:
+                self._send_json(403, {"error": "USER_APPROVAL_REQUIRED"}, origin)
+                return
+            query = payload.get("query")
+            if not isinstance(query, str) or not 2 <= len(query.strip()) <= 240:
+                self._send_json(400, {"error": "INVALID_QUERY"}, origin)
+                return
+            try:
+                response = config.web_research.search(query)
+                evidence = response.evidence
+                evidence_payload = None
+                if evidence is not None:
+                    evidence_payload = {
+                        "level": getattr(getattr(evidence, "level", None), "value", None),
+                        "distinctHosts": getattr(evidence, "distinct_hosts", 0),
+                        "distinctProviders": getattr(evidence, "distinct_providers", 0),
+                        "resultCount": getattr(evidence, "result_count", 0),
+                        "freshness": getattr(getattr(evidence, "freshness", None), "value", None),
+                        "newestPublication": getattr(evidence, "newest_publication", None),
+                        "warnings": list(getattr(evidence, "warnings", ())),
+                    }
+                results = []
+                for item in response.results[:5]:
+                    results.append({
+                        "url": item.canonical_url,
+                        "title": item.title,
+                        "snippet": item.snippet,
+                        "provider": item.provider_id,
+                        "relevance": item.relevance,
+                        "publishedAt": item.published_at,
+                        "sourceTier": item.source_tier,
+                    })
+                self._send_json(200, {
+                    "query": response.query,
+                    "results": results,
+                    "fromCache": response.from_cache,
+                    "warning": response.warning,
+                    "evidence": evidence_payload,
+                }, origin)
+            except Exception:
+                self._send_json(502, {
+                    "error": "WEB_RESEARCH_FAILED",
+                    "message": "La recherche Web n'a pas pu être terminée.",
+                }, origin)
 
         def _handle_kiwix_post(self, path: str, origin: Optional[str]) -> None:
             if not self._check_origin_or_reject(origin):
