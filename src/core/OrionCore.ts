@@ -84,6 +84,14 @@ import {
   type OrionDataEntityContract,
 } from './OrionArchitectureContracts';
 import { OrionMainDomainRegistry } from './OrionMainDomainRegistry';
+import {
+  getOrionMainDomainExecutor,
+  getOrionMainDomainExecutorCoverage,
+  type OrionMainDomainAuthorizer,
+  type OrionMainDomainCapabilityHandlers,
+  type OrionMainDomainExecutionContext,
+  type OrionMainDomainExecutionResult,
+} from './OrionMainDomainExecutors';
 import { ORION_CAPABILITY_TRACEABILITY, getOrionCapabilityTraceabilitySummary } from './OrionCapabilityTraceability';
 import {
   OrionAgentTaskState,
@@ -134,12 +142,13 @@ export interface OrionCoreAuditEntry {
   route:
     | 'deterministic-thoth'
     | 'specialized-domain'
+    | 'main-domain'
     | 'conversation-pipeline'
     | 'orchestrated-mission'
     | 'personal-task'
     | 'memory'
     | 'rejected';
-  outcome: 'SUCCESS' | 'BUSY' | 'ERROR' | 'UNAVAILABLE' | 'EMPTY';
+  outcome: 'SUCCESS' | 'BUSY' | 'ERROR' | 'UNAVAILABLE' | 'EMPTY' | 'REJECTED';
   provider: string | null;
 }
 
@@ -468,6 +477,8 @@ export class OrionCore {
   private readonly resourceGuard = new OrionResourceGuard();
   private readonly kiwixLibrary = new OrionKiwixLibrary();
   private readonly mainDomainRegistry: OrionMainDomainRegistry;
+  private readonly mainDomainCapabilityHandlers: OrionMainDomainCapabilityHandlers;
+  private readonly mainDomainAuthorizer?: OrionMainDomainAuthorizer;
   private readonly domainContextProvider: () => OrionDomainContext;
   private activeCalls = 0;
   private waitingCalls = 0;
@@ -487,6 +498,8 @@ export class OrionCore {
     allowRetrievedKnowledgePersistence?: () => boolean;
     domainContextProvider?: () => OrionDomainContext;
     mainDomainRegistry?: OrionMainDomainRegistry;
+    mainDomainCapabilityHandlers?: OrionMainDomainCapabilityHandlers;
+    mainDomainAuthorizer?: OrionMainDomainAuthorizer;
   }) {
     this.modelGateway = params.modelGateway;
     this.searchMemory = (query, limit) => {
@@ -504,6 +517,8 @@ export class OrionCore {
     this.searchProvider = params.searchProvider;
     this.masterAgent = params.masterAgent;
     this.mainDomainRegistry = params.mainDomainRegistry ?? new OrionMainDomainRegistry();
+    this.mainDomainCapabilityHandlers = params.mainDomainCapabilityHandlers ?? {};
+    this.mainDomainAuthorizer = params.mainDomainAuthorizer;
     this.personalTaskManager = params.personalTaskManager ?? null;
     this.intelligentMemory = params.intelligentMemory ?? null;
     this.externalSearchEnabled = params.externalSearchEnabled ?? (() => true);
@@ -1509,6 +1524,44 @@ export class OrionCore {
 
   getMainDomainRuntimeContract(domainId: string) {
     return getOrionMainDomainRuntimeContract(domainId);
+  }
+
+  getMainDomainExecutorCoverage() {
+    const coverage = getOrionMainDomainExecutorCoverage();
+    const connectedDomains = ORION_MAIN_DOMAIN_DEFINITIONS.filter((domain) =>
+      domain.capabilities.some((capability) => Boolean(
+        this.mainDomainCapabilityHandlers[domain.id + ':' + capability]
+      ))
+    ).length;
+    const capabilityHandlers = Object.keys(this.mainDomainCapabilityHandlers).length;
+    return { ...coverage, connectedDomains, capabilityHandlers };
+  }
+
+  async executeMainDomainCapability(
+    domainId: string,
+    capability: string,
+    input: Readonly<Record<string, unknown>>,
+    context: OrionMainDomainExecutionContext
+  ): Promise<OrionMainDomainExecutionResult> {
+    const executor = getOrionMainDomainExecutor(domainId);
+    if (!executor) {
+      const now = Date.now();
+      return {
+        domainId, domainName: 'Domaine inconnu', capability, ok: false,
+        status: 'CAPABILITY_UNAVAILABLE',
+        summary: 'Aucun exécutant n’est enregistré pour ce domaine.',
+        warnings: [], startedAtMillis: now, completedAtMillis: now,
+      };
+    }
+    const result = await executor.execute(
+      capability, input, context, this.mainDomainCapabilityHandlers, this.mainDomainAuthorizer
+    );
+    this.recordAudit(
+      'main-domain',
+      result.ok ? 'SUCCESS' : result.status === 'PERMISSION_DENIED' ? 'REJECTED' : 'ERROR',
+      'orion-main-domain:' + domainId + ':' + capability
+    );
+    return result;
   }
 
   getFunctionalGroupingRuntimeContract(groupingId: number) {
