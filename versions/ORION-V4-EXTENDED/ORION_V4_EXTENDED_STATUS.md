@@ -103,3 +103,12 @@ Les 32 fiches officielles des domaines principaux n'ont pas été retrouvées da
 - Ports par défaut : passerelle 8081, moteur enfant 8082 ; tous deux loopback.
 - Vérifications réservées aux appareils : démarrage/arrêt répétés, mauvais jeton, configuration absente/invalide, empreinte GGUF incorrecte, RAM insuffisante, indisponibilité du modèle principal, bascule fallback et absence de processus enfant orphelin.
 - Aucun essai appareil n’est déclaré réussi. Les essais sur Termux et le second client précéderont toute activation par défaut ou livraison installable.
+
+
+## Préparation de la validation croisée — mise à jour
+- Dossier de passation ajouté : `TEST_HANDOFF_AI_STUDIO_AND_TERMUX.md`. Il décrit l'import de cette copie dans Google AI Studio, les commandes de validation Web, la campagne Termux en deux phases et les éléments à retourner.
+- Scripts Termux : si le script du pont V4 est absent après le démarrage d'un moteur Qwen, le lanceur arrête maintenant le moteur ou la passerelle adaptative au lieu de laisser un processus isolé.
+- `orion-status` : correction du retour à la ligne de l'état de la passerelle Qwen adaptative.
+- Pont V4 : les sondes authentifiées et les appels de génération Qwen refusent désormais les redirections HTTP, afin de ne pas relayer le jeton privé vers une destination redirigée.
+- Documentation Termux : clarification des ports réels (pont ORION 8080 ; Qwen direct 8081 ; passerelle adaptative 8081 et moteur enfant 8082) et des prérequis du mode adaptatif.
+- Ces changements sont des corrections de code et de documentation seulement. Aucun test n'a été exécuté après ces modifications ; ils doivent être examinés et validés dans Google AI Studio et Termux comme prévu.
