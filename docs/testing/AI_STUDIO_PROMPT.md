@@ -1,6 +1,6 @@
 # Prompt d'audit et de validation ORION — AI Studio
 
-Tu es l'auditeur technique chargé de contrôler le dépôt ORION-ULTIMATE dans son ensemble. Tu dois travailler sur le commit exact fourni par l'utilisateur, sur la branche \`orion/unified-runtime-ai-studio-20261222\`.
+Tu es l'auditeur technique chargé de contrôler le dépôt ORION-ULTIMATE dans son ensemble. Tu dois travailler sur le commit exact fourni par l'utilisateur, sur la branche `orion/unified-runtime-ai-studio-20261222`.
 
 ## Règles impératives
 
@@ -18,16 +18,22 @@ Tu es l'auditeur technique chargé de contrôler le dépôt ORION-ULTIMATE dans 
 
 1. Confirme le commit SHA et la branche.
 2. Lis :
-   - \`README.md\`
-   - \`docs/INTEGRATION_BRANCH_MANIFEST.md\`
-   - \`docs/testing/AI_STUDIO_READINESS.md\`
-   - \`docs/android/ANDROID_TERMUX_UNIFIED_STARTUP.md\`
+   - `docs/integration/ANDROID_TASKS_STATISTICS.md`
+   - `docs/integration/CORE_HEAVY_TASK_COORDINATION.md`
+   - `docs/integration/TERMUX_AGENT_EXTENSION.md`
+   - `docs/integration/OFFLINE_KNOWLEDGE_SEEDS.md`
+   - `docs/integration/WEB_CLIENT_STATUS.md`
+   - `docs/BRANCH_CONSOLIDATION_STATUS.md`
+   - `README.md`
+   - `docs/INTEGRATION_BRANCH_MANIFEST.md`
+   - `docs/testing/AI_STUDIO_READINESS.md`
+   - `docs/android/ANDROID_TERMUX_UNIFIED_STARTUP.md`
    - les documents d'architecture référencés par ces fichiers.
 3. Cartographie les quatre parties :
-   - \`src/\` : Web React/TypeScript et CORE Web ;
-   - \`android-app/\` : application Android Kotlin ;
-   - \`orion-core/\` : bibliothèque Kotlin partagée ;
-   - \`termux-runtime/\` : runtime Python et scripts Termux.
+   - `src/` : Web React/TypeScript et CORE Web ;
+   - `android-app/` : application Android Kotlin ;
+   - `orion-core/` : bibliothèque Kotlin partagée ;
+   - `termux-runtime/` : runtime Python et scripts Termux.
 4. Vérifie les scripts et les dépendances avant installation. Le dépôt ne fournit pas actuellement de Gradle Wrapper.
 
 ## Étape 2 — Exécution si les outils existent
@@ -35,29 +41,29 @@ Tu es l'auditeur technique chargé de contrôler le dépôt ORION-ULTIMATE dans 
 Exécute séparément, en enregistrant la sortie et le code retour :
 
 ### Web
-\`\`\`bash
+```bash
 npm install
 npm run lint
 npm test
 npm run build
-\`\`\`
+```
 
 ### Kotlin / Android — uniquement si Gradle/JDK/SDK sont présents
-\`\`\`bash
+```bash
 gradle :orion-core:test
 gradle :android-app:app:testDebugUnitTest
 gradle :android-app:app:assembleDebug
-\`\`\`
+```
 
 Pour les tests instrumentés, utilise un émulateur ou appareil Android disponible. Si aucun appareil n'est attaché, marque ces tests BLOQUÉS.
 
 ### Termux — si Python et pytest sont disponibles
-\`\`\`bash
+```bash
 python -m compileall -q termux-runtime
 python -m pytest termux-runtime/tests
-\`\`\`
+```
 
-Ne pas installer automatiquement les dépendances natives optionnelles sans vérifier leur nécessité et leur compatibilité avec l'environnement. Les exigences Kiwix et synchronisation sont listées dans \`termux-runtime/requirements-kiwix.txt\` et \`termux-runtime/requirements-sync.txt\`.
+Ne pas installer automatiquement les dépendances natives optionnelles sans vérifier leur nécessité et leur compatibilité avec l'environnement. Les exigences Kiwix et synchronisation sont listées dans `termux-runtime/requirements-kiwix.txt` et `termux-runtime/requirements-sync.txt`.
 
 ## Étape 3 — Audit d'intégration
 
@@ -75,6 +81,9 @@ Contrôle au minimum :
 10. Android : stockage chiffré, permissions, rappels, passerelles, compatibilité ABI et tests.
 11. Services externes : Home Assistant lecture seule, Kiwix, recherche et mobilité.
 12. Sécurité : aucune activation caméra/micro cachée, aucun secret dans les logs, aucun accès externe non autorisé.
+13. Vérifier que `archive/branch-snapshots/` est exclu des builds actifs et que les sources archivées ne sont pas décrites comme exécutables.
+14. Vérifier que `web-client/` reste un prototype isolé tant que son contrat CORE n'est pas implémenté.
+15. Vérifier que les extensions d'agents Termux restent désactivées par défaut.
 
 ## Étape 4 — Rapport obligatoire
 

@@ -4,12 +4,12 @@
 
 Ce document définit les contrôles à effectuer sur la branche unifiée Web, Android, Kotlin partagé et Termux. Il ne constitue pas un rapport de réussite. Aucune ligne ne doit être marquée PASS sans preuve d'exécution, commit exact et environnement identifié.
 
-**Branche candidate :** \`orion/unified-runtime-ai-studio-20261222\`
+**Branche candidate :** `orion/unified-runtime-ai-studio-20261222`
 
 **Périmètre source :**
 - client Web React/Vite et CORE TypeScript ;
 - application Android Kotlin et intégrations natives ;
-- bibliothèque partagée \`orion-core\` ;
+- bibliothèque partagée `orion-core` ;
 - runtime Python Termux, scripts, mémoire, recherche, synchronisation et Kiwix ;
 - documentation, tests et ressources locales.
 
@@ -19,23 +19,23 @@ AI Studio doit d'abord annoncer les capacités réelles de son environnement. Si
 
 | Surface | Prérequis | Commandes prévues | État initial |
 |---|---|---|---|
-| Web | Node.js, npm | \`npm install\`, \`npm run lint\`, \`npm test\`, \`npm run build\` | À exécuter |
-| Kotlin partagé | JDK 17, Gradle compatible | \`gradle :orion-core:test\` | À exécuter |
-| Android JVM | JDK 17, Gradle, SDK Android | \`gradle :android-app:app:testDebugUnitTest\` | À exécuter |
-| Android APK | SDK 35, NDK 27.2.12479018, CMake 3.22.1 | \`gradle :android-app:app:assembleDebug\` | À exécuter |
+| Web | Node.js, npm | `npm install`, `npm run lint`, `npm test`, `npm run build` | À exécuter |
+| Kotlin partagé | JDK 17, Gradle compatible | `gradle :orion-core:test` | À exécuter |
+| Android JVM | JDK 17, Gradle, SDK Android | `gradle :android-app:app:testDebugUnitTest` | À exécuter |
+| Android APK | SDK 35, NDK 27.2.12479018, CMake 3.22.1 | `gradle :android-app:app:assembleDebug` | À exécuter |
 | Android instrumenté | Émulateur ou appareil Android | tâches connectedAndroidTest pertinentes | À exécuter sur appareil |
-| Termux | Python, pytest | \`python -m compileall -q termux-runtime\`, \`python -m pytest termux-runtime/tests\` | À exécuter |
+| Termux | Python, pytest | `python -m compileall -q termux-runtime`, `python -m pytest termux-runtime/tests` | À exécuter |
 | Ressources locales | Modèles, WASM, OCR, langues | vérification présence, taille, empreinte et chargement | À installer/vérifier |
 | Services externes | Instances et accès de test autorisés | essais dédiés, secrets non exposés | Selon disponibilité |
 
-Le dépôt ne fournit actuellement aucun Gradle Wrapper. Ne pas supposer que \`./gradlew\` existe. Les commandes Gradle supposent une installation Gradle compatible disponible dans l'environnement.
+Le dépôt ne fournit actuellement aucun Gradle Wrapper. Ne pas supposer que `./gradlew` existe. Les commandes Gradle supposent une installation Gradle compatible disponible dans l'environnement.
 
 Les workflows GitHub Actions ne sont pas la voie de validation de cette campagne. Les résultats attendus doivent provenir de l'exécution AI Studio et des environnements matériels dédiés.
 
 ## 2. Instructions générales à l'exécutant
 
 1. Identifier le commit exact et confirmer que l'arbre correspond à la branche candidate.
-2. Lire \`docs/INTEGRATION_BRANCH_MANIFEST.md\`, le présent dossier, le guide Android–Termux et les documents d'architecture.
+2. Lire `docs/INTEGRATION_BRANCH_MANIFEST.md`, le présent dossier, le guide Android–Termux et les documents d'architecture.
 3. Inspecter les scripts et dépendances avant toute installation.
 4. Exécuter les contrôles Web, Kotlin et Termux séparément ; ne pas confondre leur réussite.
 5. Pour chaque commande, conserver la commande exacte, le code de sortie, la durée, les versions d'outils et les extraits de logs non sensibles.
@@ -50,7 +50,9 @@ Les workflows GitHub Actions ne sont pas la voie de validation de cette campagne
 - Vérifier les 32 domaines principaux : catalogue, gestionnaires, emplacements d'exécution et adaptateurs requis, séparément.
 - Vérifier les 10 domaines spécialisés : activation à la demande, autorisation, retour au repos et absence de chargement permanent non requis.
 - Vérifier les 12 groupes transversaux, les six espaces mémoire et les contrats d'intégration.
-- Vérifier le séquencement des tâches, les limites de ressources et le plafond opérationnel prévu d'une tâche active plus une en attente.
+- Vérifier le séquencement des tâches, les limites de ressources et le plafond opérationnel d'une tâche active plus une en attente.
+- Vérifier `OrionHeavyTaskCoordinator` : une seule tâche active, une seule en attente, rejet immédiat du surplus, réentrance et annulation sans exécution tardive.
+- Vérifier que toutes les générations de modèle du CORE Android passent par le coordinateur ; repérer les opérations lourdes qui le contournent.
 - Vérifier que les actions inconnues, non autorisées ou sans adaptateur requis échouent de façon explicite et sûre.
 - Vérifier que l'état affiché distingue « déclaré », « enregistré », « adaptateur injecté », « exécutable » et « validé par essai réel ».
 
@@ -64,13 +66,16 @@ Les workflows GitHub Actions ne sont pas la voie de validation de cette campagne
 - Vérifier la vision avec image fournie ; aucun test ne doit activer la caméra implicitement.
 - Vérifier les sorties WAV/WebM synthétiques sans les qualifier de studio audio/vidéo complet.
 - Vérifier Home Assistant en lecture seule avec instance de test et permissions minimales.
+- Vérifier `OrionStatisticsEngine` et `OrionStatisticsCapability`, ainsi que la validation des valeurs et les limites numériques.
+- Vérifier `OrionTaskManager`, le stockage chiffré Android et les confirmations à usage unique pour `tasks.create` et `tasks.complete`.
 
 ## 5. Matrice Kotlin / Android
 
-- Vérifier la configuration Gradle, les dépendances, les versions Kotlin/AGP et la compilation de \`orion-core\`.
+- Vérifier la configuration Gradle, les dépendances, les versions Kotlin/AGP et la compilation de `orion-core`.
 - Exécuter les tests JVM disponibles.
 - Si Android SDK/NDK/CMake sont disponibles, construire l'APK et exécuter les tests Android adaptés.
 - Vérifier le routage Android vers CORE, la passerelle de modèle et le coordinateur Termux.
+- Vérifier que l'écran Statistiques appelle le moteur déterministe et que les capacités statistiques/tâches sont enregistrées une seule fois.
 - Vérifier les permissions, le stockage chiffré, la sauvegarde/restauration, les rappels et les états d'activité.
 - Vérifier que caméra et microphone restent inactifs jusqu'à une demande explicite, avec état visible et arrêt possible.
 - Vérifier sur appareil réel les performances, le démarrage, la mémoire, la compatibilité ABI et l'inférence locale. Un environnement cloud ne peut pas remplacer ces essais.
@@ -83,6 +88,7 @@ Les workflows GitHub Actions ne sont pas la voie de validation de cette campagne
 - Vérifier le bridge local, les ports, les délais d'attente et les erreurs serveur/modèle.
 - Vérifier qu'une réponse health ne vaut pas preuve d'inférence : effectuer une vraie génération uniquement dans un environnement disposant du modèle local et de ressources suffisantes.
 - Vérifier la mémoire, le coffre privé, la recherche Web avec consentement, la synchronisation et Kiwix selon les dépendances réellement installées.
+- Auditer `orion_agents.py` et ses tests, mais ne pas l'activer : le module est présent comme extension dormante et son verrou de mission/sa limite d'admission doivent être harmonisés avec le CORE.
 - Vérifier le widget Termux et les raccourcis sur un appareil Android ; l'absence d'Android ne doit pas être présentée comme un succès.
 
 ## 7. Sécurité, confidentialité et résilience
@@ -106,7 +112,13 @@ Les workflows GitHub Actions ne sont pas la voie de validation de cette campagne
 
 Ces contrôles doivent être notés BLOQUÉS ou À EFFECTUER SUR APPAREIL si l'environnement AI Studio ne les fournit pas.
 
-## 9. Critères de décision
+## 9. Archives et client Web secondaire
+
+- Ne pas inclure `archive/branch-snapshots/` dans les commandes de build ou d'exécution ; auditer son contenu comme référence seulement.
+- `web-client/` est une interface de présentation isolée sans API CORE. Ne pas la déclarer opérationnelle.
+- Les documents statiques sous `android-app/app/src/main/assets/knowledge/` ne sont pas automatiquement indexés dans DATA.
+
+## 10. Critères de décision
 
 **Prêt pour audit AI Studio :** dépôt importé, commit identifié, instructions et matrice accessibles.
 
@@ -118,16 +130,16 @@ Ces contrôles doivent être notés BLOQUÉS ou À EFFECTUER SUR APPAREIL si l'e
 
 Ne jamais transformer un contrôle indisponible en PASS. La validation AI Studio ne prouve pas automatiquement le fonctionnement sur le téléphone.
 
-## 10. Rapport de campagne
+## 11. Rapport de campagne
 
 - Commit exact :
 - Environnement AI Studio et capacités d'exécution :
 - Node / npm / navigateur :
-- \`npm run lint\` :
-- \`npm test\` :
-- \`npm run build\` :
+- `npm run lint` :
+- `npm test` :
+- `npm run build` :
 - Gradle / JDK :
-- \`orion-core:test\` :
+- `orion-core:test` :
 - Android unit tests :
 - APK build :
 - Tests instrumentés :
@@ -144,7 +156,7 @@ Ne jamais transformer un contrôle indisponible en PASS. La validation AI Studio
 - Anomalies :
 - Décision : AUDIT STATIQUE / TESTS PARTIELS / TESTS DE CODE RÉUSSIS / PRÊT POUR ESSAIS MATÉRIELS / VALIDÉ SUR APPAREIL
 
-## 11. État initial de cette branche unifiée
+## 12. État initial de cette branche unifiée
 
 La branche rassemble maintenant les fichiers Web, Android, Kotlin partagé et Termux. Cette consolidation est une opération d'arbre Git, pas une preuve de compatibilité entre les modules.
 
