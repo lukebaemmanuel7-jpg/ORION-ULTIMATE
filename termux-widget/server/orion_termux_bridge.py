@@ -169,9 +169,11 @@ def read_disk_mb(path: str) -> Dict[str, Optional[int]]:
         return {"totalMb": None, "freeMb": None}
 
 
-def check_llm_reachable(llm_url: str, timeout: float = 0.8) -> bool:
+def check_llm_reachable(llm_url: str, token: str = "", timeout: float = 0.8) -> bool:
     for probe_path in ("/health", "/v1/models"):
         req = urllib.request.Request(f"{llm_url.rstrip('/')}{probe_path}", method="GET")
+        if token:
+            req.add_header("Authorization", "Bearer " + token)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 if not 200 <= resp.status < 300:
@@ -451,7 +453,7 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
                     }
                     self._send_json(200, status, origin)
                     return
-                model_ready = check_llm_reachable(config.llm_base_url)
+                model_ready = check_llm_reachable(config.llm_base_url, config.token)
                 if path == "/health":
                     self._send_json(
                         200,
