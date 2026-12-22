@@ -62,6 +62,9 @@ import {
   OrionReplyState,
   OrionRuntimeProfile,
   OrionSearchProvider,
+  OrionPersonalTask,
+  OrionTaskPriority,
+  OrionTaskStatus,
 } from './types';
 
 export const ORION_IDENTITY = 'Omniscient Responsive Information & Operations Network';
@@ -74,9 +77,34 @@ export interface OrionCoreAuditEntry {
     | 'specialized-domain'
     | 'conversation-pipeline'
     | 'orchestrated-mission'
+    | 'personal-task'
     | 'rejected';
   outcome: 'SUCCESS' | 'BUSY' | 'ERROR' | 'UNAVAILABLE' | 'EMPTY';
   provider: string | null;
+}
+
+export interface OrionPersonalTaskStats {
+  total: number;
+  pending: number;
+  inProgress: number;
+  completed: number;
+  cancelled: number;
+  overdue: number;
+}
+
+export interface OrionPersonalTaskManagerPort {
+  add(params: {
+    title: string;
+    notes?: string;
+    priority?: OrionTaskPriority;
+    dueAtMillis?: number | null;
+    reminderLabel?: string | null;
+  }): OrionPersonalTask;
+  setStatus(id: string, status: OrionTaskStatus): OrionPersonalTask | null;
+  remove(id: string): boolean;
+  clear(): void;
+  snapshot(): OrionPersonalTask[];
+  stats(): OrionPersonalTaskStats;
 }
 
 export interface OrionDomainPipelineStep {
@@ -106,6 +134,7 @@ export interface OrionSupervisionSnapshot {
   sensors: OrionSensorState;
   queue: { active: number; waiting: number; maxActive: 1; maxWaiting: 1 };
   audit: { entries: number; lastEventAtMillis: number | null };
+  personalTasks: OrionPersonalTaskStats;
   resources: ResourceEvaluation;
   modelGatewayHealth: Record<string, OrionModelCandidateHealth>;
   alerts: string[];
@@ -340,6 +369,7 @@ export class OrionCore {
   private readonly saveKnowledge: (item: OrionKnowledgeItem) => boolean;
   private readonly searchProvider: OrionSearchProvider;
   private readonly masterAgent: OrionMasterAgent;
+  private readonly personalTaskManager: OrionPersonalTaskManagerPort | null;
   private readonly externalSearchEnabled: () => boolean;
   private readonly allowRetrievedKnowledgePersistence: () => boolean;
   private readonly maxHistoryMessages = 24;
@@ -367,6 +397,7 @@ export class OrionCore {
     saveKnowledge: (item: OrionKnowledgeItem) => boolean;
     searchProvider: OrionSearchProvider;
     masterAgent: OrionMasterAgent;
+    personalTaskManager?: OrionPersonalTaskManagerPort;
     externalSearchEnabled?: () => boolean;
     allowRetrievedKnowledgePersistence?: () => boolean;
     domainContextProvider?: () => OrionDomainContext;
@@ -377,6 +408,7 @@ export class OrionCore {
     this.saveKnowledge = params.saveKnowledge;
     this.searchProvider = params.searchProvider;
     this.masterAgent = params.masterAgent;
+    this.personalTaskManager = params.personalTaskManager ?? null;
     this.externalSearchEnabled = params.externalSearchEnabled ?? (() => true);
     // Durable knowledge caching is opt-in; retrieval alone never authorizes storage.
     this.allowRetrievedKnowledgePersistence = params.allowRetrievedKnowledgePersistence ?? (() => false);
@@ -390,7 +422,7 @@ export class OrionCore {
     this.lifecycleManager.register('api-adapter', 'Adaptateur API local', 'adapter', 'PRET');
     this.lifecycleManager.register('search-engine', 'Recherche unifiée', 'engine', 'PRET');
     this.lifecycleManager.register('document-pipeline', 'Analyse et indexation documentaire', 'engine', 'PRET');
-    this.lifecycleManager.register('task-manager', 'Gestionnaire de tâches', 'engine', 'PRET');
+    this.lifecycleManager.register('task-manager', 'Gestionnaire de tâches personnelles', 'engine', this.personalTaskManager ? 'PRET' : 'ABSENT');
     this.lifecycleManager.register('master-agent', 'Orchestrateur Master Agent', 'engine', 'PRET');
     this.lifecycleManager.register('memory-spaces', '6 espaces mémoire', 'memory', 'ACTIF');
     this.lifecycleManager.register('specialized-domains', '10 domaines spécialisés', 'domain', 'PRET');
@@ -409,6 +441,62 @@ export class OrionCore {
         group.classification === 'A' ? 'ACTIF' : group.classification === 'B' ? 'PRET' : 'SUSPENDU'
       );
     }
+  }
+
+  getPersonalTasks(): OrionPersonalTask[] {
+    return this.personalTaskManager?.snapshot() ?? [];
+  }
+
+  getPersonalTaskStats(): OrionPersonalTaskStats {
+    return this.personalTaskManager?.stats() ?? {
+      total: 0,
+      pending: 0,
+      inProgress: 0,
+      completed: 0,
+      cancelled: 0,
+      overdue: 0,
+    };
+  }
+
+  addPersonalTask(params: {
+    title: string;
+    notes?: string;
+    priority?: OrionTaskPriority;
+    dueAtMillis?: number | null;
+    reminderLabel?: string | null;
+  }): OrionPersonalTask | null {
+    if (!this.personalTaskManager) {
+      this.recordAudit('personal-task', 'UNAVAILABLE', 'task-manager');
+      return null;
+    }
+    try {
+      const task = this.personalTaskManager.add(params);
+      this.recordAudit('personal-task', 'SUCCESS', 'task-manager');
+      return task;
+    } catch {
+      this.recordAudit('personal-task', 'ERROR', 'task-manager');
+      return null;
+    }
+  }
+
+  setPersonalTaskStatus(id: string, status: OrionTaskStatus): OrionPersonalTask | null {
+    if (!this.personalTaskManager) return null;
+    const task = this.personalTaskManager.setStatus(id, status);
+    this.recordAudit('personal-task', task ? 'SUCCESS' : 'ERROR', 'task-manager');
+    return task;
+  }
+
+  removePersonalTask(id: string): boolean {
+    if (!this.personalTaskManager) return false;
+    const removed = this.personalTaskManager.remove(id);
+    this.recordAudit('personal-task', removed ? 'SUCCESS' : 'ERROR', 'task-manager');
+    return removed;
+  }
+
+  clearPersonalTasks(): void {
+    if (!this.personalTaskManager) return;
+    this.personalTaskManager.clear();
+    this.recordAudit('personal-task', 'SUCCESS', 'task-manager');
   }
 
   getArchitectureOverview() {
@@ -559,6 +647,7 @@ export class OrionCore {
         entries: this.auditLog.length,
         lastEventAtMillis: this.auditLog[this.auditLog.length - 1]?.timestampMillis ?? null,
       },
+      personalTasks: this.getPersonalTaskStats(),
       resources,
       modelGatewayHealth: { ...(options?.modelGatewayHealth ?? {}) },
       alerts,
