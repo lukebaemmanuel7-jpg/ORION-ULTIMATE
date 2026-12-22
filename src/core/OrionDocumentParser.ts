@@ -155,13 +155,27 @@ function resolveExtension(file: File): string {
 const PDF_MAX_PAGES = 80;
 const OCR_MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 const OCR_LANGUAGES = 'eng+fra';
+const OCR_WORKER_OPTIONS = {
+  langPath: '/tessdata',
+  workerPath: '/tesseract/worker.min.js',
+  corePath: '/tesseract/core',
+  gzip: false,
+} as const;
+
+async function createLocalOcrWorker() {
+  return createWorker(OCR_LANGUAGES, 1, OCR_WORKER_OPTIONS);
+}
 
 async function recognizeImage(file: File): Promise<string> {
-  if (file.size > OCR_MAX_IMAGE_BYTES) throw new Error('Image trop volumineuse pour l’OCR local (12 Mio maximum).');
-  const worker = await createWorker(OCR_LANGUAGES, 1, { langPath: '/tessdata', workerPath: '/tesseract/worker.min.js', corePath: '/tesseract/core', gzip: false });
+  if (file.size > OCR_MAX_IMAGE_BYTES) {
+    throw new Error('Image trop volumineuse pour l’OCR local (12 Mio maximum).');
+  }
+  const worker = await createLocalOcrWorker();
   try {
     const result = await worker.recognize(file);
-    return result.data.text.trim();
+    const text = result.data.text.trim();
+    if (!text) throw new Error('Aucun texte détectable dans l’image.');
+    return text;
   } finally {
     await worker.terminate();
   }
@@ -171,13 +185,15 @@ async function extractPdf(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const task = pdfjsLib.getDocument({ data: bytes, isEvalSupported: false, useSystemFonts: false });
   const pdf = await task.promise;
+  let worker: Awaited<ReturnType<typeof createLocalOcrWorker>> | null = null;
+  const lines: string[] = [];
   try {
-    if (pdf.numPages > PDF_MAX_PAGES) throw new Error('PDF trop long : limite de 80 pages par import.');
-    const worker = await createWorker(OCR_LANGUAGES, 1);
-    const lines: string[] = [];
-    try {
-      for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
-        const page = await pdf.getPage(pageNumber);
+    if (pdf.numPages > PDF_MAX_PAGES) {
+      throw new Error('PDF trop long : limite de 80 pages par import.');
+    }
+    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+      const page = await pdf.getPage(pageNumber);
+      try {
         const text = await page.getTextContent();
         const nativeText = text.items
           .map((item) => ('str' in item && typeof item.str === 'string' ? item.str : ''))
@@ -186,6 +202,7 @@ async function extractPdf(file: File): Promise<string> {
           lines.push(nativeText);
           continue;
         }
+
         const viewport = page.getViewport({ scale: 1.35 });
         const canvas = document.createElement('canvas');
         canvas.width = Math.ceil(viewport.width);
@@ -195,18 +212,20 @@ async function extractPdf(file: File): Promise<string> {
         await page.render({ canvasContext: context, viewport, canvas } as Parameters<typeof page.render>[0]).promise;
         const image = await new Promise<Blob>((resolve, reject) =>
           canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('PDF_PAGE_RENDER_FAILED')), 'image/png'));
+        worker ??= await createLocalOcrWorker();
         const recognized = await worker.recognize(image);
-        lines.push(recognized.data.text.trim());
+        if (recognized.data.text.trim()) lines.push(recognized.data.text.trim());
         canvas.width = 0;
         canvas.height = 0;
+      } finally {
+        page.cleanup();
       }
-    } finally {
-      await worker.terminate();
     }
-    const extracted = lines.filter(Boolean).join('\\n\\n').trim();
+    const extracted = lines.filter(Boolean).join('\n\n').trim();
     if (!extracted) throw new Error('Aucun texte détectable dans le PDF.');
     return extracted.slice(0, TEXT_MAX_CHARACTERS);
   } finally {
+    if (worker) await worker.terminate();
     await pdf.destroy();
   }
 }
@@ -223,17 +242,22 @@ export async function parseImportedDocument(file: File): Promise<{
   if (file.size === 0) {
     throw new Error('Le document sélectionné est vide.');
   }
-  if (file.size > OFFICE_MAX_COMPRESSED_BYTES) {
-    throw new Error('Document trop volumineux : limite de 10 Mio.');
+  const ext = resolveExtension(file);
+  const maxBytes = ext === 'pdf' || ext === 'jpg' || ext === 'jpeg' || ext === 'png' || ext === 'webp'
+    ? OCR_MAX_IMAGE_BYTES
+    : OFFICE_MAX_COMPRESSED_BYTES;
+  if (file.size > maxBytes) {
+    throw new Error('Document trop volumineux : limite de ' + Math.round(maxBytes / (1024 * 1024)) + ' Mio.');
   }
 
-  const ext = resolveExtension(file);
+  const title = (file.name.trim() || 'Document importé').slice(0, 180);
   const title = (file.name.trim() || 'Document importé').slice(0, 180);
 
-  if (ext === 'pdf' || ext === 'jpg' || ext === 'jpeg' || ext === 'png' || ext === 'webp') {
-    throw new Error(
-      `L'extraction OCR locale pour les fichiers .${ext.toUpperCase()} utilisait Google ML Kit sur Android. Dans la version Web, importez un fichier texte, Markdown, CSV, JSON, XML, DOCX, XLSX ou PPTX.`
-    );
+  if (ext === 'pdf') {
+    return { title, content: await extractPdf(file), source: 'document-local-import:pdfjs-tesseract' };
+  }
+  if (ext === 'jpg' || ext === 'jpeg' || ext === 'png' || ext === 'webp') {
+    return { title, content: await recognizeImage(file), source: 'document-local-import:tesseract-image' };
   }
 
   const buffer = await file.arrayBuffer();
