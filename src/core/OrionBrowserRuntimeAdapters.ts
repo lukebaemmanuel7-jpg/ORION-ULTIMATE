@@ -63,7 +63,7 @@ async function boundedFetch(url: URL, signal?: AbortSignal, timeoutMs = 5_000, m
 
 
 const VISION_MODEL_PATH = '/models/efficientdet_lite0.tflite';
-const VISION_WASM_PATH = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm';
+const VISION_WASM_PATH = '/mediapipe/wasm';
 
 export function createOrionBrowserVisualAdapter(): OrionVisualRuntimeAdapter {
   let detectorPromise: Promise<ObjectDetector> | null = null;
