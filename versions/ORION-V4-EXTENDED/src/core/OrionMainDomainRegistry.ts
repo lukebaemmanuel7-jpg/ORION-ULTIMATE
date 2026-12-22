@@ -192,10 +192,10 @@ export class OrionMainDomainRegistry {
   }
 
   getSnapshot(): OrionMainDomainRegistrySnapshot {
-    const specificationsRecovered = this.definitions.size;
+    const registeredDomains = this.definitions.size;
     return {
       expectedDomains: 32,
-      registeredDomains: specificationsRecovered,
+      registeredDomains,
       executableDomains: 0,
       validationStatus: 'NOT_VALIDATED',
     };
