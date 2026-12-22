@@ -21,7 +21,7 @@ L'application Android native Kotlin reste hors périmètre et en pause.
 
 ## B. Connexions et perception
 
-- Recherche Web : fournisseur DuckDuckGo HTML via WebResearchService, évaluation de provenance/fraîcheur et fusion avec Wikipédia dans le moteur de recherche unifié. Les requêtes passent par /v1/research et nécessitent user_approved.
+- Recherche Web : fournisseurs DuckDuckGo HTML et Bing RSS combinés séquentiellement par WebResearchService, évaluation de provenance/fraîcheur, puis fusion avec Wikipédia dans le moteur de recherche unifié. Les requêtes passent par /v1/research et nécessitent user_approved. Les résultats restent des extraits de moteurs de recherche : l'ouverture et la lecture approfondie des pages sources ne sont pas encore raccordées.
 - Télémétrie : /v1/device expose getprop, RAM, stockage, batterie Termux:API et températures sysfs lorsque lisibles.
 - Données absentes : les capteurs non accessibles sont signalés indisponibles ; aucune valeur matérielle n'est simulée.
 - OCR : adaptateur Tesseract Termux raccordé pour images PNG/JPEG de 5 Mio maximum. Image temporaire supprimée après traitement. Tesseract et les langues fra/eng restent facultatifs et non installés par le paquet.
