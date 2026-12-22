@@ -808,9 +808,12 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
             if not tesseract:
                 self._send_json(503, {"error": "OCR_ENGINE_ABSENT", "message": "Tesseract absent ; aucune image conservée."}, origin)
                 return
-            temp_root = os.path.join(config.orion_home, "tmp")
             temp_path = None
             try:
+                orion_home = os.path.expanduser(config.orion_home)
+                if os.path.islink(orion_home) or not os.path.isdir(orion_home):
+                    raise OSError("Racine ORION non sûre.")
+                temp_root = os.path.join(orion_home, "tmp")
                 if os.path.lexists(temp_root) and (os.path.islink(temp_root) or not os.path.isdir(temp_root)):
                     raise OSError("Répertoire temporaire OCR non sûr.")
                 os.makedirs(temp_root, mode=0o700, exist_ok=True)
@@ -849,6 +852,9 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
                 if not extracted:
                     self._send_json(422, {"error": "OCR_NO_TEXT"}, origin)
                     return
+                # Delete the temporary source before reporting successful completion.
+                os.unlink(temp_path)
+                temp_path = None
                 self._send_json(200, {
                     "text": extracted[:64000],
                     "characters": min(len(extracted), 64000),
