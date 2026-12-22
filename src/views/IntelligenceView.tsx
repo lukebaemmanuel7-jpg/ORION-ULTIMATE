@@ -804,7 +804,11 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                       key={sensor}
                       type="button"
                       onClick={() => onToggleSensor?.(sensor, !active)}
-                      className="rounded-lg border px-2.5 py-1 font-mono-data text-xs font-semibold"
+                      disabled={!active && transversalGroups.find((group) => group.id === 7)?.state !== 'ACTIVE'}
+                      title={!active && transversalGroups.find((group) => group.id === 7)?.state !== 'ACTIVE'
+                        ? 'Activez d’abord le groupe de perception 7 avec consentement explicite.'
+                        : 'L’activation du capteur exige votre action explicite.'}
+                      className="rounded-lg border px-2.5 py-1 font-mono-data text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40"
                       style={{
                         borderColor: active ? 'var(--orion-warning)' : 'var(--orion-border)',
                         color: active ? 'var(--orion-warning)' : 'var(--orion-text-muted)',
