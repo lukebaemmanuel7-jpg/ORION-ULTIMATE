@@ -24,6 +24,14 @@ Référence de la branche `feat/orion-architecture-contracts-20261222`.
 | 27 — Domotique | Adaptateur REST Home Assistant configurable par session | Lecture des états et attributs autorisés uniquement. Un essai réel reste impossible sans URL, jeton longue durée, configuration CORS et instance accessible ; aucun appareil commandé. |
 | 32 — Résilience | Estimateur de stockage navigateur + compteurs CORE + contrats de sauvegarde | État et plans de sauvegarde/restauration. La création/restauration chiffrée reste dans le parcours explicite de l'interface ; aucune sauvegarde automatique. |
 
+## Raccordement interface → CORE → domaines
+
+- Le shell React déclare 15 routes d’interface. Le tableau de bord Modules les expose et permet de naviguer vers chacune ; cela confirme la déclaration des routes, pas la validation de chaque interaction.
+- CORE construit les gestionnaires des 32 domaines, puis leur associe les 32 emplacements d’exécution isolés. `getMainDomainExecutorCoverage()` mesure les gestionnaires et les adaptateurs requis réellement présents au démarrage ; le tableau Modules affiche les absences au lieu d’afficher un état « prêt » par défaut.
+- Le domaine 15 est raccordé à l’import documentaire de l’interface : le fichier passe par l’exécuteur CORE, le résultat est contrôlé avant indexation dans la bibliothèque de connaissances.
+- Les recherches personnelles/opérationnelles passent par les espaces mémoire correspondants ; la recherche de connaissances passe maintenant par le backend « knowledge » de la façade mémoire. Cela ne signifie pas que toutes les lectures/écritures historiques de chaque espace ont déjà été migrées ni que la gouvernance globale est complète.
+- Les 10 domaines spécialisés, 12 groupes transversaux, six espaces mémoire et connexions restent visibles dans les vues Intelligence et Modules. Leur présence dans l’interface ne vaut pas validation de toutes leurs fonctions externes.
+
 ## Validation externe encore requise
 
 Les opérations suivantes ne peuvent pas être déclarées réussies depuis le dépôt seul :
