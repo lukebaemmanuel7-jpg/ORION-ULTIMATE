@@ -1683,9 +1683,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val due = task.dueAtMillis?.let {
                 java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it))
             } ?: "Aucune échéance"
+            val reminder = task.reminderId?.let { "Rappel Android associé (#$it)" } ?: "Aucun rappel associé"
             addCard(
                 task.title,
-                "État : ${task.state}\nPriorité : ${task.priority}\nÉchéance : $due" +
+                "État : ${task.state}\nPriorité : ${task.priority}\nÉchéance : $due\n$reminder" +
                     if (task.description.isBlank()) "" else "\n\n${task.description.take(500)}"
             ) {
                 if (task.state != com.orion.assistant.core.OrionTaskState.COMPLETED &&
@@ -1700,7 +1701,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 capabilityId = "tasks.complete",
                                 arguments = mapOf("id" to task.id),
                                 summary = "Terminer la tâche « ${task.title.take(100)} ».",
-                                onCompleted = { showTasks() }
+                                onCompleted = { _ -> showTasks() }
                             )
                         }
                         .show()
@@ -1725,12 +1726,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
             setSingleLine(true)
         }
+        val reminderDelayInput = EditText(this).apply {
+            hint = "Rappel dans X minutes (facultatif)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setSingleLine(true)
+        }
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20f), dp(8f), dp(20f), 0)
             addView(titleInput)
             addView(descriptionInput)
             addView(dueDelayInput)
+            addView(reminderDelayInput)
         }
         AlertDialog.Builder(this)
             .setTitle("Nouvelle tâche")
@@ -1740,10 +1747,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val title = titleInput.text.toString().trim()
                 val description = descriptionInput.text.toString().trim()
                 val dueDelayMinutes = dueDelayInput.text.toString().trim().takeIf { it.isNotEmpty() }?.toLongOrNull()
+                val reminderDelayMinutes = reminderDelayInput.text.toString().trim().takeIf { it.isNotEmpty() }?.toLongOrNull()
                 if (title.isBlank() || title.length > 180 || description.length > 4_000 ||
-                    (dueDelayInput.text.isNotBlank() && (dueDelayMinutes == null || dueDelayMinutes !in 1L..525_600L))
+                    (dueDelayInput.text.isNotBlank() && (dueDelayMinutes == null || dueDelayMinutes !in 1L..525_600L)) ||
+                    (reminderDelayInput.text.isNotBlank() &&
+                        (reminderDelayMinutes == null || reminderDelayMinutes !in 1L..525_600L ||
+                            dueDelayMinutes == null || reminderDelayMinutes >= dueDelayMinutes))
                 ) {
-                    Toast.makeText(this, "Titre, description ou délai d'échéance invalide.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Titre, échéance ou rappel invalide. Un rappel doit précéder l'échéance.", Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
                 val arguments = mutableMapOf("title" to title, "description" to description)
@@ -1753,8 +1764,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 confirmAutomationCapability(
                     capabilityId = "tasks.create",
                     arguments = arguments,
-                    summary = "Créer la tâche « ${title.take(100)} » dans le stockage chiffré ORION.",
-                    onCompleted = { showTasks() }
+                    summary = "Créer la tâche « ${title.take(100)} » dans le stockage chiffré ORION." +
+                        (dueDelayMinutes?.let { "\nÉchéance dans $it minute(s)." } ?: "") +
+                        (reminderDelayMinutes?.let { "\nProgrammer un rappel local dans $it minute(s)." } ?: ""),
+                    onCompleted = { capabilityResult ->
+                        if (capabilityResult.status == com.orion.assistant.core.OrionCapabilityStatus.SUCCESS &&
+                            reminderDelayMinutes != null
+                        ) {
+                            val taskId = capabilityResult.data["taskId"]
+                            if (taskId != null) {
+                                val scheduled = runCatching {
+                                    OrionReminderScheduler(this@MainActivity).schedule("Tâche : $title", reminderDelayMinutes)
+                                }
+                                scheduled.onSuccess { reminder ->
+                                    val linked = taskManager.updateTask(taskId, reminderId = reminder.id)
+                                    if (!linked.success) {
+                                        runCatching { OrionReminderScheduler(this@MainActivity).cancel(reminder.id) }
+                                        Toast.makeText(this@MainActivity, "Tâche créée, mais le rappel n'a pas pu être associé.", Toast.LENGTH_LONG).show()
+                                    }
+                                }.onFailure {
+                                    Toast.makeText(this@MainActivity, "Tâche créée, mais le rappel n'a pas pu être programmé : ${it.message ?: "erreur inconnue"}", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                        showTasks()
+                    }
                 )
             }
             .show()
@@ -2155,7 +2189,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         capabilityId: String,
         arguments: Map<String, String>,
         summary: String,
-        onCompleted: (() -> Unit)? = null
+        onCompleted: ((com.orion.assistant.core.OrionCapabilityResult) -> Unit)? = null
     ) {
         val details = arguments["content"]?.take(500)?.let { "\n\nContenu :\n$it" }.orEmpty()
         AlertDialog.Builder(this)
@@ -2164,8 +2198,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setNegativeButton("Annuler", null)
             .setPositiveButton("Confirmer") { _, _ ->
                 val token = actionConfirmationAuthority.issueAfterUserApproval(capabilityId, arguments)
-                executeAutomationCapability(capabilityId, arguments, token)
-                onCompleted?.invoke()
+                val result = executeAutomationCapability(capabilityId, arguments, token)
+                onCompleted?.invoke(result)
             }
             .show()
     }
@@ -2174,7 +2208,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         capabilityId: String,
         arguments: Map<String, String>,
         confirmationToken: String? = null
-    ) {
+    ): com.orion.assistant.core.OrionCapabilityResult {
         val result = orionCore.executeCapability(
             OrionCapabilityRequest(
                 capabilityId = capabilityId,
@@ -2185,6 +2219,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val details = result.data.entries.take(5).joinToString("\n") { "${it.key} : ${it.value}" }
         val message = if (details.isBlank()) result.message else result.message + "\n" + details
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        return result
     }
 
     private fun showWatchtower() {
