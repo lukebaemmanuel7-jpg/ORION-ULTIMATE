@@ -707,6 +707,60 @@ export const App: React.FC = () => {
     [engine.core, notify, persistKnowledgeItem]
   );
 
+  const handleRunBackupSelfTest = useCallback(async () => {
+    try {
+      const passphrase = 'ORION-SELF-TEST-' + Date.now() + '-local';
+      const sample = {
+        memories: [],
+        knowledge: [{ title: 'ORION self-test', content: 'Contenu temporaire de validation du cycle chiffré.', source: 'self-test:temporary' }],
+        history: ['MOI: test local', 'ORION: cycle de test'],
+        tasks: [],
+        experiential: [{ id: 'self-test-experiential', space: 'experiential' as const, title: 'Test expérientiel', content: 'Donnée temporaire', source: 'self-test', createdAtMillis: 1 }],
+        privateVault: [{ id: 'self-test-vault', space: 'private_vault' as const, title: 'Test coffre', content: 'Donnée temporaire', source: 'self-test', createdAtMillis: 1 }],
+        preferences: {
+          theme: preferences.theme,
+          personalMemoryEnabled: preferences.personalMemoryEnabled,
+          externalSearchEnabled: preferences.externalSearchEnabled,
+        },
+      };
+      const encrypted = await exportEncryptedDataArchive(sample, passphrase);
+      const empty = { memories: [], knowledge: [], history: [], tasks: [], experiential: [], privateVault: [], preferences: {} };
+      const restored = await importEncryptedDataArchive(encrypted, passphrase, empty, 'REJECT_EXISTING');
+      const validRoundTrip =
+        restored.payload.knowledge[0]?.content === sample.knowledge[0].content &&
+        restored.payload.history.length === 2 &&
+        restored.payload.experiential?.[0]?.id === 'self-test-experiential' &&
+        restored.payload.privateVault?.[0]?.id === 'self-test-vault' &&
+        restored.payload.preferences?.theme === preferences.theme;
+
+      let wrongPassphraseRejected = false;
+      try {
+        await importEncryptedDataArchive(encrypted, passphrase + '-wrong', empty, 'REJECT_EXISTING');
+      } catch { wrongPassphraseRejected = true; }
+
+      const tampered = encrypted.slice();
+      tampered[tampered.length - 1] ^= 1;
+      let tamperedArchiveRejected = false;
+      try {
+        await importEncryptedDataArchive(tampered, passphrase, empty, 'REJECT_EXISTING');
+      } catch { tamperedArchiveRejected = true; }
+
+      const existing = { ...empty, knowledge: [{ title: 'Déjà présent', content: 'Conserver', source: 'self-test' }] };
+      const kept = await importEncryptedDataArchive(encrypted, passphrase, existing, 'KEEP_EXISTING');
+      const replaced = await importEncryptedDataArchive(encrypted, passphrase, existing, 'REPLACE_EXISTING');
+      const conflictPoliciesValid =
+        kept.payload.knowledge[0]?.title === 'Déjà présent' &&
+        replaced.payload.knowledge[0]?.title === 'ORION self-test';
+
+      if (!validRoundTrip || !wrongPassphraseRejected || !tamperedArchiveRejected || !conflictPoliciesValid) {
+        throw new Error('BACKUP_SELF_TEST_ASSERTION_FAILED');
+      }
+      notify('Auto-test sauvegarde/restauration réussi : chiffrement, restauration des espaces test, mot de passe erroné, archive altérée et 3 politiques de conflit. Aucune donnée personnelle modifiée.');
+    } catch (error) {
+      notify(error instanceof Error ? 'Auto-test sauvegarde/restauration : ' + error.message : 'Échec de l’auto-test de sauvegarde.');
+    }
+  }, [notify, preferences.externalSearchEnabled, preferences.personalMemoryEnabled, preferences.theme]);
+
   const handleExportBackup = useCallback(
     async (passphrase: string) => {
       try {
@@ -1356,6 +1410,7 @@ export const App: React.FC = () => {
               onExportBackup={handleExportBackup}
               onImportBackup={handleImportBackup}
               onTestHomeAssistant={handleTestHomeAssistant}
+              onRunBackupSelfTest={handleRunBackupSelfTest}
               onTogglePersonalMemory={(enabled) => {
                 updatePreferences({ personalMemoryEnabled: enabled });
                 notify(
