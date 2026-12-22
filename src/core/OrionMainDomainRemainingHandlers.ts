@@ -1,0 +1,243 @@
+import type { OrionMainDomainCapabilityHandlers } from './OrionMainDomainExecutors';
+import type { OrionModelGateway } from './types';
+
+const PROMPTS: Record<string, string> = {
+  'Rédaction': 'Rédige un contenu original à partir du brief. Respecte les contraintes et ne reproduis pas de longs passages protégés.',
+  'Édition': 'Révise le contenu fourni en préservant son sens. Explique les changements importants et ne prétends pas avoir publié le texte.',
+  'Synthèse créative': 'Propose une synthèse originale, fidèle aux sources fournies et clairement distinguée des faits.',
+  'Structuration': 'Organise les idées en plan cohérent, hiérarchisé et exploitable.',
+  'Direction artistique': 'Définis le concept, l’intention, le public, l’ambiance et les contraintes visuelles.',
+  'Conception graphique': 'Propose une composition, une hiérarchie visuelle, une palette descriptive et des spécifications de production.',
+  'Production média': 'Prépare un cahier de production média, les formats, les scènes et les contrôles qualité; ne prétends pas avoir généré le média.',
+  'Modélisation': 'Définis les variables, paramètres, hypothèses et équations du modèle.',
+  'Simulation': 'Décris une simulation reproductible et des résultats simulés uniquement si les données permettent le calcul. Distingue clairement simulation et observation.',
+  'Analyse de sensibilité': 'Identifie les paramètres influents et propose une méthode de variation contrôlée.',
+  'Conception de séquences': 'Prépare des séquences abstraites et des interverrouillages. Ne fournis pas de procédure qui neutralise des protections.',
+  'Automatisation logicielle': 'Conçois un flux logiciel sans commander d’équipement physique.',
+  'Supervision de systèmes robotisés': 'Analyse uniquement les états simulés ou explicitement fournis; aucune commande physique.',
+  'Information générale': 'Fournis une information générale prudente. Ne diagnostique pas, ne prescris pas et indique quand un professionnel de santé est nécessaire.',
+  'Suivi autorisé': 'Organise uniquement les données volontairement fournies; ne déduis pas de diagnostic.',
+  'Préparation de rendez-vous': 'Prépare un résumé et des questions à poser à un professionnel de santé; ne remplace pas son avis.',
+  'Information agricole': 'Fournis des informations agricoles générales en distinguant données locales, hypothèses et recommandations.',
+  'Analyse environnementale': 'Analyse les mesures fournies en distinguant mesures, estimations et incertitudes.',
+  'Planification de ressources': 'Propose un plan indicatif à partir des ressources et contraintes fournies.',
+  'Modèle économique': 'Structure une proposition de valeur, segments, coûts, revenus, canaux et hypothèses.',
+  'Étude de marché': 'Analyse les données de marché fournies; n’invente ni chiffres ni sources.',
+  'Planification entrepreneuriale': 'Prépare des étapes, indicateurs, risques et hypothèses pour le projet.',
+};
+
+function readInput(input: Readonly<Record<string, unknown>>): string {
+  const value = typeof input.request === 'string' ? input.request : typeof input.data === 'string' ? input.data : '';
+  if (!value.trim()) throw new Error('DOMAIN_INPUT_REQUIRED');
+  if (value.length > 18_000) throw new Error('DOMAIN_INPUT_TOO_LONG');
+  return value.trim();
+}
+function modelHandler(model: OrionModelGateway, domainId: string, capability: string): OrionMainDomainCapabilityHandlers[string] {
+  return async (input, context) => {
+    const source = readInput(input);
+    if (context.signal?.aborted) throw new Error('ABORTED');
+    const response = await model.generate({
+      userMessage: [
+        'Tu es l’exécutant spécialisé ' + domainId + ' d’ORION. CORE garde l’autorité, les autorisations et la validation.',
+        'Capacité : ' + capability,
+        PROMPTS[capability] ?? 'Analyse les informations fournies et distingue faits, hypothèses et incertitudes.',
+        'Travaille uniquement à partir du brief et des données fournis. N’invente pas de faits, de mesures, de sources ou d’actions effectuées.',
+        'Aucune action externe, publication, commande physique ou persistance.',
+        'Entrée :',
+        source,
+      ].join('\n\n'),
+      conversation: [], memories: [], knowledge: [],
+      languageHint: 'fr', maxOutputCharacters: 6_000,
+    });
+    if (context.signal?.aborted) throw new Error('ABORTED');
+    if (!response?.answer.trim()) throw new Error('DOMAIN_MODEL_UNAVAILABLE');
+    return { capability, result: response.answer.trim(), engine: response.provider, model: response.model ?? null, persistence: 'NONE', externalAction: 'NONE', requiresCoreValidation: true };
+  };
+}
+
+export interface OrionMobilityRuntimeAdapter {
+  planRoute(input: { origin: string; destination: string; preferences?: string; signal?: AbortSignal }): Promise<unknown>;
+}
+export interface OrionHomeRuntimeAdapter {
+  inspectHome(input: { signal?: AbortSignal }): Promise<unknown>;
+  proposeScenario(input: { scenario: string; signal?: AbortSignal }): Promise<unknown>;
+  diagnoseAvailability(input: { deviceId: string; signal?: AbortSignal }): Promise<unknown>;
+}
+export interface OrionResilienceRuntimeAdapter {
+  inspectBackupState(input: { signal?: AbortSignal }): Promise<unknown>;
+  prepareBackupPlan(input: { scope: string; signal?: AbortSignal }): Promise<unknown>;
+  assessRestoreReadiness(input: { signal?: AbortSignal }): Promise<unknown>;
+}
+
+export function createOrionMainDomain21Handlers(model: OrionModelGateway): OrionMainDomainCapabilityHandlers {
+  return Object.fromEntries(['Rédaction', 'Édition', 'Synthèse créative', 'Structuration'].map((capability) => [
+    'main-domain-21:' + capability, modelHandler(model, '21', capability),
+  ]));
+}
+export function createOrionMainDomain22Handlers(model: OrionModelGateway): OrionMainDomainCapabilityHandlers {
+  return Object.fromEntries(['Direction artistique', 'Conception graphique', 'Production média'].map((capability) => [
+    'main-domain-22:' + capability, modelHandler(model, '22', capability),
+  ]));
+}
+export function createOrionMainDomain23Handlers(model: OrionModelGateway): OrionMainDomainCapabilityHandlers {
+  return Object.fromEntries(['Modélisation', 'Simulation', 'Analyse de sensibilité'].map((capability) => [
+    'main-domain-23:' + capability, modelHandler(model, '23', capability),
+  ]));
+}
+export function createOrionMainDomain24Handlers(model: OrionModelGateway): OrionMainDomainCapabilityHandlers {
+  return Object.fromEntries(['Conception de séquences', 'Automatisation logicielle', 'Supervision de systèmes robotisés'].map((capability) => [
+    'main-domain-24:' + capability, modelHandler(model, '24', capability),
+  ]));
+}
+export function createOrionMainDomain25Handlers(model: OrionModelGateway): OrionMainDomainCapabilityHandlers {
+  return Object.fromEntries(['Information générale', 'Suivi autorisé', 'Préparation de rendez-vous'].map((capability) => [
+    'main-domain-25:' + capability, modelHandler(model, '25', capability),
+  ]));
+}
+export function createOrionMainDomain26Handlers(adapter?: OrionMobilityRuntimeAdapter): OrionMainDomainCapabilityHandlers {
+  return {
+    'main-domain-26:Géolocalisation autorisée': (input) => {
+      if (input.explicitUserConsent !== true || typeof input.origin !== 'string' || !input.origin.trim()) throw new Error('LOCATION_SHARING_CONSENT_REQUIRED');
+      return { originProvided: true, origin: input.origin, precisionStored: false, requiresCoreValidation: true };
+    },
+    'main-domain-26:Planification de trajet': async (input, context) => {
+      if (!adapter) throw new Error('MOBILITY_ADAPTER_UNAVAILABLE');
+      if (input.explicitUserConsent !== true || typeof input.origin !== 'string' || typeof input.destination !== 'string') throw new Error('ROUTE_INPUT_AND_CONSENT_REQUIRED');
+      const route = await adapter.planRoute({ origin: input.origin, destination: input.destination, ...(typeof input.preferences === 'string' ? { preferences: input.preferences } : {}), signal: context.signal });
+      if (context.signal?.aborted) throw new Error('ABORTED');
+      return { route, locationPersistence: 'NONE', requiresCoreValidation: true };
+    },
+    'main-domain-26:Information de mobilité': async (input, context) => {
+      if (!adapter) throw new Error('MOBILITY_ADAPTER_UNAVAILABLE');
+      if (typeof input.origin !== 'string' || typeof input.destination !== 'string') throw new Error('MOBILITY_DESTINATIONS_REQUIRED');
+      const route = await adapter.planRoute({ origin: input.origin, destination: input.destination, signal: context.signal });
+      if (context.signal?.aborted) throw new Error('ABORTED');
+      return { mobilityInformation: route, locationPersistence: 'NONE', requiresCoreValidation: true };
+    },
+  };
+}
+export function createOrionMainDomain27Handlers(adapter?: OrionHomeRuntimeAdapter): OrionMainDomainCapabilityHandlers {
+  return {
+    'main-domain-27:Supervision domotique': async (_input, context) => {
+      if (!adapter) throw new Error('HOME_ADAPTER_UNAVAILABLE');
+      const state = await adapter.inspectHome({ signal: context.signal });
+      if (context.signal?.aborted) throw new Error('ABORTED');
+      return { state, readOnly: true, deviceCommandsIssued: false, requiresCoreValidation: true };
+    },
+    'main-domain-27:Scénarios domestiques': async (input, context) => {
+      if (!adapter) throw new Error('HOME_ADAPTER_UNAVAILABLE');
+      if (typeof input.scenario !== 'string' || !input.scenario.trim()) throw new Error('HOME_SCENARIO_REQUIRED');
+      const proposal = await adapter.proposeScenario({ scenario: input.scenario, signal: context.signal });
+      if (context.signal?.aborted) throw new Error('ABORTED');
+      return { proposal, executionPerformed: false, explicitApprovalRequired: true, requiresCoreValidation: true };
+    },
+    'main-domain-27:Diagnostic de disponibilité': async (input, context) => {
+      if (!adapter) throw new Error('HOME_ADAPTER_UNAVAILABLE');
+      if (typeof input.deviceId !== 'string' || !input.deviceId.trim()) throw new Error('HOME_DEVICE_ID_REQUIRED');
+      const status = await adapter.diagnoseAvailability({ deviceId: input.deviceId, signal: context.signal });
+      if (context.signal?.aborted) throw new Error('ABORTED');
+      return { deviceId: input.deviceId, status, readOnly: true, requiresCoreValidation: true };
+    },
+  };
+}
+export function createOrionMainDomain28Handlers(model: OrionModelGateway): OrionMainDomainCapabilityHandlers {
+  return Object.fromEntries(['Information agricole', 'Analyse environnementale', 'Planification de ressources'].map((capability) => [
+    'main-domain-28:' + capability, modelHandler(model, '28', capability),
+  ]));
+}
+export function createOrionMainDomain29Handlers(): OrionMainDomainCapabilityHandlers {
+  return {
+    'main-domain-29:Analyse budgétaire': (input) => {
+      if (!Array.isArray(input.items) || input.items.length > 5_000) throw new Error('BUDGET_ITEMS_REQUIRED');
+      const items = (input.items as unknown[]).map((raw) => {
+        if (!raw || typeof raw !== 'object') throw new Error('BUDGET_ITEM_INVALID');
+        const item = raw as Record<string, unknown>;
+        if (typeof item.amount !== 'number' || !Number.isFinite(item.amount) || typeof item.label !== 'string') throw new Error('BUDGET_ITEM_INVALID');
+        return { label: item.label.slice(0, 160), amount: item.amount, category: typeof item.category === 'string' ? item.category : 'other' };
+      });
+      const total = items.reduce((sum, item) => sum + item.amount, 0);
+      const byCategory = Object.fromEntries([...new Set(items.map((item) => item.category))].map((category) => [category, items.filter((item) => item.category === category).reduce((sum, item) => sum + item.amount, 0)]));
+      return { total, byCategory, currency: typeof input.currency === 'string' ? input.currency : null, transactionPerformed: false, requiresCoreValidation: true };
+    },
+    'main-domain-29:Calcul financier': (input) => {
+      const principal = Number(input.principal);
+      const rate = Number(input.annualRate);
+      const years = Number(input.years);
+      if (![principal, rate, years].every(Number.isFinite) || principal < 0 || rate < 0 || years < 0 || years > 100) throw new Error('FINANCIAL_PARAMETERS_INVALID');
+      const simple = principal * (1 + rate * years);
+      const compound = principal * Math.pow(1 + rate, years);
+      return { principal, annualRate: rate, years, simpleInterestTotal: simple, compoundTotal: compound, assumptions: 'Rate entered as decimal; annual compounding; no fees or taxes.', transactionPerformed: false, requiresCoreValidation: true };
+    },
+    'main-domain-29:Analyse économique': (input) => {
+      if (typeof input.data !== 'string' || !input.data.trim()) throw new Error('ECONOMIC_DATA_REQUIRED');
+      return { analysisInput: input.data.slice(0, 12_000), method: 'structured-input-for-core-analysis', transactionPerformed: false, requiresCoreValidation: true };
+    },
+  };
+}
+export function createOrionMainDomain30Handlers(model: OrionModelGateway): OrionMainDomainCapabilityHandlers {
+  return Object.fromEntries(['Modèle économique', 'Étude de marché', 'Planification entrepreneuriale'].map((capability) => [
+    'main-domain-30:' + capability, modelHandler(model, '30', capability),
+  ]));
+}
+export function createOrionMainDomain31Handlers(): OrionMainDomainCapabilityHandlers {
+  return {
+    'main-domain-31:Gestion des données': (input) => {
+      if (!Array.isArray(input.rows) || input.rows.length > 20_000) throw new Error('DATA_ROWS_REQUIRED');
+      const rows = input.rows as unknown[];
+      const fields = new Set<string>();
+      for (const row of rows) if (row && typeof row === 'object' && !Array.isArray(row)) Object.keys(row).forEach((key) => fields.add(key));
+      return { rowCount: rows.length, fields: [...fields], schemaConsistency: rows.every((row) => row && typeof row === 'object' && !Array.isArray(row)), dataExposedExternally: false, requiresCoreValidation: true };
+    },
+    'main-domain-31:Analyse statistique': (input) => {
+      if (!Array.isArray(input.values) || input.values.length < 1 || input.values.length > 100_000) throw new Error('NUMERIC_VALUES_REQUIRED');
+      const values = input.values.map(Number);
+      if (values.some((value) => !Number.isFinite(value))) throw new Error('NUMERIC_VALUES_INVALID');
+      const sorted = [...values].sort((a, b) => a - b);
+      const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+      const median = sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
+      const variance = values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length;
+      return { count: values.length, min: sorted[0], max: sorted[sorted.length - 1], mean, median, populationStdDev: Math.sqrt(variance), requiresCoreValidation: true };
+    },
+    'main-domain-31:Qualité et traçabilité': (input) => {
+      if (!Array.isArray(input.rows) || input.rows.length > 20_000) throw new Error('DATA_ROWS_REQUIRED');
+      const rows = input.rows as unknown[];
+      const invalidRows = rows.map((row, index) => ({ row, index })).filter(({ row }) => !row || typeof row !== 'object' || Array.isArray(row)).map(({ index }) => index);
+      const duplicateKeys = new Set<string>();
+      const seen = new Set<string>();
+      for (const row of rows) if (row && typeof row === 'object' && !Array.isArray(row)) {
+        const key = JSON.stringify(row);
+        if (seen.has(key)) duplicateKeys.add(key); else seen.add(key);
+      }
+      return { rowCount: rows.length, invalidRows, duplicateRowCount: duplicateKeys.size, provenanceProvided: typeof input.source === 'string' && Boolean(input.source), source: typeof input.source === 'string' ? input.source : null, requiresCoreValidation: true };
+    },
+  };
+}
+export function createOrionMainDomain32Handlers(adapter?: OrionResilienceRuntimeAdapter): OrionMainDomainCapabilityHandlers {
+  return {
+    'main-domain-32:Sauvegarde': async (_input, context) => {
+      if (!adapter) throw new Error('RESILIENCE_ADAPTER_UNAVAILABLE');
+      const state = await adapter.inspectBackupState({ signal: context.signal });
+      if (context.signal?.aborted) throw new Error('ABORTED');
+      return { backupState: state, backupCreated: false, requiresExplicitApprovalForBackupWrite: true, requiresCoreValidation: true };
+    },
+    'main-domain-32:Restauration': async (_input, context) => {
+      if (!adapter) throw new Error('RESILIENCE_ADAPTER_UNAVAILABLE');
+      const readiness = await adapter.assessRestoreReadiness({ signal: context.signal });
+      if (context.signal?.aborted) throw new Error('ABORTED');
+      return { restoreReadiness: readiness, restorationPerformed: false, requiresExplicitApproval: true, requiresCoreValidation: true };
+    },
+    'main-domain-32:Analyse de résilience': async (_input, context) => {
+      if (!adapter) throw new Error('RESILIENCE_ADAPTER_UNAVAILABLE');
+      const state = await adapter.inspectBackupState({ signal: context.signal });
+      if (context.signal?.aborted) throw new Error('ABORTED');
+      return { resilienceState: state, readOnly: true, requiresCoreValidation: true };
+    },
+    'main-domain-32:Plan de continuité': async (input, context) => {
+      if (!adapter) throw new Error('RESILIENCE_ADAPTER_UNAVAILABLE');
+      const scope = typeof input.scope === 'string' ? input.scope.slice(0, 200) : 'ORION';
+      const plan = await adapter.prepareBackupPlan({ scope, signal: context.signal });
+      if (context.signal?.aborted) throw new Error('ABORTED');
+      return { plan, executionPerformed: false, requiresExplicitApproval: true, requiresCoreValidation: true };
+    },
+  };
+}
