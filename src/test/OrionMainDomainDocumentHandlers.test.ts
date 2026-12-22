@@ -20,7 +20,7 @@ describe('main domain 15 — document processing', () => {
 
   it('extracts structured fields from explicit patterns', () => {
     const output = handlers['main-domain-15:Extraction structurée'](
-      { content: 'Référence: ABC-123', fields: [{ name: 'reference', pattern: 'Référence:\\s*([A-Z]+-[0-9]+)' }] },
+      { content: 'Référence: ABC-123', fields: [{ name: 'reference', marker: 'Référence:' }] },
       context, domain,
     ) as { extracted: Array<{ name: string; value: string }> };
     expect(output.extracted[0]).toMatchObject({ name: 'reference', value: 'ABC-123' });
