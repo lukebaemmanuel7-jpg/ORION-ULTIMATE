@@ -4,7 +4,8 @@ import { OrionTransversalGroupsManager } from '../core/OrionTransversalGroups';
 import {
   buildOrionArchitectureManifest,
   ORION_COMPARATIVE_14_SUB_CAPABILITIES,
-  ORION_MAIN_DOMAIN_SLOTS,
+  ORION_MAIN_DOMAIN_DEFINITIONS,
+  ORION_MAIN_DOMAIN_CATALOG_SUMMARY,
   ORION_OFFICIAL_50_CAPABILITIES,
   ORION_EXCEPTIONAL_CASES,
   ORION_FUNCTIONAL_SCENARIOS,
@@ -57,17 +58,21 @@ describe('ORION master architecture manifest', () => {
     expect(ORION_PROTECTION_PILLARS).toHaveLength(6);
   });
 
-  it('creates 32 stable integration slots without inventing official domain definitions', () => {
-    expect(ORION_MAIN_DOMAIN_SLOTS).toHaveLength(32);
-    expect(ORION_MAIN_DOMAIN_SLOTS.map((slot) => slot.ordinal)).toEqual(
+  it('exposes 32 designed main-domain specifications without claiming execution', () => {
+    expect(ORION_MAIN_DOMAIN_DEFINITIONS).toHaveLength(32);
+    expect(ORION_MAIN_DOMAIN_DEFINITIONS.map((domain) => domain.ordinal)).toEqual(
       Array.from({ length: 32 }, (_, index) => index + 1)
     );
-    expect(ORION_MAIN_DOMAIN_SLOTS.every((slot) =>
-      slot.officialName === null &&
-      slot.familyId === null &&
-      slot.mission === null &&
-      slot.status === 'RESSOURCE_ABSENTE'
+    expect(new Set(ORION_MAIN_DOMAIN_DEFINITIONS.map((domain) => domain.id)).size).toBe(32);
+    expect(new Set(ORION_MAIN_DOMAIN_DEFINITIONS.map((domain) => domain.familyId))).toEqual(
+      new Set([1, 2, 3, 4, 5, 6, 7, 8])
+    );
+    expect(ORION_MAIN_DOMAIN_DEFINITIONS.every((domain) =>
+      domain.implementationStatus === 'SPECIFICATION_ONLY' &&
+      domain.origin === 'DESIGNED_IN_THIS_CHANGE' &&
+      domain.validationStatus === 'PENDING_USER_REVIEW'
     )).toBe(true);
-    expect(new Set(ORION_MAIN_DOMAIN_SLOTS.map((slot) => slot.id)).size).toBe(32);
+    expect(ORION_MAIN_DOMAIN_CATALOG_SUMMARY.actualCount).toBe(32);
+    expect(ORION_MAIN_DOMAIN_CATALOG_SUMMARY.historicalSourceClaimed).toBe(false);
   });
 });
