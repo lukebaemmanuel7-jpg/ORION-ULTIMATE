@@ -578,13 +578,6 @@ export class OrionCore {
 
     for (const id of evaluation.suspendGroupIds) {
       const group = this.groupsManager.listGroups().find((item) => item.id === id);
-      if (!group || group.state === 'ACTIVE' || group.state === 'AVAILABLE') continue;
-      if (group.state === 'IDLE' || group.state === 'SUSPENDED') {
-        this.resourceSuspendedGroups.set(id, false);
-      }
-    }
-    for (const id of evaluation.suspendGroupIds) {
-      const group = this.groupsManager.listGroups().find((item) => item.id === id);
       if (!group || group.state !== 'ACTIVE') continue;
       this.resourceSuspendedGroups.set(id, true);
       const suspended = this.groupsManager.suspendGroup(id);
@@ -763,10 +756,52 @@ export class OrionCore {
     originalRequest: string,
     options?: { signal?: AbortSignal }
   ): Promise<OrionMasterAgentResult> {
-    const plan = buildAgentPlan(originalRequest);
-    const result = await this.masterAgent.execute(originalRequest.trim(), plan, options);
-    this.recordAudit('orchestrated-mission', result.success ? 'SUCCESS' : 'ERROR', 'orion-master-agent');
-    return result;
+    const resourcePolicy = this.applyResourcePolicy();
+    if (resourcePolicy.mode === 'DEGRADED_SAFE') {
+      this.recordAudit('rejected', 'UNAVAILABLE', 'resource-guard');
+      return {
+        success: false,
+        taskResults: {},
+        executionOrder: [],
+        errorCode: 'RESOURCE_DEGRADED_SAFE',
+      };
+    }
+
+    let waitForTurn: Promise<void> | null = null;
+    if (this.activeCalls === 0) {
+      this.activeCalls = 1;
+    } else if (this.waitingCalls === 0) {
+      this.waitingCalls = 1;
+      waitForTurn = this.sequentialTail;
+    } else {
+      this.recordAudit('rejected', 'BUSY', 'orion-master-agent');
+      return {
+        success: false,
+        taskResults: {},
+        executionOrder: [],
+        errorCode: 'QUEUE_FULL',
+      };
+    }
+
+    let release!: () => void;
+    this.sequentialTail = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    if (waitForTurn) {
+      await waitForTurn;
+      this.waitingCalls = 0;
+      this.activeCalls = 1;
+    }
+
+    try {
+      const plan = buildAgentPlan(originalRequest);
+      const result = await this.masterAgent.execute(originalRequest.trim(), plan, options);
+      this.recordAudit('orchestrated-mission', result.success ? 'SUCCESS' : 'ERROR', 'orion-master-agent');
+      return result;
+    } finally {
+      if (this.waitingCalls === 0) this.activeCalls = 0;
+      release();
+    }
   }
 
   async respond(
@@ -815,6 +850,17 @@ export class OrionCore {
         state: domainResult.ok ? OrionReplyState.MODEL_ANSWER : OrionReplyState.PROVIDER_ERROR,
         provider: `orion-domain:${domainResult.domainId}`,
         model: domainResult.domainName,
+        references: [],
+      };
+    }
+
+    // Resource policy is applied before admission; CORE remains available in degraded-safe mode.
+    const resourcePolicy = this.applyResourcePolicy();
+    if (resourcePolicy.mode === 'DEGRADED_SAFE') {
+      this.recordAudit('rejected', 'UNAVAILABLE', 'resource-guard');
+      return {
+        text: `Le CORE est en mode de sécurité dégradé : ${resourcePolicy.alerts.join(' ')} La demande lourde est différée ; les fonctions locales légères restent disponibles.`,
+        state: OrionReplyState.PROVIDER_ERROR,
         references: [],
       };
     }
