@@ -6,8 +6,8 @@ describe('main domain 12 — personal assistance', () => {
   const domain = ORION_MAIN_DOMAIN_DEFINITIONS[11];
   const modelGateway = {
     generate: vi.fn(async () => ({ answer: 'Étapes proposées et points à vérifier.', provider: 'qwen-local' })),
-  } as never;
-  const handlers = createOrionMainDomain12Handlers(modelGateway);
+  };
+  const handlers = createOrionMainDomain12Handlers(modelGateway as never);
   const context = { taskId: 'assistance-test', requestedBy: 'core' as const };
 
   it('registers all declared capabilities', () => {
