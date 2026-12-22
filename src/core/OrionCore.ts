@@ -27,6 +27,7 @@ import {
   OFFICIAL_INTERNAL_ROLES,
   OrionConnectionProbe,
   OrionConnectionRecord,
+  OrionLifecycleRecord,
   OrionLifecycleManager,
   verifyConnectionRegistry,
 } from './OrionArchitectureRegistry';
@@ -75,6 +76,21 @@ export interface OrionCoreAuditEntry {
     | 'rejected';
   outcome: 'SUCCESS' | 'BUSY' | 'ERROR' | 'UNAVAILABLE' | 'EMPTY';
   provider: string | null;
+}
+
+export interface OrionSupervisionSnapshot {
+  generatedAtMillis: number;
+  overall: 'HEALTHY' | 'DEGRADED' | 'CRITICAL';
+  connections: OrionConnectionRecord[];
+  pillars: OrionPillarStatus[];
+  lifecycle: OrionLifecycleRecord[];
+  domains: { total: number; idle: number; active: number; error: number };
+  groups: { total: number; available: number; idle: number; active: number; suspended: number };
+  sensors: OrionSensorState;
+  queue: { active: number; waiting: number; maxActive: 1; maxWaiting: 1 };
+  resources: ResourceEvaluation;
+  modelGatewayHealth: Record<string, OrionModelCandidateHealth>;
+  alerts: string[];
 }
 
 export interface OrionPillarStatus {
@@ -400,6 +416,92 @@ export class OrionCore {
       hasMemorySpaces: true,
       hasBackupSupport: probe.hasBackupSupport ?? true,
     });
+  }
+
+  getSupervisionSnapshot(options?: {
+    probe?: Partial<OrionConnectionProbe>;
+    resourceOverrides?: Partial<Omit<ResourceSnapshot, 'activeHeavyTasks' | 'waitingHeavyTasks'>>;
+    modelGatewayHealth?: Record<string, OrionModelCandidateHealth>;
+    hasBackup?: boolean;
+    availableDiskMb?: number | null;
+  }): OrionSupervisionSnapshot {
+    const probe: OrionConnectionProbe = {
+      bridgeReachable: options?.probe?.bridgeReachable ?? false,
+      modelReachable: options?.probe?.modelReachable ?? false,
+      externalSearchEnabled: options?.probe?.externalSearchEnabled ?? this.externalSearchEnabled(),
+      personalMemoryEnabled: options?.probe?.personalMemoryEnabled ?? true,
+      hasDomains: this.domainsEngine.listDomains().length === 10,
+      hasGroups: this.groupsManager.listGroups().length === 12,
+      hasMemorySpaces: this.memorySpaces.listPolicies().length === 6,
+      hasBackupSupport: options?.probe?.hasBackupSupport ?? true,
+    };
+    const connections = this.verifyConnections(probe);
+    const domains = this.domainsEngine.listDomains();
+    const groups = this.groupsManager.listGroups();
+    const queue = this.getQueueStatus();
+    const resources = this.evaluateCurrentResources(options?.resourceOverrides);
+    const lifecycle = this.lifecycleManager.list();
+    const sensors = this.groupsManager.getSensors();
+    const pillars = this.getSixPillarsStatus({
+      hasBackup: options?.hasBackup,
+      personalMemoryEnabled: probe.personalMemoryEnabled,
+      externalSearchEnabled: probe.externalSearchEnabled,
+      bridgeReachable: probe.bridgeReachable,
+      modelReachable: probe.modelReachable,
+      availableRamMb: options?.resourceOverrides?.availableRamMb ?? null,
+      availableDiskMb: options?.availableDiskMb ?? options?.resourceOverrides?.availableStorageMb ?? null,
+    });
+
+    const alerts = [
+      ...resources.alerts,
+      ...pillars.filter((pillar) => !pillar.healthy).map((pillar) => `${pillar.label} : ${pillar.detail}`),
+      ...connections
+        .filter((connection) => connection.status !== 'OK')
+        .map((connection) => `${connection.destination} : ${connection.detail}`),
+      ...Object.entries(options?.modelGatewayHealth ?? {})
+        .filter(([, health]) => health.coolingDown)
+        .map(([id, health]) => `Passerelle ${id} en refroidissement jusqu’à ${new Date(health.retryAtMillis ?? Date.now()).toLocaleTimeString()}.`),
+    ];
+
+    const domainCounts = {
+      total: domains.length,
+      idle: domains.filter((domain) => domain.state === 'IDLE').length,
+      active: domains.filter((domain) => domain.state === 'ACTIVE').length,
+      error: domains.filter((domain) => domain.state === 'ERROR').length,
+    };
+    const groupCounts = {
+      total: groups.length,
+      available: groups.filter((group) => group.state === 'AVAILABLE').length,
+      idle: groups.filter((group) => group.state === 'IDLE').length,
+      active: groups.filter((group) => group.state === 'ACTIVE').length,
+      suspended: groups.filter((group) => group.state === 'SUSPENDED').length,
+    };
+    const critical =
+      pillars.some((pillar) => !pillar.healthy && (pillar.id === 'security' || pillar.id === 'resources')) ||
+      resources.mode === 'DEGRADED_SAFE' ||
+      domainCounts.error > 0 ||
+      queue.active > 1 ||
+      queue.waiting > 1;
+    const degraded =
+      alerts.length > 0 ||
+      resources.mode !== 'NORMAL' ||
+      connections.some((connection) => connection.status !== 'OK') ||
+      Object.values(options?.modelGatewayHealth ?? {}).some((health) => health.coolingDown);
+
+    return {
+      generatedAtMillis: Date.now(),
+      overall: critical ? 'CRITICAL' : degraded ? 'DEGRADED' : 'HEALTHY',
+      connections,
+      pillars,
+      lifecycle,
+      domains: domainCounts,
+      groups: groupCounts,
+      sensors,
+      queue,
+      resources,
+      modelGatewayHealth: { ...(options?.modelGatewayHealth ?? {}) },
+      alerts,
+    };
   }
 
   getLifecycleManager(): OrionLifecycleManager {
