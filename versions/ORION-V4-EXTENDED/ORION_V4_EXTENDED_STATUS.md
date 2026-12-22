@@ -65,3 +65,11 @@ Les 32 fiches officielles des domaines principaux n'ont pas été retrouvées da
 - Ne pas installer sur l'appareil avant raccordement et tests locaux.
 - Ne pas remplacer la configuration active par un manifeste exemple.
 - Ne jamais inventer d'empreinte SHA-256, de modèle, d'archive ou de résultat de test.
+
+
+## Gouvernance des connaissances — correctif CORE
+- Les résultats de recherche Web restent désormais du contexte temporaire pendant la réponse.
+- Le CORE ne déclenche plus `saveKnowledge` automatiquement à la suite d'une recherche en ligne.
+- Le test `OrionCoreAndRouter.test.ts` vérifie que le callback de persistance n'est pas appelé pendant la récupération Web.
+- Le mécanisme d'enregistrement durable sur approbation explicite reste à raccorder à l'interface de consentement ; ce correctif empêche l'enregistrement implicite mais ne prétend pas achever ce flux.
+- Validation : modifications déposées sur la branche ; Vitest et TypeScript non exécutés ici.
