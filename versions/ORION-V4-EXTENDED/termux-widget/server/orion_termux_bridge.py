@@ -464,9 +464,8 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
                             raise ValueError("Requête de recherche Web invalide.")
                         self._send_json(200, service.search_web(query), origin)
                 except Exception as err:
-                    from orion_kiwix_catalog import KiwixConfirmationRequired
-                    if isinstance(err, KiwixConfirmationRequired):
-                        self._send_json(409, {"error": "CONFIRMATION_REQUIRED", "size_bytes": err.size_bytes}, origin)
+                    if err.__class__.__name__ == "KiwixConfirmationRequired" and hasattr(err, "size_bytes"):
+                        self._send_json(409, {"error": "CONFIRMATION_REQUIRED", "size_bytes": int(err.size_bytes)}, origin)
                     elif isinstance(err, PermissionError):
                         self._send_json(403, {"error": "POLICY_BLOCKED", "message": str(err)[:240]}, origin)
                     elif isinstance(err, ValueError):
