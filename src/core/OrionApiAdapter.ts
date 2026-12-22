@@ -468,7 +468,7 @@ export class OrionApiAdapter {
   }
 
   async getDeviceTelemetry(
-    timeoutMs = 2500
+    timeoutMs = 7000
   ): Promise<OrionApiResult<OrionDeviceTelemetryPayload>> {
     return this.requestJson<OrionDeviceTelemetryPayload>(
       '/v1/device',
