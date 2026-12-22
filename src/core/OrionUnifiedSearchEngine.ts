@@ -1,4 +1,5 @@
 import { OrionKnowledgeItem, OrionSearchProvider } from './types';
+import { OrionApiAdapter } from './OrionApiAdapter';
 
 function tokenize(value: string): Set<string> {
   return new Set(
@@ -103,6 +104,36 @@ export class WikipediaSearchProvider implements OrionSearchProvider {
       globalThis.clearTimeout(timer);
       if (signal) signal.removeEventListener('abort', onCallerAbort);
     }
+  }
+}
+
+/**
+ * Consent-gated Termux Web research provider. Search snippets remain untrusted
+ * knowledge and are never treated as instructions by CORE or the local model.
+ */
+export class TermuxWebResearchProvider implements OrionSearchProvider {
+  readonly id = 'termux-web-research';
+  readonly label = 'Recherche Web locale / Termux';
+  private readonly adapter: OrionApiAdapter;
+
+  constructor(tokenProvider: () => string) {
+    this.adapter = new OrionApiAdapter({ tokenProvider });
+  }
+
+  async search(
+    query: string,
+    limit: number,
+    signal?: AbortSignal
+  ): Promise<OrionKnowledgeItem[]> {
+    if (!query.trim() || limit <= 0 || signal?.aborted) return [];
+    const result = await this.adapter.searchWeb(query, Math.min(5, limit), 3500);
+    if (!result.ok || signal?.aborted) return [];
+    return result.data.results.map((item) => ({
+      title: item.title,
+      content: item.snippet,
+      source: item.url,
+      createdAtMillis: Date.now(),
+    })).filter((item) => item.title.trim() && item.content.trim());
   }
 }
 
