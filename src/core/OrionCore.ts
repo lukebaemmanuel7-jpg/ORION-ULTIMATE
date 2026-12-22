@@ -94,6 +94,7 @@ import {
 } from './OrionMainDomainExecutors';
 import { ORION_CAPABILITY_TRACEABILITY, getOrionCapabilityTraceabilitySummary } from './OrionCapabilityTraceability';
 import { createOrionMainDomain01Handlers, createOrionMainDomain02Handlers, createOrionMainDomain03Handlers, createOrionMainDomain04Handlers, createOrionMainDomain05Handlers } from './OrionMainDomainIntelligenceHandlers';
+import { createOrionMainDomain06Handlers } from './OrionMainDomainVoiceHandlers';
 import {
   OrionAgentTaskState,
   OrionAssistantReply,
@@ -524,15 +525,36 @@ export class OrionCore {
       ...createOrionMainDomain03Handlers(this.modelGateway),
       ...createOrionMainDomain04Handlers(this.modelGateway),
       ...createOrionMainDomain05Handlers(this.modelGateway),
+      ...createOrionMainDomain06Handlers({
+        microphoneAuthorized: () => this.groupsManager.getSensors().microphone,
+        perceptionGroupActive: () => this.groupsManager.listGroups().find((group) => group.id === 7)?.state === 'ACTIVE',
+        onMicrophoneState: (active) => {
+          if (!active) this.groupsManager.setSensor('microphone', false, false);
+        },
+      }),
       ...(params.mainDomainCapabilityHandlers ?? {}),
     };
     // CORE authorizes only the low-risk, current-message linguistic domain by default.
     // Every other domain requires an explicit CORE-owned authorizer supplied by the host.
     this.mainDomainAuthorizer = params.mainDomainAuthorizer ?? ((domain, capability, input, context) =>
-      (domain.id === 'main-domain-01' || domain.id === 'main-domain-02' || domain.id === 'main-domain-03' || domain.id === 'main-domain-04' || domain.id === 'main-domain-05') &&
+      (
+        domain.id === 'main-domain-01' || domain.id === 'main-domain-02' ||
+        domain.id === 'main-domain-03' || domain.id === 'main-domain-04' ||
+        domain.id === 'main-domain-05' ||
+        (domain.id === 'main-domain-06' && (
+          capability === 'Synthèse vocale' ||
+          capability === 'Contrôle de session' ||
+          (capability === 'Reconnaissance vocale' && input.explicitUserConsent === true &&
+            this.groupsManager.getSensors().microphone &&
+            this.groupsManager.listGroups().find((group) => group.id === 7)?.state === 'ACTIVE')
+        ))
+      ) &&
       domain.capabilities.includes(capability) &&
       context.requestedBy === 'core' &&
-      (typeof input.message === 'string' || typeof input.text === 'string')
+      (
+        (domain.id === 'main-domain-06' && capability !== 'Reconnaissance vocale') ||
+        typeof input.message === 'string' || typeof input.text === 'string'
+      )
     );
     this.personalTaskManager = params.personalTaskManager ?? null;
     this.intelligentMemory = params.intelligentMemory ?? null;
