@@ -67,4 +67,4 @@ La branche actuelle descend du commit `98a4d4483d5bdde14cfb3c9e1dd0efc7a1d6cd38`
 
 ## Validation
 
-Les tests correspondants sont ajoutés ou actualisés, mais ne sont pas exécutés dans cette session. La compilation, les tests automatisés, la validation Android et les essais matériels restent à réaliser par l'agent de validation désigné.
+Le protocole d'acceptation, les préconditions bloquantes et la matrice de tests sont définis dans [AI_STUDIO_READINESS.md](../testing/AI_STUDIO_READINESS.md). Les tests correspondants sont ajoutés ou actualisés, mais ne sont pas exécutés dans cette session. La compilation, les tests automatisés, la validation Android et les essais matériels restent à réaliser par l'agent de validation désigné.
