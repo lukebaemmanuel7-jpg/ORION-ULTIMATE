@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   OrionCore,
+  OrionPersonalTaskManagerPort,
   OrionModelCandidate,
   OrionModelGatewayRouter,
   evaluateModelCandidate,
   extractExplicitMemoryText,
 } from '../core/OrionCore';
 import { OrionMasterAgent, createBuiltInSpecialists } from '../core/OrionMasterAgent';
+import { OrionTaskManager } from '../core/OrionTaskManager';
 import {
   OrionKnowledgeItem,
   OrionReplyState,
@@ -25,6 +27,7 @@ function makeCore(options: {
   allowRetrievedKnowledgePersistence?: () => boolean;
   domainContextProvider?: () => { availableRamMb?: number | null; availableStorageMb?: number | null; cpuCores?: number; thermalStatus?: 'nominal' | 'warm' | 'hot' | 'critical' };
   modelGatewayOverride?: OrionModelGateway;
+  personalTaskManager?: OrionPersonalTaskManagerPort;
   captureRequest?: (req: unknown) => void;
 }) {
   const defaultGateway = {
@@ -46,6 +49,7 @@ function makeCore(options: {
   const saveKnowledge = vi.fn(options.saveSpy ?? (() => true));
   const specialists = createBuiltInSpecialists({
     modelGateway: gateway,
+    personalTaskManager: options.personalTaskManager,
     searchMemory: () => options.memories ?? [],
     searchProvider,
   });
@@ -87,6 +91,31 @@ describe('extractExplicitMemoryText', () => {
 });
 
 describe('OrionCore', () => {
+  it('connects personal task operations to CORE and exposes their supervision counters', () => {
+    const manager = new OrionTaskManager();
+    const { core } = makeCore({ answer: 'OK', personalTaskManager: manager });
+
+    const created = core.addPersonalTask({
+      title: 'Préparer les tests Termux',
+      priority: 'high',
+      notes: 'Vérifier les raccordements ORION.',
+    });
+    expect(created?.title).toBe('Préparer les tests Termux');
+    expect(core.getPersonalTasks()).toHaveLength(1);
+
+    const updated = core.setPersonalTaskStatus(created!.id, 'in_progress');
+    expect(updated?.status).toBe('in_progress');
+    expect(core.getSupervisionSnapshot().personalTasks).toMatchObject({
+      total: 1,
+      inProgress: 1,
+      pending: 0,
+    });
+
+    expect(core.removePersonalTask(created!.id)).toBe(true);
+    expect(core.getPersonalTasks()).toHaveLength(0);
+    core.clearPersonalTasks();
+  });
+
   it('exposes a live supervision snapshot for connected components and degraded dependencies', () => {
     const { core } = makeCore({ answer: 'OK' });
     const snapshot = core.getSupervisionSnapshot({
