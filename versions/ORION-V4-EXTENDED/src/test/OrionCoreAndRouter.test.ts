@@ -109,7 +109,7 @@ describe('OrionCore', () => {
     expect(captured!.conversation.every((t) => t.content.length <= 1600)).toBe(true);
   });
 
-  it('skips online search for short greetings and deduplicates persisted online hits', async () => {
+  it('skips online search for short greetings and keeps online hits transient', async () => {
     const greet = makeCore({
       answer: null,
       onlineKnowledge: [
@@ -146,10 +146,7 @@ describe('OrionCore', () => {
     const reply = await search.core.respond('Explique la constellation Orion', []);
     expect(reply.state).toBe(OrionReplyState.MODEL_ANSWER);
     expect(reply.references.length).toBe(2);
-    expect(search.saveKnowledge).toHaveBeenCalledTimes(1);
-    expect(search.saveKnowledge).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Fresh web hit' })
-    );
+    expect(search.saveKnowledge).not.toHaveBeenCalled();
   });
 
   it('reports PROVIDER_ERROR when the model gateway throws', async () => {
