@@ -30,6 +30,7 @@ import {
   OrionSubCapability,
 } from '../core/OrionArchitectureRegistry';
 import { ResourceEvaluation } from '../core/OrionResourceGuard';
+import type { OrionMainDomainDefinition, OrionMainDomainRegistrySnapshot } from '../core/OrionMainDomainRegistry';
 import type { Phase1Capability, Phase2SubCapability } from '../core/OrionCapabilityTraceability';
 import type { OrionScenarioCoverageEntry, OrionExceptionCoverageEntry } from '../core/OrionScenarioCoverage';
 import { formatBytes } from '../core/OrionStorage';
@@ -49,6 +50,8 @@ interface ArchitectureOverviewProp {
 
   };
   externalResourceSlots: OrionExternalResourceSlot[];
+  mainDomainDefinitions: OrionMainDomainDefinition[];
+  mainDomainDefinitionStatus: OrionMainDomainRegistrySnapshot;
   lifecycle: OrionLifecycleRecord[];
 }
 
