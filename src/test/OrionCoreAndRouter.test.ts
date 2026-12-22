@@ -256,6 +256,22 @@ describe('OrionCore', () => {
     expect(result.executionOrder).toEqual([]);
   });
 
+  it('surfaces isolated specialist failures in the supervision snapshot', () => {
+    const { core } = makeCore({ answer: 'OK' });
+    const failed = core.invokeDomain('energy', {
+      dailyWh: -100,
+      autonomyDays: 2,
+      systemVoltage: 12,
+      peakSunHours: 5,
+    });
+    expect(failed.ok).toBe(false);
+
+    const snapshot = core.getSupervisionSnapshot({ hasBackup: true });
+    expect(snapshot.domains.error).toBe(1);
+    expect(snapshot.alerts.some((alert) => alert.includes('Gestion énergétique'))).toBe(true);
+    expect(snapshot.overall).toBe('CRITICAL');
+  });
+
   it('tracks Qwen lifecycle correctly as ready, waiting or unavailable', () => {
     const { core } = makeCore({ answer: 'OK' });
     core.verifyConnections({
