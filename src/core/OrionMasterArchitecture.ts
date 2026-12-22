@@ -260,7 +260,9 @@ export interface OrionArchitectureManifest {
   lifecycleStates: typeof OFFICIAL_LIFECYCLE_STATES;
   capabilitySections: typeof FIFTY_CAPABILITIES_SECTIONS;
   capabilities: typeof ORION_OFFICIAL_50_CAPABILITIES;
+  capabilityContracts: typeof ORION_CAPABILITY_CONTRACTS;
   subCapabilities: typeof OFFICIAL_14_SUB_CAPABILITIES;
+  phase2ComparisonContracts: typeof ORION_PHASE2_COMPARISON_CONTRACTS;
   comparativeSubCapabilities: typeof ORION_COMPARATIVE_14_SUB_CAPABILITIES;
   externalResources: typeof EXTERNAL_RESOURCE_SLOTS;
   interactionRules: typeof ORION_INTERACTION_RULES;
@@ -309,7 +311,9 @@ export function buildOrionArchitectureManifest(
     lifecycleStates: OFFICIAL_LIFECYCLE_STATES,
     capabilitySections: FIFTY_CAPABILITIES_SECTIONS,
     capabilities: ORION_OFFICIAL_50_CAPABILITIES,
+    capabilityContracts: ORION_CAPABILITY_CONTRACTS,
     subCapabilities: OFFICIAL_14_SUB_CAPABILITIES,
+    phase2ComparisonContracts: ORION_PHASE2_COMPARISON_CONTRACTS,
     comparativeSubCapabilities: ORION_COMPARATIVE_14_SUB_CAPABILITIES,
     externalResources: EXTERNAL_RESOURCE_SLOTS,
     interactionRules: ORION_INTERACTION_RULES,
@@ -339,8 +343,17 @@ export function validateOrionArchitectureManifest(
   if (manifest.internalRoles.length !== manifest.counts.internalRoles) errors.push('INTERNAL_ROLE_COUNT_MISMATCH');
   if (manifest.lifecycleStates.length !== manifest.counts.lifecycleStates) errors.push('LIFECYCLE_STATE_COUNT_MISMATCH');
   if (manifest.capabilities.length !== manifest.counts.capabilities) errors.push('CAPABILITY_COUNT_MISMATCH');
+  if (manifest.capabilityContracts.length !== manifest.counts.capabilities) errors.push('CAPABILITY_CONTRACT_COUNT_MISMATCH');
+  if (manifest.capabilityContracts.some((contract, index) =>
+    contract.id !== index + 1 || contract.label !== manifest.capabilities[index] ||
+    contract.implementationStatus !== 'CONTRACT_DEFINED' || contract.executionStatus !== 'NOT_VERIFIED'
+  )) errors.push('CAPABILITY_CONTRACT_ORDER_OR_STATUS_ERROR');
   if (manifest.subCapabilities.length !== manifest.counts.comparativeSubCapabilities) errors.push('SUB_CAPABILITY_COUNT_MISMATCH');
   if (manifest.comparativeSubCapabilities.length !== manifest.counts.comparativeSubCapabilities) errors.push('COMPARATIVE_MATRIX_COUNT_MISMATCH');
+  if (manifest.phase2ComparisonContracts.length !== manifest.counts.comparativeSubCapabilities ||
+      manifest.phase2ComparisonContracts.some((contract) => contract.independentCapability !== false)) {
+    errors.push('PHASE2_COMPARISON_SEMANTICS_ERROR');
+  }
   if (manifest.interactionRules.length !== manifest.counts.interactionRules) errors.push('INTERACTION_RULE_COUNT_MISMATCH');
   if (manifest.scenarios.length !== manifest.counts.scenarios) errors.push('SCENARIO_COUNT_MISMATCH');
   if (manifest.exceptionalCases.length !== manifest.counts.exceptionalCases) errors.push('EXCEPTIONAL_CASE_COUNT_MISMATCH');
