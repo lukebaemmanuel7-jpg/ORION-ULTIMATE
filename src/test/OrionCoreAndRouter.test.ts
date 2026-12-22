@@ -97,7 +97,20 @@ describe('extractExplicitMemoryText', () => {
 
 describe('OrionCore', () => {
   it('exposes the consolidated runtime architecture and global lifecycle registry', () => {
-    const { core } = makeCore({ intelligentMemory: new OrionIntelligentMemory() });
+    let personalMemoryEnabled = true;
+    const memory = new OrionIntelligentMemory();
+    memory.remember({
+      subject: 'Préférence',
+      predicate: 'langue',
+      value: 'français',
+      content: 'La langue préférée est le français.',
+      source: 'test:user',
+      scope: 'personal',
+    });
+    const { core } = makeCore({
+      intelligentMemory: memory,
+      domainContextProvider: () => ({ personalMemoryEnabled }),
+    });
     const overview = core.getArchitectureOverview();
 
     expect(overview.runtimeArchitecture.validation.valid).toBe(true);
@@ -112,6 +125,9 @@ describe('OrionCore', () => {
     expect(overview.lifecycle.filter((item) => item.componentId.startsWith('connection:'))).toHaveLength(12);
     expect(core.getMainDomainRuntimeContract('main-domain-01')?.executionStatus).toBe('SPECIFICATION_ONLY');
     expect(core.getFunctionalGroupingRuntimeContract(1)?.responsibilities.length).toBeGreaterThan(0);
+
+    personalMemoryEnabled = false;
+    expect(core.searchMemorySpace('personal', '', 'core')).toEqual([]);
   });
 
   it('routes explicit memory writes and backup restore through CORE consent checks', () => {

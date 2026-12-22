@@ -1525,7 +1525,14 @@ export class OrionCore {
     caller: 'user' | 'core' | 'llm' | 'external_search' = 'core',
     options?: { personalMemoryEnabled?: boolean; limit?: number }
   ): OrionKnowledgeItem[] {
-    return this.memorySpaces.searchSpace(space, query, caller, options);
+    const personalMemoryEnabled =
+      options?.personalMemoryEnabled ??
+      this.domainContextProvider().personalMemoryEnabled ??
+      true;
+    return this.memorySpaces.searchSpace(space, query, caller, {
+      ...options,
+      personalMemoryEnabled,
+    });
   }
 
   getDataEntityContract(entityId: string): OrionDataEntityContract | null {
