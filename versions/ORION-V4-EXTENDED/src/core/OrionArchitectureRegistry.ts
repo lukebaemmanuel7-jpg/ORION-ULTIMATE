@@ -549,7 +549,7 @@ export interface OrionConnectionRecord {
   protocol: string;
   owner: string;
   fallback: string;
-  status: 'OK' | 'DEGRADE' | 'ABSENT' | 'BLOQUE';
+  status: 'OK' | 'DEGRADE' | 'ABSENT' | 'BLOQUE' | 'CONNEXION_PREPAREE';
   validationStatus: 'PENDING';
   detail: string;
 }
