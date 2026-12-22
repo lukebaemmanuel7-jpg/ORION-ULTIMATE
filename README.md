@@ -37,12 +37,12 @@ Le registre de consolidation est dans `docs/INTEGRATION_BRANCH_MANIFEST.md`. Le 
 - **Domotique (domaine 27)** : lecture seule des états Home Assistant après configuration d'une instance, d'une URL et d'un jeton à privilèges minimaux.
 - **Mobilité (domaine 26)** : voiture, marche et vélo via les fournisseurs documentés. Les transports collectifs ne sont pas activés faute de données actuelles, de couverture et de licence vérifiées.
 - **Statistiques Android** : moteur descriptif déterministe, écran local et capacité CORE.
-- **Tâches Android** : gestionnaire persistant dans les préférences chiffrées et capacités CORE ; l'écran natif de gestion des tâches reste à raccorder.
-- **Coordination Android** : les générations du modèle utilisent un coordinateur avec une seule opération active et une seule en attente ; les autres adaptateurs lourds doivent encore être vérifiés.
-- **Agents Termux** : extension séquentielle de 60 rôles présente mais inactive ; elle n'est pas encore raccordée au CORE.
+- **Tâches Android** : écran natif, gestionnaire persistant dans les préférences chiffrées et mutations via capacités CORE avec confirmation ponctuelle ; échéances relatives et rappels Android associés, annulés lors de la clôture.
+- **Coordination Android** : un coordinateur partagé dans le processus Android sérialise les générations, l'extraction documentaire, les sauvegardes/restaurations, les snapshots WorkManager et les opérations de synchronisation. Une seule opération active et une seule en attente ; la portée multi-processus n'est pas couverte.
+- **Agents Termux** : extension séquentielle de 60 rôles avec admission locale limitée à une mission active et une en attente ; elle reste inactive, non raccordée au CORE et sans verrou inter-processus.
 - **Connaissances hors ligne** : sept documents francophones sont fournis comme ressources statiques ; leur indexation automatique n'est pas encore garantie.
 - **Kiwix** : catalogue et bibliothèque hors ligne sur le runtime qui possède les fichiers ; les téléchargements volumineux exigent le consentement prévu.
-- **Android/Termux** : le code et les tests sont présents dans ce dépôt, mais leur présence ne prouve ni compilation, ni installation, ni fonctionnement sur le téléphone cible.
+- **Android/Termux** : le code et les tests sont présents dans ce dépôt, mais leur présence ne prouve ni compilation, ni installation, ni fonctionnement sur le téléphone cible. Les tests/builds doivent être exécutés dans AI Studio, puis sur le téléphone.
 
 
 ## Client Web secondaire et archives
