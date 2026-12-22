@@ -54,6 +54,9 @@ llm_started="no"
 qwen_gateway="$ORION_WIDGET_ROOT/server/orion_qwen_gateway.py"
 if [ "${ORION_DISABLE_LLM:-0}" = "1" ]; then
   orion_log "INFO" "Qwen désactivé par configuration : CORE autonome."
+elif orion_pid_alive "$ORION_LLM_PID_FILE"; then
+  llm_started="yes"
+  orion_log "INFO" "Passerelle Qwen déjà active (PID $(orion_read_pid "$ORION_LLM_PID_FILE"))."
 elif [ ! -f "$ORION_QWEN_CONFIG_FILE" ]; then
   orion_log "INFO" "Configuration Qwen absente ($ORION_QWEN_CONFIG_FILE) : CORE autonome."
 elif [ ! -f "$qwen_gateway" ]; then
