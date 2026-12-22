@@ -43,7 +43,7 @@ export function createOrionMainDomain15Handlers(): OrionMainDomainCapabilityHand
         const value = start < 0 ? null : content.slice(valueStart, end < 0 ? content.length : end).trim();
         return { name: field.name.slice(0, 120), value: value || null, found: Boolean(value) };
       });
-      return { extracted, method: 'user-supplied-regex-patterns', source: 'user-provided-text-content', persistence: 'NONE', requiresCoreValidation: true };
+      return { extracted, method: 'user-supplied-literal-markers', source: 'user-provided-text-content', persistence: 'NONE', requiresCoreValidation: true };
     },
     'main-domain-15:Conversion et génération de documents': (input) => {
       const format = input.format;
