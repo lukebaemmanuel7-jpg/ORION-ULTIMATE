@@ -378,6 +378,8 @@ export interface OrionArchitectureContractValidation {
     readonly dataEntities: number;
     readonly familySubdomains: number;
     readonly governanceContracts: number;
+  readonly scenarios: number;
+  readonly exceptionalCases: number;
   };
 }
 
@@ -406,6 +408,10 @@ export function validateOrionArchitectureContracts(): OrionArchitectureContractV
     !roleIds.has(entity.ownerRole)
   )) errors.push('DATA_ENTITY_CONTRACT_INVALID');
   if (ORION_ARCHITECTURE_GOVERNANCE_CONTRACTS.length !== 12) errors.push('GOVERNANCE_CONTRACT_COUNT_MISMATCH');
+  if (ORION_SCENARIO_CONTRACTS.length !== 10) errors.push('SCENARIO_CONTRACT_COUNT_MISMATCH');
+  if (ORION_EXCEPTIONAL_CASE_POLICIES.length !== 12) errors.push('EXCEPTION_POLICY_COUNT_MISMATCH');
+  if (new Set(ORION_SCENARIO_CONTRACTS.map((scenario) => scenario.id)).size !== 10) errors.push('SCENARIO_ID_COLLISION');
+  if (new Set(ORION_EXCEPTIONAL_CASE_POLICIES.map((policy) => policy.id)).size !== 12) errors.push('EXCEPTION_POLICY_ID_COLLISION');
   return {
     valid: errors.length === 0,
     errors,
@@ -414,6 +420,8 @@ export function validateOrionArchitectureContracts(): OrionArchitectureContractV
       dataEntities: ORION_DATA_ENTITY_CATALOG.length,
       familySubdomains: ORION_FAMILY_SUBDOMAIN_INDEX.length,
       governanceContracts: ORION_ARCHITECTURE_GOVERNANCE_CONTRACTS.length,
+      scenarios: ORION_SCENARIO_CONTRACTS.length,
+      exceptionalCases: ORION_EXCEPTIONAL_CASE_POLICIES.length,
     },
   };
 }
