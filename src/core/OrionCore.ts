@@ -364,13 +364,31 @@ export class OrionCore {
     this.domainContextProvider = params.domainContextProvider ?? (() => ({}));
 
     this.lifecycleManager.register('orion-core', 'ORION-CORE', 'core', 'ACTIF');
+    this.lifecycleManager.register('core-supervisor', 'Supervision CORE', 'supervisor', 'ACTIF');
     this.lifecycleManager.register('engine-thoth', 'Moteur scientifique Thoth', 'engine', 'PRET');
     this.lifecycleManager.register('engine-qwen', 'Passerelle Qwen / llama-server', 'adapter', 'INDISPONIBLE');
+    this.lifecycleManager.register('api-adapter', 'Adaptateur API local', 'adapter', 'PRET');
+    this.lifecycleManager.register('search-engine', 'Recherche unifiée', 'engine', 'PRET');
+    this.lifecycleManager.register('document-pipeline', 'Analyse et indexation documentaire', 'engine', 'PRET');
+    this.lifecycleManager.register('task-manager', 'Gestionnaire de tâches', 'engine', 'PRET');
+    this.lifecycleManager.register('master-agent', 'Orchestrateur Master Agent', 'engine', 'PRET');
     this.lifecycleManager.register('memory-spaces', '6 espaces mémoire', 'memory', 'ACTIF');
     this.lifecycleManager.register('specialized-domains', '10 domaines spécialisés', 'domain', 'PRET');
     this.lifecycleManager.register('transversal-groups', '12 groupes transversaux', 'group', 'ACTIF');
     this.lifecycleManager.register('main-domains-32', '32 domaines principaux', 'domain', 'ABSENT');
     this.lifecycleManager.register('kiwix-zim', 'Bibliothèque Kiwix / ZIM', 'adapter', 'NON_INSTALLE');
+    this.lifecycleManager.register('backup-engine', 'Sauvegarde chiffrée ORIONBK1', 'adapter', 'PRET');
+    for (const domain of this.domainsEngine.listDomains()) {
+      this.lifecycleManager.register(`domain:${domain.id}`, domain.name, 'domain', 'PRET');
+    }
+    for (const group of this.groupsManager.listGroups()) {
+      this.lifecycleManager.register(
+        `group:${group.id}`,
+        group.name,
+        'group',
+        group.classification === 'A' ? 'ACTIF' : group.classification === 'B' ? 'PRET' : 'SUSPENDU'
+      );
+    }
   }
 
   getArchitectureOverview() {
@@ -401,10 +419,19 @@ export class OrionCore {
   }
 
   verifyConnections(probe: Partial<OrionConnectionProbe>): OrionConnectionRecord[] {
+    const qwenLifecycle = this.lifecycleManager.get('engine-qwen');
     if (probe.modelReachable) {
-      this.lifecycleManager.transition('engine-qwen', 'ACTIF');
+      this.lifecycleManager.transition('engine-qwen', 'PRET');
     } else if (probe.bridgeReachable) {
+      if (qwenLifecycle?.state === 'INDISPONIBLE') {
+        this.lifecycleManager.transition('engine-qwen', 'PRET');
+      }
       this.lifecycleManager.transition('engine-qwen', 'EN_ATTENTE');
+    } else if (qwenLifecycle && qwenLifecycle.state !== 'INDISPONIBLE') {
+      if (qwenLifecycle.state === 'ACTIF' || qwenLifecycle.state === 'OCCUPE') {
+        this.lifecycleManager.transition('engine-qwen', 'PRET');
+      }
+      this.lifecycleManager.transition('engine-qwen', 'INDISPONIBLE');
     }
     return verifyConnectionRegistry({
       bridgeReachable: probe.bridgeReachable ?? false,
@@ -534,7 +561,22 @@ export class OrionCore {
     ctxOverride?: OrionDomainContext
   ): OrionDomainResult {
     // Activate transversal group 9 (Connaissances spécialisées et sciences) during domain execution
-    this.groupsManager.activateGroup(9);
+    const groupActivation = this.groupsManager.activateGroup(9);
+    if (!groupActivation.ok) {
+      this.recordAudit('specialized-domain', 'UNAVAILABLE', `orion-domain:${id}`);
+      return {
+        domainId: id,
+        domainName: this.domainsEngine.getDomain(id)?.name ?? id,
+        ok: false,
+        summary: groupActivation.reason ?? 'Le groupe transversal des connaissances spécialisées est indisponible.',
+        warnings: [],
+        errorCode: 'SPECIALIST_GROUP_UNAVAILABLE',
+        requiresQwen: false,
+        deterministic: true,
+        returnedToIdle: true,
+      };
+    }
+    this.lifecycleManager.transition(`domain:${id}`, 'ACTIF');
     try {
       const mergedCtx: OrionDomainContext = {
         ...this.domainContextProvider(),
@@ -544,6 +586,7 @@ export class OrionCore {
       this.recordAudit('specialized-domain', result.ok ? 'SUCCESS' : 'ERROR', `orion-domain:${id}`);
       return result;
     } finally {
+      this.lifecycleManager.transition(`domain:${id}`, 'PRET');
       this.groupsManager.suspendGroup(9);
     }
   }
