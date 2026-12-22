@@ -37,6 +37,11 @@ Cette arborescence est une copie de travail autonome de la V4 présente sur `mai
 - Test Vitest dédié ajouté : `src/test/OrionApiAdapter.security.test.ts`.
 - État de validation : correctif et test déposés sur la branche ; exécution Vitest/TypeScript non effectuée dans cet environnement GitHub. Le test doit encore être exécuté dans le clone local avant de considérer le correctif validé.
 
+## Point d'intégration Qwen confirmé par inspection des scripts
+- `termux-widget/bin/orion-start` démarre encore directement `llama-server` lorsqu'un GGUF est trouvé ; il ne lance pas `orion_qwen_gateway.py`.
+- En conséquence, le contrôle SHA-256 strict du superviseur adaptatif n'est pas appliqué au démarrage actuel par ce script. Le module adaptatif reste isolé tant que son cycle de vie, son port, son jeton et son arrêt propre ne sont pas raccordés.
+- Aucun changement du cycle de démarrage n'est appliqué ici : préserver le comportement V4 existant sans essais Termux/Android est prioritaire. Le raccordement devra être accompagné de tests de démarrage, d'échec partiel et d'arrêt sur le clone local.
+
 ## Dépendances et sécurité
 - La passerelle Qwen exige un fichier actif `~/.orion/qwen-models.json`, des chemins GGUF existants et les SHA-256 réels correspondants. `qwen-models.example.json` est un modèle de configuration, jamais une configuration opérationnelle.
 - Le service embeddings attendu sur loopback port 8083 n'est pas installé. Le proxy répondra indisponible tant qu'il ne sera pas présent ; aucun vecteur fictif n'est généré.
