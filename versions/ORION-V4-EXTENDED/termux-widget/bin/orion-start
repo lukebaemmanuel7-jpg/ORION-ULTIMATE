@@ -70,6 +70,10 @@ PY
     orion_log "ERROR" "Jeton Qwen absent/invalide ou permissions différentes de 0600."
     exit 5
   fi
+  if orion_pid_alive "$ORION_LLM_PID_FILE"; then
+    orion_log "ERROR" "Un moteur Qwen direct V4 est déjà actif ; arrêt avant collision de port."
+    exit 5
+  fi
   if orion_pid_alive "$ORION_QWEN_GATEWAY_PID_FILE"; then
     orion_log "ERROR" "Passerelle Qwen adaptative déjà active ; démarrage interrompu."
     exit 5
