@@ -6,7 +6,7 @@ Commit de consolidation de référence : `affa8f66e0b9e78d57521cb8ef9acd1c75c9d8
 
 ## Résultat de l'inventaire
 
-Le dépôt possède de nombreuses branches de versions, d'architecture, de fonctionnalités, de correctifs, de tests et de prototypes. Le catalogue exhaustif est dans `docs/GITHUB_BRANCH_CATALOG.md`.
+Le dépôt comptait **130 branches Git** lors du dernier inventaire. Elles couvrent des versions, architectures, fonctionnalités, correctifs, tests et prototypes. Le catalogue exhaustif est dans `docs/GITHUB_BRANCH_CATALOG.md`.
 
 ### Contenu actif rassemblé
 - Socle architecture/contrats : branches `feat/orion-32-main-domains-v1-20261222`, `feat/orion-architecture-contracts-20261222`, `feat/orion-master-architecture-implementation-20261222` — leurs chemins de fichiers sont présents dans la branche canonique.

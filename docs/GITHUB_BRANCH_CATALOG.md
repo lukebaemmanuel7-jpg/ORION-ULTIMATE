@@ -239,3 +239,29 @@ Aucun fichier n'a encore été qualifié de déchet supprimable avec un niveau d
 ## Version 0.6.2
 
 Aucune branche portant explicitement le nom 0.6.2 n'a été repérée dans les 119 branches d'origine. L'archive `ORION_ULTIMATE_0.6.2_GITHUB_FIX.zip` est toutefois présente à la racine de plusieurs états du dépôt. La considérer comme archive historique potentielle jusqu'à extraction et contrôle de son contenu ; ne pas la supprimer.
+
+
+## Branches complémentaires recensées le 2026-12-22
+
+Les branches suivantes étaient absentes de la première liste et ont été ajoutées après comparaison avec l'API GitHub :
+
+### Architecture et complétion
+- `feat/orion-32-main-domains-v1-20261222`
+- `feat/orion-95-completion-20261222`
+- `feat/orion-architecture-contracts-20261222`
+- `feat/orion-master-architecture-implementation-20261222`
+
+### Correctifs et intégrations
+- `fix/orion-pr83-audit-20261222`
+- `integration/orion-github-gateway-recovery-20261215`
+- `integration/orion-knowledge-response-1.13`
+- `integration/orion-v0.4.1-runtime-connectors`
+- `integration/orion-v4-extended`
+
+### Historique et consolidation
+- `archive/orion-termux-version-validee-20261221`
+- `maintenance/repository-catalog-20261221`
+- `orion/unified-runtime-ai-studio-20261222` — branche canonique de rassemblement
+- `orion-unified-build`
+
+Le dépôt comptait **130 branches** lors de cette vérification. Les fichiers ZIP cités dans certaines listes historiques sont des artefacts, pas des branches Git.
