@@ -30,6 +30,7 @@ import { OrionMasterAgent, createBuiltInSpecialists } from './core/OrionMasterAg
 import { OrionTaskManager } from './core/OrionTaskManager';
 import {
   OrionUnifiedSearchEngine,
+  TermuxWebResearchProvider,
   WikipediaSearchProvider,
 } from './core/OrionUnifiedSearchEngine';
 import {
@@ -195,7 +196,10 @@ export const App: React.FC = () => {
   }, []);
 
   const engine = useMemo(() => {
-    const searchEngine = new OrionUnifiedSearchEngine([new WikipediaSearchProvider()]);
+    const searchEngine = new OrionUnifiedSearchEngine([
+      new TermuxWebResearchProvider(() => prefsRef.current.termuxBridgeToken),
+      new WikipediaSearchProvider(),
+    ]);
     const consentGatedSearchProvider: OrionSearchProvider = {
       id: searchEngine.id,
       label: searchEngine.label,
