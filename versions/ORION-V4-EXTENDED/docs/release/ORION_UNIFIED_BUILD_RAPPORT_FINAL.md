@@ -6,7 +6,7 @@ Devise : *« Comprendre. Anticiper. Analyser. Agir. »*
 Version livrable présente : `0.4.0-termux-widget`  
 Paquet installable : `delivery/orion-infinix-termux-package-v0.4.0.tar.gz`
 
-> **Transparence absolue sur l'environnement** : Ce workspace (`/app/applet`) ne contient **ni** le dépôt Git (`.git`, `gh`), **ni** les branches `orion-unified-build` / `main`, **ni** les commits historiques `2cec7fb` / `d527f5702e81874479cddc8c7177b89abdc9a12f`, **ni** la suite historique Python de 686 tests, **ni** le code Android natif / `termux-runtime/`, **ni** les fiches officielles des 32 domaines principaux / 10 domaines spécialisés / 12 groupes transversaux, **ni** le téléphone physique **Infinix X6725** (Android 15 / ARM64 / Python 3.14.10). Conformément à la règle du prompt maître (*« Ne pas inventer les noms ou responsabilités manquants »*), aucun faux domaine ni faux résultat matériel n'a été inventé.
+> **Transparence absolue sur l'environnement** : Ce workspace (`/app/applet`) ne contient **ni** le dépôt Git (`.git`, `gh`), **ni** les branches `orion-unified-build` / `main`, **ni** les commits historiques `2cec7fb` / `d527f5702e81874479cddc8c7177b89abdc9a12f`, **ni** la suite historique Python de 686 tests, **ni** le code Android natif / `termux-runtime/`, **ni** une source autonome en fichiers séparés pour les 32 domaines principaux, 10 domaines spécialisés et 12 groupes transversaux, **ni** le téléphone physique **Infinix X6725** (Android 15 / ARM64 / Python 3.14.10). Conformément à la règle du prompt maître (*« Ne pas inventer les noms ou responsabilités manquants »*), aucun faux domaine ni faux résultat matériel n'a été inventé.
 
 ---
 
