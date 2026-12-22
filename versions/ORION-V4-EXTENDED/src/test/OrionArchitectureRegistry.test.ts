@@ -91,7 +91,7 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
     expect(lm.get('qwen')?.state).toBe('INDISPONIBLE');
   });
 
-  it('vérifie les 12 connexions architecturales et reflète l’absence honnête de Qwen/Kiwix/32 domaines', () => {
+  it('vérifie les 12 connexions architecturales et reflète les états distincts de Qwen/Kiwix et la préparation du registre des domaines', () => {
     const offline = verifyConnectionRegistry({
       bridgeReachable: false,
       modelReachable: false,
@@ -126,7 +126,7 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
       .not.toContain('kiwix-serve');
 
     expect(offline.find((c) => c.id === 'core-to-qwen-adapter')?.status).toBe('ABSENT');
-    expect(offline.find((c) => c.id === 'core-to-main-domains')?.status).toBe('ABSENT');
+    expect(offline.find((c) => c.id === 'core-to-main-domains')?.status).toBe('CONNEXION_PREPAREE');
     expect(offline.find((c) => c.id === 'core-to-external-search')?.status).toBe('BLOQUE');
     expect(offline.find((c) => c.id === 'core-to-specialized-domains')?.status).toBe('OK');
 
