@@ -38,11 +38,14 @@ fi
 
 if orion_pid_alive "$ORION_LLM_PID_FILE"; then
   printf 'Passerelle Qwen : ACTIVE (PID %s)\n' "$(orion_read_pid "$ORION_LLM_PID_FILE")"
-  if qwen_health="$(python3 - "$ORION_LLM_HOST" "$ORION_LLM_PORT" <<'PY'
+  if qwen_health="$(python3 - "$ORION_LLM_HOST" "$ORION_LLM_PORT" "$ORION_TOKEN_FILE" <<'PY'
 import json, sys, urllib.request
-host, port = sys.argv[1], sys.argv[2]
+host, port, token_path = sys.argv[1], sys.argv[2], sys.argv[3]
 try:
-    with urllib.request.urlopen(f"http://{host}:{port}/health", timeout=2) as response:
+    with open(token_path, "r", encoding="ascii") as stream:
+        token = stream.read().strip()
+    request = urllib.request.Request(f"http://{host}:{port}/health", headers={"Authorization": "Bearer " + token})
+    with urllib.request.urlopen(request, timeout=2) as response:
         data = json.loads(response.read().decode("utf-8"))
     print(json.dumps({"modelReady": data.get("modelReady") is True, "activeModel": data.get("activeModel")}))
 except Exception:
