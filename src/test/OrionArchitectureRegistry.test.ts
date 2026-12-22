@@ -65,7 +65,7 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
     expect(lm.transition('qwen', 'PRET').ok).toBe(true);
   });
 
-  it('vérifie les 12 connexions architecturales et reflète l’absence honnête de Qwen/Kiwix/32 domaines', () => {
+  it('vérifie les 12 relations exactes du brouillon avec leurs contrats et états honnêtes', () => {
     const offline = verifyConnectionRegistry({
       bridgeReachable: false,
       modelReachable: false,
@@ -77,10 +77,13 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
       hasBackupSupport: true,
     });
     expect(offline).toHaveLength(12);
-    expect(offline.find((c) => c.id === 'core-to-qwen-adapter')?.status).toBe('ABSENT');
-    expect(offline.find((c) => c.id === 'core-to-main-domains')?.status).toBe('ABSENT');
-    expect(offline.find((c) => c.id === 'core-to-external-search')?.status).toBe('BLOQUE');
-    expect(offline.find((c) => c.id === 'core-to-specialized-domains')?.status).toBe('OK');
+    expect(offline.find((c) => c.id === 'engines-to-adapters')?.status).toBe('PREPAREE');
+    expect(offline.find((c) => c.id === 'core-to-domains')?.status).toBe('DEGRADE');
+    expect(offline.find((c) => c.id === 'domains-to-tools')?.status).toBe('BLOQUE');
+    expect(offline.find((c) => c.id === 'domains-to-domains')?.status).toBe('PREPAREE');
+    expect(offline.find((c) => c.id === 'core-to-groups')?.status).toBe('OK');
+    expect(offline.every((c) => c.interface && c.protocol && c.dataSchema && c.testId && c.errorPolicy)).toBe(true);
+    expect(offline.every((c) => Array.isArray(c.permissions) && Array.isArray(c.dependencies))).toBe(true);
 
     const online = verifyConnectionRegistry({
       bridgeReachable: true,
@@ -92,7 +95,8 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
       hasMemorySpaces: true,
       hasBackupSupport: true,
     });
-    expect(online.find((c) => c.id === 'core-to-qwen-adapter')?.status).toBe('OK');
+    expect(online.find((c) => c.id === 'engines-to-adapters')?.status).toBe('OK');
+    expect(online.find((c) => c.id === 'domains-to-engines')?.status).toBe('OK');
     expect(EXTERNAL_RESOURCE_SLOTS.some((s) => s.id === 'qwen2.5-1.5b-q4km')).toBe(true);
   });
 
