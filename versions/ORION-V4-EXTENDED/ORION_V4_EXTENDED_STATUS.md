@@ -112,3 +112,19 @@ Les 32 fiches officielles des domaines principaux n'ont pas été retrouvées da
 - Pont V4 : les sondes authentifiées et les appels de génération Qwen refusent désormais les redirections HTTP, afin de ne pas relayer le jeton privé vers une destination redirigée.
 - Documentation Termux : clarification des ports réels (pont ORION 8080 ; Qwen direct 8081 ; passerelle adaptative 8081 et moteur enfant 8082) et des prérequis du mode adaptatif.
 - Ces changements sont des corrections de code et de documentation seulement. Aucun test n'a été exécuté après ces modifications ; ils doivent être examinés et validés dans Google AI Studio et Termux comme prévu.
+
+
+## Raccordements Kiwix / recherche Web — ajout de code
+- Nouveau service `termux-widget/server/orion_termux_extensions.py` : façade bornée pour catalogue OPDS Kiwix, téléchargement ZIM après action explicite, recherche/lecture locale via libzim optionnel et recherche Web transitoire Bing RSS + DuckDuckGo.
+- Le pont Termux actif expose maintenant les routes authentifiées :
+  - `GET /v1/kiwix/status`
+  - `POST /v1/kiwix/catalogue`
+  - `POST /v1/kiwix/download` (consentement explicite côté interface ; confirmation de taille si nécessaire)
+  - `POST /v1/kiwix/search`
+  - `POST /v1/kiwix/article`
+  - `POST /v1/research`
+- Les routes valident l'origine, le jeton Bearer, les tailles de corps et les contrats. Les téléchargements restent soumis aux contrôles HTTPS, hôtes autorisés, SHA-256, plafond cumulatif de 2 Gio et consentement déjà présents dans le catalogue.
+- L'adaptateur TypeScript expose les méthodes et types Kiwix correspondants. Le panneau de bibliothèque Termux connectée est désormais accessible depuis le module Kiwix existant.
+- La recherche CORE combine maintenant Wikipédia FR et la recherche Web Termux lorsque le pont est appairé ; le contrôle de confidentialité externe existant reste appliqué et les résultats ne sont pas enregistrés automatiquement.
+- Aucun serveur embeddings n'est ajouté par ces changements ; le repli lexical reste nécessaire.
+- Ces raccordements n'ont pas encore été exécutés. Les contrats, imports, compatibilité Android/libzim et erreurs réseau doivent être validés dans AI Studio et Termux. Ils ne constituent pas une preuve de fonctionnement.
