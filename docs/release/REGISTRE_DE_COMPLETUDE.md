@@ -13,7 +13,7 @@ Statut : branche d'intégration, paquet final non régénéré.
 | Fallback démarrage et inférence | Repli 1.5B vers 0.5B ; CORE autonome en dernier recours |
 | SHA-256 GGUF | Obligatoire dans la configuration active |
 | Authentification Qwen | Loopback + jeton Bearer privé |
-| Recherche Web | DuckDuckGo HTML + Wikipédia raccordés au moteur unifié |
+| Recherche Web | DuckDuckGo HTML + Bing RSS + Wikipédia raccordés ; extraits et évaluation de provenance/fraîcheur |
 | Télémétrie Termux | RAM, stockage, batterie et températures accessibles via API/sysfs |
 | OCR Termux | Adaptateur Tesseract PNG/JPEG, temporaire et consentement explicite |
 | Kiwix OPDS | Catalogue et acquisition raccordés à CORE |
