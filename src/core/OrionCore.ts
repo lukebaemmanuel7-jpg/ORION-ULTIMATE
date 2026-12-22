@@ -407,7 +407,6 @@ export class OrionCore {
       specializedDomains,
       transversalGroups,
       manifest: buildOrionArchitectureManifest(specializedDomains, transversalGroups),
-      connections: this.verifyConnections({}),
       interactionRules: this.getInteractionRules(),
       scenarios: ORION_FUNCTIONAL_SCENARIOS,
       exceptionalCases: ORION_EXCEPTIONAL_CASES,
@@ -493,7 +492,7 @@ export class OrionCore {
 
     const domainCounts = {
       total: domains.length,
-      idle: domains.filter((domain) => domain.state === 'IDLE').length,
+      idle: domains.filter((domain) => domain.state === 'IDLE' && domain.lastError === null).length,
       active: domains.filter((domain) => domain.state === 'ACTIVE').length,
       error: domains.filter((domain) => domain.lastError !== null).length,
     };
