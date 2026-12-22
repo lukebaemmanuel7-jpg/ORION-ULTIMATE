@@ -727,7 +727,7 @@ export class OrionCore {
     input: Record<string, unknown>,
     ctxOverride?: OrionDomainContext
   ): OrionDomainResult {
-    const resourceState = this.evaluateCurrentResources();
+    const resourceState = this.applyResourcePolicy();
     if (resourceState.mode === 'DEGRADED_SAFE') {
       const descriptor = this.domainsEngine.getDomain(id);
       this.recordAudit('specialized-domain', 'UNAVAILABLE', `resource-guard:${id}`);
