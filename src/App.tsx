@@ -40,6 +40,7 @@ import { parseImportedDocument } from './core/OrionDocumentParser';
 import {
   createOrionBrowserHardwareAdapter,
   createOrionBrowserNetworkAdapter,
+  createOrionBrowserVisualAdapter,
   createOrionBrowserResilienceAdapter,
   createOrionBrowserSystemAdapter,
   createOrionOpenStreetMapMobilityAdapter,
@@ -286,6 +287,7 @@ export const App: React.FC = () => {
       personalTaskManager: taskManagerRef.current!,
       intelligentMemory: memoryStoreRef.current!,
       documentRuntimeAdapter: { parseFile: (file) => parseImportedDocument(file) },
+      visualRuntimeAdapter: createOrionBrowserVisualAdapter(),
       systemRuntimeAdapter,
       networkRuntimeAdapter,
       hardwareRuntimeAdapter,
