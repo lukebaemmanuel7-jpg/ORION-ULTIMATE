@@ -1,3 +1,5 @@
+> **Copie de travail V4 étendue.** La V4 d'origine est conservée dans cette arborescence. Les extensions importées, leurs dépendances et leur état réel de raccordement sont suivis dans [ORION_V4_EXTENDED_STATUS.md](./ORION_V4_EXTENDED_STATUS.md). Cette copie n'est pas encore une livraison prête à installer.
+
 # ORION-ULTIMATE (React / Web)
 
 Assistant personnel IA francophone local-first, réécrit depuis l'application Android native vers React, TypeScript, Vite et Tailwind CSS.
