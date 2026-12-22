@@ -103,7 +103,7 @@ import { createOrionMainDomain11Handlers } from './OrionMainDomainProjectHandler
 import { createOrionMainDomain12Handlers } from './OrionMainDomainAssistanceHandlers';
 import { createOrionMainDomain13Handlers } from './OrionMainDomainResearchHandlers';
 import { createOrionMainDomain14Handlers } from './OrionMainDomainScientificHandlers';
-import { createOrionMainDomain15Handlers } from './OrionMainDomainDocumentHandlers';
+import { createOrionMainDomain15Handlers, type OrionDocumentRuntimeAdapter } from './OrionMainDomainDocumentHandlers';
 import { createOrionMainDomain16Handlers } from './OrionMainDomainKnowledgeHandlers';
 import { createOrionMainDomain17Handlers } from './OrionMainDomainSoftwareHandlers';
 import { createOrionMainDomain18Handlers, type OrionSystemRuntimeAdapter } from './OrionMainDomainSystemHandlers';
@@ -534,6 +534,7 @@ export class OrionCore {
     mobilityRuntimeAdapter?: OrionMobilityRuntimeAdapter;
     homeRuntimeAdapter?: OrionHomeRuntimeAdapter;
     resilienceRuntimeAdapter?: OrionResilienceRuntimeAdapter;
+    documentRuntimeAdapter?: OrionDocumentRuntimeAdapter;
   }) {
     this.modelGateway = params.modelGateway;
     this.searchMemory = (query, limit) => {
@@ -578,8 +579,11 @@ export class OrionCore {
       ...createOrionMainDomain10Handlers(),
       ...createOrionMainDomain11Handlers(this.modelGateway),
       ...createOrionMainDomain12Handlers(this.modelGateway),
-      ...createOrionMainDomain14Handlers(this.modelGateway),
-      ...createOrionMainDomain15Handlers(),
+      ...createOrionMainDomain14Handlers(this.modelGateway, {
+        searchProvider: this.searchProvider,
+        externalSearchEnabled: () => this.externalSearchEnabled(),
+      }),
+      ...createOrionMainDomain15Handlers(params.documentRuntimeAdapter),
       ...createOrionMainDomain17Handlers(this.modelGateway),
       ...createOrionMainDomain18Handlers(params.systemRuntimeAdapter),
       ...createOrionMainDomain19Handlers(params.networkRuntimeAdapter),
@@ -657,7 +661,8 @@ export class OrionCore {
           return capability === 'Vérification dimensionnelle' ||
             typeof input.problem === 'string' || typeof input.message === 'string';
         case 'main-domain-15':
-          return typeof input.content === 'string' || input.data !== undefined || Array.isArray(input.rows);
+          return typeof input.content === 'string' || input.data !== undefined || Array.isArray(input.rows) ||
+            Boolean(input.file && typeof input.file === 'object' && typeof (input.file as { arrayBuffer?: unknown }).arrayBuffer === 'function');
         case 'main-domain-16':
           return (typeof input.query === 'string' || Array.isArray(input.items)) &&
             (capability !== 'Veille' || this.externalSearchEnabled());
