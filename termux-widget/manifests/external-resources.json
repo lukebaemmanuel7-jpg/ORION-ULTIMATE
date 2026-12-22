@@ -39,7 +39,7 @@
       "format": "GGUF",
       "expected_path": "~/.orion/models/embedding-model.gguf",
       "expected_sha256": "",
-      "status": "adapter_slot_prepared_resource_absent",
+      "status": "adapter_integrated_model_absent",
       "endpoint": "http://127.0.0.1:8083/v1/embeddings"
     }
   ],
@@ -56,7 +56,7 @@
     {
       "id": "llama-server-embeddings",
       "executable_path": "~/.orion/bin/llama-server",
-      "status": "external_resource_absent",
+      "status": "adapter_endpoint_integrated_model_and_runtime_absent",
       "bind_host": "127.0.0.1",
       "port": 8083,
       "mode": "embedding",
@@ -75,7 +75,7 @@
     "max_archive_bytes": 8589934592,
     "large_download_confirmation_bytes": 268435456,
     "expected_sha256_required": true,
-    "status": "catalogue_adapter_to_integrate_archives_absent",
+    "status": "catalogue_download_and_reader_adapters_integrated_archives_absent",
     "no_auto_download": true
   },
   "optional_perception": {
@@ -84,7 +84,7 @@
       "adapter": "not_installed"
     },
     "termux_tesseract_ocr": {
-      "status": "optional_not_installed",
+      "status": "adapter_integrated_engine_optional_not_installed",
       "executable": "tesseract"
     },
     "audio": {
