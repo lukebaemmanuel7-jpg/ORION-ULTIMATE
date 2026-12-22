@@ -5,13 +5,15 @@ import java.util.concurrent.locks.ReentrantLock
 
 /** Process-wide gate: one active heavy operation and at most one waiting operation. */
 class OrionHeavyTaskCoordinator {
-    private companion object { const val MAX_WAITING_TASKS = 1 }
-    private val lock = ReentrantLock(true)
-    private val stateLock = Any()
-    private var activeTask: String? = null
-    private var waiting = 0
-    private var completed = 0L
-    private var failed = 0L
+    private companion object {
+        const val MAX_WAITING_TASKS = 1
+        val lock = ReentrantLock(true)
+        val stateLock = Any()
+        var activeTask: String? = null
+        var waiting = 0
+        var completed = 0L
+        var failed = 0L
+    }
 
     fun <T> execute(name: String, operation: () -> T): T {
         val taskName = name.trim().take(80).ifBlank { "unnamed" }
