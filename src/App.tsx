@@ -371,7 +371,11 @@ export const App: React.FC = () => {
     } else if (lower.includes('mémoire')) {
       setPage('MEMOIRE');
     } else if (lower.includes('arrête')) {
-      voice.stop();
+      void engine.core.executeMainDomainCapability(
+        'main-domain-06', 'Contrôle de session', { command: 'stop' },
+        { taskId: 'voice-command-stop-' + Date.now(), requestedBy: 'core' }
+      );
+      voice.markStopped();
     } else {
       speakNextAssistantTurnRef.current = true;
       setPage('MESSAGERIE');
@@ -726,7 +730,7 @@ export const App: React.FC = () => {
       { taskId: 'voice-recognition-' + Date.now(), requestedBy: 'core' }
     );
     if (!outcome.ok) {
-      voice.stop();
+      voice.markStopped();
       notify(outcome.summary);
       return;
     }
@@ -734,7 +738,7 @@ export const App: React.FC = () => {
     if (typeof output?.transcript === 'string' && output.transcript.trim()) {
       voice.deliverTranscript(output.transcript);
     } else {
-      voice.stop();
+      voice.markStopped();
       notify('La reconnaissance vocale n’a fourni aucune transcription exploitable.');
     }
   }, [engine.core, notify, voice]);
@@ -746,7 +750,7 @@ export const App: React.FC = () => {
       { command: 'stop' },
       { taskId: 'voice-stop-' + Date.now(), requestedBy: 'core' }
     );
-    voice.stop();
+    voice.markStopped();
   }, [engine.core, voice]);
 
   const handleSpeakGreeting = useCallback(() => {
@@ -1009,7 +1013,7 @@ export const App: React.FC = () => {
                   ? engine.core.activateTransversalGroup(id, explicitConsent)
                   : engine.core.suspendTransversalGroup(id);
                 if (!res.ok && res.reason) notify(res.reason);
-                if (res.ok && id === 7 && !active) voice.stop();
+                if (res.ok && id === 7 && !active) voice.markStopped();
                 bumpCoreUi();
               }}
               onToggleSensor={(sensor, enabled) => {
@@ -1021,7 +1025,7 @@ export const App: React.FC = () => {
                     `${sensor === 'camera' ? 'Caméra' : 'Microphone'} ${enabled ? 'activé(e) explicitement' : 'désactivé(e)'}.`
                   );
                 }
-                if (res.ok && sensor === 'microphone' && !enabled) voice.stop();
+                if (res.ok && sensor === 'microphone' && !enabled) voice.markStopped();
                 bumpCoreUi();
               }}
               candidates={engine.candidates}
