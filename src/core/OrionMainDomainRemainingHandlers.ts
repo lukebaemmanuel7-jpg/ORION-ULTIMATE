@@ -145,7 +145,7 @@ export function createOrionMainDomain28Handlers(model: OrionModelGateway): Orion
     'main-domain-28:' + capability, modelHandler(model, '28', capability),
   ]));
 }
-export function createOrionMainDomain29Handlers(): OrionMainDomainCapabilityHandlers {
+export function createOrionMainDomain29Handlers(model: OrionModelGateway): OrionMainDomainCapabilityHandlers {
   return {
     'main-domain-29:Analyse budgétaire': (input) => {
       if (!Array.isArray(input.items) || input.items.length > 5_000) throw new Error('BUDGET_ITEMS_REQUIRED');
@@ -168,9 +168,20 @@ export function createOrionMainDomain29Handlers(): OrionMainDomainCapabilityHand
       const compound = principal * Math.pow(1 + rate, years);
       return { principal, annualRate: rate, years, simpleInterestTotal: simple, compoundTotal: compound, assumptions: 'Rate entered as decimal; annual compounding; no fees or taxes.', transactionPerformed: false, requiresCoreValidation: true };
     },
-    'main-domain-29:Analyse économique': (input) => {
+    'main-domain-29:Analyse économique': async (input, context) => {
       if (typeof input.data !== 'string' || !input.data.trim()) throw new Error('ECONOMIC_DATA_REQUIRED');
-      return { analysisInput: input.data.slice(0, 12_000), method: 'structured-input-for-core-analysis', transactionPerformed: false, requiresCoreValidation: true };
+      if (context.signal?.aborted) throw new Error('ABORTED');
+      const response = await model.generate({
+        userMessage: [
+          'Analyse les données économiques fournies. Sépare les faits, hypothèses, calculs, risques et limites.',
+          'N’invente pas de statistiques ni de sources. Ne recommande pas de transaction et ne réalise aucune opération financière.',
+          input.data.slice(0, 12_000),
+        ].join('\\n\\n'),
+        conversation: [], memories: [], knowledge: [], languageHint: 'fr', maxOutputCharacters: 5_000,
+      });
+      if (context.signal?.aborted) throw new Error('ABORTED');
+      if (!response?.answer.trim()) throw new Error('ECONOMIC_ANALYSIS_UNAVAILABLE');
+      return { analysis: response.answer.trim(), engine: response.provider, transactionPerformed: false, persistence: 'NONE', requiresCoreValidation: true };
     },
   };
 }
