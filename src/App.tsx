@@ -678,9 +678,10 @@ export const App: React.FC = () => {
       hasBackupSupport: true,
     },
     hasBackup: hasExportedBackup,
-    availableDiskMb: bridgeStatus?.storage.freeMb ?? runtimeProfile?.availableStorageBytes != null
-      ? (bridgeStatus?.storage.freeMb ?? Math.round((runtimeProfile?.availableStorageBytes ?? 0) / (1024 * 1024)))
-      : null,
+    availableDiskMb: bridgeStatus?.storage.freeMb ??
+      (runtimeProfile?.availableStorageBytes != null
+        ? Math.round(runtimeProfile.availableStorageBytes / (1024 * 1024))
+        : null),
     resourceOverrides: {
       ...(bridgeStatus?.memory.availableMb != null
         ? { availableRamMb: bridgeStatus.memory.availableMb }
