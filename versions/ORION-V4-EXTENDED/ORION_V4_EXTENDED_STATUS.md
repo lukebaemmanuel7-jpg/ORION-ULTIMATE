@@ -138,3 +138,13 @@ Les 32 fiches officielles des domaines principaux n'ont pas été retrouvées da
 - Le pont expose `POST /v1/ocr` : authentification Bearer, approbation explicite obligatoire, PNG/JPEG seulement, image plafonnée à 5 Mio, Tesseract facultatif, langue fra/eng, fichier temporaire privé et suppression avant réponse de succès.
 - Les adaptateurs TypeScript proposent `fetchDeviceInfo()` et `recognizeImage()`. Aucun traitement caméra/microphone continu n'est ajouté ; l'OCR ne s'active qu'à la demande et aucune image n'est conservée volontairement.
 - Ces routes restent à tester sur l'appareil réel, notamment permissions sysfs, Termux:API, disponibilité Tesseract et suppression du fichier temporaire.
+
+
+## Intégrations complémentaires déposées — 22 décembre 2026
+- Manifeste Qwen mis à jour avec les URL sources et empreintes SHA-256 publiées pour les fichiers GGUF Q4_K_M 1.5B et 0.5B. Les fichiers modèles ne sont pas téléchargés dans le dépôt ; le contrôle local du superviseur reste obligatoire.
+- Manifeste d'exemple Qwen3 Embedding 0.6B Q4_K_M ajouté avec taille et SHA-256 publiées par la source ; service désactivé par défaut.
+- Script explicite `termux-widget/bin/orion-embeddings start|stop|status` ajouté. Il vérifie taille et SHA-256 avant démarrage et lie llama-server à 127.0.0.1:8083. Le démarrage n'est pas automatique et le script n'a pas encore été exécuté sur Termux.
+- Dépendance optionnelle libzim conservée séparée ; le lecteur ZIM demeure conditionné à l'installation réelle.
+- Registre machine-readable des 32 fiches officielles ajouté. Il confirme 0/32 et refuse toute fiche inventée ; aucune source originale supplémentaire n'a été retrouvée.
+- Module Android natif isolé ajouté sous android-native : hôte WebView loopback et navigation par balayement tactile. Ce n'est pas une réécriture native complète ni une reconnaissance de gestes par caméra. Aucun droit caméra/micro n'est demandé.
+- Validation Gradle, compatibilité SDK, comportement loopback, intégration du service embeddings et essais Termux restent à effectuer dans les environnements prévus.
