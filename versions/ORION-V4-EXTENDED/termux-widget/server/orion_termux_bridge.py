@@ -424,25 +424,35 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
                     service = get_extensions()
                     if path == "/v1/kiwix/catalogue":
                         query = payload.get("query", "")
+                        limit = payload.get("limit", 30)
                         if not isinstance(query, str) or len(query) > 160:
                             raise ValueError("Requête catalogue invalide.")
-                        data = service.search_catalogue(query, payload.get("limit", 30))
+                        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50:
+                            raise ValueError("Limite catalogue invalide.")
+                        data = service.search_catalogue(query, limit)
                         self._send_json(200, {"entries": data}, origin)
                     elif path == "/v1/kiwix/download":
                         entry = payload.get("entry")
                         confirmed = payload.get("confirmed_size_bytes")
                         if not isinstance(entry, dict):
                             raise ValueError("Entrée Kiwix invalide.")
+                        if confirmed is not None and (
+                            isinstance(confirmed, bool) or not isinstance(confirmed, int) or confirmed < 1
+                        ):
+                            raise ValueError("Confirmation de taille invalide.")
                         result = service.download(entry, confirmed)
                         self._send_json(200, result, origin)
                     elif path == "/v1/kiwix/search":
                         query = payload.get("query", "")
                         digest = payload.get("sha256")
+                        limit = payload.get("limit", 20)
                         if not isinstance(query, str) or len(query) > 160:
                             raise ValueError("Recherche Kiwix invalide.")
                         if digest is not None and not isinstance(digest, str):
                             raise ValueError("Empreinte Kiwix invalide.")
-                        self._send_json(200, {"results": service.search_local(query, digest, payload.get("limit", 20))}, origin)
+                        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 30:
+                            raise ValueError("Limite de recherche invalide.")
+                        self._send_json(200, {"results": service.search_local(query, digest, limit)}, origin)
                     elif path == "/v1/kiwix/article":
                         digest, article_path = payload.get("sha256"), payload.get("path")
                         if not isinstance(digest, str) or not isinstance(article_path, str):
