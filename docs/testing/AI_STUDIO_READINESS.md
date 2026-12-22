@@ -53,7 +53,7 @@ Les workflows GitHub Actions ne sont pas la voie de validation de cette campagne
 - Vérifier les 12 groupes transversaux, les six espaces mémoire et les contrats d'intégration.
 - Vérifier le séquencement des tâches, les limites de ressources et le plafond opérationnel d'une tâche active plus une en attente.
 - Vérifier `OrionHeavyTaskCoordinator` : une seule tâche active, une seule en attente, rejet immédiat du surplus, réentrance et annulation sans exécution tardive.
-- Vérifier que toutes les générations de modèle du CORE Android passent par le coordinateur ; l'extraction des documents Android passe désormais par `executeHeavyTask`, mais les workers WorkManager et autres processus restent hors de cette instance. Repérer les voies restantes.
+- Vérifier que toutes les générations de modèle du CORE Android passent par le coordinateur ; l'extraction des documents, la sauvegarde/restauration manuelle, les snapshots WorkManager et les opérations de préparation/livraison sync utilisent maintenant le coordinateur process-wide. Vérifier les voies restantes et la portée limitée au processus Android courant.
 - Vérifier que les actions inconnues, non autorisées ou sans adaptateur requis échouent de façon explicite et sûre.
 - Vérifier que l'état affiché distingue « déclaré », « enregistré », « adaptateur injecté », « exécutable » et « validé par essai réel ».
 
