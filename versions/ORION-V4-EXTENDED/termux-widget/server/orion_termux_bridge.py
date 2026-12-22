@@ -233,6 +233,25 @@ class BridgeConfig:
 
 
 def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHandler]:
+    extensions_instance = None
+    extensions_error = None
+    extensions_lock = threading.Lock()
+
+    def get_extensions():
+        nonlocal extensions_instance, extensions_error
+        with extensions_lock:
+            if extensions_instance is not None:
+                return extensions_instance
+            if extensions_error is not None:
+                raise RuntimeError("Extensions Kiwix/recherche indisponibles.") from extensions_error
+            try:
+                from orion_termux_extensions import OrionTermuxExtensions
+                extensions_instance = OrionTermuxExtensions(config.orion_home)
+                return extensions_instance
+            except Exception as exc:
+                extensions_error = exc
+                raise RuntimeError("Extensions Kiwix/recherche indisponibles.") from exc
+
     class OrionBridgeHandler(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
         server_version = "ORION-TermuxBridge/0.4"
@@ -317,6 +336,17 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
             path = self._parse_path()
             origin = self.headers.get("Origin")
 
+            if path == "/v1/kiwix/status":
+                if not self._check_origin_or_reject(origin):
+                    return
+                if not self._require_auth(origin):
+                    return
+                try:
+                    self._send_json(200, get_extensions().kiwix_status(), origin)
+                except Exception:
+                    self._send_json(503, {"error": "KIWIX_UNAVAILABLE", "message": "Bibliothèque Kiwix indisponible."}, origin)
+                return
+
             if path in ("/health", "/v1/status"):
                 if not self._check_origin_or_reject(origin):
                     return
@@ -364,6 +394,78 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
         def do_POST(self) -> None:
             path = self._parse_path()
             origin = self.headers.get("Origin")
+
+            extension_paths = {
+                "/v1/kiwix/catalogue", "/v1/kiwix/download",
+                "/v1/kiwix/search", "/v1/kiwix/article", "/v1/research",
+            }
+            if path in extension_paths:
+                if not self._check_origin_or_reject(origin):
+                    return
+                if not self._require_auth(origin):
+                    return
+                try:
+                    content_length = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    self._send_json(400, {"error": "BAD_LENGTH"}, origin)
+                    return
+                if content_length < 1 or content_length > 65536:
+                    self._send_json(413, {"error": "PAYLOAD_TOO_LARGE"}, origin)
+                    return
+                try:
+                    payload = json.loads(self.rfile.read(content_length).decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    self._send_json(400, {"error": "INVALID_JSON"}, origin)
+                    return
+                if not isinstance(payload, dict):
+                    self._send_json(400, {"error": "INVALID_CONTRACT"}, origin)
+                    return
+                try:
+                    service = get_extensions()
+                    if path == "/v1/kiwix/catalogue":
+                        query = payload.get("query", "")
+                        if not isinstance(query, str) or len(query) > 160:
+                            raise ValueError("Requête catalogue invalide.")
+                        data = service.search_catalogue(query, payload.get("limit", 30))
+                        self._send_json(200, {"entries": data}, origin)
+                    elif path == "/v1/kiwix/download":
+                        entry = payload.get("entry")
+                        confirmed = payload.get("confirmed_size_bytes")
+                        if not isinstance(entry, dict):
+                            raise ValueError("Entrée Kiwix invalide.")
+                        result = service.download(entry, confirmed)
+                        self._send_json(200, result, origin)
+                    elif path == "/v1/kiwix/search":
+                        query = payload.get("query", "")
+                        digest = payload.get("sha256")
+                        if not isinstance(query, str) or len(query) > 160:
+                            raise ValueError("Recherche Kiwix invalide.")
+                        if digest is not None and not isinstance(digest, str):
+                            raise ValueError("Empreinte Kiwix invalide.")
+                        self._send_json(200, {"results": service.search_local(query, digest, payload.get("limit", 20))}, origin)
+                    elif path == "/v1/kiwix/article":
+                        digest, article_path = payload.get("sha256"), payload.get("path")
+                        if not isinstance(digest, str) or not isinstance(article_path, str):
+                            raise ValueError("Référence d'article invalide.")
+                        self._send_json(200, service.read_article(digest, article_path), origin)
+                    else:
+                        query = payload.get("query", "")
+                        if not isinstance(query, str) or len(query) > 240:
+                            raise ValueError("Requête de recherche Web invalide.")
+                        self._send_json(200, service.search_web(query), origin)
+                except Exception as err:
+                    from orion_kiwix_catalog import KiwixConfirmationRequired
+                    if isinstance(err, KiwixConfirmationRequired):
+                        self._send_json(409, {"error": "CONFIRMATION_REQUIRED", "size_bytes": err.size_bytes}, origin)
+                    elif isinstance(err, PermissionError):
+                        self._send_json(403, {"error": "POLICY_BLOCKED", "message": str(err)[:240]}, origin)
+                    elif isinstance(err, ValueError):
+                        self._send_json(400, {"error": "INVALID_REQUEST", "message": str(err)[:240]}, origin)
+                    elif isinstance(err, FileNotFoundError):
+                        self._send_json(503, {"error": "READER_UNAVAILABLE", "message": "Lecteur local Kiwix indisponible."}, origin)
+                    else:
+                        self._send_json(503, {"error": "EXTENSION_UNAVAILABLE", "message": "Service Kiwix/recherche indisponible."}, origin)
+                return
 
             if path == "/v1/embeddings":
                 if not self._check_origin_or_reject(origin):
