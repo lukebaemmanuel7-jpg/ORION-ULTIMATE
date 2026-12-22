@@ -1,42 +1,57 @@
 # ORION V4 étendue — registre de portage
 
-## Objectif
-Cette arborescence est une copie de travail autonome de la V4 présente sur `main`. Les fichiers V4 d'origine sont conservés comme base. Les extensions issues de `integration/orion-v0.4.1-runtime-connectors` sont portées ici sans remplacer silencieusement les composants centraux.
+## Objectif et base
+Cette arborescence est une copie de travail autonome de la V4 présente sur `main`. Les fichiers V4 d'origine sont conservés. Les extensions expérimentales sont portées ici sans remplacer silencieusement les composants centraux.
 
-## Extensions importées dans cette arborescence
-- Brouillon maître architectural récupéré : `docs/ORION_BROUILLON_MAITRE/ORION_BROUILLON_MAITRE.md`.
-- Référentiel historique de compréhension et raisonnement : `docs/specifications/intelligence/point-2-1-comprehension-et-raisonnement.md` (50 capacités et 14 sous-capacités ; exigences cibles, pas preuve d'implémentation).
-- Passerelle Qwen adaptative, superviseur, surveillance des ressources.
-- Catalogue Kiwix/OPDS, acquisition ZIM, lecteur python-libzim facultatif et bibliothèque de connaissances.
-- Recherche Web et évaluation des preuves.
-- Adaptateur TypeScript d'embeddings et panneau Kiwix.
-- Tests unitaires d'extensions et manifestes de dépendances.
-- Passerelle expérimentale complète conservée séparément dans `termux-widget/server/extensions/orion_termux_bridge_v041_reference.py` comme référence de portage, pas comme serveur actif.
+## Éléments récupérés et ajoutés
+- Brouillon maître architectural : `docs/ORION_BROUILLON_MAITRE/ORION_BROUILLON_MAITRE.md`.
+- Référentiel historique compréhension/raisonnement : `docs/specifications/intelligence/point-2-1-comprehension-et-raisonnement.md` (50 capacités + 14 sous-capacités ; exigences cibles, pas preuve d'implémentation).
+- Modules autonomes : passerelle Qwen adaptative, superviseur Qwen, surveillance des ressources, recherche Web/preuves, catalogue Kiwix/OPDS, acquisition ZIM, lecteur python-libzim facultatif, bibliothèque de connaissances, adaptateur embeddings et panneau Kiwix.
+- Tests unitaires d'extensions et manifestes d'exemple importés.
+- Passerelle expérimentale complète conservée dans `termux-widget/server/extensions/orion_termux_bridge_v041_reference.py` comme référence de portage, pas comme serveur actif.
 
-## Intégration et limites
-Les modules autonomes ont été ajoutés à cette copie. Leur raccordement complet au CORE V4, aux vues React existantes et au cycle de démarrage/arrêt Termux n'est pas encore déclaré terminé. Les composants modifiés dans la branche expérimentale ne sont pas copiés par-dessus les versions V4, car plusieurs sont plus anciennes ou omettent des fonctionnalités de la V4.
+## État réel du raccordement
 
-En particulier :
-- L'adaptateur d'embeddings dépend d'une méthode API et d'une route de passerelle compatibles. Tant que ces deux éléments ne sont pas raccordés et testés ensemble, le RAG lexical V4 reste la voie opérationnelle de référence.
-- La passerelle Qwen exige un fichier actif `~/.orion/qwen-models.json`, des chemins GGUF présents et les SHA-256 réels correspondants. Le manifeste `qwen-models.example.json` est un exemple, pas une configuration active.
-- Le moteur d'embeddings sur le port 8083, les fichiers GGUF, `llama-server`, les archives ZIM et les bibliothèques natives éventuelles ne sont pas fournis par ce dépôt.
-- La recherche Web importée fournit des résultats/extraits de recherche ; elle ne doit pas être confondue avec une extraction et une lecture intégrale de pages.
-- La télémétrie dépend des interfaces Android/Termux réellement accessibles. Toute valeur indisponible doit rester explicitement indisponible.
+| Élément | État dans cette copie |
+|---|---|
+| V4 d'origine | Copie conservée ; aucune suppression volontaire |
+| Brouillon maître | Récupéré |
+| Référentiel historique 50/14 | Récupéré, provenance conservée |
+| 32 fiches officielles des domaines | 0/32 récupérées |
+| Qwen adaptatif | Module importé ; pas encore lancé par `orion-start` |
+| Configuration Qwen | Exemple seulement ; aucun `~/.orion/qwen-models.json` actif fourni |
+| GGUF / llama-server | Absents du dépôt et non installés par cette opération |
+| Embeddings | Client TypeScript et proxy loopback `/v1/embeddings` ajoutés ; modèle sur 8083 absent |
+| RAG hybride | Fonction ajoutée ; l'application V4 utilise encore son chemin lexical existant tant que l'appel CORE/UI n'est pas raccordé |
+| Kiwix Python | Modules importés ; raccordement aux routes actives de la passerelle V4 restant à faire |
+| UI Kiwix | La V4 possède déjà son interface Kiwix ; le nouveau panneau est importé séparément, pas substitué à la vue existante |
+| Recherche Web | Modules importés ; activation depuis CORE et route active restant à raccorder |
+| Télémétrie étendue / OCR | Présents dans la référence de passerelle expérimentale ; non portés dans le serveur V4 actif |
+| Termux:Widget | Scripts V4 conservés ; adaptation du cycle de vie des services additionnels non terminée |
+| Tests ajoutés | Importés, mais pas exécutés dans un environnement local de cette branche |
+| Essais Infinix X6725 | Non effectués |
+| Application Android native | En attente |
 
-## Éléments historiques non récupérés
-- Fiches officielles des 32 domaines principaux : 0/32 récupérées dans les sources consultées. Ne pas les reconstruire de mémoire ni les inventer.
-- Sources historiques supplémentaires : récupération partielle seulement. Le référentiel 50/14 retrouvé est conservé avec sa provenance ; il ne remplace pas les 32 fiches.
+## Dépendances et sécurité
+- La passerelle Qwen exige un fichier actif `~/.orion/qwen-models.json`, des chemins GGUF existants et les SHA-256 réels correspondants. `qwen-models.example.json` est un modèle de configuration, jamais une configuration opérationnelle.
+- Le service embeddings attendu sur loopback port 8083 n'est pas installé. Le proxy répondra indisponible tant qu'il ne sera pas présent ; aucun vecteur fictif n'est généré.
+- Les archives ZIM et dépendances natives ne sont pas fournies. Les téléchargements restent soumis à consentement explicite.
+- La recherche Web importée produit des résultats/extraits ; elle ne prouve pas la lecture intégrale des pages sources.
+- Les valeurs matérielles non accessibles doivent rester indisponibles, jamais simulées.
+- Les composants expérimentaux qui remplaceraient des fichiers V4 plus récents ne sont pas copiés par-dessus.
 
-## Validation
-- Les tests GitHub Actions et la compilation APK sont exclus du périmètre demandé.
-- Les tests unitaires Python/TypeScript et les vérifications statiques locales restent à exécuter dans un environnement cloné avec les dépendances installées.
-- Les scripts Termux:Widget doivent être testés sur Android.
-- Aucun test physique de cette copie n'a été réalisé sur l'Infinix X6725 / Android 15 / Termux F-Droid.
-- L'application Android native reste en attente.
+## Sources historiques manquantes
+Les 32 fiches officielles des domaines principaux n'ont pas été retrouvées dans les sources consultées. Aucune fiche n'est reconstruite de mémoire ou inventée. Le référentiel 50/14 retrouvé ne remplace pas ces fiches.
 
-## Règles de sécurité
-- Ne pas installer cette copie sur l'appareil tant que le raccordement et les tests locaux ne sont pas terminés.
-- Ne jamais remplacer la configuration active par le manifeste exemple.
-- Ne jamais inventer de SHA-256, simuler la présence d'un modèle ou d'une archive, ni présenter une dépendance absente comme installée.
-- Les téléchargements de modèles et de ZIM restent soumis à consentement explicite.
-- La branche de travail ne modifie pas `main`.
+## Validation et périmètre
+- Tests GitHub Actions et compilation APK : exclus du périmètre demandé.
+- Vérifications statiques et tests locaux Python/TypeScript : à exécuter dans un environnement cloné avec dépendances installées.
+- Scripts Termux:Widget : tests Android à effectuer.
+- Aucun essai physique n'a été réalisé sur l'Infinix X6725 / Android 15 / Termux F-Droid.
+- Cette copie n'est pas une livraison prête à installer.
+
+## Règles de livraison
+- Ne pas fusionner dans `main` sans autorisation.
+- Ne pas installer sur l'appareil avant raccordement et tests locaux.
+- Ne pas remplacer la configuration active par un manifeste exemple.
+- Ne jamais inventer d'empreinte SHA-256, de modèle, d'archive ou de résultat de test.
