@@ -49,7 +49,6 @@ function makeCore(options: {
   const saveKnowledge = vi.fn(options.saveSpy ?? (() => true));
   const specialists = createBuiltInSpecialists({
     modelGateway: gateway,
-    personalTaskManager: options.personalTaskManager,
     searchMemory: () => options.memories ?? [],
     searchProvider,
   });
@@ -61,6 +60,7 @@ function makeCore(options: {
     saveKnowledge,
     searchProvider,
     masterAgent: new OrionMasterAgent(specialists),
+    personalTaskManager: options.personalTaskManager,
     allowRetrievedKnowledgePersistence: options.allowRetrievedKnowledgePersistence,
     domainContextProvider: options.domainContextProvider,
   });
