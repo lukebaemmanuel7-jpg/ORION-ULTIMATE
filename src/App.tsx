@@ -722,7 +722,7 @@ export const App: React.FC = () => {
       notify('Activez explicitement le groupe de perception 7 et le microphone avant de lancer la reconnaissance vocale.');
       return;
     }
-    voice.markAnalyzing();
+    voice.markListening();
     const outcome = await engine.core.executeMainDomainCapability(
       'main-domain-06',
       'Reconnaissance vocale',
