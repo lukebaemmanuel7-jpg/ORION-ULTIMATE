@@ -25,6 +25,7 @@ import {
   OrionModelGatewayRouter,
   extractExplicitMemoryText,
 } from './core/OrionCore';
+import { OrionApiAdapter } from './core/OrionApiAdapter';
 import { OrionIntelligentMemory } from './core/OrionIntelligentMemory';
 import { OrionMasterAgent, createBuiltInSpecialists } from './core/OrionMasterAgent';
 import { OrionTaskManager } from './core/OrionTaskManager';
@@ -474,7 +475,23 @@ export const App: React.FC = () => {
       setImportingDocument(true);
       notify('Import du document en cours…');
       try {
-        const doc = await parseImportedDocument(file);
+        const extension = file.name.toLowerCase().split('.').pop() ?? '';
+        let doc: { title: string; content: string; source: string };
+        if (file.type === 'image/png' || file.type === 'image/jpeg' || extension === 'png' || extension === 'jpg' || extension === 'jpeg') {
+          const bridgeToken = prefsRef.current.termuxBridgeToken.trim();
+          if (!bridgeToken) {
+            throw new Error("L'OCR local des images nécessite une passerelle Termux appairée et Tesseract installé.");
+          }
+          const ocr = await new OrionApiAdapter({ tokenProvider: () => bridgeToken }).ocrImage(file);
+          if (!ocr.ok) throw new Error(ocr.message);
+          doc = {
+            title: file.name.slice(0, 180),
+            content: ocr.data.text,
+            source: 'ocr:tesseract-termux',
+          };
+        } else {
+          doc = await parseImportedDocument(file);
+        }
         const saved = persistKnowledgeItem(doc);
         if (!saved) {
           notify('Document déjà présent dans la base de connaissances.');
