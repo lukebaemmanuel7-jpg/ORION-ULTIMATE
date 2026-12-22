@@ -1016,6 +1016,7 @@ export const App: React.FC = () => {
               capabilities={capabilities}
               importingDocument={importingDocument}
               kiwixLibrary={engine.core.getKiwixLibrary()}
+              bridgeToken={prefsRef.current.termuxBridgeToken}
               availableStorageMb={bridgeStatus?.storage.freeMb ?? null}
               onNotify={notify}
               onNavigate={setPage}
