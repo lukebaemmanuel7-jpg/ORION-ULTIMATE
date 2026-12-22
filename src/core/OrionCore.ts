@@ -739,6 +739,39 @@ export class OrionCore {
       };
     }
 
+    const resourcePolicy = this.applyResourcePolicy();
+    if (resourcePolicy.mode === 'DEGRADED_SAFE') {
+      return {
+        ...baseResult,
+        warnings: [...baseResult.warnings, 'Analyse Qwen différée par le garde-fou de ressources ; le résultat déterministe reste disponible.'],
+        requiresQwen: true,
+      };
+    }
+
+    let waitForTurn: Promise<void> | null = null;
+    if (this.activeCalls === 0) {
+      this.activeCalls = 1;
+    } else if (this.waitingCalls === 0) {
+      this.waitingCalls = 1;
+      waitForTurn = this.sequentialTail;
+    } else {
+      return {
+        ...baseResult,
+        warnings: [...baseResult.warnings, 'File CORE saturée ; analyse Qwen non lancée. Le résultat déterministe est conservé.'],
+        requiresQwen: true,
+      };
+    }
+
+    let release!: () => void;
+    this.sequentialTail = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    if (waitForTurn) {
+      await waitForTurn;
+      this.waitingCalls = 0;
+      this.activeCalls = 1;
+    }
+
     let modelResult: OrionModelResult | null = null;
     try {
       modelResult = await this.modelGateway.generate({
@@ -758,6 +791,9 @@ export class OrionCore {
       });
     } catch {
       modelResult = null;
+    } finally {
+      if (this.waitingCalls === 0) this.activeCalls = 0;
+      release();
     }
 
     if (!modelResult?.answer.trim()) {
