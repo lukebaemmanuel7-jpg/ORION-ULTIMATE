@@ -82,6 +82,60 @@ describe('extractExplicitMemoryText', () => {
 });
 
 describe('OrionCore', () => {
+  it('exposes a live supervision snapshot for connected components and degraded dependencies', () => {
+    const { core } = makeCore({ answer: 'OK' });
+    const snapshot = core.getSupervisionSnapshot({
+      probe: {
+        bridgeReachable: false,
+        modelReachable: false,
+        externalSearchEnabled: false,
+        personalMemoryEnabled: false,
+      },
+      hasBackup: true,
+      modelGatewayHealth: {
+        qwen: { consecutiveFailures: 2, coolingDown: true, retryAtMillis: Date.now() + 5000 },
+      },
+    });
+
+    expect(snapshot.overall).toBe('DEGRADED');
+    expect(snapshot.domains).toEqual({ total: 10, idle: 10, active: 0, error: 0 });
+    expect(snapshot.groups.total).toBe(12);
+    expect(snapshot.sensors).toEqual({ camera: false, microphone: false });
+    expect(snapshot.queue).toEqual({ active: 0, waiting: 0, maxActive: 1, maxWaiting: 1 });
+    expect(snapshot.connections).toHaveLength(12);
+    expect(snapshot.connections.find((item) => item.id === 'core-to-specialized-domains')?.status).toBe('OK');
+    expect(snapshot.connections.find((item) => item.id === 'core-to-main-domains')?.status).toBe('ABSENT');
+    expect(snapshot.lifecycle.some((item) => item.componentId === 'core-supervisor')).toBe(true);
+    expect(snapshot.alerts.some((alert) => alert.includes('refroidissement'))).toBe(true);
+  });
+
+  it('tracks Qwen lifecycle correctly as ready, waiting or unavailable', () => {
+    const { core } = makeCore({ answer: 'OK' });
+    core.verifyConnections({
+      bridgeReachable: true,
+      modelReachable: true,
+      externalSearchEnabled: true,
+      personalMemoryEnabled: true,
+      hasDomains: true,
+      hasGroups: true,
+      hasMemorySpaces: true,
+      hasBackupSupport: true,
+    });
+    expect(core.getLifecycleManager().get('engine-qwen')?.state).toBe('PRET');
+
+    core.verifyConnections({
+      bridgeReachable: false,
+      modelReachable: false,
+      externalSearchEnabled: true,
+      personalMemoryEnabled: true,
+      hasDomains: true,
+      hasGroups: true,
+      hasMemorySpaces: true,
+      hasBackupSupport: true,
+    });
+    expect(core.getLifecycleManager().get('engine-qwen')?.state).toBe('INDISPONIBLE');
+  });
+
   it('returns EMPTY_INPUT for blank messages', async () => {
     const { core, gateway } = makeCore({ answer: 'ignored' });
     const reply = await core.respond('   ', []);
