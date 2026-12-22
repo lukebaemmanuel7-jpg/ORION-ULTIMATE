@@ -147,6 +147,7 @@ export function useOrionVoice(onTranscript: (text: string) => void) {
   }, []);
 
   const markAnalyzing = useCallback(() => setVoiceState('ANALYSE'), []);
+  const markListening = useCallback(() => setVoiceState('ÉCOUTE EN COURS'), []);
   const markStopped = useCallback(() => setVoiceState('ARRÊTÉ'), []);
 
   return {
@@ -157,6 +158,7 @@ export function useOrionVoice(onTranscript: (text: string) => void) {
     startListening,
     deliverTranscript,
     markAnalyzing,
+    markListening,
     markStopped,
     stop,
     speak,
