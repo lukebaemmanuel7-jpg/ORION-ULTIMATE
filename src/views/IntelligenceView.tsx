@@ -678,9 +678,9 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                       borderColor: 'var(--orion-accent)',
                       color: 'var(--orion-accent)',
                     }}
-                    title="Le clic autorise l’envoi des seules données de ce domaine au modèle configuré exclusivement local."
+                    title="Le clic autorise l’envoi des seules données de ce domaine au modèle configuré exclusivement local." aria-label="Autoriser l’analyse approfondie avec le modèle local"
                   >
-                    {domainAnalysisRunning ? 'Analyse locale…' : 'Analyse Qwen locale'}
+                    {domainAnalysisRunning ? 'Analyse locale…' : 'Autoriser analyse Qwen locale'}
                   </button>
                 )}
               </div>
