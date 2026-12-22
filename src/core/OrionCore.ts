@@ -1123,6 +1123,15 @@ export class OrionCore {
   }
 
   setSensor(sensor: 'camera' | 'microphone', enabled: boolean, explicitUserConsent: boolean) {
+    if (enabled) {
+      const perceptionGroup = this.groupsManager.listGroups().find((group) => group.id === 7);
+      if (perceptionGroup?.state !== 'ACTIVE') {
+        return {
+          ok: false,
+          reason: 'Le groupe de perception 7 doit être activé explicitement avant tout capteur.',
+        };
+      }
+    }
     return this.groupsManager.setSensor(sensor, enabled, explicitUserConsent);
   }
 
