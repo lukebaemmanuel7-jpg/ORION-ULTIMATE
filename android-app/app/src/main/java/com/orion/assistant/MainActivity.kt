@@ -1788,10 +1788,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     OrionReminderScheduler(this@MainActivity).schedule("Tâche : $title", reminderDelayMinutes)
                                 }
                                 scheduled.onSuccess { reminder ->
-                                    val linked = taskManager.updateTask(taskId, reminderId = reminder.id)
-                                    if (!linked.success) {
+                                    val linked = orionCore.executeCapability(
+                                        OrionCapabilityRequest(
+                                            capabilityId = "tasks.attach_reminder",
+                                            arguments = mapOf(
+                                                "id" to taskId,
+                                                "reminderId" to reminder.id.toString()
+                                            )
+                                        )
+                                    )
+                                    if (linked.status != com.orion.assistant.core.OrionCapabilityStatus.SUCCESS) {
                                         runCatching { OrionReminderScheduler(this@MainActivity).cancel(reminder.id) }
-                                        Toast.makeText(this@MainActivity, "Tâche créée, mais le rappel n'a pas pu être associé.", Toast.LENGTH_LONG).show()
+                                        Toast.makeText(this@MainActivity, "Tâche créée, mais le rappel n'a pas pu être associé via CORE.", Toast.LENGTH_LONG).show()
                                     }
                                 }.onFailure {
                                     Toast.makeText(this@MainActivity, "Tâche créée, mais le rappel n'a pas pu être programmé : ${it.message ?: "erreur inconnue"}", Toast.LENGTH_LONG).show()
