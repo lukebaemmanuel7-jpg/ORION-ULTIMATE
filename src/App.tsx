@@ -575,10 +575,10 @@ export const App: React.FC = () => {
           bytes,
           passphrase,
           {
-            memories: memoryStoreRef.current!.snapshot(),
+            memories: engine.core.getMemoryFacts(),
             knowledge: knowledgeRef.current,
             history: historyRef.current,
-            tasks: taskManagerRef.current!.snapshot(),
+            tasks: engine.core.getPersonalTasks(),
             experiential: engine.core.getMemorySpacesManager().snapshotExperiential(),
             privateVault: engine.core.getMemorySpacesManager().snapshotVaultForEncryptedBackup(),
             preferences,
@@ -639,7 +639,7 @@ export const App: React.FC = () => {
         notify(err instanceof Error ? err.message : 'Échec de la restauration.');
       }
     },
-    [notify, preferences, updatePreferences]
+    [engine.core, notify, preferences, updatePreferences]
   );
 
   const conflicts = useMemo(() => engine.core.getMemoryConflicts(), [memories, engine.core]);
