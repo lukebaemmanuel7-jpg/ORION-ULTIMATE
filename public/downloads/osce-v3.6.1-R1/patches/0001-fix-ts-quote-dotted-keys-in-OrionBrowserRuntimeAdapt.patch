@@ -1,0 +1,42 @@
+From b484f4e3b7c8c7166fcf8f3f4b3c0b10b8327cc6 Mon Sep 17 00:00:00 2001
+From: ORION Engineering <orion-engineering@local>
+Date: Wed, 23 Dec 2026 09:17:57 +0000
+Subject: [PATCH 1/5] fix(ts): quote dotted keys in OrionBrowserRuntimeAdapters
+ inspectConfiguration
+
+---
+ src/core/OrionBrowserRuntimeAdapters.ts | 18 +++++++++---------
+ 1 file changed, 9 insertions(+), 9 deletions(-)
+
+diff --git a/src/core/OrionBrowserRuntimeAdapters.ts b/src/core/OrionBrowserRuntimeAdapters.ts
+index 4aad5f9..cf2c479 100644
+--- a/src/core/OrionBrowserRuntimeAdapters.ts
++++ b/src/core/OrionBrowserRuntimeAdapters.ts
+@@ -167,15 +167,15 @@ export function createOrionBrowserSystemAdapter(snapshot: RuntimeSnapshot): Orio
+       const profile = snapshot.profile();
+       const bridge = snapshot.bridge();
+       const allowed: Record<string, unknown> = {
+-        runtime.platform: typeof navigator !== 'undefined' ? navigator.platform : null,
+-        runtime.userAgent: profile?.userAgent ?? null,
+-        runtime.cpuCores: profile?.cpuCores ?? null,
+-        runtime.networkAvailable: profile?.networkAvailable ?? null,
+-        runtime.supportedAbis: profile?.supportedAbis ?? [],
+-        bridge.connected: Boolean(bridge),
+-        bridge.runtimeId: bridge?.runtimeId ?? null,
+-        bridge.modelReady: bridge?.modelReady ?? false,
+-        bridge.sequentialLock: bridge?.sequentialLock ?? false,
++        'runtime.platform': typeof navigator !== 'undefined' ? navigator.platform : null,
++        'runtime.userAgent': profile?.userAgent ?? null,
++        'runtime.cpuCores': profile?.cpuCores ?? null,
++        'runtime.networkAvailable': profile?.networkAvailable ?? null,
++        'runtime.supportedAbis': profile?.supportedAbis ?? [],
++        'bridge.connected': Boolean(bridge),
++        'bridge.runtimeId': bridge?.runtimeId ?? null,
++        'bridge.modelReady': bridge?.modelReady ?? false,
++        'bridge.sequentialLock': bridge?.sequentialLock ?? false,
+       };
+       const unknown = keys.filter((key) => !safeKey(key) || !(key in allowed));
+       return { values: Object.fromEntries(keys.filter((key) => key in allowed).map((key) => [key, allowed[key]])), unavailableKeys: unknown, readOnly: true };
+-- 
+2.34.1
+

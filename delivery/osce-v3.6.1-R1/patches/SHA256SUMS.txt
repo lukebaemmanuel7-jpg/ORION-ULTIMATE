@@ -1,0 +1,5 @@
+36b9908b04560e853abf0d5509147ceca06f861fcb0b0cdc8e65bb96fd7db6cc  0001-fix-ts-quote-dotted-keys-in-OrionBrowserRuntimeAdapt.patch
+0e37e151356419d88c54ca30994bffb8771c5a95f168430dbd14e8cf663cb1e8  0002-feat-osce-add-catalog-orchestrator-bridge-response-s.patch
+4018b42dd65d571a55f193201bf9ce4d31e46c61d3f6374025567fbeb16f308a  0003-feat-osce-add-hardened-Python-bridge-for-6-scientifi.patch
+5ceeb13fc1d872298f4514d9b5236a72531049042f4d4ea5895d4e3b7ec8de28  0004-feat-osce-add-read-only-diagnose-and-device-native-v.patch
+6fee5a63d6fe497058ee873e42daafe6c1fc9c5b081b6f8fb87be1aca9503bc3  0005-test-osce-add-Python-native-engine-diagnose-Node-bri.patch

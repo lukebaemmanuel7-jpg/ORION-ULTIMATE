@@ -1,0 +1,39 @@
+../../tmp/orion_osce_r1/src/App.tsx(273,13): error TS2322: Type 'OrionSensorState' is not assignable to type 'Readonly<Record<string, boolean>>'.
+  Index signature for type 'string' is missing in type 'OrionSensorState'.
+../../tmp/orion_osce_r1/src/App.tsx(1190,15): error TS2741: Property 'missingMainDomains' is missing in type '{ families: OrionFunctionalFamily[]; groupings: OrionFunctionalGrouping[]; roles: OrionInternalRole[]; roleContracts: readonly OrionRoleContract[]; ... 32 more ...; lifecycle: OrionLifecycleRecord[]; }' but required in type 'ArchitectureOverviewProp'.
+../../tmp/orion_osce_r1/src/core/OrionArchitectureRuntime.ts(407,3): error TS2322: Type '"DEDICATED_DASHBOARD_PRESENT_VISUAL_REFINEMENT_PENDING"' is not assignable to type '"DEDICATED_DASHBOARD_PARTIAL_HEALTH_AND_CONTROL_PANELS_PENDING"'.
+../../tmp/orion_osce_r1/src/core/OrionBrowserRuntimeAdapters.ts(135,5): error TS2322: Type '(signal?: AbortSignal) => Promise<string>' is not assignable to type '(input: { signal?: AbortSignal | undefined; }) => Promise<string>'.
+  Types of parameters 'signal' and 'input' are incompatible.
+    Type '{ signal?: AbortSignal | undefined; }' is missing the following properties from type 'AbortSignal': aborted, onabort, reason, throwIfAborted, and 3 more.
+../../tmp/orion_osce_r1/src/core/OrionCore.ts(592,79): error TS2322: Type 'OrionSensorState' is not assignable to type 'Readonly<Record<string, boolean>>'.
+  Index signature for type 'string' is missing in type 'OrionSensorState'.
+../../tmp/orion_osce_r1/src/core/OrionDocumentParser.ts(186,52): error TS2353: Object literal may only specify known properties, and 'isEvalSupported' does not exist in type 'URL | ArrayBuffer | TypedArray | DocumentInitParameters'.
+../../tmp/orion_osce_r1/src/core/OrionMainDomainPlanningHandlers.ts(4,11): error TS6196: 'PlanningTask' is declared but never used.
+../../tmp/orion_osce_r1/src/core/OrionMainDomainPlanningHandlers.ts(63,16): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{ readonly high: 0; readonly medium: 1; readonly low: 2; }'.
+  No index signature with a parameter of type 'string' was found on type '{ readonly high: 0; readonly medium: 1; readonly low: 2; }'.
+../../tmp/orion_osce_r1/src/core/OrionMainDomainPlanningHandlers.ts(63,35): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{ readonly high: 0; readonly medium: 1; readonly low: 2; }'.
+  No index signature with a parameter of type 'string' was found on type '{ readonly high: 0; readonly medium: 1; readonly low: 2; }'.
+../../tmp/orion_osce_r1/src/core/OrionMainDomainRegistry.ts(132,80): error TS18046: 'value.officialName' is of type 'unknown'.
+../../tmp/orion_osce_r1/src/core/OrionMainDomainTaskHandlers.ts(38,37): error TS6133: 'input' is declared but its value is never read.
+../../tmp/orion_osce_r1/src/test/OrionMainDomainIntelligenceHandlers.test.ts(41,14): error TS2532: Object is possibly 'undefined'.
+../../tmp/orion_osce_r1/src/test/OrionMainDomainIntelligenceHandlers.test.ts(41,19): error TS2493: Tuple type '[]' of length '0' has no element at index '0'.
+../../tmp/orion_osce_r1/src/test/OrionMainDomainIntelligenceHandlers.test.ts(42,14): error TS2532: Object is possibly 'undefined'.
+../../tmp/orion_osce_r1/src/test/OrionMainDomainIntelligenceHandlers.test.ts(42,19): error TS2493: Tuple type '[]' of length '0' has no element at index '0'.
+../../tmp/orion_osce_r1/src/test/OrionMainDomainIntelligenceHandlers.test.ts(43,14): error TS2532: Object is possibly 'undefined'.
+../../tmp/orion_osce_r1/src/test/OrionMainDomainIntelligenceHandlers.test.ts(43,19): error TS2493: Tuple type '[]' of length '0' has no element at index '0'.
+../../tmp/orion_osce_r1/src/test/OrionMainDomainIntelligenceHandlers.test.ts(149,14): error TS2532: Object is possibly 'undefined'.
+../../tmp/orion_osce_r1/src/test/OrionMainDomainIntelligenceHandlers.test.ts(149,19): error TS2493: Tuple type '[]' of length '0' has no element at index '0'.
+../../tmp/orion_osce_r1/src/test/OrionMainDomainIntelligenceHandlers.test.ts(150,14): error TS2532: Object is possibly 'undefined'.
+../../tmp/orion_osce_r1/src/test/OrionMainDomainIntelligenceHandlers.test.ts(150,19): error TS2493: Tuple type '[]' of length '0' has no element at index '0'.
+../../tmp/orion_osce_r1/src/test/OrionMainDomainRegistry.test.ts(115,21): error TS2339: Property 'mainDomainDefinitions' does not exist on type '{ families: OrionFunctionalFamily[]; groupings: OrionFunctionalGrouping[]; roles: OrionInternalRole[]; roleContracts: readonly OrionRoleContract[]; ... 32 more ...; lifecycle: OrionLifecycleRecord[]; }'.
+../../tmp/orion_osce_r1/src/test/OrionMainDomainRegistry.test.ts(116,21): error TS2551: Property 'mainDomainSlots32' does not exist on type '{ families: OrionFunctionalFamily[]; groupings: OrionFunctionalGrouping[]; roles: OrionInternalRole[]; roleContracts: readonly OrionRoleContract[]; ... 32 more ...; lifecycle: OrionLifecycleRecord[]; }'. Did you mean 'mainDomains32'?
+../../tmp/orion_osce_r1/src/test/OrionMainDomainRegistry.test.ts(117,21): error TS2551: Property 'mainDomainSlots32' does not exist on type '{ families: OrionFunctionalFamily[]; groupings: OrionFunctionalGrouping[]; roles: OrionInternalRole[]; roleContracts: readonly OrionRoleContract[]; ... 32 more ...; lifecycle: OrionLifecycleRecord[]; }'. Did you mean 'mainDomains32'?
+../../tmp/orion_osce_r1/src/test/OrionMainDomainRegistry.test.ts(118,21): error TS2339: Property 'mainDomainDefinitionStatus' does not exist on type '{ families: OrionFunctionalFamily[]; groupings: OrionFunctionalGrouping[]; roles: OrionInternalRole[]; roleContracts: readonly OrionRoleContract[]; ... 32 more ...; lifecycle: OrionLifecycleRecord[]; }'.
+../../tmp/orion_osce_r1/src/test/OrionMainDomainRegistry.test.ts(119,21): error TS2339: Property 'missingMainDomains' does not exist on type '{ families: OrionFunctionalFamily[]; groupings: OrionFunctionalGrouping[]; roles: OrionInternalRole[]; roleContracts: readonly OrionRoleContract[]; ... 32 more ...; lifecycle: OrionLifecycleRecord[]; }'.
+../../tmp/orion_osce_r1/src/test/OrionMainDomainRegistry.test.ts(120,21): error TS2339: Property 'mainDomainDefinitionStatus' does not exist on type '{ families: OrionFunctionalFamily[]; groupings: OrionFunctionalGrouping[]; roles: OrionInternalRole[]; roleContracts: readonly OrionRoleContract[]; ... 32 more ...; lifecycle: OrionLifecycleRecord[]; }'.
+../../tmp/orion_osce_r1/src/test/OrionMasterArchitecture.test.ts(20,3): error TS2459: Module '"../core/OrionMasterArchitecture"' declares 'ORION_MAIN_DOMAIN_DEFINITIONS' locally, but it is not exported.
+../../tmp/orion_osce_r1/src/test/OrionMasterArchitecture.test.ts(21,3): error TS2305: Module '"../core/OrionMasterArchitecture"' has no exported member 'ORION_MAIN_DOMAIN_CATALOG_SUMMARY'.
+../../tmp/orion_osce_r1/src/test/OrionMasterArchitecture.test.ts(168,47): error TS7006: Parameter 'domain' implicitly has an 'any' type.
+../../tmp/orion_osce_r1/src/test/OrionMasterArchitecture.test.ts(171,55): error TS7006: Parameter 'domain' implicitly has an 'any' type.
+../../tmp/orion_osce_r1/src/test/OrionMasterArchitecture.test.ts(172,55): error TS7006: Parameter 'domain' implicitly has an 'any' type.
+../../tmp/orion_osce_r1/src/test/OrionMasterArchitecture.test.ts(175,49): error TS7006: Parameter 'domain' implicitly has an 'any' type.

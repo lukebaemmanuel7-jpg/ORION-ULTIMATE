@@ -1,0 +1,280 @@
+EXIT=1
+
+ RUN  v2.1.8 /tmp/orion_audit_base
+
+ ❯ src/test/OrionCoreAndRouter.test.ts (24 tests | 1 failed) 153ms
+   × OrionCore > exposes the consolidated runtime architecture and global lifecycle registry 36ms
+     → expected 'ROUTE_PREPARED' to be 'SPECIFICATION_ONLY' // Object.is equality
+ ✓ src/test/OrionConsolidation.test.ts (12 tests) 151ms
+ ✓ src/test/OrionScenariosAndExceptions.test.ts (25 tests) 286ms
+ ✓ src/test/OrionKiwixAndResourceGuard.test.ts (11 tests) 38ms
+ ✓ src/test/OrionArchitectureRegistry.test.ts (7 tests) 15ms
+ ✓ src/test/OrionSecurityAudit.test.ts (6 tests) 550ms
+   ✓ MISSION 2 — Defensive Security Audit & Verification Suite > rejects whitespace-only passphrases and unsafe archive paths/symlinks in ORIONBK1 528ms
+ ✓ src/test/OrionMasterAgent.test.ts (9 tests) 43ms
+ ❯ src/test/OrionMasterArchitecture.test.ts (9 tests | 1 failed) 32ms
+   × ORION master architecture manifest > exposes 32 designed main-domain specifications without claiming execution 11ms
+     → Target cannot be null or undefined.
+ ✓ src/test/OrionMission1Audit.test.ts (6 tests) 275ms
+ ✓ src/test/OrionMainDomainIntelligenceHandlers.test.ts (7 tests) 24ms
+ ✓ src/test/OrionExecutableCapabilities.test.ts (6 tests) 94ms
+ ✓ src/test/OrionSearchAndTermux.test.ts (5 tests) 112ms
+ ❯ src/test/OrionMainDomainRemainingHandlers.test.ts (7 tests | 2 failed) 39ms
+   × main domains 21–32 — remaining capability contracts > runs bounded simulations and labels results as simulated 17ms
+     → expected { modelType: 'compound-growth', …(8) } to match object { finalValue: 121, …(1) }
+(7 matching properties omitted from actual)
+   × main domains 21–32 — remaining capability contracts > calculates budget and compound finance without performing transactions 3ms
+     → expected { principal: 100, …(7) } to match object { simpleInterestTotal: 120, …(2) }
+(5 matching properties omitted from actual)
+ ❯ src/test/OrionBrowserRuntimeAdapters.test.ts (0 test)
+ ❯ src/test/OrionDocumentAndStorage.test.ts (8 tests | 1 failed) 93ms
+   × parseImportedDocument > rejects empty, oversized, invalid UTF-8, and PDF/image OCR files honestly 21ms
+     → expected [Function] to throw error matching /ML Kit/ but got 'Setting up fake worker failed: "Only …'
+ ✓ src/test/OrionMissionAbsolue.test.ts (7 tests) 176ms
+ ✓ src/test/OrionIntegration.test.ts (1 test) 172ms
+ ❯ src/test/OrionMainDomainRegistry.test.ts (7 tests | 4 failed) 27ms
+   × OrionMainDomainRegistry — récupération stricte des 32 fiches > accepts a complete fiche only for a stable slot and with a source pointer 16ms
+     → expected { ok: false, errors: [ …(2) ] } to deeply equal { ok: true, errors: [] }
+   × OrionMainDomainRegistry — récupération stricte des 32 fiches > rejects slot/ordinal mismatches and duplicate official names 2ms
+     → Invalid initial main-domain definitions: UNKNOWN_MAIN_DOMAIN, MAIN_DOMAIN_ORDINAL_MISMATCH
+   × OrionMainDomainRegistry — récupération stricte des 32 fiches > exposes recovered specifications through the CORE architecture overview without marking them executable 1ms
+     → Invalid initial main-domain definitions: UNKNOWN_MAIN_DOMAIN, MAIN_DOMAIN_ORDINAL_MISMATCH
+   × OrionMainDomainRegistry — récupération stricte des 32 fiches > returns defensive copies so callers cannot mutate stored fiches 1ms
+     → Invalid initial main-domain definitions: UNKNOWN_MAIN_DOMAIN, MAIN_DOMAIN_ORDINAL_MISMATCH
+ ✓ src/test/OrionMainDomainVisualHandlers.test.ts (7 tests) 17ms
+ ❯ src/test/OrionArchitectureRuntime.test.ts (7 tests | 1 failed) 21ms
+   × ORION runtime architecture consolidation > exposes 32 main-domain contracts without claiming executable handlers 12ms
+     → expected false to be true // Object.is equality
+ ✓ src/test/OrionDataBackup.test.ts (6 tests) 761ms
+ ✓ src/test/OrionIntelligentMemory.test.ts (5 tests) 16ms
+ ✓ src/test/OrionMainDomainScientificHandlers.test.ts (5 tests) 23ms
+ ✓ src/test/OrionCapabilityTraceability.test.ts (5 tests) 12ms
+ ✓ src/test/OrionMainDomainTaskHandlers.test.ts (5 tests) 10ms
+ ✓ src/test/OrionDocumentParser.integration.test.ts (3 tests) 17ms
+ ✓ src/test/OrionMainDomainMultimodalHandlers.test.ts (4 tests) 12ms
+ ✓ src/test/OrionMainDomainDocumentHandlers.test.ts (5 tests) 10ms
+ ✓ src/test/OrionMainDomainKnowledgeHandlers.test.ts (5 tests) 10ms
+ ✓ src/test/OrionMainDomainResearchHandlers.test.ts (4 tests) 13ms
+ ✓ src/test/OrionMainDomainVoiceHandlers.test.ts (4 tests) 16ms
+ ✓ src/test/OrionMainDomainPlanningHandlers.test.ts (4 tests) 11ms
+ ✓ src/test/OrionMainDomainHardwareHandlers.test.ts (4 tests) 11ms
+ ✓ src/test/OrionMainDomainSystemHandlers.test.ts (4 tests) 11ms
+ ✓ src/test/OrionMainDomainNetworkHandlers.test.ts (3 tests) 13ms
+ ✓ src/test/OrionMainDomainAssistanceHandlers.test.ts (3 tests) 12ms
+ ✓ src/test/OrionMainDomainProjectHandlers.test.ts (3 tests) 12ms
+ ✓ src/test/OrionMainDomainSoftwareHandlers.test.ts (3 tests) 11ms
+
+ Test Files  7 failed | 31 passed (38)
+      Tests  10 failed | 236 passed (246)
+   Start at  09:28:35
+   Duration  35.66s (transform 1.63s, setup 0ms, collect 6.10s, tests 3.30s, environment 74.18s, prepare 6.83s)
+
+
+--- STDERR ---
+stderr | src/test/OrionDocumentAndStorage.test.ts
+Warning: Please use the `legacy` build in Node.js environments.
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/test/OrionBrowserRuntimeAdapters.test.ts [ src/test/OrionBrowserRuntimeAdapters.test.ts ]
+Error: Transform failed with 1 error:
+/tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts:170:15: ERROR: Expected "}" but found "."
+  Plugin: vite:esbuild
+  File: /tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts:170:15
+  
+  Expected "}" but found "."
+  168|        const bridge = snapshot.bridge();
+  169|        const allowed: Record<string, unknown> = {
+  170|          runtime.platform: typeof navigator !== 'undefined' ? navigator.platform : null,
+     |                 ^
+  171|          runtime.userAgent: profile?.userAgent ?? null,
+  172|          runtime.cpuCores: profile?.cpuCores ?? null,
+  
+ ❯ failureErrorWithLog node_modules/esbuild/lib/main.js:1472:15
+ ❯ node_modules/esbuild/lib/main.js:755:50
+ ❯ responseCallbacks.<computed> node_modules/esbuild/lib/main.js:622:9
+ ❯ handleIncomingPacket node_modules/esbuild/lib/main.js:677:12
+ ❯ Socket.readFromStdout node_modules/esbuild/lib/main.js:600:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/11]⎯
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 10 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/test/OrionArchitectureRuntime.test.ts > ORION runtime architecture consolidation > exposes 32 main-domain contracts without claiming executable handlers
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ src/test/OrionArchitectureRuntime.test.ts:19:8
+     17|     expect(ORION_MAIN_DOMAIN_RUNTIME_CONTRACTS.every((domain) =>
+     18|       domain.executionStatus === 'SPECIFICATION_ONLY' && domain.execut…
+     19|     )).toBe(true);
+       |        ^
+     20|     expect(ORION_MAIN_DOMAIN_RUNTIME_CONTRACTS.every((domain) =>
+     21|       domain.responsibilities.length > 0 &&
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/11]⎯
+
+ FAIL  src/test/OrionCoreAndRouter.test.ts > OrionCore > exposes the consolidated runtime architecture and global lifecycle registry
+AssertionError: expected 'ROUTE_PREPARED' to be 'SPECIFICATION_ONLY' // Object.is equality
+
+Expected: "SPECIFICATION_ONLY"
+Received: "ROUTE_PREPARED"
+
+ ❯ src/test/OrionCoreAndRouter.test.ts:126:82
+    124|     expect(overview.lifecycle.filter((item) => item.componentId.starts…
+    125|     expect(overview.lifecycle.filter((item) => item.componentId.starts…
+    126|     expect(core.getMainDomainRuntimeContract('main-domain-01')?.execut…
+       |                                                                                  ^
+    127|     expect(core.getFunctionalGroupingRuntimeContract(1)?.responsibilit…
+    128| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/11]⎯
+
+ FAIL  src/test/OrionDocumentAndStorage.test.ts > parseImportedDocument > rejects empty, oversized, invalid UTF-8, and PDF/image OCR files honestly
+AssertionError: expected [Function] to throw error matching /ML Kit/ but got 'Setting up fake worker failed: "Only …'
+
+- Expected: 
+/ML Kit/
+
++ Received: 
+"Setting up fake worker failed: \"Only URLs with a scheme in: file and data are supported by the default ESM loader. Received protocol 'http:'\"."
+
+ ❯ src/test/OrionDocumentAndStorage.test.ts:37:5
+     35|       parseImportedDocument(makeFile(new Uint8Array([0xff, 0xfe, 0xfd]…
+     36|     ).rejects.toThrow(/UTF-8/);
+     37|     await expect(
+       |     ^
+     38|       parseImportedDocument(makeFile('%PDF-1.4 mock', 'scan.pdf', 'app…
+     39|     ).rejects.toThrow(/ML Kit/);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/11]⎯
+
+ FAIL  src/test/OrionMainDomainRegistry.test.ts > OrionMainDomainRegistry — récupération stricte des 32 fiches > accepts a complete fiche only for a stable slot and with a source pointer
+AssertionError: expected { ok: false, errors: [ …(2) ] } to deeply equal { ok: true, errors: [] }
+
+- Expected
++ Received
+
+  Object {
+-   "errors": Array [],
+-   "ok": true,
++   "errors": Array [
++     "UNKNOWN_MAIN_DOMAIN",
++     "MAIN_DOMAIN_ORDINAL_MISMATCH",
++   ],
++   "ok": false,
+  }
+
+ ❯ src/test/OrionMainDomainRegistry.test.ts:55:40
+     53|   it('accepts a complete fiche only for a stable slot and with a sourc…
+     54|     const registry = new OrionMainDomainRegistry();
+     55|     expect(registry.register(fiche())).toEqual({ ok: true, errors: [] …
+       |                                        ^
+     56|     expect(registry.get('main-domain-slot-01')?.officialName).toBe('Do…
+     57|     expect(registry.getSnapshot().specificationsRecovered).toBe(1);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/11]⎯
+
+ FAIL  src/test/OrionMainDomainRegistry.test.ts > OrionMainDomainRegistry — récupération stricte des 32 fiches > rejects slot/ordinal mismatches and duplicate official names
+Error: Invalid initial main-domain definitions: UNKNOWN_MAIN_DOMAIN, MAIN_DOMAIN_ORDINAL_MISMATCH
+ ❯ new OrionMainDomainRegistry src/core/OrionMainDomainRegistry.ts:146:27
+    144|   constructor(initialDefinitions: readonly OrionMainDomainDefinition[]…
+    145|     const result = this.registerMany(initialDefinitions);
+    146|     if (!result.ok) throw new Error(`Invalid initial main-domain defin…
+       |                           ^
+    147|   }
+    148| 
+ ❯ src/test/OrionMainDomainRegistry.test.ts:77:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/11]⎯
+
+ FAIL  src/test/OrionMainDomainRegistry.test.ts > OrionMainDomainRegistry — récupération stricte des 32 fiches > exposes recovered specifications through the CORE architecture overview without marking them executable
+Error: Invalid initial main-domain definitions: UNKNOWN_MAIN_DOMAIN, MAIN_DOMAIN_ORDINAL_MISMATCH
+ ❯ new OrionMainDomainRegistry src/core/OrionMainDomainRegistry.ts:146:27
+    144|   constructor(initialDefinitions: readonly OrionMainDomainDefinition[]…
+    145|     const result = this.registerMany(initialDefinitions);
+    146|     if (!result.ok) throw new Error(`Invalid initial main-domain defin…
+       |                           ^
+    147|   }
+    148| 
+ ❯ src/test/OrionMainDomainRegistry.test.ts:104:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/11]⎯
+
+ FAIL  src/test/OrionMainDomainRegistry.test.ts > OrionMainDomainRegistry — récupération stricte des 32 fiches > returns defensive copies so callers cannot mutate stored fiches
+Error: Invalid initial main-domain definitions: UNKNOWN_MAIN_DOMAIN, MAIN_DOMAIN_ORDINAL_MISMATCH
+ ❯ new OrionMainDomainRegistry src/core/OrionMainDomainRegistry.ts:146:27
+    144|   constructor(initialDefinitions: readonly OrionMainDomainDefinition[]…
+    145|     const result = this.registerMany(initialDefinitions);
+    146|     if (!result.ok) throw new Error(`Invalid initial main-domain defin…
+       |                           ^
+    147|   }
+    148| 
+ ❯ src/test/OrionMainDomainRegistry.test.ts:126:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/11]⎯
+
+ FAIL  src/test/OrionMainDomainRemainingHandlers.test.ts > main domains 21–32 — remaining capability contracts > runs bounded simulations and labels results as simulated
+AssertionError: expected { modelType: 'compound-growth', …(8) } to match object { finalValue: 121, …(1) }
+(7 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  Object {
+-   "finalValue": 121,
++   "finalValue": 121.00000000000003,
+    "resultType": "SIMULATED_NOT_OBSERVED",
+  }
+
+ ❯ src/test/OrionMainDomainRemainingHandlers.test.ts:76:20
+     74|       context, ORION_MAIN_DOMAIN_DEFINITIONS[22],
+     75|     ) as Record<string, unknown>;
+     76|     expect(output).toMatchObject({ finalValue: 121, resultType: 'SIMUL…
+       |                    ^
+     77|   });
+     78| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/11]⎯
+
+ FAIL  src/test/OrionMainDomainRemainingHandlers.test.ts > main domains 21–32 — remaining capability contracts > calculates budget and compound finance without performing transactions
+AssertionError: expected { principal: 100, …(7) } to match object { simpleInterestTotal: 120, …(2) }
+(5 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  Object {
+-   "compoundTotal": 121,
++   "compoundTotal": 121.00000000000001,
+    "simpleInterestTotal": 120,
+    "transactionPerformed": false,
+  }
+
+ ❯ src/test/OrionMainDomainRemainingHandlers.test.ts:99:21
+     97|     ) as Record<string, unknown>;
+     98|     expect(budget).toMatchObject({ total: 15, transactionPerformed: fa…
+     99|     expect(finance).toMatchObject({ simpleInterestTotal: 120, compound…
+       |                     ^
+    100|   });
+    101| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/11]⎯
+
+ FAIL  src/test/OrionMasterArchitecture.test.ts > ORION master architecture manifest > exposes 32 designed main-domain specifications without claiming execution
+AssertionError: Target cannot be null or undefined.
+ ❯ src/test/OrionMasterArchitecture.test.ts:167:43
+    165| 
+    166|   it('exposes 32 designed main-domain specifications without claiming …
+    167|     expect(ORION_MAIN_DOMAIN_DEFINITIONS).toHaveLength(32);
+       |                                           ^
+    168|     expect(ORION_MAIN_DOMAIN_DEFINITIONS.map((domain) => domain.ordina…
+    169|       Array.from({ length: 32 }, (_, index) => index + 1)
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/11]⎯
+

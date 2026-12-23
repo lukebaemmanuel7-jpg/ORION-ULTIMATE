@@ -1,0 +1,28 @@
+
+> orion-ultimate-web@0.4.0 build
+> vite build
+
+vite v5.4.21 building for production...
+transforming...
+✓ 1693 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/registerSW.js                           0.13 kB
+dist/manifest.webmanifest                    0.59 kB
+dist/index.html                              1.88 kB │ gzip:   0.75 kB
+dist/assets/pdf.worker.min-iDqQPrd3.mjs  1,232.30 kB
+dist/assets/index-BckaIjR8.css              30.83 kB │ gzip:   6.47 kB
+dist/assets/index-BPluRVrh.js            1,758.73 kB │ gzip: 480.95 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 10.62s
+
+PWA v0.21.1
+mode      generateSW
+precache  15 entries (1771.40 KiB)
+files generated
+  dist/sw.js
+  dist/workbox-afac4cd2.js

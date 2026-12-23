@@ -1,0 +1,50 @@
+
+> orion-ultimate-web@0.4.0 build
+> vite build
+
+vite v5.4.21 building for production...
+transforming...
+✓ 9 modules transformed.
+
+PWA v0.21.1
+mode      generateSW
+precache  6 entries (0.00 KiB)
+files generated
+  dist/sw.js
+  dist/workbox-afac4cd2.js
+warnings
+  One of the glob patterns doesn't match any files. Please remove or fix the following: {
+  "globDirectory": "/tmp/orion_audit_base/dist",
+  "globPattern": "**/*.{js,css,html,ico,png,svg,woff2}",
+  "globIgnores": [
+    "**/node_modules/**/*",
+    "sw.js",
+    "workbox-*.js"
+  ]
+}
+
+x Build failed in 8.30s
+error during build:
+[vite-plugin-pwa:build] There was an error during the build:
+  [plugin vite-plugin-pwa:build] src/core/OrionBrowserRuntimeAdapters.ts (170:15): Transform failed with 1 error:
+/tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts:170:15: ERROR: Expected "}" but found "."
+Additionally, handling the error in the 'buildEnd' hook caused the following error:
+  [plugin vite-plugin-pwa:build] src/core/OrionBrowserRuntimeAdapters.ts (170:15): Transform failed with 1 error:
+/tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts:170:15: ERROR: Expected "}" but found "."
+file: /tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts:170:15
+
+Expected "}" but found "."
+168|        const bridge = snapshot.bridge();
+169|        const allowed: Record<string, unknown> = {
+170|          runtime.platform: typeof navigator !== 'undefined' ? navigator.platform : null,
+   |                 ^
+171|          runtime.userAgent: profile?.userAgent ?? null,
+172|          runtime.cpuCores: profile?.cpuCores ?? null,
+
+    at getRollupError (file:///tmp/orion_audit_base/node_modules/rollup/dist/es/shared/parseAst.js:356:41)
+    at file:///tmp/orion_audit_base/node_modules/rollup/dist/es/shared/node-entry.js:25824:39
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async catchUnfinishedHookActions (file:///tmp/orion_audit_base/node_modules/rollup/dist/es/shared/node-entry.js:25280:16)
+    at async rollupInternal (file:///tmp/orion_audit_base/node_modules/rollup/dist/es/shared/node-entry.js:25808:5)
+    at async build (file:///tmp/orion_audit_base/node_modules/vite/dist/node/chunks/dep-BK3b2jBa.js:65709:14)
+    at async CAC.<anonymous> (file:///tmp/orion_audit_base/node_modules/vite/dist/node/cli.js:829:5)

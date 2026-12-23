@@ -1,0 +1,25 @@
+../../tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts(170,16): error TS1005: ',' expected.
+../../tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts(170,25): error TS1005: ',' expected.
+../../tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts(170,34): error TS1005: ':' expected.
+../../tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts(171,16): error TS1005: ',' expected.
+../../tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts(171,26): error TS1005: ',' expected.
+../../tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts(171,35): error TS1005: ',' expected.
+../../tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts(171,47): error TS1005: ',' expected.
+../../tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts(172,16): error TS1005: ',' expected.
+../../tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts(172,25): error TS1005: ',' expected.
+../../tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts(172,34): error TS1005: ',' expected.
+../../tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts(172,45): error TS1005: ',' expected.
+../../tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts(173,33): error TS1005: ';' expected.
+../../tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts(174,30): error TS1005: ';' expected.
+../../tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts(175,25): error TS1005: ';' expected.
+../../tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts(176,25): error TS1005: ';' expected.
+../../tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts(177,26): error TS1005: ';' expected.
+../../tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts(178,30): error TS1005: ';' expected.
+../../tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts(179,7): error TS1109: Expression expected.
+../../tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts(182,5): error TS1128: Declaration or statement expected.
+../../tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts(182,6): error TS1128: Declaration or statement expected.
+../../tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts(183,5): error TS1434: Unexpected keyword or identifier.
+../../tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts(183,61): error TS1005: ';' expected.
+../../tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts(193,6): error TS1128: Declaration or statement expected.
+../../tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts(194,3): error TS1128: Declaration or statement expected.
+../../tmp/orion_audit_base/src/core/OrionBrowserRuntimeAdapters.ts(195,1): error TS1128: Declaration or statement expected.

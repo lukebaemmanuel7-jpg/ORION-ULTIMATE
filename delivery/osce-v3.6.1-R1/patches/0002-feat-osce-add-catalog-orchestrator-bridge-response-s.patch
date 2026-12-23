@@ -1,0 +1,896 @@
+From 42e68ce130618ceab480d058574eab32bf116638 Mon Sep 17 00:00:00 2001
+From: ORION Engineering <orion-engineering@local>
+Date: Wed, 23 Dec 2026 09:20:56 +0000
+Subject: [PATCH 2/5] feat(osce): add catalog, orchestrator, bridge response
+ sanitizer and CORE gate
+
+---
+ src/core/OrionScienceEngine.ts | 875 +++++++++++++++++++++++++++++++++
+ 1 file changed, 875 insertions(+)
+
+diff --git a/src/core/OrionScienceEngine.ts b/src/core/OrionScienceEngine.ts
+index 5a16f25..2f30fde 100644
+--- a/src/core/OrionScienceEngine.ts
++++ b/src/core/OrionScienceEngine.ts
+@@ -498,3 +498,878 @@ export function trySolveDeterministically(message: string): OrionScienceResult |
+ 
+   return null;
+ }
++// ============================================================================
++// ORION Scientific Ecosystem (OSCE) — v3.6.1-R1
++// Governance: CORE remains the sole final authority for result certification.
++// ============================================================================
++
++export type OrionOsceTaskType =
++  | 'matrix_operation'
++  | 'symbolic_simplify'
++  | 'numerical_integration'
++  | 'data_aggregation'
++  | 'statistical_regression'
++  | 'optimization_linear';
++
++export type OrionOsceExecutionMode =
++  | 'PYTHON_EXTERNAL_ENGINE'
++  | 'PYTHON_FALLBACK_PURE'
++  | 'LOCAL_DETERMINISTIC_FALLBACK'
++  | 'PYTHON_BRIDGE_ERROR'
++  | 'PYTHON_EXTERNAL_ENGINE_FAILED';
++
++export interface OrionOsceFamilyDescriptor {
++  readonly id: number;
++  readonly name: string;
++  readonly primaryLibraries: readonly string[];
++  readonly governingAuthority: 'CORE';
++}
++
++export interface OrionOsceEngineDescriptor {
++  readonly id: string;
++  readonly libraryName: string;
++  readonly pythonPackage: string;
++  readonly familyName: string;
++  readonly taskType: OrionOsceTaskType | null;
++  readonly priority: 'core' | 'optional';
++  readonly termuxSupported: boolean;
++  readonly termuxInstallNote: string;
++}
++
++export interface OrionOsceExecutionProvenance {
++  readonly engineId: string;
++  readonly libraryName: string;
++  readonly pythonPackage: string;
++  readonly familyName: string;
++  readonly executionMode: OrionOsceExecutionMode;
++  readonly modulePath?: string;
++  readonly libraryVersion?: string;
++  readonly precision: string;
++  readonly assumptions: readonly string[];
++  readonly coreValidated: boolean;
++  readonly requiresCoreValidation: true;
++  readonly selfCertificationBlocked?: boolean;
++}
++
++export interface OrionOsceTaskRequest {
++  readonly taskType: OrionOsceTaskType;
++  readonly inputs: Readonly<Record<string, unknown>>;
++}
++
++export interface OrionOsceTaskResult {
++  readonly ok: boolean;
++  readonly engineUsed: string;
++  readonly executionMode: OrionOsceExecutionMode;
++  readonly output: unknown;
++  readonly provenance: OrionOsceExecutionProvenance;
++  readonly error?: string;
++  readonly durationMs?: number;
++}
++
++export interface OrionOsceBridgeTransport {
++  readonly id: string;
++  send(jsonLine: string, options?: { timeoutMs?: number; signal?: AbortSignal }): Promise<{
++    stdout: string;
++    stderr?: string;
++    exitCode: number | null;
++  }>;
++}
++
++export const OSCE_LIMITS = {
++  maxMatrixDim: 1000,
++  maxMatrixElements: 100_000,
++  maxExpressionLen: 1000,
++  maxRecordsCount: 50_000,
++  maxRegressionPoints: 50_000,
++  maxRequestBytes: 2_000_000,
++  defaultTimeoutMs: 10_000,
++} as const;
++
++const SAFE_EXPRESSION_RE = /^[0-9a-zA-Z\s+\-*/^().,]+$/;
++const ALLOWED_EXPR_TOKENS = new Set(['x', 'y', 'z', 'sin', 'cos', 'tan', 'exp', 'log', 'sqrt', 'pi', 'E']);
++const ALLOWED_INTEGRATION_FUNCTIONS = new Set(['x**2', 'exp(x)', 'sin(x)', 'cos(x)', 'x']);
++
++export const ORION_OSCE_FAMILIES: readonly OrionOsceFamilyDescriptor[] = [
++  { id: 1, name: 'Arithmétique et calcul déterministe', primaryLibraries: ['Thoth (natif TS)', 'SymPy'], governingAuthority: 'CORE' },
++  { id: 2, name: 'Algèbre symbolique et calcul formel', primaryLibraries: ['SymPy'], governingAuthority: 'CORE' },
++  { id: 3, name: 'Calcul numérique et matriciel', primaryLibraries: ['NumPy'], governingAuthority: 'CORE' },
++  { id: 4, name: 'Physique et simulations numériques', primaryLibraries: ['SciPy'], governingAuthority: 'CORE' },
++  { id: 5, name: 'Statistiques et probabilités', primaryLibraries: ['statsmodels', 'SciPy'], governingAuthority: 'CORE' },
++  { id: 6, name: 'Traitement et agrégation de données', primaryLibraries: ['pandas'], governingAuthority: 'CORE' },
++  { id: 7, name: 'Optimisation et recherche opérationnelle', primaryLibraries: ['OR-Tools', 'SciPy'], governingAuthority: 'CORE' },
++  { id: 8, name: 'Finance quantitative et économétrie', primaryLibraries: ['statsmodels', 'QuantLib (optionnel)'], governingAuthority: 'CORE' },
++  { id: 9, name: 'Modélisation convexe avancée', primaryLibraries: ['CVXPY (optionnel)'], governingAuthority: 'CORE' },
++] as const;
++
++export const ORION_OSCE_ENGINES: readonly OrionOsceEngineDescriptor[] = [
++  {
++    id: 'engine-numpy',
++    libraryName: 'NumPy',
++    pythonPackage: 'numpy',
++    familyName: 'Calcul numérique et matriciel',
++    taskType: 'matrix_operation',
++    priority: 'core',
++    termuxSupported: true,
++    termuxInstallNote: 'pkg install python-numpy (à vérifier sur appareil selon la version Python Termux)',
++  },
++  {
++    id: 'engine-sympy',
++    libraryName: 'SymPy',
++    pythonPackage: 'sympy',
++    familyName: 'Algèbre symbolique et calcul formel',
++    taskType: 'symbolic_simplify',
++    priority: 'core',
++    termuxSupported: true,
++    termuxInstallNote: 'Pur Python : pkg install python-sympy ou pip install sympy',
++  },
++  {
++    id: 'engine-scipy',
++    libraryName: 'SciPy',
++    pythonPackage: 'scipy',
++    familyName: 'Physique et simulations numériques',
++    taskType: 'numerical_integration',
++    priority: 'core',
++    termuxSupported: true,
++    termuxInstallNote: 'pkg install python-scipy (à vérifier sur appareil selon la version Python Termux)',
++  },
++  {
++    id: 'engine-pandas',
++    libraryName: 'pandas',
++    pythonPackage: 'pandas',
++    familyName: 'Traitement et agrégation de données',
++    taskType: 'data_aggregation',
++    priority: 'core',
++    termuxSupported: true,
++    termuxInstallNote: 'pkg install python-pandas (dépend de NumPy ; à vérifier sur appareil)',
++  },
++  {
++    id: 'engine-statsmodels',
++    libraryName: 'statsmodels',
++    pythonPackage: 'statsmodels',
++    familyName: 'Statistiques et probabilités',
++    taskType: 'statistical_regression',
++    priority: 'core',
++    termuxSupported: true,
++    termuxInstallNote: 'pip install statsmodels (requiert NumPy/SciPy compatibles)',
++  },
++  {
++    id: 'engine-ortools',
++    libraryName: 'OR-Tools',
++    pythonPackage: 'ortools',
++    familyName: 'Optimisation et recherche opérationnelle',
++    taskType: 'optimization_linear',
++    priority: 'core',
++    termuxSupported: false,
++    termuxInstallNote: 'Pas de paquet Termux officiel garanti ; roue ARM64 bionic rare — repli pur Python actif',
++  },
++  {
++    id: 'engine-quantlib',
++    libraryName: 'QuantLib',
++    pythonPackage: 'QuantLib',
++    familyName: 'Finance quantitative et économétrie',
++    taskType: null,
++    priority: 'optional',
++    termuxSupported: false,
++    termuxInstallNote: 'Compilation C++ lourde ; non raccordé au bridge dans cette version',
++  },
++  {
++    id: 'engine-cvxpy',
++    libraryName: 'CVXPY',
++    pythonPackage: 'cvxpy',
++    familyName: 'Modélisation convexe avancée',
++    taskType: null,
++    priority: 'optional',
++    termuxSupported: false,
++    termuxInstallNote: 'Solveurs natifs requis ; non raccordé au bridge dans cette version',
++  },
++] as const;
++
++export function getOrionOsceCatalogSummary() {
++  const coreEngines = ORION_OSCE_ENGINES.filter((engine) => engine.priority === 'core');
++  return {
++    version: '3.6.1-R1',
++    familyCount: ORION_OSCE_FAMILIES.length,
++    engineCount: ORION_OSCE_ENGINES.length,
++    coreEngineCount: coreEngines.length,
++    governingAuthority: 'CORE' as const,
++    status: 'OSCE_REGISTERED_AND_GOVERNED' as const,
++  };
++}
++
++function assertFiniteNumber(value: unknown, label: string): number {
++  if (typeof value !== 'number' || !Number.isFinite(value)) {
++    throw new Error(`NON_FINITE_NUMERICAL_VALUE:${label}`);
++  }
++  return value;
++}
++
++function containsNonFinite(value: unknown): boolean {
++  if (typeof value === 'number') {
++    return Number.isNaN(value) || !Number.isFinite(value);
++  }
++  if (Array.isArray(value)) {
++    return value.some(containsNonFinite);
++  }
++  if (value !== null && typeof value === 'object') {
++    return Object.values(value as Record<string, unknown>).some(containsNonFinite);
++  }
++  return false;
++}
++
++function validateSafeExpression(raw: unknown): string {
++  if (typeof raw !== 'string') throw new Error('EXPRESSION_REQUIRED');
++  const trimmed = raw.trim();
++  if (!trimmed) throw new Error('EXPRESSION_REQUIRED');
++  if (trimmed.length > OSCE_LIMITS.maxExpressionLen) {
++    throw new Error(`EXPRESSION_TOO_LONG:${trimmed.length}>${OSCE_LIMITS.maxExpressionLen}`);
++  }
++  if (!SAFE_EXPRESSION_RE.test(trimmed)) {
++    throw new Error('UNSAFE_CHARACTERS_IN_EXPRESSION');
++  }
++  const identifiers = trimmed.match(/[a-zA-Z]+/g) ?? [];
++  for (const ident of identifiers) {
++    if (!ALLOWED_EXPR_TOKENS.has(ident)) {
++      throw new Error(`DISALLOWED_IDENTIFIER_IN_EXPRESSION:${ident}`);
++    }
++  }
++  return trimmed;
++}
++
++function validateMatrixInput(raw: unknown): { matrix: number[][]; rows: number; cols: number; flat: number[] } {
++  if (!Array.isArray(raw) || raw.length === 0) throw new Error('MATRIX_REQUIRED');
++  const rows = raw.length;
++  if (rows > OSCE_LIMITS.maxMatrixDim) {
++    throw new Error(`MATRIX_ROWS_EXCEED_LIMIT:${rows}>${OSCE_LIMITS.maxMatrixDim}`);
++  }
++  const firstRow = raw[0];
++  const cols = Array.isArray(firstRow) ? firstRow.length : 1;
++  if (cols === 0) throw new Error('MATRIX_EMPTY_ROW');
++  if (cols > OSCE_LIMITS.maxMatrixDim) {
++    throw new Error(`MATRIX_COLS_EXCEED_LIMIT:${cols}>${OSCE_LIMITS.maxMatrixDim}`);
++  }
++  if (rows * cols > OSCE_LIMITS.maxMatrixElements) {
++    throw new Error(`MATRIX_ELEMENTS_EXCEED_LIMIT:${rows * cols}>${OSCE_LIMITS.maxMatrixElements}`);
++  }
++  const matrix: number[][] = [];
++  const flat: number[] = [];
++  for (const row of raw) {
++    const items = Array.isArray(row) ? row : [row];
++    if (items.length !== cols) throw new Error('MATRIX_RAGGED_ROWS');
++    const numericRow: number[] = [];
++    for (const cell of items) {
++      if (cell === null || cell === '' || typeof cell === 'boolean') {
++        throw new Error('MATRIX_NON_NUMERIC_CELL');
++      }
++      const n = assertFiniteNumber(Number(cell), 'matrix_cell');
++      numericRow.push(n);
++      flat.push(n);
++    }
++    matrix.push(numericRow);
++  }
++  return { matrix, rows, cols, flat };
++}
++
++function makeErrorResult(
++  engineId: string,
++  libraryName: string,
++  pythonPackage: string,
++  familyName: string,
++  executionMode: OrionOsceExecutionMode,
++  error: string,
++): OrionOsceTaskResult {
++  return {
++    ok: false,
++    engineUsed: engineId,
++    executionMode,
++    output: null,
++    error,
++    provenance: {
++      engineId,
++      libraryName,
++      pythonPackage,
++      familyName,
++      executionMode,
++      precision: 'none',
++      assumptions: ['Execution rejected or failed before certification'],
++      coreValidated: false,
++      requiresCoreValidation: true,
++    },
++  };
++}
++
++export function validateOsceTaskRequest(request: OrionOsceTaskRequest): void {
++  if (!request || typeof request !== 'object' || !request.taskType || !request.inputs || typeof request.inputs !== 'object') {
++    throw new Error('INVALID_OSCE_REQUEST');
++  }
++  const serialized = JSON.stringify(request);
++  if (serialized.length > OSCE_LIMITS.maxRequestBytes) {
++    throw new Error(`REQUEST_TOO_LARGE:${serialized.length}>${OSCE_LIMITS.maxRequestBytes}`);
++  }
++  switch (request.taskType) {
++    case 'matrix_operation':
++      validateMatrixInput(request.inputs.matrix);
++      break;
++    case 'symbolic_simplify':
++      validateSafeExpression(request.inputs.expression);
++      break;
++    case 'numerical_integration': {
++      assertFiniteNumber(Number(request.inputs.lowerBound ?? 0), 'lowerBound');
++      assertFiniteNumber(Number(request.inputs.upperBound ?? 1), 'upperBound');
++      const fnName = String(request.inputs.function ?? 'x**2').trim();
++      if (!ALLOWED_INTEGRATION_FUNCTIONS.has(fnName)) {
++        throw new Error(`UNSUPPORTED_INTEGRATION_FUNCTION:${fnName}`);
++      }
++      break;
++    }
++    case 'data_aggregation': {
++      const records = request.inputs.records;
++      if (!Array.isArray(records) || records.length === 0) throw new Error('RECORDS_REQUIRED');
++      if (records.length > OSCE_LIMITS.maxRecordsCount) {
++        throw new Error(`RECORDS_COUNT_EXCEEDS_LIMIT:${records.length}>${OSCE_LIMITS.maxRecordsCount}`);
++      }
++      break;
++    }
++    case 'statistical_regression': {
++      const y = request.inputs.y;
++      const x = request.inputs.x;
++      if (!Array.isArray(y) || !Array.isArray(x)) throw new Error('INVALID_REGRESSION_INPUTS');
++      if (y.length === 0 || x.length === 0) throw new Error('REGRESSION_DATA_REQUIRED');
++      if (y.length > OSCE_LIMITS.maxRegressionPoints || x.length > OSCE_LIMITS.maxRegressionPoints) {
++        throw new Error('REGRESSION_POINTS_EXCEED_LIMIT');
++      }
++      if (y.length !== x.length || y.length < 2) {
++        throw new Error('DATA_ARRAYS_MISMATCH_OR_TOO_SMALL');
++      }
++      for (const v of y) assertFiniteNumber(Number(v), 'regression_y');
++      for (const item of x) {
++        if (Array.isArray(item)) {
++          for (const cell of item) assertFiniteNumber(Number(cell), 'regression_x');
++        } else {
++          assertFiniteNumber(Number(item), 'regression_x');
++        }
++      }
++      break;
++    }
++    case 'optimization_linear': {
++      const coeff = request.inputs.objective ?? 3;
++      assertFiniteNumber(Number(coeff), 'objective');
++      break;
++    }
++    default:
++      throw new Error(`UNSUPPORTED_TASK_TYPE:${String(request.taskType)}`);
++  }
++}
++
++export class OrionOsceOrchestrator {
++  private bridgeTransport: OrionOsceBridgeTransport | null = null;
++
++  constructor(bridgeTransport?: OrionOsceBridgeTransport | null) {
++    this.bridgeTransport = bridgeTransport ?? null;
++  }
++
++  setBridgeTransport(transport: OrionOsceBridgeTransport | null): void {
++    this.bridgeTransport = transport;
++  }
++
++  isBridgeConfigured(): boolean {
++    return this.bridgeTransport !== null;
++  }
++
++  /**
++   * CORE validation and certification gate.
++   * Only this method is authorized to set `provenance.coreValidated = true`.
++   */
++  validateAndCertifyResult(result: OrionOsceTaskResult): OrionOsceTaskResult {
++    if (!result || !result.ok || !result.provenance) {
++      return {
++        ...result,
++        ok: false,
++        provenance: {
++          ...(result?.provenance ?? {
++            engineId: 'core-gate',
++            libraryName: 'CORE Gate',
++            pythonPackage: 'none',
++            familyName: 'Validation',
++            executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
++            precision: 'none',
++            assumptions: ['Failed result cannot be certified'],
++          }),
++          coreValidated: false,
++          requiresCoreValidation: true,
++        },
++      };
++    }
++
++    if (result.output === null || result.output === undefined) {
++      return {
++        ...result,
++        ok: false,
++        error: 'CORE_VALIDATION_FAILED: Null output cannot be certified',
++        provenance: {
++          ...result.provenance,
++          coreValidated: false,
++          requiresCoreValidation: true,
++        },
++      };
++    }
++
++    if (containsNonFinite(result.output)) {
++      return {
++        ...result,
++        ok: false,
++        error: 'CORE_VALIDATION_FAILED: Non-finite numerical value (NaN/Infinity) detected',
++        provenance: {
++          ...result.provenance,
++          coreValidated: false,
++          requiresCoreValidation: true,
++        },
++      };
++    }
++
++    if (result.provenance.requiresCoreValidation !== true) {
++      return {
++        ...result,
++        ok: false,
++        error: 'CORE_VALIDATION_FAILED: Missing requiresCoreValidation governance flag',
++        provenance: {
++          ...result.provenance,
++          coreValidated: false,
++          requiresCoreValidation: true,
++        },
++      };
++    }
++
++    return {
++      ...result,
++      provenance: {
++        ...result.provenance,
++        coreValidated: true,
++        requiresCoreValidation: true,
++      },
++    };
++  }
++
++  /**
++   * Synchronous execution using the local TypeScript deterministic fallback.
++   * Always tags `executionMode: 'LOCAL_DETERMINISTIC_FALLBACK'` and `coreValidated: false`.
++   */
++  execute(request: OrionOsceTaskRequest): OrionOsceTaskResult {
++    const startMs = Date.now();
++    try {
++      validateOsceTaskRequest(request);
++    } catch (err) {
++      return makeErrorResult(
++        'core-gate',
++        'CORE Validator',
++        'none',
++        'Governance',
++        'LOCAL_DETERMINISTIC_FALLBACK',
++        err instanceof Error ? err.message : String(err),
++      );
++    }
++
++    try {
++      if (request.taskType === 'matrix_operation') {
++        const { matrix, rows, cols, flat } = validateMatrixInput(request.inputs.matrix);
++        const sum = flat.reduce((acc, v) => acc + v, 0);
++        const mean = sum / flat.length;
++        const min = Math.min(...flat);
++        const max = Math.max(...flat);
++        const isSquare = rows === cols;
++        const trace = isSquare ? matrix.reduce((acc, row, i) => acc + row[i], 0) : null;
++        return {
++          ok: true,
++          engineUsed: 'numpy-local-deterministic',
++          executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
++          output: { shape: [rows, cols], sum, mean, min, max, elements: flat.length, is_square: isSquare, trace },
++          durationMs: Date.now() - startMs,
++          provenance: {
++            engineId: 'engine-numpy',
++            libraryName: 'NumPy',
++            pythonPackage: 'numpy',
++            familyName: 'Calcul numérique et matriciel',
++            executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
++            precision: 'Float64 IEEE-754',
++            assumptions: ['Local TypeScript deterministic fallback (Python bridge not invoked)'],
++            coreValidated: false,
++            requiresCoreValidation: true,
++          },
++        };
++      }
++
++      if (request.taskType === 'symbolic_simplify') {
++        const expr = validateSafeExpression(request.inputs.expression);
++        const compact = expr.replace(/\s+/g, '');
++        let simplified = expr;
++        if (compact === 'x+x') simplified = '2*x';
++        else if (compact === '2*x+3*x') simplified = '5*x';
++        return {
++          ok: true,
++          engineUsed: 'sympy-local-deterministic',
++          executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
++          output: {
++            input_expression: expr,
++            simplified,
++            expanded: expr,
++            derivative_wrt_x: 'derivative-requires-sympy',
++            note: 'Local TypeScript fallback (SymPy not executed)',
++          },
++          durationMs: Date.now() - startMs,
++          provenance: {
++            engineId: 'engine-sympy',
++            libraryName: 'SymPy',
++            pythonPackage: 'sympy',
++            familyName: 'Algèbre symbolique et calcul formel',
++            executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
++            precision: 'Limited symbolic fallback',
++            assumptions: ['Local TypeScript fallback; full algebraic simplification requires native SymPy'],
++            coreValidated: false,
++            requiresCoreValidation: true,
++          },
++        };
++      }
++
++      if (request.taskType === 'numerical_integration') {
++        const a = Number(request.inputs.lowerBound ?? 0);
++        const b = Number(request.inputs.upperBound ?? 1);
++        const fnName = String(request.inputs.function ?? 'x**2').trim();
++        const fn =
++          fnName === 'x**2'
++            ? (x: number) => x * x
++            : fnName === 'exp(x)'
++              ? (x: number) => Math.exp(x)
++              : fnName === 'sin(x)'
++                ? (x: number) => Math.sin(x)
++                : fnName === 'cos(x)'
++                  ? (x: number) => Math.cos(x)
++                  : (x: number) => x;
++        const steps = 1000;
++        const h = (b - a) / steps;
++        let integral = 0.5 * (fn(a) + fn(b));
++        for (let i = 1; i < steps; i++) integral += fn(a + i * h);
++        integral *= h;
++        assertFiniteNumber(integral, 'integral');
++        return {
++          ok: true,
++          engineUsed: 'scipy-local-deterministic',
++          executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
++          output: {
++            function: fnName,
++            lowerBound: a,
++            upperBound: b,
++            integral: Number(integral.toFixed(6)),
++            estimatedError: Number((h * h).toFixed(8)),
++            method: 'trapezoidal_local_fallback',
++          },
++          durationMs: Date.now() - startMs,
++          provenance: {
++            engineId: 'engine-scipy',
++            libraryName: 'SciPy',
++            pythonPackage: 'scipy',
++            familyName: 'Physique et simulations numériques',
++            executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
++            precision: 'Trapezoidal quadrature (1000 steps)',
++            assumptions: ['Local TypeScript deterministic fallback (scipy.integrate.quad not executed)'],
++            coreValidated: false,
++            requiresCoreValidation: true,
++          },
++        };
++      }
++
++      if (request.taskType === 'data_aggregation') {
++        const records = request.inputs.records as Array<Record<string, unknown>>;
++        const groupBy = typeof request.inputs.groupBy === 'string' ? request.inputs.groupBy : null;
++        const aggCol = typeof request.inputs.aggregateColumn === 'string' ? request.inputs.aggregateColumn : null;
++        const columns = records[0] && typeof records[0] === 'object' ? Object.keys(records[0]) : [];
++        const groups = new Map<string, number[]>();
++        for (const rec of records) {
++          if (!rec || typeof rec !== 'object') continue;
++          const key = groupBy ? String(rec[groupBy] ?? 'null') : 'all';
++          const value = aggCol ? assertFiniteNumber(Number(rec[aggCol]), 'aggregateColumn') : 0;
++          const bucket = groups.get(key) ?? [];
++          bucket.push(value);
++          groups.set(key, bucket);
++        }
++        const aggregation = Array.from(groups.entries()).map(([key, vals]) => {
++          const sum = vals.reduce((acc, v) => acc + v, 0);
++          return {
++            [groupBy ?? 'group']: key,
++            sum,
++            mean: vals.length ? sum / vals.length : 0,
++            count: vals.length,
++          };
++        });
++        return {
++          ok: true,
++          engineUsed: 'pandas-local-deterministic',
++          executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
++          output: { rowCount: records.length, columns, aggregation },
++          durationMs: Date.now() - startMs,
++          provenance: {
++            engineId: 'engine-pandas',
++            libraryName: 'pandas',
++            pythonPackage: 'pandas',
++            familyName: 'Traitement et agrégation de données',
++            executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
++            precision: 'Float64 tabular aggregation',
++            assumptions: ['Local TypeScript deterministic fallback (pandas not executed)'],
++            coreValidated: false,
++            requiresCoreValidation: true,
++          },
++        };
++      }
++
++      if (request.taskType === 'statistical_regression') {
++        const yVals = (request.inputs.y as unknown[]).map(Number);
++        const xRaw = request.inputs.x as unknown[];
++        const xVals = xRaw.map((v) => (Array.isArray(v) ? Number(v[0]) : Number(v)));
++        const n = yVals.length;
++        const meanX = xVals.reduce((acc, v) => acc + v, 0) / n;
++        const meanY = yVals.reduce((acc, v) => acc + v, 0) / n;
++        const num = xVals.reduce((acc, x, i) => acc + (x - meanX) * (yVals[i] - meanY), 0);
++        const den = xVals.reduce((acc, x) => acc + (x - meanX) ** 2, 0);
++        const slope = den !== 0 ? num / den : 0;
++        const intercept = meanY - slope * meanX;
++        const ssTot = yVals.reduce((acc, y) => acc + (y - meanY) ** 2, 0);
++        const ssRes = yVals.reduce((acc, y, i) => acc + (y - (intercept + slope * xVals[i])) ** 2, 0);
++        const rvalueSq = ssTot !== 0 ? 1 - ssRes / ssTot : 1;
++        return {
++          ok: true,
++          engineUsed: 'statsmodels-local-deterministic',
++          executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
++          output: {
++            params: [Number(intercept.toFixed(6)), Number(slope.toFixed(6))],
++            rvalue_sq: Number(rvalueSq.toFixed(6)),
++            sampleSize: n,
++          },
++          durationMs: Date.now() - startMs,
++          provenance: {
++            engineId: 'engine-statsmodels',
++            libraryName: 'statsmodels',
++            pythonPackage: 'statsmodels',
++            familyName: 'Statistiques et probabilités',
++            executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
++            precision: 'Simple OLS IEEE-754',
++            assumptions: ['Local TypeScript deterministic fallback (statsmodels not executed)'],
++            coreValidated: false,
++            requiresCoreValidation: true,
++          },
++        };
++      }
++
++      const objMult = Number(request.inputs.objective ?? 3);
++      const vertices: Array<[number, number]> = [[0, 0], [6, 0], [0, 7], [4.4, 4.8]];
++      let bestVal = -Infinity;
++      let bestPt: [number, number] = [0, 0];
++      for (const [vx, vy] of vertices) {
++        const val = objMult * vx + 4 * vy;
++        if (val > bestVal) {
++          bestVal = val;
++          bestPt = [vx, vy];
++        }
++      }
++      return {
++        ok: true,
++        engineUsed: 'ortools-local-deterministic',
++        executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
++        output: {
++          status: 'OPTIMAL_ANALYTICAL_SOLVER',
++          objective_value: Number(bestVal.toFixed(6)),
++          variables: { x: bestPt[0], y: bestPt[1] },
++          solver: 'local_ts_vertex_enumeration',
++        },
++        durationMs: Date.now() - startMs,
++        provenance: {
++          engineId: 'engine-ortools',
++          libraryName: 'OR-Tools',
++          pythonPackage: 'ortools',
++          familyName: 'Optimisation et recherche opérationnelle',
++          executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
++          precision: 'Bounded 2D linear vertex enumeration',
++          assumptions: ['Constraints: x+2y<=14, 3x+y<=18, x>=0, y>=0', 'Local fallback (GLOP not executed)'],
++          coreValidated: false,
++          requiresCoreValidation: true,
++        },
++      };
++    } catch (err) {
++      return makeErrorResult(
++        'osce-orchestrator',
++        'OSCE Orchestrator',
++        'none',
++        'Execution',
++        'LOCAL_DETERMINISTIC_FALLBACK',
++        err instanceof Error ? err.message : String(err),
++      );
++    }
++  }
++
++  /**
++   * Asynchronous execution through the configured Python bridge transport.
++   * Never auto-certifies results: always returns `coreValidated: false` until
++   * CORE explicitly calls `validateAndCertifyResult()`.
++   */
++  async executeViaBridge(
++    request: OrionOsceTaskRequest,
++    options?: { timeoutMs?: number; signal?: AbortSignal },
++  ): Promise<OrionOsceTaskResult> {
++    try {
++      validateOsceTaskRequest(request);
++    } catch (err) {
++      return makeErrorResult(
++        'core-gate',
++        'CORE Validator',
++        'none',
++        'Governance',
++        'PYTHON_BRIDGE_ERROR',
++        err instanceof Error ? err.message : String(err),
++      );
++    }
++
++    if (!this.bridgeTransport) {
++      return this.execute(request);
++    }
++
++    const timeoutMs = options?.timeoutMs ?? OSCE_LIMITS.defaultTimeoutMs;
++    const payloadLine = JSON.stringify({
++      taskType: request.taskType,
++      inputs: request.inputs,
++    });
++
++    try {
++      const transportResult = await this.bridgeTransport.send(payloadLine, {
++        timeoutMs,
++        signal: options?.signal,
++      });
++      return parseAndSanitizeOsceBridgeResponse(
++        transportResult.stdout,
++        transportResult.exitCode,
++        request.taskType,
++      );
++    } catch (err) {
++      const message = err instanceof Error ? err.message : String(err);
++      return makeErrorResult(
++        'osce-bridge',
++        'Python Bridge',
++        'none',
++        'OSCE Bridge',
++        'PYTHON_BRIDGE_ERROR',
++        message,
++      );
++    }
++  }
++}
++
++export function parseAndSanitizeOsceBridgeResponse(
++  stdout: string,
++  exitCode: number | null,
++  taskType: OrionOsceTaskType,
++): OrionOsceTaskResult {
++  if (exitCode !== 0 && exitCode !== null) {
++    return makeErrorResult(
++      'osce-bridge',
++      'Python Bridge',
++      'none',
++      'OSCE Bridge',
++      'PYTHON_BRIDGE_ERROR',
++      `BRIDGE_PROCESS_FAILED:exitCode=${exitCode}`,
++    );
++  }
++  const lines = stdout
++    .split(/\r?\n/)
++    .map((line) => line.trim())
++    .filter(Boolean);
++  if (lines.length === 0) {
++    return makeErrorResult(
++      'osce-bridge',
++      'Python Bridge',
++      'none',
++      'OSCE Bridge',
++      'PYTHON_BRIDGE_ERROR',
++      'BRIDGE_EMPTY_STDOUT',
++    );
++  }
++  if (lines.length > 1) {
++    return makeErrorResult(
++      'osce-bridge',
++      'Python Bridge',
++      'none',
++      'OSCE Bridge',
++      'PYTHON_BRIDGE_ERROR',
++      'BRIDGE_UNEXPECTED_MULTILINE_STDOUT',
++    );
++  }
++
++  let parsed: unknown;
++  try {
++    parsed = JSON.parse(lines[0]);
++  } catch (err) {
++    return makeErrorResult(
++      'osce-bridge',
++      'Python Bridge',
++      'none',
++      'OSCE Bridge',
++      'PYTHON_BRIDGE_ERROR',
++      `BRIDGE_MALFORMED_JSON:${err instanceof Error ? err.message : String(err)}`,
++    );
++  }
++
++  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
++    return makeErrorResult(
++      'osce-bridge',
++      'Python Bridge',
++      'none',
++      'OSCE Bridge',
++      'PYTHON_BRIDGE_ERROR',
++      'BRIDGE_INVALID_RESPONSE_OBJECT',
++    );
++  }
++
++  const record = parsed as Record<string, unknown>;
++  const rawProv =
++    record.provenance && typeof record.provenance === 'object' && !Array.isArray(record.provenance)
++      ? (record.provenance as Record<string, unknown>)
++      : {};
++
++  // Anti-self-certification: Python must NEVER stamp coreValidated = true.
++  const spoofedSelfValidation = rawProv.coreValidated === true;
++  const rawMode = String(record.executionMode ?? 'PYTHON_BRIDGE_ERROR') as OrionOsceExecutionMode;
++  const descriptor = ORION_OSCE_ENGINES.find((engine) => engine.taskType === taskType);
++
++  const sanitizedProvenance: OrionOsceExecutionProvenance = {
++    engineId: typeof rawProv.engineId === 'string' ? rawProv.engineId : descriptor?.id ?? 'osce-bridge',
++    libraryName: typeof rawProv.libraryName === 'string' ? rawProv.libraryName : descriptor?.libraryName ?? 'Python Bridge',
++    pythonPackage: typeof rawProv.pythonPackage === 'string' ? rawProv.pythonPackage : descriptor?.pythonPackage ?? 'unknown',
++    familyName: typeof rawProv.familyName === 'string' ? rawProv.familyName : descriptor?.familyName ?? 'OSCE Bridge',
++    executionMode: rawMode,
++    modulePath: typeof rawProv.modulePath === 'string' ? rawProv.modulePath : undefined,
++    libraryVersion: typeof rawProv.libraryVersion === 'string' ? rawProv.libraryVersion : undefined,
++    precision: typeof rawProv.precision === 'string' ? rawProv.precision : 'Float64 / Symbolic',
++    assumptions: Array.isArray(rawProv.assumptions)
++      ? rawProv.assumptions.filter((item): item is string => typeof item === 'string')
++      : [],
++    coreValidated: false,
++    requiresCoreValidation: true,
++    ...(spoofedSelfValidation ? { selfCertificationBlocked: true } : {}),
++  };
++
++  if (spoofedSelfValidation) {
++    return {
++      ok: false,
++      engineUsed: typeof record.engineUsed === 'string' ? record.engineUsed : sanitizedProvenance.engineId,
++      executionMode: 'PYTHON_BRIDGE_ERROR',
++      output: null,
++      error: 'BRIDGE_SELF_CERTIFICATION_REJECTED',
++      provenance: sanitizedProvenance,
++    };
++  }
++
++  return {
++    ok: record.ok === true,
++    engineUsed: typeof record.engineUsed === 'string' ? record.engineUsed : sanitizedProvenance.engineId,
++    executionMode: rawMode,
++    output: record.output ?? null,
++    durationMs: typeof record.durationMs === 'number' && Number.isFinite(record.durationMs) ? record.durationMs : undefined,
++    error: typeof record.error === 'string' ? record.error : undefined,
++    provenance: sanitizedProvenance,
++  };
++}
+-- 
+2.34.1
+
