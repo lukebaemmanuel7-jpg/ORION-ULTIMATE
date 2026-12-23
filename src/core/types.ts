@@ -232,6 +232,8 @@ export interface OrionMasterAgentResult {
   errorCode?: string | null;
 }
 
+export type OrionExecutionTier = 'mobile_local' | 'desktop_cpu' | 'gpu_workstation' | 'remote_server';
+
 export interface OrionRuntimeProfile {
   totalRamBytes: number | null;
   availableRamBytes: number | null;
@@ -241,6 +243,10 @@ export interface OrionRuntimeProfile {
   batteryPercent: number | null;
   networkAvailable: boolean;
   userAgent: string;
+  executionTier?: OrionExecutionTier;
+  gpuAvailable?: boolean;
+  gpuVramMb?: number | null;
+  acceleratorLabel?: string | null;
 }
 
 export interface OrionModelRequirements {
@@ -251,6 +257,9 @@ export interface OrionModelRequirements {
   requiresNetwork: boolean;
   localOnly: boolean;
   preferred: boolean;
+  requiresGpu?: boolean;
+  minimumGpuVramMb?: number;
+  targetTier?: OrionExecutionTier;
 }
 
 export interface OrionModelCandidateFit {

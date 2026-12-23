@@ -1,6 +1,14 @@
 import { OrionMasterAgent, buildAgentPlan } from './OrionMasterAgent';
-import { trySolveDeterministically } from './OrionScienceEngine';
 import {
+  OrionOsceBridgeTransport,
+  OrionOsceOrchestrator,
+  OrionOsceTaskRequest,
+  OrionOsceTaskResult,
+  getOrionOsceCatalogSummary,
+  trySolveDeterministically,
+} from './OrionScienceEngine';
+import {
+  DOMAIN_TO_TRANSVERSAL_GROUP,
   OrionDomainContext,
   OrionDomainResult,
   OrionSpecializedDomainDescriptor,
@@ -17,6 +25,8 @@ import {
   OrionMemorySpacesManager,
 } from './OrionMemorySpaces';
 import {
+  ACTION_RISK_POLICIES,
+  DATA_SENSITIVITY_RULES,
   EXTERNAL_RESOURCE_SLOTS,
   FIFTY_CAPABILITIES_SECTIONS,
   MISSING_MAIN_DOMAINS_REPORT,
@@ -25,9 +35,12 @@ import {
   OFFICIAL_FUNCTIONAL_GROUPINGS,
   OFFICIAL_HISTORICAL_GAP_SHEETS,
   OFFICIAL_INTERNAL_ROLES,
+  OrionActionRiskLevel,
   OrionConnectionProbe,
   OrionConnectionRecord,
+  OrionDataSensitivity,
   OrionLifecycleManager,
+  evaluateActionAuthorization,
   verifyConnectionRegistry,
 } from './OrionArchitectureRegistry';
 import {
@@ -59,11 +72,13 @@ export interface OrionCoreAuditEntry {
   timestampMillis: number;
   route:
     | 'deterministic-thoth'
+    | 'osce-scientific'
     | 'specialized-domain'
     | 'conversation-pipeline'
     | 'orchestrated-mission'
+    | 'policy-guard'
     | 'rejected';
-  outcome: 'SUCCESS' | 'BUSY' | 'ERROR' | 'UNAVAILABLE' | 'EMPTY';
+  outcome: 'SUCCESS' | 'BUSY' | 'ERROR' | 'UNAVAILABLE' | 'EMPTY' | 'REJECTED';
   provider: string | null;
 }
 
@@ -110,6 +125,22 @@ export function evaluateModelCandidate(
   }
   if (r.requiresNetwork && !profile.networkAvailable) {
     reasons.push('Réseau requis');
+  }
+  if (r.requiresGpu && !profile.gpuAvailable) {
+    reasons.push('Accélérateur GPU requis');
+  }
+  if (
+    r.minimumGpuVramMb &&
+    r.minimumGpuVramMb > 0 &&
+    (profile.gpuVramMb ?? 0) < r.minimumGpuVramMb
+  ) {
+    reasons.push(`VRAM GPU insuffisante (${r.minimumGpuVramMb} Mo requis)`);
+  }
+  if (r.targetTier && profile.executionTier && r.targetTier !== profile.executionTier) {
+    const rank = { mobile_local: 1, desktop_cpu: 2, gpu_workstation: 3, remote_server: 4 };
+    if (rank[profile.executionTier] < rank[r.targetTier]) {
+      reasons.push(`Palier matériel requis : ${r.targetTier}`);
+    }
   }
 
   const ramBonus =
@@ -304,12 +335,14 @@ export class OrionCore {
   private readonly maxAuditEntries = 60;
   private readonly auditLog: OrionCoreAuditEntry[] = [];
   private readonly domainsEngine = new OrionSpecializedDomainEngine();
+  private readonly osceOrchestrator: OrionOsceOrchestrator;
   private readonly groupsManager = new OrionTransversalGroupsManager();
   private readonly memorySpaces = new OrionMemorySpacesManager();
   private readonly lifecycleManager = new OrionLifecycleManager();
   private readonly resourceGuard = new OrionResourceGuard();
   private readonly kiwixLibrary = new OrionKiwixLibrary();
   private readonly domainContextProvider: () => OrionDomainContext;
+  private readonly resourceSnapshotProvider?: () => Partial<ResourceSnapshot>;
   private activeCalls = 0;
   private waitingCalls = 0;
   private sequentialTail: Promise<void> = Promise.resolve();
@@ -323,6 +356,8 @@ export class OrionCore {
     masterAgent: OrionMasterAgent;
     externalSearchEnabled?: () => boolean;
     domainContextProvider?: () => OrionDomainContext;
+    resourceSnapshotProvider?: () => Partial<ResourceSnapshot>;
+    osceBridgeTransport?: OrionOsceBridgeTransport | null;
   }) {
     this.modelGateway = params.modelGateway;
     this.searchMemory = params.searchMemory;
@@ -332,9 +367,12 @@ export class OrionCore {
     this.masterAgent = params.masterAgent;
     this.externalSearchEnabled = params.externalSearchEnabled ?? (() => true);
     this.domainContextProvider = params.domainContextProvider ?? (() => ({}));
+    this.resourceSnapshotProvider = params.resourceSnapshotProvider;
+    this.osceOrchestrator = new OrionOsceOrchestrator(params.osceBridgeTransport ?? null);
 
     this.lifecycleManager.register('orion-core', 'ORION-CORE', 'core', 'ACTIF');
     this.lifecycleManager.register('engine-thoth', 'Moteur scientifique Thoth', 'engine', 'PRET');
+    this.lifecycleManager.register('engine-osce', 'Écosystème scientifique OSCE', 'engine', 'PRET');
     this.lifecycleManager.register('engine-qwen', 'Passerelle Qwen / llama-server', 'adapter', 'INDISPONIBLE');
     this.lifecycleManager.register('memory-spaces', '6 espaces mémoire', 'memory', 'ACTIF');
     this.lifecycleManager.register('specialized-domains', '10 domaines spécialisés', 'domain', 'PRET');
@@ -358,14 +396,29 @@ export class OrionCore {
   }
 
   verifyConnections(probe: Partial<OrionConnectionProbe>): OrionConnectionRecord[] {
+    const qwenState = this.lifecycleManager.get('engine-qwen')?.state;
     if (probe.modelReachable) {
+      if (qwenState === 'INDISPONIBLE' || qwenState === 'SUSPENDU' || qwenState === 'ARRETE') {
+        this.lifecycleManager.transition('engine-qwen', 'PRET');
+      }
       this.lifecycleManager.transition('engine-qwen', 'ACTIF');
     } else if (probe.bridgeReachable) {
+      if (qwenState === 'INDISPONIBLE' || qwenState === 'SUSPENDU' || qwenState === 'ARRETE') {
+        this.lifecycleManager.transition('engine-qwen', 'PRET');
+      }
       this.lifecycleManager.transition('engine-qwen', 'EN_ATTENTE');
+    } else {
+      if (qwenState === 'ACTIF' || qwenState === 'EN_ATTENTE') {
+        this.lifecycleManager.transition('engine-qwen', 'PRET');
+        this.lifecycleManager.transition('engine-qwen', 'INDISPONIBLE');
+      } else if (qwenState === 'PRET') {
+        this.lifecycleManager.transition('engine-qwen', 'INDISPONIBLE');
+      }
     }
     return verifyConnectionRegistry({
       bridgeReachable: probe.bridgeReachable ?? false,
       modelReachable: probe.modelReachable ?? false,
+      osceBridgeReachable: probe.osceBridgeReachable ?? this.osceOrchestrator.isBridgeConfigured(),
       externalSearchEnabled: probe.externalSearchEnabled ?? this.externalSearchEnabled(),
       personalMemoryEnabled: probe.personalMemoryEnabled ?? true,
       hasDomains: true,
@@ -383,6 +436,106 @@ export class OrionCore {
     return this.kiwixLibrary;
   }
 
+  authorizeAction(
+    level: OrionActionRiskLevel,
+    flags: { explicitConsent?: boolean; confirmed?: boolean } = {}
+  ): { allowed: boolean; reason?: string } {
+    const policy = ACTION_RISK_POLICIES[level];
+    const decision = evaluateActionAuthorization(level, flags);
+    if (policy.requiresAudit || !decision.allowed) {
+      this.recordAudit('policy-guard', decision.allowed ? 'SUCCESS' : 'REJECTED', `risk:${level}`);
+    }
+    return decision;
+  }
+
+  evaluateDataSensitivity(sensitivity: OrionDataSensitivity) {
+    return DATA_SENSITIVITY_RULES[sensitivity];
+  }
+
+  setOsceBridgeTransport(transport: OrionOsceBridgeTransport | null): void {
+    this.osceOrchestrator.setBridgeTransport(transport);
+  }
+
+  getOsceStatus() {
+    return {
+      ...getOrionOsceCatalogSummary(),
+      bridgeConfigured: this.osceOrchestrator.isBridgeConfigured(),
+      lifecycleState: this.lifecycleManager.get('engine-osce')?.state ?? 'ABSENT',
+    };
+  }
+
+  async executeOsceTask(
+    request: OrionOsceTaskRequest,
+    options?: { timeoutMs?: number; signal?: AbortSignal }
+  ): Promise<OrionOsceTaskResult> {
+    const auth = this.authorizeAction('analyse', { explicitConsent: true });
+    if (!auth.allowed) {
+      return {
+        ok: false,
+        engineUsed: 'core-policy-guard',
+        executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
+        output: null,
+        error: auth.reason ?? 'OSCE_POLICY_DENIED',
+        provenance: {
+          engineId: 'engine-osce',
+          libraryName: 'ORION OSCE',
+          pythonPackage: 'none',
+          familyName: 'Governance',
+          executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
+          precision: 'none',
+          assumptions: ['Blocked by CORE action authorization policy'],
+          coreValidated: false,
+          requiresCoreValidation: true,
+        },
+      };
+    }
+
+    const resourcePolicy = this.evaluateCurrentResources(this.resourceSnapshotProvider?.());
+    if (resourcePolicy.mode === 'DEGRADED_SAFE') {
+      this.recordAudit('osce-scientific', 'UNAVAILABLE', 'resource-guard');
+      return {
+        ok: false,
+        engineUsed: 'core-resource-guard',
+        executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
+        output: null,
+        error: `OSCE_DEFERRED_RESOURCE_GUARD:${resourcePolicy.alerts.join(' ')}`.trim(),
+        provenance: {
+          engineId: 'engine-osce',
+          libraryName: 'ORION OSCE',
+          pythonPackage: 'none',
+          familyName: 'Governance',
+          executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
+          precision: 'none',
+          assumptions: ['Deferred by CORE resource guard before execution'],
+          coreValidated: false,
+          requiresCoreValidation: true,
+        },
+      };
+    }
+
+    const currentState = this.lifecycleManager.get('engine-osce')?.state;
+    if (currentState === 'PRET') {
+      this.lifecycleManager.transition('engine-osce', 'ACTIF', 'osce-task-start');
+    }
+
+    try {
+      const rawResult = await this.osceOrchestrator.executeViaBridge(request, options);
+      const certified = this.osceOrchestrator.validateAndCertifyResult(rawResult);
+      const outcome = certified.ok
+        ? 'SUCCESS'
+        : certified.provenance.selfCertificationBlocked
+          ? 'REJECTED'
+          : 'ERROR';
+      this.recordAudit('osce-scientific', outcome, certified.engineUsed);
+      return certified;
+    } finally {
+      const afterState = this.lifecycleManager.get('engine-osce')?.state;
+      if (afterState === 'ACTIF') {
+        this.lifecycleManager.transition('engine-osce', 'PRET', 'osce-task-complete');
+      }
+    }
+  }
+
   evaluateResources(snapshot: ResourceSnapshot): ResourceEvaluation {
     return this.resourceGuard.evaluate(snapshot);
   }
@@ -391,6 +544,7 @@ export class OrionCore {
     return this.resourceGuard.evaluateCurrentEnvironment({
       activeHeavyTasks: this.activeCalls,
       waitingHeavyTasks: this.waitingCalls,
+      ...this.resourceSnapshotProvider?.(),
       ...overrides,
     });
   }
@@ -404,8 +558,12 @@ export class OrionCore {
     input: Record<string, unknown>,
     ctxOverride?: OrionDomainContext
   ): OrionDomainResult {
-    // Activate transversal group 9 (Connaissances spécialisées et sciences) during domain execution
-    this.groupsManager.activateGroup(9);
+    const groupId = DOMAIN_TO_TRANSVERSAL_GROUP[id] ?? 9;
+    const groupInfo = this.groupsManager.listGroups().find((g) => g.id === groupId);
+    const shouldToggleGroup = groupInfo && groupInfo.classification !== 'A';
+    if (shouldToggleGroup) {
+      this.groupsManager.activateGroup(groupId, { explicitUserConsent: true });
+    }
     try {
       const mergedCtx: OrionDomainContext = {
         ...this.domainContextProvider(),
@@ -415,7 +573,9 @@ export class OrionCore {
       this.recordAudit('specialized-domain', result.ok ? 'SUCCESS' : 'ERROR', `orion-domain:${id}`);
       return result;
     } finally {
-      this.groupsManager.suspendGroup(9);
+      if (shouldToggleGroup) {
+        this.groupsManager.suspendGroup(groupId);
+      }
     }
   }
 
@@ -428,6 +588,18 @@ export class OrionCore {
   }
 
   setSensor(sensor: 'camera' | 'microphone', enabled: boolean, explicitUserConsent: boolean) {
+    if (enabled) {
+      const auth = this.authorizeAction('operation_appareil', {
+        explicitConsent: explicitUserConsent,
+        confirmed: explicitUserConsent,
+      });
+      if (!auth.allowed) {
+        return {
+          ok: false,
+          reason: `L’activation du capteur ${sensor === 'camera' ? 'caméra' : 'microphone'} exige un consentement explicite de l’utilisateur.`,
+        };
+      }
+    }
     return this.groupsManager.setSensor(sensor, enabled, explicitUserConsent);
   }
 
@@ -495,48 +667,60 @@ export class OrionCore {
     availableRamMb?: number | null;
     availableDiskMb?: number | null;
   }): OrionPillarStatus[] {
-    const ramOk = ctx?.availableRamMb == null || ctx.availableRamMb >= 1200;
-    const diskOk = ctx?.availableDiskMb == null || ctx.availableDiskMb >= 200;
+    const resEval = this.evaluateCurrentResources({
+      ...(ctx?.availableRamMb != null ? { availableRamMb: ctx.availableRamMb } : {}),
+      ...(ctx?.availableDiskMb != null ? { availableStorageMb: ctx.availableDiskMb } : {}),
+    });
+    const vaultLocked = !this.memorySpaces.isVaultUnlocked();
+    const classAGroups = this.groupsManager
+      .listGroups()
+      .filter((g) => g.classification === 'A');
+    const classAIntact = classAGroups.length === 4 && classAGroups.every((g) => g.state !== 'SUSPENDED');
+    const coreActive = this.lifecycleManager.get('orion-core')?.state === 'ACTIF';
+    const hasBackup = ctx?.hasBackup === true;
+
     return [
       {
         id: 'security',
         label: 'Sécurité',
-        healthy: true,
-        detail: 'Transport loopback/HTTPS, anti-prompt-injection et validation stricte des entrées actifs.',
+        healthy: vaultLocked && coreActive,
+        detail: vaultLocked
+          ? 'Transport loopback/HTTPS, politiques de risque, anti-prompt-injection et coffre privé verrouillé.'
+          : 'Coffre privé actuellement déverrouillé en session : pensez à le reverrouiller après usage.',
       },
       {
         id: 'continuity',
         label: 'Continuité',
-        healthy: Boolean(ctx?.hasBackup ?? true),
-        detail: ctx?.hasBackup
-          ? 'Sauvegardes chiffrées ORIONBK1 disponibles.'
+        healthy: hasBackup,
+        detail: hasBackup
+          ? 'Sauvegardes chiffrées ORIONBK1 vérifiées dans cette session.'
           : 'Aucune sauvegarde chiffrée exportée dans cette session.',
       },
       {
         id: 'privacy',
         label: 'Confidentialité',
-        healthy: true,
-        detail: `Mémoire personnelle ${ctx?.personalMemoryEnabled === false ? 'désactivée' : 'contrôlée par consentement'}, recherche externe ${ctx?.externalSearchEnabled === false ? 'coupée' : 'sur consentement'}.`,
+        healthy: this.memorySpaces.searchSpace('private_vault', '', 'llm').length === 0,
+        detail: `Mémoire personnelle ${ctx?.personalMemoryEnabled === false ? 'désactivée' : 'contrôlée par consentement'}, recherche externe ${ctx?.externalSearchEnabled === false ? 'coupée' : 'sur consentement'}, coffre isolé du LLM.`,
       },
       {
         id: 'resilience',
         label: 'Résilience',
-        healthy: true,
+        healthy: classAIntact && this.lifecycleManager.get('engine-thoth')?.state !== 'EN_ERREUR',
         detail: ctx?.modelReachable
           ? 'Passerelle Qwen active avec repli autonome CORE.'
-          : 'Mode CORE autonome actif (Thoth, mémoire et documents locaux disponibles).',
+          : `Mode CORE autonome actif (Thoth, OSCE fallback, classe A ${classAIntact ? 'intacte' : 'altérée'}).`,
       },
       {
         id: 'resources',
         label: 'Ressources',
-        healthy: ramOk && diskOk && this.activeCalls <= 1 && this.waitingCalls <= 1,
-        detail: `Exécution séquentielle (actives : ${this.activeCalls}, en attente : ${this.waitingCalls}/1)${ctx?.availableRamMb != null ? `, RAM libre : ${ctx.availableRamMb} Mio` : ''}.`,
+        healthy: resEval.mode === 'NORMAL' && this.activeCalls <= 1 && this.waitingCalls <= 1,
+        detail: `Mode ${resEval.mode} — séquentiel (actives : ${this.activeCalls}, en attente : ${this.waitingCalls}/1)${ctx?.availableRamMb != null ? `, RAM libre : ${ctx.availableRamMb} Mio` : ''}.`,
       },
       {
         id: 'governance',
         label: 'Gouvernance',
-        healthy: true,
-        detail: `Autorité centrale CORE active (${this.auditLog.length} décision(s) tracée(s) sans données personnelles).`,
+        healthy: coreActive && classAIntact,
+        detail: `Autorité centrale CORE ${coreActive ? 'active' : 'dégradée'} (${this.auditLog.length} décision(s) tracée(s) sans données personnelles).`,
       },
     ];
   }
@@ -579,26 +763,50 @@ export class OrionCore {
     }
 
     // Deterministic specialized domain routing under CORE authority (10 official domains).
-    this.groupsManager.activateGroup(9);
     let domainResult: OrionDomainResult | null = null;
-    try {
-      domainResult = this.domainsEngine.tryHandleNaturalPrompt(normalized, this.domainContextProvider());
-    } finally {
-      this.groupsManager.suspendGroup(9);
+    const rawDomainCheck = this.domainsEngine.tryHandleNaturalPrompt(normalized, this.domainContextProvider());
+    if (rawDomainCheck) {
+      const groupId = DOMAIN_TO_TRANSVERSAL_GROUP[rawDomainCheck.domainId] ?? 9;
+      const groupInfo = this.groupsManager.listGroups().find((g) => g.id === groupId);
+      const shouldToggleGroup = groupInfo && groupInfo.classification !== 'A';
+      if (shouldToggleGroup) {
+        this.groupsManager.activateGroup(groupId, { explicitUserConsent: true });
+      }
+      try {
+        domainResult = rawDomainCheck;
+        this.recordAudit(
+          'specialized-domain',
+          domainResult.ok ? 'SUCCESS' : 'ERROR',
+          `orion-domain:${domainResult.domainId}`
+        );
+        return {
+          text: domainResult.summary,
+          state: domainResult.ok ? OrionReplyState.MODEL_ANSWER : OrionReplyState.PROVIDER_ERROR,
+          provider: `orion-domain:${domainResult.domainId}`,
+          model: domainResult.domainName,
+          references: [],
+        };
+      } finally {
+        if (shouldToggleGroup) {
+          this.groupsManager.suspendGroup(groupId);
+        }
+      }
     }
-    if (domainResult) {
-      this.recordAudit(
-        'specialized-domain',
-        domainResult.ok ? 'SUCCESS' : 'ERROR',
-        `orion-domain:${domainResult.domainId}`
-      );
-      return {
-        text: domainResult.summary,
-        state: domainResult.ok ? OrionReplyState.MODEL_ANSWER : OrionReplyState.PROVIDER_ERROR,
-        provider: `orion-domain:${domainResult.domainId}`,
-        model: domainResult.domainName,
-        references: [],
-      };
+
+    // Automatic ResourceGuard gate before entering the heavy LLM turn.
+    if (this.resourceSnapshotProvider) {
+      const resEval = this.evaluateCurrentResources();
+      if (resEval.mode === 'DEGRADED_SAFE') {
+        this.recordAudit('conversation-pipeline', 'UNAVAILABLE', 'resource-guard');
+        const memFallback = this.safeSearchMemory(normalized);
+        const knowFallback = this.safeSearchLocalKnowledge(normalized);
+        return {
+          text: `Mode protection ressources (DEGRADED_SAFE) actif — appel LLM suspendu pour préserver l’appareil.\n\n${this.fallbackResponse(normalized, memFallback, knowFallback)}`,
+          state: OrionReplyState.MODEL_UNAVAILABLE,
+          provider: 'core-resource-guard',
+          references: knowFallback,
+        };
+      }
     }
 
     // Canonical sequential rule: at most 1 active heavy turn and 1 waiting turn.
@@ -649,11 +857,28 @@ export class OrionCore {
     }
   }
 
+  private safeSearchMemory(query: string): OrionKnowledgeItem[] {
+    try {
+      return this.searchMemory(query, this.retrievalLimit).slice(0, this.retrievalLimit);
+    } catch {
+      return [];
+    }
+  }
+
+  private safeSearchLocalKnowledge(query: string): OrionKnowledgeItem[] {
+    try {
+      return this.searchLocalKnowledge(query, this.retrievalLimit).filter(
+        (item) => item.title.trim() && item.content.trim()
+      );
+    } catch {
+      return [];
+    }
+  }
+
   private async runConversationPipeline(
     normalized: string,
     previousConversation: OrionConversationTurn[]
   ): Promise<OrionAssistantReply> {
-
     let conversationContext: OrionConversationTurn[] = [];
     let memories: OrionKnowledgeItem[] = [];
     let knowledge: OrionKnowledgeItem[] = [];
@@ -664,32 +889,15 @@ export class OrionCore {
       {
         'context-retrieval': async () => {
           conversationContext = this.boundConversation(previousConversation);
-          try {
-            memories = this.searchMemory(normalized, this.retrievalLimit).slice(
-              0,
-              this.retrievalLimit
-            );
-          } catch {
-            memories = [];
-          }
+          memories = this.safeSearchMemory(normalized);
 
           const seenSources = new Set<string>();
-          let localKnowledge: OrionKnowledgeItem[] = [];
-          try {
-            localKnowledge = this.searchLocalKnowledge(normalized, this.retrievalLimit).filter(
-              (item) =>
-                item.title.trim() &&
-                item.content.trim() &&
-                (() => {
-                  const id = normalizeKnowledgeIdentity(item);
-                  if (seenSources.has(id)) return false;
-                  seenSources.add(id);
-                  return true;
-                })()
-            );
-          } catch {
-            localKnowledge = [];
-          }
+          const localKnowledge = this.safeSearchLocalKnowledge(normalized).filter((item) => {
+            const id = normalizeKnowledgeIdentity(item);
+            if (seenSources.has(id)) return false;
+            seenSources.add(id);
+            return true;
+          });
 
           let onlineKnowledge: OrionKnowledgeItem[] = [];
           if (

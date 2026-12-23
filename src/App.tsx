@@ -38,7 +38,7 @@ import {
 } from './core/OrionDataBackup';
 import { parseImportedDocument } from './core/OrionDocumentParser';
 import { searchDocumentPassages } from './core/OrionRagIndex';
-import { BridgeStatusPayload } from './core/OrionApiAdapter';
+import { BridgeStatusPayload, TermuxBridgeOsceTransport } from './core/OrionApiAdapter';
 import {
   TermuxQwenModelGateway,
   getRegisteredCapabilities,
@@ -243,6 +243,9 @@ export const App: React.FC = () => {
       searchProvider: consentGatedSearchProvider,
     });
     const masterAgent = new OrionMasterAgent(specialists);
+    const osceTransport = new TermuxBridgeOsceTransport({
+      tokenProvider: () => prefsRef.current.termuxBridgeToken,
+    });
     const core = new OrionCore({
       modelGateway: router,
       searchMemory: searchMemoryItems,
@@ -251,6 +254,27 @@ export const App: React.FC = () => {
       searchProvider: consentGatedSearchProvider,
       masterAgent,
       externalSearchEnabled: () => prefsRef.current.externalSearchEnabled,
+      resourceSnapshotProvider: () => ({
+        availableRamMb:
+          bridgeStatusRef.current?.memory.availableMb ??
+          (runtimeProfileRef.current?.availableRamBytes != null
+            ? Math.round(runtimeProfileRef.current.availableRamBytes / (1024 * 1024))
+            : undefined),
+        totalRamMb:
+          bridgeStatusRef.current?.memory.totalMb ??
+          (runtimeProfileRef.current?.totalRamBytes != null
+            ? Math.round(runtimeProfileRef.current.totalRamBytes / (1024 * 1024))
+            : undefined),
+        availableStorageMb:
+          bridgeStatusRef.current?.storage.freeMb ??
+          (runtimeProfileRef.current?.availableStorageBytes != null
+            ? Math.round(runtimeProfileRef.current.availableStorageBytes / (1024 * 1024))
+            : undefined),
+        cpuCores:
+          bridgeStatusRef.current?.cpuCores ?? runtimeProfileRef.current?.cpuCores ?? 1,
+        batteryPercent: runtimeProfileRef.current?.batteryPercent ?? null,
+        networkAvailable: runtimeProfileRef.current?.networkAvailable ?? true,
+      }),
       domainContextProvider: () => ({
         hasBackup: hasExportedBackupRef.current,
         availableRamMb:
@@ -272,7 +296,7 @@ export const App: React.FC = () => {
       }),
     });
 
-    return { searchEngine, router, core, candidates };
+    return { searchEngine, router, core, candidates, osceTransport };
   }, [persistKnowledgeItem, searchLocalKnowledge, searchMemoryItems]);
 
   const refreshRuntime = useCallback(async () => {
@@ -286,10 +310,12 @@ export const App: React.FC = () => {
       setRuntimeProfile(profile);
       setRuntimeSnapshot(snapshot);
       setBridgeStatus(status);
+      engine.core.setOsceBridgeTransport(status?.osceReady ? engine.osceTransport : null);
+      bumpCoreUi();
     } finally {
       setCheckingRuntime(false);
     }
-  }, []);
+  }, [bumpCoreUi, engine.core, engine.osceTransport]);
 
   useEffect(() => {
     void refreshRuntime();
@@ -342,6 +368,26 @@ export const App: React.FC = () => {
       processMessageRef.current(transcript);
     }
   });
+
+  // Synchronize live voice listening state with CORE's governed microphone sensor indicator
+  const micListeningRef = useRef(false);
+  useEffect(() => {
+    const isListening = voice.voiceState === 'ÉCOUTE EN COURS';
+    if (isListening !== micListeningRef.current) {
+      micListeningRef.current = isListening;
+      engine.core.setSensor('microphone', isListening, true);
+      bumpCoreUi();
+    }
+  }, [bumpCoreUi, engine.core, voice.voiceState]);
+
+  useEffect(() => {
+    return () => {
+      if (micListeningRef.current) {
+        micListeningRef.current = false;
+        engine.core.setSensor('microphone', false, true);
+      }
+    };
+  }, [engine.core]);
 
   const finishAssistantTurn = useCallback(
     (answer: string) => {
@@ -873,27 +919,39 @@ export const App: React.FC = () => {
               connections={engine.core.verifyConnections({
                 bridgeReachable: runtimeSnapshot.bridgeReachable,
                 modelReachable: runtimeSnapshot.modelReachable,
+                osceBridgeReachable: Boolean(bridgeStatus?.osceReady),
                 externalSearchEnabled: preferences.externalSearchEnabled,
                 personalMemoryEnabled: preferences.personalMemoryEnabled,
                 hasBackupSupport: true,
               })}
+              osceStatus={engine.core.getOsceStatus()}
+              onExecuteOsce={async (req) => {
+                const res = await engine.core.executeOsceTask(req);
+                bumpCoreUi();
+                notify(
+                  res.ok
+                    ? `OSCE exécuté (${res.executionMode}) — certifié CORE : ${res.provenance.coreValidated ? 'oui' : 'non'}.`
+                    : `OSCE : ${res.error ?? 'erreur'}.`
+                );
+                return res;
+              }}
               resourceEvaluation={engine.core.evaluateCurrentResources({
                 availableRamMb:
                   bridgeStatus?.memory.availableMb ??
                   (runtimeProfile?.availableRamBytes != null
                     ? Math.round(runtimeProfile.availableRamBytes / (1024 * 1024))
-                    : 1800),
+                    : undefined),
                 totalRamMb:
                   bridgeStatus?.memory.totalMb ??
                   (runtimeProfile?.totalRamBytes != null
                     ? Math.round(runtimeProfile.totalRamBytes / (1024 * 1024))
-                    : 4096),
+                    : undefined),
                 availableStorageMb:
                   bridgeStatus?.storage.freeMb ??
                   (runtimeProfile?.availableStorageBytes != null
                     ? Math.round(runtimeProfile.availableStorageBytes / (1024 * 1024))
-                    : 2048),
-                cpuCores: bridgeStatus?.cpuCores ?? runtimeProfile?.cpuCores ?? 4,
+                    : undefined),
+                cpuCores: bridgeStatus?.cpuCores ?? runtimeProfile?.cpuCores ?? 1,
                 batteryPercent: runtimeProfile?.batteryPercent ?? null,
                 networkAvailable: isOnline,
               })}

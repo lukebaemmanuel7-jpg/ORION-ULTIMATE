@@ -1,0 +1,4 @@
+7c18474434867c7535487d96aaef2d39b51c77acd8dc64fd07ed1d12461f8394  0006-fix-osce-bound-stdin-harden-SymPy-AST-strict-matrix-.patch
+6207b30fbca843e0073d5ff130535070e95118104b14cbdd02ee9e0aace748a5  0007-fix-osce-harden-TS-validation-exitCode-provenance-ti.patch
+27913c2fc523fe4752751f7889b4aefbad746400bcdbed0295716766db8577ab  0008-feat-osce-wire-OrionOsceOrchestrator-into-OrionCore-.patch
+2698782d3bf48780e18970dc9036e42574d49b2f7f716ec4c8e3c69d270903a3  0009-test-osce-add-R1.1-security-validation-timeout-and-O.patch

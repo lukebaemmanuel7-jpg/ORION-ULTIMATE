@@ -31,6 +31,17 @@ import {
 } from '../core/OrionArchitectureRegistry';
 import { ResourceEvaluation } from '../core/OrionResourceGuard';
 import { formatBytes } from '../core/OrionStorage';
+import { OrionOsceTaskRequest, OrionOsceTaskResult } from '../core/OrionScienceEngine';
+
+interface OsceStatusProp {
+  version: string;
+  familyCount: number;
+  engineCount: number;
+  coreEngineCount: number;
+  governingAuthority: string;
+  bridgeConfigured: boolean;
+  lifecycleState: string;
+}
 
 interface ArchitectureOverviewProp {
   families: OrionFunctionalFamily[];
@@ -57,6 +68,8 @@ interface IntelligenceViewProps {
   auditLog?: OrionCoreAuditEntry[];
   architectureOverview?: ArchitectureOverviewProp;
   connections?: OrionConnectionRecord[];
+  osceStatus?: OsceStatusProp;
+  onExecuteOsce?: (request: OrionOsceTaskRequest) => Promise<OrionOsceTaskResult>;
   resourceEvaluation?: ResourceEvaluation | null;
   onInvokeDomain?: (id: OrionSpecializedDomainId, input: Record<string, unknown>) => OrionDomainResult;
   onToggleGroup?: (id: number, active: boolean, explicitConsent: boolean) => void;
@@ -79,7 +92,7 @@ const DEFAULT_DOMAIN_INPUTS: Record<OrionSpecializedDomainId, string> = {
   sport_performance: JSON.stringify({ age: 28, restingHr: 60, distanceKm: 5, durationMinutes: 25, sleepHours: [7, 6.5, 7.5, 8] }, null, 2),
   risk_continuity: JSON.stringify({ name: 'Coupure réseau / batterie', likelihood: 3, impact: 4 }, null, 2),
   collective_knowledge: JSON.stringify({}, null, 2),
-  software_dev: JSON.stringify({ mode: 'json', json: '{"orion":"0.4.0","core":"actif"}' }, null, 2),
+  software_dev: JSON.stringify({ mode: 'json', json: '{"orion":"0.5.0","core":"actif"}' }, null, 2),
   economic_decision: JSON.stringify(
     {
       weights: { cout: 3, autonomie: 5, vitesse: 2 },
@@ -114,6 +127,8 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
   auditLog = [],
   architectureOverview,
   connections = [],
+  osceStatus,
+  onExecuteOsce,
   resourceEvaluation = null,
   onInvokeDomain,
   onToggleGroup,
@@ -128,6 +143,19 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
   const [domainInputText, setDomainInputText] = useState<string>(DEFAULT_DOMAIN_INPUTS.energy);
   const [domainOutput, setDomainOutput] = useState<OrionDomainResult | null>(null);
   const [domainInputError, setDomainInputError] = useState<string | null>(null);
+  const [osceRunning, setOsceRunning] = useState(false);
+  const [osceResult, setOsceResult] = useState<OrionOsceTaskResult | null>(null);
+
+  const handleRunOsceDemo = async (request: OrionOsceTaskRequest) => {
+    if (!onExecuteOsce || osceRunning) return;
+    setOsceRunning(true);
+    try {
+      const res = await onExecuteOsce(request);
+      setOsceResult(res);
+    } finally {
+      setOsceRunning(false);
+    }
+  };
 
   const handleSelectDomain = (id: OrionSpecializedDomainId) => {
     setSelectedDomain(id);
@@ -504,6 +532,121 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
         </section>
       )}
 
+      {/* Scientific Ecosystem OSCE v3.6.1-R1.1 */}
+      {osceStatus && (
+        <section
+          className="rounded-2xl border p-6 space-y-4"
+          style={{
+            backgroundColor: 'var(--orion-panel)',
+            borderColor: 'var(--orion-border)',
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3
+              className="font-display text-base font-semibold"
+              style={{ color: 'var(--orion-accent)' }}
+            >
+              Écosystème scientifique OSCE ({osceStatus.version})
+            </h3>
+            <span
+              className="font-mono-data text-xs font-semibold"
+              style={{
+                color: osceStatus.bridgeConfigured ? 'var(--orion-success)' : 'var(--orion-warning)',
+              }}
+            >
+              Pont Python : {osceStatus.bridgeConfigured ? 'CONNECTÉ' : 'REPLI LOCAL TS'}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[
+              ['Familles scientifiques', `${osceStatus.familyCount}`],
+              ['Moteurs principaux', `${osceStatus.coreEngineCount} / ${osceStatus.engineCount}`],
+              ['Autorité', osceStatus.governingAuthority],
+              ['Cycle de vie', osceStatus.lifecycleState],
+            ].map(([label, value]) => (
+              <div
+                key={label}
+                className="rounded-xl border p-3"
+                style={{
+                  backgroundColor: 'var(--orion-bg)',
+                  borderColor: 'var(--orion-border)',
+                }}
+              >
+                <div className="text-xs" style={{ color: 'var(--orion-text-muted)' }}>
+                  {label}
+                </div>
+                <div className="mt-1 font-mono-data text-xs font-semibold tabular-nums">
+                  {value}
+                </div>
+              </div>
+            ))}
+          </div>
+          {onExecuteOsce && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={osceRunning}
+                onClick={() =>
+                  void handleRunOsceDemo({
+                    taskType: 'matrix_operation',
+                    inputs: { matrix: [[1, 2], [3, 4]] },
+                  })
+                }
+                className="flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+                style={{
+                  backgroundColor: 'var(--orion-bg)',
+                  borderColor: 'var(--orion-border)',
+                  color: 'var(--orion-accent)',
+                }}
+              >
+                <Play className="h-3 w-3" />
+                Tester matrice 2×2
+              </button>
+              <button
+                type="button"
+                disabled={osceRunning}
+                onClick={() =>
+                  void handleRunOsceDemo({
+                    taskType: 'optimization_linear',
+                    inputs: { objective: 3 },
+                  })
+                }
+                className="flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+                style={{
+                  backgroundColor: 'var(--orion-bg)',
+                  borderColor: 'var(--orion-border)',
+                  color: 'var(--orion-accent)',
+                }}
+              >
+                <Play className="h-3 w-3" />
+                Tester optimisation 2D
+              </button>
+            </div>
+          )}
+          {osceResult && (
+            <div
+              className="rounded-lg border p-3 text-xs space-y-1.5"
+              style={{
+                backgroundColor: 'var(--orion-bg)',
+                borderColor: osceResult.ok ? 'var(--orion-success)' : 'var(--orion-warning)',
+              }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 font-mono-data">
+                <span style={{ color: osceResult.ok ? 'var(--orion-success)' : 'var(--orion-warning)' }}>
+                  {osceResult.ok ? osceResult.executionMode : osceResult.error ?? 'ERREUR'}
+                </span>
+                <span style={{ color: 'var(--orion-text-muted)' }}>
+                  Certifié CORE : {osceResult.provenance.coreValidated ? 'oui' : 'non'}
+                </span>
+              </div>
+              <pre className="overflow-x-auto font-mono-data text-[11px] opacity-90">
+                {JSON.stringify(osceResult.output, null, 2)}
+              </pre>
+            </div>
+          )}
+        </section>
+      )}
+
       {/* Interactive Launcher for all 10 Specialized Domains */}
       {specializedDomains.length > 0 && (
         <section
@@ -670,12 +813,20 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 {(['camera', 'microphone'] as const).map((sensor) => {
                   const active = sensors[sensor];
-                  const label = sensor === 'camera' ? 'Caméra' : 'Micro';
+                  const label =
+                    sensor === 'camera'
+                      ? 'Caméra (contrôle logique)'
+                      : 'Micro (état gouverné)';
                   return (
                     <button
                       key={sensor}
                       type="button"
                       onClick={() => onToggleSensor?.(sensor, !active)}
+                      title={
+                        sensor === 'camera'
+                          ? 'Contrôle logique uniquement — aucun flux vidéo ouvert dans le navigateur.'
+                          : 'Synchronisé avec la reconnaissance vocale active et arrêt explicite.'
+                      }
                       className="rounded-lg border px-2.5 py-1 font-mono-data text-xs font-semibold"
                       style={{
                         borderColor: active ? 'var(--orion-warning)' : 'var(--orion-border)',

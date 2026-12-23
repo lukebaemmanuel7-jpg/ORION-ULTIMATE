@@ -1,0 +1,24 @@
+{
+  "project": "ORION-ULTIMATE",
+  "version": "0.5.0",
+  "osceVersion": "3.6.1-R1.1",
+  "createdAt": "2026-12-23T19:12:18.280944+00:00",
+  "sourceFilesIncluded": 138,
+  "gitSyncPerformed": false,
+  "targetRepo": "lukebaemmanuel7-jpg/ORION-ULTIMATE",
+  "targetBranch": "orion-ultimate-remix1",
+  "artifacts": {
+    "orion-ultimate-v0.5.0-final-ai-studio.tar.gz": {
+      "bytes": 438900,
+      "sha256": "2575708177861e4a1ac427060ae403693fa9c2bc10498638d5ccf1cc8e2b20cc"
+    },
+    "orion-ultimate-v0.5.0-final-ai-studio.zip": {
+      "bytes": 513602,
+      "sha256": "ff7eb995be4dfe26a7d42910df7ea9952ced6e93857afa8f51d1f6a0527ea7d6"
+    },
+    "orion_osce_backup_R1_R1.1_20261223.zip": {
+      "bytes": 127809,
+      "sha256": "2240a491fd58d8a0625b23f3989c7a142ee73f3b6314fd9c579ad3e31dff2972"
+    }
+  }
+}

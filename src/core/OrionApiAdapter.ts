@@ -1,4 +1,15 @@
 import { OrionModelRequest, OrionModelResult } from './types';
+import type {
+  OrionOsceBridgeTransport,
+  OrionOsceTaskRequest,
+} from './OrionScienceEngine';
+
+export interface OrionOsceBridgeRawResult {
+  stdout: string;
+  stderr: string;
+  exitCode: number;
+  durationMs: number;
+}
 
 export type OrionApiErrorCode =
   | 'INVALID_BASE_URL'
@@ -16,6 +27,7 @@ export type OrionApiResult<T> =
 export interface BridgeHealthPayload {
   status: string;
   modelReady: boolean;
+  osceReady?: boolean;
   runtimeId?: string;
 }
 
@@ -24,6 +36,7 @@ export interface BridgeStatusPayload {
   runtimeId: string;
   coreAuthority: string;
   modelReady: boolean;
+  osceReady?: boolean;
   sequentialLock: boolean;
   sequentialBusy: boolean;
   memory: { totalMb: number | null; availableMb: number | null };
@@ -88,7 +101,8 @@ export class OrionApiAdapter {
     path: string,
     init: RequestInit,
     timeoutMs: number,
-    parse: (json: unknown) => T | null
+    parse: (json: unknown) => T | null,
+    externalSignal?: AbortSignal
   ): Promise<OrionApiResult<T>> {
     const base = validateBridgeBaseUrl(this.baseUrl);
     if (!base) {
@@ -135,6 +149,14 @@ export class OrionApiAdapter {
 
     const controller = new AbortController();
     const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+    const onExternalAbort = () => controller.abort();
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        controller.abort();
+      } else {
+        externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+    }
     const headers: Record<string, string> = {
       ...(init.headers as Record<string, string> | undefined),
     };
@@ -218,6 +240,9 @@ export class OrionApiAdapter {
       };
     } finally {
       globalThis.clearTimeout(timer);
+      if (externalSignal) {
+        externalSignal.removeEventListener('abort', onExternalAbort);
+      }
     }
   }
 
@@ -236,6 +261,7 @@ export class OrionApiAdapter {
         return {
           status,
           modelReady: healthy && obj.modelReady !== false,
+          ...(typeof obj.osceReady === 'boolean' ? { osceReady: obj.osceReady } : {}),
           runtimeId: typeof obj.runtimeId === 'string' ? obj.runtimeId : undefined,
         };
       }
@@ -262,6 +288,7 @@ export class OrionApiAdapter {
           runtimeId: obj.runtimeId,
           coreAuthority: typeof obj.coreAuthority === 'string' ? obj.coreAuthority : 'ORION-CORE',
           modelReady: obj.modelReady === true,
+          osceReady: obj.osceReady === true,
           sequentialLock: obj.sequentialLock === true,
           sequentialBusy: obj.sequentialBusy === true,
           memory: {
@@ -356,5 +383,69 @@ export class OrionApiAdapter {
         };
       }
     );
+  }
+
+  async executeOsce(
+    request: OrionOsceTaskRequest,
+    timeoutMs = 10_000,
+    signal?: AbortSignal
+  ): Promise<OrionApiResult<OrionOsceBridgeRawResult>> {
+    return this.requestJson<OrionOsceBridgeRawResult>(
+      '/v1/osce',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(request),
+      },
+      timeoutMs,
+      (raw) => {
+        if (!raw || typeof raw !== 'object') return null;
+        const obj = raw as Record<string, unknown>;
+        if (typeof obj.stdout !== 'string' || typeof obj.exitCode !== 'number') return null;
+        return {
+          stdout: obj.stdout,
+          stderr: typeof obj.stderr === 'string' ? obj.stderr : '',
+          exitCode: obj.exitCode,
+          durationMs: typeof obj.durationMs === 'number' && obj.durationMs >= 0 ? obj.durationMs : 0,
+        };
+      },
+      signal
+    );
+  }
+}
+
+/**
+ * Connects OrionOsceOrchestrator to the authenticated loopback Termux bridge POST /v1/osce route.
+ */
+export class TermuxBridgeOsceTransport implements OrionOsceBridgeTransport {
+  readonly id = 'termux-bridge-http';
+  private readonly adapter: OrionApiAdapter;
+
+  constructor(options?: { baseUrl?: string; tokenProvider?: () => string }) {
+    this.adapter = new OrionApiAdapter(options);
+  }
+
+  async send(
+    jsonLine: string,
+    options?: { timeoutMs?: number; signal?: AbortSignal }
+  ): Promise<{ stdout: string; stderr?: string; exitCode: number | null }> {
+    if (options?.signal?.aborted) {
+      throw new Error('BRIDGE_ABORTED');
+    }
+    let parsed: OrionOsceTaskRequest;
+    try {
+      parsed = JSON.parse(jsonLine) as OrionOsceTaskRequest;
+    } catch {
+      throw new Error('INVALID_OSCE_PAYLOAD_JSON');
+    }
+    const res = await this.adapter.executeOsce(parsed, options?.timeoutMs ?? 10_000, options?.signal);
+    if (!res.ok) {
+      throw new Error(`${res.errorCode}:${res.message}`);
+    }
+    return {
+      stdout: res.data.stdout,
+      stderr: res.data.stderr,
+      exitCode: res.data.exitCode,
+    };
   }
 }

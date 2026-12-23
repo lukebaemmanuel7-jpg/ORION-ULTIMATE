@@ -121,8 +121,8 @@ export const OFFICIAL_FUNCTIONAL_FAMILIES: OrionFunctionalFamily[] = [
     code: 'intelligence',
     name: 'Intelligence',
     status: 'CONSTRUIT_ET_TESTE',
-    realOwner: 'OrionCore / OrionMasterAgent / OrionScienceEngine',
-    notes: 'CORE opérationnel + calcul déterministe Thoth ; Qwen local raccordé via adaptateur (binaire externe requis).',
+    realOwner: 'OrionCore / OrionMasterAgent / OrionScienceEngine (Thoth + OSCE)',
+    notes: 'CORE, Thoth (incl. télécoms Shannon/dB), et orchestrateur OSCE v3.6.1-R1.1 raccordés ; Qwen et moteurs Python natifs requis côté Termux/PC.',
   },
   {
     id: 2,
@@ -529,6 +529,7 @@ export interface OrionConnectionRecord {
 export interface OrionConnectionProbe {
   bridgeReachable: boolean;
   modelReachable: boolean;
+  osceBridgeReachable?: boolean;
   externalSearchEnabled: boolean;
   personalMemoryEnabled: boolean;
   hasDomains: boolean;
@@ -587,7 +588,19 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
       owner: 'OrionScienceEngine',
       fallback: 'Rejet sûr si syntaxe invalide',
       status: 'OK',
-      detail: 'Arithmétique, statistiques, conversions physiques et loi d’Ohm actifs.',
+      detail: 'Arithmétique, statistiques, conversions, loi d’Ohm et télécoms (Shannon/dB) actifs.',
+    },
+    {
+      id: 'core-to-osce-bridge',
+      origin: 'ORION-CORE',
+      destination: 'Pont scientifique OSCE (POST /v1/osce)',
+      protocol: 'HTTP loopback + Bearer + Python stdlib/natif',
+      owner: 'OrionOsceOrchestrator / orion_osce_bridge.py',
+      fallback: 'Repli déterministe local CORE sans auto-certification',
+      status: probe.osceBridgeReachable ? 'OK' : 'DEGRADE',
+      detail: probe.osceBridgeReachable
+        ? 'Pont OSCE configuré (6 moteurs : NumPy, SymPy, SciPy, pandas, statsmodels, OR-Tools ou repli Python pur).'
+        : 'Pont Termux OSCE hors ligne — orchestrateur, contrats et repli déterministe local actifs.',
     },
     {
       id: 'core-to-qwen-adapter',

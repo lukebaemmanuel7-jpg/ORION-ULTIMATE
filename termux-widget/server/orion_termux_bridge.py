@@ -27,12 +27,18 @@ import os
 import re
 import shutil
 import signal
+import subprocess
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 from typing import Any, Dict, Optional, Tuple
 from urllib.parse import unquote, urlparse
+
+OSCE_BRIDGE_SCRIPT = os.path.join(os.path.dirname(os.path.realpath(__file__)), "orion_osce_bridge.py")
+OSCE_TIMEOUT_S = 10.0
+OSCE_MAX_OUTPUT_BYTES = 524_288  # 512 Kio max stdout depuis orion_osce_bridge.py
 
 MAX_BODY_BYTES = 262_144  # 256 Kio max pour les requêtes de chat
 MAX_LLM_RESPONSE_BYTES = 1_048_576  # 1 Mio max depuis llama-server
@@ -297,12 +303,14 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
                 if not self._require_auth(origin):
                     return
                 model_ready = check_llm_reachable(config.llm_base_url)
+                osce_ready = os.path.isfile(OSCE_BRIDGE_SCRIPT)
                 if path == "/health":
                     self._send_json(
                         200,
                         {
                             "status": "ok",
                             "modelReady": model_ready,
+                            "osceReady": osce_ready,
                             "runtimeId": config.runtime_id,
                             "coreAuthority": CORE_AUTHORITY,
                             "sequentialLock": True,
@@ -319,6 +327,7 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
                         "runtimeId": config.runtime_id,
                         "coreAuthority": CORE_AUTHORITY,
                         "modelReady": model_ready,
+                        "osceReady": osce_ready,
                         "sequentialLock": True,
                         "sequentialBusy": config.inference_lock.locked(),
                         "memory": read_memory_mb(),
@@ -335,17 +344,111 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
 
             self._serve_static(path)
 
+        def _handle_osce_post(self, origin: Optional[str]) -> None:
+            if not os.path.isfile(OSCE_BRIDGE_SCRIPT):
+                self._send_json(
+                    503,
+                    {"error": "OSCE_BRIDGE_MISSING", "message": "Script orion_osce_bridge.py absent."},
+                    origin,
+                )
+                return
+            raw_length = self.headers.get("Content-Length", "0")
+            try:
+                content_length = int(raw_length)
+            except ValueError:
+                self._send_json(400, {"error": "BAD_LENGTH", "message": "Content-Length invalide."}, origin)
+                return
+            if content_length < 0 or content_length > MAX_BODY_BYTES:
+                self.close_connection = True
+                self._send_json(
+                    413,
+                    {"error": "PAYLOAD_TOO_LARGE", "message": "Requête OSCE trop volumineuse (max 256 Kio)."},
+                    origin,
+                )
+                return
+            raw_body = self.rfile.read(content_length)
+            try:
+                payload = json.loads(raw_body.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                self._send_json(400, {"error": "INVALID_JSON", "message": "Corps JSON invalide."}, origin)
+                return
+            if not isinstance(payload, dict) or not isinstance(payload.get("taskType"), str):
+                self._send_json(
+                    400,
+                    {"error": "INVALID_CONTRACT", "message": "Champ 'taskType' (chaîne) requis."},
+                    origin,
+                )
+                return
+            acquired = config.inference_lock.acquire(blocking=False)
+            if not acquired:
+                self._send_json(
+                    429,
+                    {
+                        "error": "SEQUENTIAL_BUSY",
+                        "message": "Un calcul lourd ou une inférence est déjà en cours. Réessayez après sa fin.",
+                    },
+                    origin,
+                )
+                return
+            try:
+                started = time.monotonic()
+                input_line = json.dumps(payload, allow_nan=False) + "\n"
+                proc = subprocess.run(
+                    [sys.executable, OSCE_BRIDGE_SCRIPT],
+                    input=input_line,
+                    text=True,
+                    capture_output=True,
+                    timeout=OSCE_TIMEOUT_S,
+                    check=False,
+                )
+                duration_ms = int((time.monotonic() - started) * 1000)
+                if len(proc.stdout.encode("utf-8")) > OSCE_MAX_OUTPUT_BYTES:
+                    self._send_json(
+                        502,
+                        {"error": "OSCE_OUTPUT_TOO_LARGE", "message": "Réponse OSCE dépassant la limite autorisée."},
+                        origin,
+                    )
+                    return
+                self._send_json(
+                    200,
+                    {
+                        "stdout": proc.stdout.strip(),
+                        "stderr": proc.stderr[:2048].strip(),
+                        "exitCode": proc.returncode,
+                        "durationMs": max(0, duration_ms),
+                    },
+                    origin,
+                )
+            except ValueError:
+                self._send_json(
+                    400,
+                    {"error": "INVALID_NUMBER", "message": "Valeurs numériques non finies refusées."},
+                    origin,
+                )
+            except subprocess.TimeoutExpired:
+                self._send_json(
+                    504,
+                    {"error": "OSCE_TIMEOUT", "message": "Calcul OSCE interrompu (délai maximal dépassé)."},
+                    origin,
+                )
+            finally:
+                config.inference_lock.release()
+
         def do_POST(self) -> None:
             path = self._parse_path()
             origin = self.headers.get("Origin")
 
-            if path != "/v1/chat/completions":
+            if path not in ("/v1/chat/completions", "/v1/osce"):
                 self._send_json(404, {"error": "NOT_FOUND", "message": "Endpoint API inconnu."}, origin)
                 return
 
             if not self._check_origin_or_reject(origin):
                 return
             if not self._require_auth(origin):
+                return
+
+            if path == "/v1/osce":
+                self._handle_osce_post(origin)
                 return
 
             raw_length = self.headers.get("Content-Length", "0")

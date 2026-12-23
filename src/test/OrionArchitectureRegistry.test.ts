@@ -65,10 +65,11 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
     expect(lm.transition('qwen', 'PRET').ok).toBe(true);
   });
 
-  it('vérifie les 12 connexions architecturales et reflète l’absence honnête de Qwen/Kiwix/32 domaines', () => {
+  it('vérifie les 13 connexions architecturales et reflète l’absence honnête de Qwen/Kiwix/32 domaines', () => {
     const offline = verifyConnectionRegistry({
       bridgeReachable: false,
       modelReachable: false,
+      osceBridgeReachable: false,
       externalSearchEnabled: false,
       personalMemoryEnabled: true,
       hasDomains: true,
@@ -76,8 +77,9 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
       hasMemorySpaces: true,
       hasBackupSupport: true,
     });
-    expect(offline).toHaveLength(12);
+    expect(offline).toHaveLength(13);
     expect(offline.find((c) => c.id === 'core-to-qwen-adapter')?.status).toBe('ABSENT');
+    expect(offline.find((c) => c.id === 'core-to-osce-bridge')?.status).toBe('DEGRADE');
     expect(offline.find((c) => c.id === 'core-to-main-domains')?.status).toBe('ABSENT');
     expect(offline.find((c) => c.id === 'core-to-external-search')?.status).toBe('BLOQUE');
     expect(offline.find((c) => c.id === 'core-to-specialized-domains')?.status).toBe('OK');
@@ -85,6 +87,7 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
     const online = verifyConnectionRegistry({
       bridgeReachable: true,
       modelReachable: true,
+      osceBridgeReachable: true,
       externalSearchEnabled: true,
       personalMemoryEnabled: true,
       hasDomains: true,
@@ -93,6 +96,7 @@ describe('OrionArchitectureRegistry — Référentiel central vérifiable', () =
       hasBackupSupport: true,
     });
     expect(online.find((c) => c.id === 'core-to-qwen-adapter')?.status).toBe('OK');
+    expect(online.find((c) => c.id === 'core-to-osce-bridge')?.status).toBe('OK');
     expect(EXTERNAL_RESOURCE_SLOTS.some((s) => s.id === 'qwen2.5-1.5b-q4km')).toBe(true);
   });
 

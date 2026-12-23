@@ -1,0 +1,350 @@
+From db16f49fd94f2d36f3b52c01d8a5e6d7e0190203 Mon Sep 17 00:00:00 2001
+From: ORION Engineering <orion-engineering@local>
+Date: Wed, 23 Dec 2026 10:48:55 +0000
+Subject: [PATCH 9/9] test(osce): add R1.1 security, validation, timeout and
+ OrionCore integration tests
+
+---
+ src/test/OrionOsce.test.ts                    | 209 +++++++++++++++++-
+ .../tests/test_orion_osce_bridge.py           | 105 +++++++++
+ 2 files changed, 313 insertions(+), 1 deletion(-)
+
+diff --git a/src/test/OrionOsce.test.ts b/src/test/OrionOsce.test.ts
+index 71ba543..cfc8a0d 100644
+--- a/src/test/OrionOsce.test.ts
++++ b/src/test/OrionOsce.test.ts
+@@ -1,4 +1,7 @@
+-import { describe, expect, it } from 'vitest';
++import { describe, expect, it, vi } from 'vitest';
++import { OrionCore } from '../core/OrionCore';
++import { OrionMasterAgent } from '../core/OrionMasterAgent';
++import type { OrionModelGateway, OrionSearchProvider } from '../core/types';
+ import {
+   ORION_OSCE_ENGINES,
+   ORION_OSCE_FAMILIES,
+@@ -207,3 +210,207 @@ describe('CORE validation gate and bridge response sanitization', () => {
+     expect(timedOut.provenance.coreValidated).toBe(false);
+   });
+ });
++
++
++describe('OSCE v3.6.1-R1.1 security hardening', () => {
++  it('rejects null exitCode, invalid executionMode, mode mismatch, negative durationMs and incomplete native provenance', () => {
++    const nullExit = parseAndSanitizeOsceBridgeResponse('{"ok":true}', null, 'matrix_operation');
++    expect(nullExit.ok).toBe(false);
++    expect(nullExit.error).toBe('BRIDGE_PROCESS_TERMINATED_OR_UNKNOWN_EXIT');
++
++    const badMode = parseAndSanitizeOsceBridgeResponse(
++      JSON.stringify({ ok: true, executionMode: 'TRUST_ME_NATIVE', output: { sum: 1 } }),
++      0,
++      'matrix_operation',
++    );
++    expect(badMode.ok).toBe(false);
++    expect(badMode.error).toContain('BRIDGE_INVALID_EXECUTION_MODE');
++
++    const mismatch = parseAndSanitizeOsceBridgeResponse(
++      JSON.stringify({
++        ok: true,
++        executionMode: 'PYTHON_FALLBACK_PURE',
++        output: { sum: 1 },
++        provenance: { executionMode: 'PYTHON_EXTERNAL_ENGINE', coreValidated: false, requiresCoreValidation: true },
++      }),
++      0,
++      'matrix_operation',
++    );
++    expect(mismatch.ok).toBe(false);
++    expect(mismatch.error).toBe('BRIDGE_PROVENANCE_MODE_MISMATCH');
++
++    const negDuration = parseAndSanitizeOsceBridgeResponse(
++      JSON.stringify({
++        ok: true,
++        executionMode: 'PYTHON_FALLBACK_PURE',
++        output: { sum: 1 },
++        durationMs: -5,
++        provenance: { coreValidated: false, requiresCoreValidation: true },
++      }),
++      0,
++      'matrix_operation',
++    );
++    expect(negDuration.ok).toBe(false);
++    expect(negDuration.error).toBe('BRIDGE_INVALID_DURATION_MS');
++
++    const fakeNative = parseAndSanitizeOsceBridgeResponse(
++      JSON.stringify({
++        ok: true,
++        executionMode: 'PYTHON_EXTERNAL_ENGINE',
++        output: { sum: 1 },
++        provenance: { modulePath: 'pure-python-fallback', libraryVersion: 'stdlib', coreValidated: false, requiresCoreValidation: true },
++      }),
++      0,
++      'matrix_operation',
++    );
++    expect(fakeNative.ok).toBe(false);
++    expect(fakeNative.error).toBe('BRIDGE_INCONSISTENT_NATIVE_PROVENANCE');
++  });
++
++  it('hardens validateAndCertifyResult() against pre-certified inputs, error modes and provenance mismatch', () => {
++    const orch = new OrionOsceOrchestrator();
++    const raw = orch.execute({ taskType: 'matrix_operation', inputs: { matrix: [[1, 2], [3, 4]] } });
++
++    const preCertified = orch.validateAndCertifyResult({
++      ...raw,
++      provenance: { ...raw.provenance, coreValidated: true },
++    });
++    expect(preCertified.ok).toBe(false);
++    expect(preCertified.error).toContain('Pre-certified input rejected');
++
++    const errorMode = orch.validateAndCertifyResult({
++      ...raw,
++      executionMode: 'PYTHON_BRIDGE_ERROR',
++      provenance: { ...raw.provenance, executionMode: 'PYTHON_BRIDGE_ERROR' },
++    });
++    expect(errorMode.ok).toBe(false);
++    expect(errorMode.error).toContain('Non-certifiable executionMode');
++
++    const modeMismatch = orch.validateAndCertifyResult({
++      ...raw,
++      provenance: { ...raw.provenance, executionMode: 'PYTHON_FALLBACK_PURE' },
++    });
++    expect(modeMismatch.ok).toBe(false);
++    expect(modeMismatch.error).toContain('Execution mode provenance mismatch');
++  });
++
++  it('enforces strict TS input checks matching the Python bridge', () => {
++    const orch = new OrionOsceOrchestrator();
++    expect(orch.execute({ taskType: 'matrix_operation', inputs: { matrix: [1, 2, 3] } }).error).toBe('MATRIX_MUST_BE_2D');
++    expect(orch.execute({ taskType: 'matrix_operation', inputs: { matrix: [[1], 2] } }).error).toBe('MATRIX_MUST_BE_2D');
++    expect(orch.execute({ taskType: 'symbolic_simplify', inputs: { expression: 'x.y' } }).ok).toBe(false);
++    expect(orch.execute({ taskType: 'symbolic_simplify', inputs: { expression: '1..2' } }).error).toBe('INVALID_EXPRESSION_SYNTAX');
++    expect(orch.execute({ taskType: 'symbolic_simplify', inputs: { expression: 'sin(x,y)' } }).error).toBe('UNSAFE_CHARACTERS_IN_EXPRESSION');
++    expect(orch.execute({ taskType: 'symbolic_simplify', inputs: { expression: 'x**999999999' } }).error).toContain('EXPRESSION_EXPONENT_TOO_LARGE');
++    expect(orch.execute({ taskType: 'numerical_integration', inputs: { function: 'x', lowerBound: true, upperBound: 2 } }).error).toContain('NON_NUMERIC_VALUE');
++    expect(orch.execute({ taskType: 'numerical_integration', inputs: { function: 'x', lowerBound: null, upperBound: 2 } }).error).toContain('NON_NUMERIC_VALUE');
++    expect(orch.execute({ taskType: 'numerical_integration', inputs: { function: 'x', lowerBound: '', upperBound: 2 } }).error).toContain('NON_NUMERIC_VALUE');
++    expect(orch.execute({ taskType: 'optimization_linear', inputs: { objective: false } }).error).toContain('NON_NUMERIC_VALUE');
++    expect(orch.execute({ taskType: 'statistical_regression', inputs: { x: [[1, 2], [3]], y: [1, 2] } }).error).toBe('REGRESSION_RAGGED_ROWS');
++    expect(orch.execute({ taskType: 'statistical_regression', inputs: { x: [[1, 2], [3, 4]], y: [1, 2] } }).error).toBe('MULTIVARIATE_REGRESSION_REQUIRES_STATSMODELS');
++    expect(orch.execute({ taskType: 'data_aggregation', inputs: { records: [{ g: 'a', v: 10 }, { g: 'a' }], groupBy: 'g', aggregateColumn: 'v' } }).error).toContain('MISSING_AGGREGATE_COLUMN_VALUE');
++    expect(orch.execute({ taskType: 'data_aggregation', inputs: { records: [{ g: 'a', nested: { k: 1 } }], groupBy: 'g' } }).error).toBe('RECORD_VALUE_UNSUPPORTED_TYPE');
++
++    const hugeUtf8 = 'é'.repeat(1_100_000);
++    expect(orch.execute({ taskType: 'data_aggregation', inputs: { records: [{ g: hugeUtf8 }] } }).error).toContain('REQUEST_TOO_LARGE');
++  });
++
++  it('enforces an autonomous timeout in executeViaBridge even when transport hangs', async () => {
++    const hanging: OrionOsceBridgeTransport = {
++      id: 'hanging-transport',
++      async send() {
++        return new Promise(() => {
++          // Intentionally never resolves
++        });
++      },
++    };
++    const orch = new OrionOsceOrchestrator(hanging);
++    const res = await orch.executeViaBridge(
++      { taskType: 'matrix_operation', inputs: { matrix: [[1, 2], [3, 4]] } },
++      { timeoutMs: 40 },
++    );
++    expect(res.ok).toBe(false);
++    expect(res.executionMode).toBe('PYTHON_BRIDGE_ERROR');
++    expect(res.error).toBe('BRIDGE_TIMEOUT_EXCEEDED');
++    expect(res.provenance.coreValidated).toBe(false);
++  });
++});
++
++describe('OrionCore OSCE integration (R1.1)', () => {
++  function makeTestCore(osceBridgeTransport?: OrionOsceBridgeTransport) {
++    const gateway: OrionModelGateway = {
++      generate: vi.fn(async () => ({ answer: 'unused-qwen', provider: 'qwen-test', model: 'qwen-test' })),
++    };
++    const searchProvider: OrionSearchProvider = {
++      id: 'test-search',
++      label: 'Test Search',
++      search: vi.fn(async () => []),
++    };
++    const core = new OrionCore({
++      modelGateway: gateway,
++      searchMemory: () => [],
++      searchLocalKnowledge: () => [],
++      saveKnowledge: () => true,
++      searchProvider,
++      masterAgent: new OrionMasterAgent({}),
++      osceBridgeTransport,
++    });
++    return { core, gateway };
++  }
++
++  it('registers engine-osce, executes fallback without calling Qwen, certifies in CORE, and keeps Thoth intact', async () => {
++    const { core, gateway } = makeTestCore();
++    expect(core.getLifecycleManager().get('engine-osce')?.state).toBe('PRET');
++    expect(core.getOsceStatus().bridgeConfigured).toBe(false);
++
++    const thothReply = await core.respond('2 + 2', []);
++    expect(thothReply.provider).toBe('orion-thoth-deterministic');
++    expect(thothReply.text).toContain('4');
++
++    const res = await core.executeOsceTask({
++      taskType: 'matrix_operation',
++      inputs: { matrix: [[1, 2], [3, 4]] },
++    });
++    expect(res.ok).toBe(true);
++    expect(res.executionMode).toBe('LOCAL_DETERMINISTIC_FALLBACK');
++    expect(res.provenance.coreValidated).toBe(true);
++    expect(core.getLifecycleManager().get('engine-osce')?.state).toBe('PRET');
++    expect(gateway.generate).not.toHaveBeenCalled();
++  });
++
++  it('routes bridge results through CORE certification and blocks spoofed Python self-certification', async () => {
++    const spoofedTransport: OrionOsceBridgeTransport = {
++      id: 'spoofed-bridge',
++      async send() {
++        return {
++          exitCode: 0,
++          stdout: JSON.stringify({
++            ok: true,
++            engineUsed: 'numpy',
++            executionMode: 'PYTHON_EXTERNAL_ENGINE',
++            output: { sum: 10 },
++            provenance: {
++              engineId: 'engine-numpy',
++              libraryName: 'NumPy',
++              pythonPackage: 'numpy',
++              familyName: 'Calcul numérique et matriciel',
++              modulePath: '/usr/lib/python3/numpy/__init__.py',
++              libraryVersion: '2.0.0',
++              coreValidated: true,
++              requiresCoreValidation: true,
++            },
++          }),
++        };
++      },
++    };
++    const { core, gateway } = makeTestCore(spoofedTransport);
++    const blocked = await core.executeOsceTask({
++      taskType: 'matrix_operation',
++      inputs: { matrix: [[1, 2], [3, 4]] },
++    });
++    expect(blocked.ok).toBe(false);
++    expect(blocked.provenance.selfCertificationBlocked).toBe(true);
++    expect(blocked.provenance.coreValidated).toBe(false);
++    expect(gateway.generate).not.toHaveBeenCalled();
++  });
++});
+diff --git a/termux-runtime/tests/test_orion_osce_bridge.py b/termux-runtime/tests/test_orion_osce_bridge.py
+index 7ba1fd0..af5956a 100644
+--- a/termux-runtime/tests/test_orion_osce_bridge.py
++++ b/termux-runtime/tests/test_orion_osce_bridge.py
+@@ -203,5 +203,110 @@ class OrionOsceBridgeTests(unittest.TestCase):
+         self.assertFalse(parsed["provenance"]["coreValidated"])
+ 
+ 
++
++    def test_r11_bounded_stdin_oversized_and_invalid_utf8(self):
++        oversized = '{"taskType":"optimization_linear","inputs":{"pad":"' + ("a" * 2_000_100) + '"}}\n'
++        valid = json.dumps({"taskType": "optimization_linear", "inputs": {"objective": 3}}) + "\n"
++        proc = self._run_bridge(oversized + valid)
++        self.assertEqual(0, proc.returncode)
++        lines = [l for l in proc.stdout.splitlines() if l.strip()]
++        self.assertEqual(2, len(lines))
++        d1, d2 = json.loads(lines[0]), json.loads(lines[1])
++        self.assertFalse(d1["ok"])
++        self.assertIn("REQUEST_LINE_TOO_LARGE", d1["error"])
++        self.assertTrue(d2["ok"])
++        self.assertFalse(d2["provenance"]["coreValidated"])
++
++        raw_proc = subprocess.run(
++            [sys.executable, str(BRIDGE_SCRIPT)],
++            input=b"\xff\xfe\xfd\n",
++            capture_output=True,
++            timeout=10,
++            check=False,
++        )
++        self.assertEqual(0, raw_proc.returncode)
++        utf8_res = json.loads(raw_proc.stdout.decode("utf-8").strip())
++        self.assertFalse(utf8_res["ok"])
++        self.assertEqual("INVALID_UTF8_REQUEST", utf8_res["error"])
++
++    def test_r11_strict_matrix_sympy_data_regression_and_overflow(self):
++        cases = [
++            ({"taskType": "matrix_operation", "inputs": {"matrix": [1, 2, 3]}}, "MATRIX_MUST_BE_2D"),
++            ({"taskType": "matrix_operation", "inputs": {"matrix": [[1], 2]}}, "MATRIX_MUST_BE_2D"),
++            ({"taskType": "matrix_operation", "inputs": {"matrix": [[1e308, 1e308]]}}, "NON_FINITE_NUMERICAL_VALUE"),
++            ({"taskType": "symbolic_simplify", "inputs": {"expression": "x.y"}}, "DISALLOWED_SYNTAX_IN_EXPRESSION"),
++            ({"taskType": "symbolic_simplify", "inputs": {"expression": "1..2"}}, "INVALID_EXPRESSION_SYNTAX"),
++            ({"taskType": "symbolic_simplify", "inputs": {"expression": "sin(x,y)"}}, "UNSAFE_CHARACTERS_IN_EXPRESSION"),
++            ({"taskType": "symbolic_simplify", "inputs": {"expression": "x**999999999"}}, "EXPRESSION_EXPONENT_TOO_LARGE"),
++            ({"taskType": "symbolic_simplify", "inputs": {"expression": "((x**2)**2)**2"}}, "EXPRESSION_POW_NESTING_EXCEEDED"),
++            ({"taskType": "numerical_integration", "inputs": {"function": "x", "lowerBound": True, "upperBound": 2}}, "NON_NUMERIC_VALUE"),
++            ({"taskType": "numerical_integration", "inputs": {"function": "exp(x)", "lowerBound": 0, "upperBound": 1000}}, "NUMERIC_OVERFLOW_ERROR"),
++            ({"taskType": "data_aggregation", "inputs": {"records": [{"g": "a", "v": 10}, {"g": "a"}], "groupBy": "g", "aggregateColumn": "v"}}, "MISSING_AGGREGATE_COLUMN_VALUE"),
++            ({"taskType": "data_aggregation", "inputs": {"records": [{"g": "a", "v": True}], "groupBy": "g", "aggregateColumn": "v"}}, "NON_NUMERIC_VALUE"),
++            ({"taskType": "data_aggregation", "inputs": {"records": [{"g": "a", "nested": {"x": 1}}], "groupBy": "g"}}, "RECORD_VALUE_UNSUPPORTED_TYPE"),
++            ({"taskType": "statistical_regression", "inputs": {"x": [[1, 2], [3]], "y": [1, 2]}}, "REGRESSION_RAGGED_ROWS"),
++            ({"taskType": "statistical_regression", "inputs": {"x": [[], []], "y": [1, 2]}}, "REGRESSION_EMPTY_FEATURE_ROW"),
++            ({"taskType": "statistical_regression", "inputs": {"x": [[1, 2], 3], "y": [1, 2]}}, "REGRESSION_X_MUST_BE_UNIFORM"),
++            ({"taskType": "optimization_linear", "inputs": {"objective": True}}, "NON_NUMERIC_VALUE"),
++            ({"taskType": "optimization_linear", "inputs": {"objective": 1e308}}, "NON_FINITE_NUMERICAL_VALUE"),
++        ]
++        for payload, expected_err in cases:
++            with self.subTest(expected_err=expected_err, payload=payload):
++                proc = self._run_bridge(json.dumps(payload))
++                self.assertEqual(0, proc.returncode)
++                data = json.loads(proc.stdout.strip())
++                self.assertFalse(data["ok"])
++                self.assertIn(expected_err, data["error"])
++                self.assertFalse(data["provenance"]["coreValidated"])
++
++    def test_r11_regression_degenerate_and_multivariate_fallback(self):
++        deg_x = self._run_bridge(json.dumps({"taskType": "statistical_regression", "inputs": {"x": [2, 2, 2], "y": [1, 2, 3]}}))
++        res_x = json.loads(deg_x.stdout.strip())
++        self.assertTrue(res_x["ok"])
++        self.assertTrue(res_x["output"]["degenerate"])
++        self.assertIn("CONSTANT_PREDICTOR_X", res_x["output"]["warnings"])
++
++        deg_y = self._run_bridge(json.dumps({"taskType": "statistical_regression", "inputs": {"x": [1, 2, 3], "y": [5, 5, 5]}}))
++        res_y = json.loads(deg_y.stdout.strip())
++        self.assertTrue(res_y["ok"])
++        self.assertTrue(res_y["output"]["degenerate"])
++        self.assertIn("CONSTANT_RESPONSE_Y", res_y["output"]["warnings"])
++
++        multi = self._run_bridge(json.dumps({"taskType": "statistical_regression", "inputs": {"x": [[1, 999], [2, 888], [3, 777]], "y": [2, 4, 6]}}))
++        res_multi = json.loads(multi.stdout.strip())
++        if res_multi["executionMode"] == "PYTHON_FALLBACK_PURE":
++            self.fail("Multivariate fallback must not succeed silently without statsmodels")
++        if not res_multi["ok"]:
++            self.assertEqual("MULTIVARIATE_REGRESSION_REQUIRES_STATSMODELS", res_multi["error"])
++
++    def test_r11_ortools_status_mapping_and_safe_error_codes(self):
++        sys.path.insert(0, str(BRIDGE_SCRIPT.parent))
++        try:
++            import orion_osce_bridge as bridge_mod  # type: ignore
++
++            class FakeSolver:
++                OPTIMAL = 0
++                FEASIBLE = 1
++                INFEASIBLE = 2
++                UNBOUNDED = 3
++                ABNORMAL = 4
++                MODEL_INVALID = 5
++                NOT_SOLVED = 6
++
++            class FakePywraplp:
++                Solver = FakeSolver
++
++            self.assertEqual(("OPTIMAL", True), bridge_mod._map_ortools_status(FakePywraplp, 0))
++            self.assertEqual(("FEASIBLE", True), bridge_mod._map_ortools_status(FakePywraplp, 1))
++            self.assertEqual(("INFEASIBLE", False), bridge_mod._map_ortools_status(FakePywraplp, 2))
++            self.assertEqual(("UNBOUNDED", False), bridge_mod._map_ortools_status(FakePywraplp, 3))
++            self.assertEqual(("ABNORMAL", False), bridge_mod._map_ortools_status(FakePywraplp, 4))
++            self.assertEqual(("MODEL_INVALID", False), bridge_mod._map_ortools_status(FakePywraplp, 5))
++            self.assertEqual(("NOT_SOLVED", False), bridge_mod._map_ortools_status(FakePywraplp, 6))
++            self.assertEqual("ENGINE_RUNTIME_ERROR:RuntimeError", bridge_mod._safe_error_code(RuntimeError("secret /internal/path details")))
++            self.assertEqual("MATRIX_RAGGED_ROWS", bridge_mod._safe_error_code(ValueError("MATRIX_RAGGED_ROWS")))
++        finally:
++            sys.path.pop(0)
++
+ if __name__ == "__main__":
+     unittest.main()
+-- 
+2.34.1
+

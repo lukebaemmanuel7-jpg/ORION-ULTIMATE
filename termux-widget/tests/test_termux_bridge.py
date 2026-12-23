@@ -318,6 +318,47 @@ class TestOrionTermuxBridge(unittest.TestCase):
         )
         self.assertEqual(status, 413)
 
+    def test_osce_endpoint_auth_contract_and_execution(self) -> None:
+        # Unauthenticated request must be rejected with 401
+        payload = json.dumps({
+            "taskType": "matrix_operation",
+            "inputs": {"matrix": [[1, 2], [3, 4]]},
+        }).encode()
+        status, _, data = self._req("POST", "/v1/osce", body=payload)
+        self.assertEqual(status, 401)
+        self.assertEqual(json.loads(data)["error"], "UNAUTHORIZED")
+
+        auth = {"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"}
+
+        # Missing taskType must be rejected with 400
+        status, _, data = self._req(
+            "POST",
+            "/v1/osce",
+            headers=auth,
+            body=json.dumps({"inputs": {}}).encode(),
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(json.loads(data)["error"], "INVALID_CONTRACT")
+
+        # Valid matrix_operation executes safely and returns coreValidated=False
+        status, _, data = self._req("POST", "/v1/osce", headers=auth, body=payload)
+        self.assertEqual(status, 200)
+        envelope = json.loads(data)
+        self.assertEqual(envelope["exitCode"], 0)
+        osce_res = json.loads(envelope["stdout"])
+        self.assertTrue(osce_res["ok"])
+        self.assertEqual(osce_res["output"]["sum"], 10)
+        self.assertFalse(osce_res["provenance"]["coreValidated"])
+
+        # Shared sequential lock must block concurrent OSCE request with 429
+        self.config.inference_lock.acquire()
+        try:
+            status, _, data = self._req("POST", "/v1/osce", headers=auth, body=payload)
+            self.assertEqual(status, 429)
+            self.assertEqual(json.loads(data)["error"], "SEQUENTIAL_BUSY")
+        finally:
+            self.config.inference_lock.release()
+
 
 if __name__ == "__main__":
     unittest.main()

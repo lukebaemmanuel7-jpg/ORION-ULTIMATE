@@ -81,6 +81,17 @@ export function buildBrowserEstimatedSnapshot(overrides?: Partial<ResourceSnapsh
   };
 }
 
+export const RESOURCE_THRESHOLDS = {
+  criticalRamMb: 700,
+  lowRamMb: 1400,
+  criticalRamPressureRatio: 0.88,
+  lowRamPressureRatio: 0.72,
+  criticalStorageMb: 500,
+  lowStorageMb: 1500,
+  criticalBatteryPct: 12,
+  lowBatteryPct: 25,
+} as const;
+
 export function evaluateResourceSnapshot(snapshot: ResourceSnapshot): ResourceEvaluation {
   const totalRam = Math.max(512, Number.isFinite(snapshot.totalRamMb) ? snapshot.totalRamMb : 4096);
   const availRam = Math.max(0, Math.min(totalRam, Number.isFinite(snapshot.availableRamMb) ? snapshot.availableRamMb : 0));
@@ -93,12 +104,12 @@ export function evaluateResourceSnapshot(snapshot: ResourceSnapshot): ResourceEv
   const alerts: string[] = [];
   const actions: string[] = [];
 
-  const criticalRam = availRam < 700 || ramPressureRatio >= 0.88;
-  const lowRam = availRam < 1400 || ramPressureRatio >= 0.72;
-  const criticalStorage = availStorage < 500;
-  const lowStorage = availStorage < 1500;
-  const criticalBattery = battery !== null && battery <= 12;
-  const lowBattery = battery !== null && battery <= 25;
+  const criticalRam = availRam < RESOURCE_THRESHOLDS.criticalRamMb || ramPressureRatio >= RESOURCE_THRESHOLDS.criticalRamPressureRatio;
+  const lowRam = availRam < RESOURCE_THRESHOLDS.lowRamMb || ramPressureRatio >= RESOURCE_THRESHOLDS.lowRamPressureRatio;
+  const criticalStorage = availStorage < RESOURCE_THRESHOLDS.criticalStorageMb;
+  const lowStorage = availStorage < RESOURCE_THRESHOLDS.lowStorageMb;
+  const criticalBattery = battery !== null && battery <= RESOURCE_THRESHOLDS.criticalBatteryPct;
+  const lowBattery = battery !== null && battery <= RESOURCE_THRESHOLDS.lowBatteryPct;
   const criticalThermal = snapshot.thermalStatus === 'critical';
   const warmThermal = snapshot.thermalStatus === 'hot' || snapshot.thermalStatus === 'warm';
 

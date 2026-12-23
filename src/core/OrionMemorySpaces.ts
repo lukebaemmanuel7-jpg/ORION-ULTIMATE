@@ -202,7 +202,7 @@ export class OrionMemorySpacesManager {
     }
     const requestedStatus: OrionEpistemicStatus = entry.epistemicStatus ?? 'hypothesis';
     // Un fait ne peut être classé comme vérifié qu'avec approbation explicite de l'utilisateur.
-    if (requestedStatus === 'verified_fact' && entry.userApproved === false) {
+    if (requestedStatus === 'verified_fact' && entry.userApproved !== true) {
       return {
         ok: false,
         reason: 'L’enregistrement d’un fait vérifié exige l’approbation explicite de l’utilisateur.',
@@ -215,7 +215,7 @@ export class OrionMemorySpacesManager {
       content: entry.content.trim(),
       source: entry.source.trim(),
       epistemicStatus: requestedStatus,
-      userApproved: requestedStatus === 'verified_fact' ? Boolean(entry.userApproved ?? true) : Boolean(entry.userApproved),
+      userApproved: Boolean(entry.userApproved),
       createdAtMillis: Date.now(),
     };
     const bucket = this.records.get(space) ?? [];

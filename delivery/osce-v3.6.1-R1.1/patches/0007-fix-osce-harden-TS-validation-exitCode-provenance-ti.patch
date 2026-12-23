@@ -1,0 +1,924 @@
+From 144f22e0b7c7eea7c1e28d222eee3f775efba521 Mon Sep 17 00:00:00 2001
+From: ORION Engineering <orion-engineering@local>
+Date: Wed, 23 Dec 2026 10:48:55 +0000
+Subject: [PATCH 7/9] fix(osce): harden TS validation, exitCode, provenance,
+ timeouts and CORE gate
+
+---
+ src/core/OrionScienceEngine.ts | 614 +++++++++++++++++++++++----------
+ 1 file changed, 439 insertions(+), 175 deletions(-)
+
+diff --git a/src/core/OrionScienceEngine.ts b/src/core/OrionScienceEngine.ts
+index 2f30fde..ab967a4 100644
+--- a/src/core/OrionScienceEngine.ts
++++ b/src/core/OrionScienceEngine.ts
+@@ -579,15 +579,32 @@ export const OSCE_LIMITS = {
+   maxMatrixDim: 1000,
+   maxMatrixElements: 100_000,
+   maxExpressionLen: 1000,
++  maxExponentAbs: 100,
++  maxPowNesting: 2,
+   maxRecordsCount: 50_000,
++  maxRecordKeys: 100,
++  maxStringLen: 4_000,
+   maxRegressionPoints: 50_000,
++  maxRegressionFeatures: 100,
+   maxRequestBytes: 2_000_000,
+   defaultTimeoutMs: 10_000,
+ } as const;
+ 
+-const SAFE_EXPRESSION_RE = /^[0-9a-zA-Z\s+\-*/^().,]+$/;
++const SAFE_EXPRESSION_RE = /^[0-9a-zA-Z\s+\-*/^().]+$/;
+ const ALLOWED_EXPR_TOKENS = new Set(['x', 'y', 'z', 'sin', 'cos', 'tan', 'exp', 'log', 'sqrt', 'pi', 'E']);
+ const ALLOWED_INTEGRATION_FUNCTIONS = new Set(['x**2', 'exp(x)', 'sin(x)', 'cos(x)', 'x']);
++const VALID_OSCE_EXECUTION_MODES = new Set<OrionOsceExecutionMode>([
++  'PYTHON_EXTERNAL_ENGINE',
++  'PYTHON_FALLBACK_PURE',
++  'LOCAL_DETERMINISTIC_FALLBACK',
++  'PYTHON_BRIDGE_ERROR',
++  'PYTHON_EXTERNAL_ENGINE_FAILED',
++]);
++const CERTIFIABLE_EXECUTION_MODES = new Set<OrionOsceExecutionMode>([
++  'PYTHON_EXTERNAL_ENGINE',
++  'PYTHON_FALLBACK_PURE',
++  'LOCAL_DETERMINISTIC_FALLBACK',
++]);
+ 
+ export const ORION_OSCE_FAMILIES: readonly OrionOsceFamilyDescriptor[] = [
+   { id: 1, name: 'Arithmétique et calcul déterministe', primaryLibraries: ['Thoth (natif TS)', 'SymPy'], governingAuthority: 'CORE' },
+@@ -703,6 +720,23 @@ function assertFiniteNumber(value: unknown, label: string): number {
+   return value;
+ }
+ 
++function assertStrictFiniteNumber(value: unknown, label: string): number {
++  if (typeof value !== 'number') {
++    throw new Error(`NON_NUMERIC_VALUE:${label}`);
++  }
++  if (!Number.isFinite(value)) {
++    throw new Error(`NON_FINITE_NUMERICAL_VALUE:${label}`);
++  }
++  return value;
++}
++
++function utf8ByteLength(text: string): number {
++  if (typeof TextEncoder !== 'undefined') {
++    return new TextEncoder().encode(text).length;
++  }
++  return text.length * 3;
++}
++
+ function containsNonFinite(value: unknown): boolean {
+   if (typeof value === 'number') {
+     return Number.isNaN(value) || !Number.isFinite(value);
+@@ -726,12 +760,37 @@ function validateSafeExpression(raw: unknown): string {
+   if (!SAFE_EXPRESSION_RE.test(trimmed)) {
+     throw new Error('UNSAFE_CHARACTERS_IN_EXPRESSION');
+   }
++  if (trimmed.includes('..') || /(^|[^0-9])\.|\.(?![0-9])/.test(trimmed)) {
++    throw new Error('INVALID_EXPRESSION_SYNTAX');
++  }
++  let parenDepth = 0;
++  for (const ch of trimmed) {
++    if (ch === '(') parenDepth += 1;
++    else if (ch === ')') parenDepth -= 1;
++    if (parenDepth < 0) throw new Error('INVALID_EXPRESSION_SYNTAX');
++  }
++  if (parenDepth !== 0) throw new Error('INVALID_EXPRESSION_SYNTAX');
++
+   const identifiers = trimmed.match(/[a-zA-Z]+/g) ?? [];
+   for (const ident of identifiers) {
+     if (!ALLOWED_EXPR_TOKENS.has(ident)) {
+       throw new Error(`DISALLOWED_IDENTIFIER_IN_EXPRESSION:${ident}`);
+     }
+   }
++  const normalized = trimmed.replace(/\^/g, '**');
++  const powMatches = normalized.match(/\*\*/g) ?? [];
++  if (powMatches.length > OSCE_LIMITS.maxPowNesting) {
++    throw new Error(`EXPRESSION_POW_NESTING_EXCEEDED:${powMatches.length}>${OSCE_LIMITS.maxPowNesting}`);
++  }
++  const expLiteralRe = /\*\*\s*([+-]?\d+(?:\.\d+)?|\(\s*[+-]?\d+(?:\.\d+)?\s*\))/g;
++  let match: RegExpExecArray | null;
++  while ((match = expLiteralRe.exec(normalized)) !== null) {
++    const rawNum = match[1].replace(/[()\s]/g, '');
++    const expVal = Number(rawNum);
++    if (!Number.isFinite(expVal) || Math.abs(expVal) > OSCE_LIMITS.maxExponentAbs) {
++      throw new Error(`EXPRESSION_EXPONENT_TOO_LARGE:${OSCE_LIMITS.maxExponentAbs}`);
++    }
++  }
+   return trimmed;
+ }
+ 
+@@ -741,8 +800,10 @@ function validateMatrixInput(raw: unknown): { matrix: number[][]; rows: number;
+   if (rows > OSCE_LIMITS.maxMatrixDim) {
+     throw new Error(`MATRIX_ROWS_EXCEED_LIMIT:${rows}>${OSCE_LIMITS.maxMatrixDim}`);
+   }
+-  const firstRow = raw[0];
+-  const cols = Array.isArray(firstRow) ? firstRow.length : 1;
++  if (!raw.every((row) => Array.isArray(row))) {
++    throw new Error('MATRIX_MUST_BE_2D');
++  }
++  const cols = (raw[0] as unknown[]).length;
+   if (cols === 0) throw new Error('MATRIX_EMPTY_ROW');
+   if (cols > OSCE_LIMITS.maxMatrixDim) {
+     throw new Error(`MATRIX_COLS_EXCEED_LIMIT:${cols}>${OSCE_LIMITS.maxMatrixDim}`);
+@@ -752,15 +813,11 @@ function validateMatrixInput(raw: unknown): { matrix: number[][]; rows: number;
+   }
+   const matrix: number[][] = [];
+   const flat: number[] = [];
+-  for (const row of raw) {
+-    const items = Array.isArray(row) ? row : [row];
+-    if (items.length !== cols) throw new Error('MATRIX_RAGGED_ROWS');
++  for (const row of raw as unknown[][]) {
++    if (row.length !== cols) throw new Error('MATRIX_RAGGED_ROWS');
+     const numericRow: number[] = [];
+-    for (const cell of items) {
+-      if (cell === null || cell === '' || typeof cell === 'boolean') {
+-        throw new Error('MATRIX_NON_NUMERIC_CELL');
+-      }
+-      const n = assertFiniteNumber(Number(cell), 'matrix_cell');
++    for (const cell of row) {
++      const n = assertStrictFiniteNumber(cell, 'matrix_cell');
+       numericRow.push(n);
+       flat.push(n);
+     }
+@@ -769,6 +826,71 @@ function validateMatrixInput(raw: unknown): { matrix: number[][]; rows: number;
+   return { matrix, rows, cols, flat };
+ }
+ 
++function validateRecordsInput(records: unknown): Array<Record<string, unknown>> {
++  if (!Array.isArray(records) || records.length === 0) throw new Error('RECORDS_REQUIRED');
++  if (records.length > OSCE_LIMITS.maxRecordsCount) {
++    throw new Error(`RECORDS_COUNT_EXCEEDS_LIMIT:${records.length}>${OSCE_LIMITS.maxRecordsCount}`);
++  }
++  for (const rec of records) {
++    if (!rec || typeof rec !== 'object' || Array.isArray(rec)) {
++      throw new Error('RECORDS_MUST_BE_OBJECTS');
++    }
++    const entries = Object.entries(rec as Record<string, unknown>);
++    if (entries.length > OSCE_LIMITS.maxRecordKeys) {
++      throw new Error(`RECORD_KEYS_EXCEED_LIMIT:${entries.length}>${OSCE_LIMITS.maxRecordKeys}`);
++    }
++    for (const [key, value] of entries) {
++      if (key.length > 128) throw new Error('RECORD_KEY_INVALID');
++      if (value === null || typeof value === 'boolean') continue;
++      if (typeof value === 'number') {
++        assertStrictFiniteNumber(value, 'record_val');
++        continue;
++      }
++      if (typeof value === 'string') {
++        if (value.length > OSCE_LIMITS.maxStringLen) throw new Error('RECORD_STRING_TOO_LONG');
++        continue;
++      }
++      throw new Error('RECORD_VALUE_UNSUPPORTED_TYPE');
++    }
++  }
++  return records as Array<Record<string, unknown>>;
++}
++
++function validateRegressionInputs(x: unknown, y: unknown): { yVals: number[]; xVals1d: number[]; isMultivariate: boolean; nFeatures: number } {
++  if (!Array.isArray(y) || !Array.isArray(x)) throw new Error('INVALID_REGRESSION_INPUTS');
++  if (y.length === 0 || x.length === 0) throw new Error('REGRESSION_DATA_REQUIRED');
++  if (y.length > OSCE_LIMITS.maxRegressionPoints || x.length > OSCE_LIMITS.maxRegressionPoints) {
++    throw new Error('REGRESSION_POINTS_EXCEED_LIMIT');
++  }
++  if (y.length !== x.length || y.length < 2) {
++    throw new Error('DATA_ARRAYS_MISMATCH_OR_TOO_SMALL');
++  }
++  const yVals = y.map((v) => assertStrictFiniteNumber(v, 'regression_y'));
++  const isMultivariate = Array.isArray(x[0]);
++  if (isMultivariate) {
++    if (!x.every((row) => Array.isArray(row))) {
++      throw new Error('REGRESSION_X_MUST_BE_UNIFORM');
++    }
++    const nFeatures = (x[0] as unknown[]).length;
++    if (nFeatures === 0) throw new Error('REGRESSION_EMPTY_FEATURE_ROW');
++    if (nFeatures > OSCE_LIMITS.maxRegressionFeatures) {
++      throw new Error(`REGRESSION_FEATURES_EXCEED_LIMIT:${nFeatures}>${OSCE_LIMITS.maxRegressionFeatures}`);
++    }
++    const xVals1d: number[] = [];
++    for (const row of x as unknown[][]) {
++      if (row.length !== nFeatures) throw new Error('REGRESSION_RAGGED_ROWS');
++      const numericRow = row.map((cell) => assertStrictFiniteNumber(cell, 'regression_x'));
++      xVals1d.push(numericRow[0]);
++    }
++    return { yVals, xVals1d, isMultivariate: true, nFeatures };
++  }
++  if (x.some((v) => Array.isArray(v))) {
++    throw new Error('REGRESSION_X_MUST_BE_UNIFORM');
++  }
++  const xVals1d = x.map((v) => assertStrictFiniteNumber(v, 'regression_x'));
++  return { yVals, xVals1d, isMultivariate: false, nFeatures: 1 };
++}
++
+ function makeErrorResult(
+   engineId: string,
+   libraryName: string,
+@@ -797,13 +919,27 @@ function makeErrorResult(
+   };
+ }
+ 
++function hasValidNativeProvenance(provenance: OrionOsceExecutionProvenance): boolean {
++  const path = provenance.modulePath?.trim() ?? '';
++  const version = provenance.libraryVersion?.trim() ?? '';
++  if (!path || path === 'pure-python-fallback' || path === 'local-deterministic-ts') return false;
++  if (!version || version === 'stdlib') return false;
++  return true;
++}
++
+ export function validateOsceTaskRequest(request: OrionOsceTaskRequest): void {
+-  if (!request || typeof request !== 'object' || !request.taskType || !request.inputs || typeof request.inputs !== 'object') {
++  if (!request || typeof request !== 'object' || !request.taskType || !request.inputs || typeof request.inputs !== 'object' || Array.isArray(request.inputs)) {
+     throw new Error('INVALID_OSCE_REQUEST');
+   }
+-  const serialized = JSON.stringify(request);
+-  if (serialized.length > OSCE_LIMITS.maxRequestBytes) {
+-    throw new Error(`REQUEST_TOO_LARGE:${serialized.length}>${OSCE_LIMITS.maxRequestBytes}`);
++  let serialized: string;
++  try {
++    serialized = JSON.stringify(request);
++  } catch {
++    throw new Error('UNSERIALIZABLE_OSCE_REQUEST');
++  }
++  const byteLen = utf8ByteLength(serialized);
++  if (byteLen > OSCE_LIMITS.maxRequestBytes) {
++    throw new Error(`REQUEST_TOO_LARGE:${byteLen}>${OSCE_LIMITS.maxRequestBytes}`);
+   }
+   switch (request.taskType) {
+     case 'matrix_operation':
+@@ -813,46 +949,36 @@ export function validateOsceTaskRequest(request: OrionOsceTaskRequest): void {
+       validateSafeExpression(request.inputs.expression);
+       break;
+     case 'numerical_integration': {
+-      assertFiniteNumber(Number(request.inputs.lowerBound ?? 0), 'lowerBound');
+-      assertFiniteNumber(Number(request.inputs.upperBound ?? 1), 'upperBound');
+-      const fnName = String(request.inputs.function ?? 'x**2').trim();
++      assertStrictFiniteNumber(request.inputs.lowerBound === undefined ? 0 : request.inputs.lowerBound, 'lowerBound');
++      assertStrictFiniteNumber(request.inputs.upperBound === undefined ? 1 : request.inputs.upperBound, 'upperBound');
++      const rawFn = request.inputs.function === undefined ? 'x**2' : request.inputs.function;
++      if (typeof rawFn !== 'string') {
++        throw new Error('UNSUPPORTED_INTEGRATION_FUNCTION');
++      }
++      const fnName = rawFn.trim();
+       if (!ALLOWED_INTEGRATION_FUNCTIONS.has(fnName)) {
+-        throw new Error(`UNSUPPORTED_INTEGRATION_FUNCTION:${fnName}`);
++        throw new Error('UNSUPPORTED_INTEGRATION_FUNCTION');
+       }
+       break;
+     }
+     case 'data_aggregation': {
+-      const records = request.inputs.records;
+-      if (!Array.isArray(records) || records.length === 0) throw new Error('RECORDS_REQUIRED');
+-      if (records.length > OSCE_LIMITS.maxRecordsCount) {
+-        throw new Error(`RECORDS_COUNT_EXCEEDS_LIMIT:${records.length}>${OSCE_LIMITS.maxRecordsCount}`);
++      validateRecordsInput(request.inputs.records);
++      const groupBy = request.inputs.groupBy;
++      const aggCol = request.inputs.aggregateColumn;
++      if (groupBy !== undefined && groupBy !== null && (typeof groupBy !== 'string' || groupBy.length > 128)) {
++        throw new Error('INVALID_GROUP_BY_COLUMN');
++      }
++      if (aggCol !== undefined && aggCol !== null && (typeof aggCol !== 'string' || aggCol.length > 128)) {
++        throw new Error('INVALID_AGGREGATE_COLUMN');
+       }
+       break;
+     }
+     case 'statistical_regression': {
+-      const y = request.inputs.y;
+-      const x = request.inputs.x;
+-      if (!Array.isArray(y) || !Array.isArray(x)) throw new Error('INVALID_REGRESSION_INPUTS');
+-      if (y.length === 0 || x.length === 0) throw new Error('REGRESSION_DATA_REQUIRED');
+-      if (y.length > OSCE_LIMITS.maxRegressionPoints || x.length > OSCE_LIMITS.maxRegressionPoints) {
+-        throw new Error('REGRESSION_POINTS_EXCEED_LIMIT');
+-      }
+-      if (y.length !== x.length || y.length < 2) {
+-        throw new Error('DATA_ARRAYS_MISMATCH_OR_TOO_SMALL');
+-      }
+-      for (const v of y) assertFiniteNumber(Number(v), 'regression_y');
+-      for (const item of x) {
+-        if (Array.isArray(item)) {
+-          for (const cell of item) assertFiniteNumber(Number(cell), 'regression_x');
+-        } else {
+-          assertFiniteNumber(Number(item), 'regression_x');
+-        }
+-      }
++      validateRegressionInputs(request.inputs.x, request.inputs.y);
+       break;
+     }
+     case 'optimization_linear': {
+-      const coeff = request.inputs.objective ?? 3;
+-      assertFiniteNumber(Number(coeff), 'objective');
++      assertStrictFiniteNumber(request.inputs.objective === undefined ? 3 : request.inputs.objective, 'objective');
+       break;
+     }
+     default:
+@@ -880,63 +1006,65 @@ export class OrionOsceOrchestrator {
+    * Only this method is authorized to set `provenance.coreValidated = true`.
+    */
+   validateAndCertifyResult(result: OrionOsceTaskResult): OrionOsceTaskResult {
+-    if (!result || !result.ok || !result.provenance) {
+-      return {
+-        ...result,
+-        ok: false,
+-        provenance: {
+-          ...(result?.provenance ?? {
+-            engineId: 'core-gate',
+-            libraryName: 'CORE Gate',
+-            pythonPackage: 'none',
+-            familyName: 'Validation',
+-            executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
+-            precision: 'none',
+-            assumptions: ['Failed result cannot be certified'],
+-          }),
++    const reject = (error: string): OrionOsceTaskResult => ({
++      ...result,
++      ok: false,
++      error,
++      provenance: {
++        ...(result?.provenance ?? {
++          engineId: 'core-gate',
++          libraryName: 'CORE Gate',
++          pythonPackage: 'none',
++          familyName: 'Validation',
++          executionMode: 'PYTHON_BRIDGE_ERROR',
++          precision: 'none',
++          assumptions: ['Failed result cannot be certified'],
+           coreValidated: false,
+           requiresCoreValidation: true,
+-        },
+-      };
++        }),
++        coreValidated: false,
++        requiresCoreValidation: true,
++      },
++    });
++
++    if (!result || !result.ok || !result.provenance) {
++      return reject(result?.error ?? 'CORE_VALIDATION_FAILED: Invalid or failed task result');
++    }
++
++    if (result.provenance.selfCertificationBlocked === true) {
++      return reject('CORE_VALIDATION_FAILED: Self-certification attempt blocked');
++    }
++
++    if (result.provenance.coreValidated === true) {
++      return reject('CORE_VALIDATION_FAILED: Pre-certified input rejected');
++    }
++
++    if (!CERTIFIABLE_EXECUTION_MODES.has(result.executionMode)) {
++      return reject(`CORE_VALIDATION_FAILED: Non-certifiable executionMode (${String(result.executionMode)})`);
++    }
++
++    if (result.provenance.executionMode !== result.executionMode) {
++      return reject('CORE_VALIDATION_FAILED: Execution mode provenance mismatch');
++    }
++
++    if (result.executionMode === 'PYTHON_EXTERNAL_ENGINE' && !hasValidNativeProvenance(result.provenance)) {
++      return reject('CORE_VALIDATION_FAILED: Missing native modulePath or libraryVersion');
++    }
++
++    if (typeof result.durationMs === 'number' && (!Number.isFinite(result.durationMs) || result.durationMs < 0)) {
++      return reject('CORE_VALIDATION_FAILED: Invalid negative or non-finite durationMs');
+     }
+ 
+     if (result.output === null || result.output === undefined) {
+-      return {
+-        ...result,
+-        ok: false,
+-        error: 'CORE_VALIDATION_FAILED: Null output cannot be certified',
+-        provenance: {
+-          ...result.provenance,
+-          coreValidated: false,
+-          requiresCoreValidation: true,
+-        },
+-      };
++      return reject('CORE_VALIDATION_FAILED: Null output cannot be certified');
+     }
+ 
+     if (containsNonFinite(result.output)) {
+-      return {
+-        ...result,
+-        ok: false,
+-        error: 'CORE_VALIDATION_FAILED: Non-finite numerical value (NaN/Infinity) detected',
+-        provenance: {
+-          ...result.provenance,
+-          coreValidated: false,
+-          requiresCoreValidation: true,
+-        },
+-      };
++      return reject('CORE_VALIDATION_FAILED: Non-finite numerical value (NaN/Infinity) detected');
+     }
+ 
+     if (result.provenance.requiresCoreValidation !== true) {
+-      return {
+-        ...result,
+-        ok: false,
+-        error: 'CORE_VALIDATION_FAILED: Missing requiresCoreValidation governance flag',
+-        provenance: {
+-          ...result.provenance,
+-          coreValidated: false,
+-          requiresCoreValidation: true,
+-        },
+-      };
++      return reject('CORE_VALIDATION_FAILED: Missing requiresCoreValidation governance flag');
+     }
+ 
+     return {
+@@ -971,18 +1099,18 @@ export class OrionOsceOrchestrator {
+     try {
+       if (request.taskType === 'matrix_operation') {
+         const { matrix, rows, cols, flat } = validateMatrixInput(request.inputs.matrix);
+-        const sum = flat.reduce((acc, v) => acc + v, 0);
+-        const mean = sum / flat.length;
++        const sum = assertFiniteNumber(flat.reduce((acc, v) => acc + v, 0), 'matrix_sum');
++        const mean = assertFiniteNumber(sum / flat.length, 'matrix_mean');
+         const min = Math.min(...flat);
+         const max = Math.max(...flat);
+         const isSquare = rows === cols;
+-        const trace = isSquare ? matrix.reduce((acc, row, i) => acc + row[i], 0) : null;
++        const trace = isSquare ? assertFiniteNumber(matrix.reduce((acc, row, i) => acc + row[i], 0), 'matrix_trace') : null;
+         return {
+           ok: true,
+           engineUsed: 'numpy-local-deterministic',
+           executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
+           output: { shape: [rows, cols], sum, mean, min, max, elements: flat.length, is_square: isSquare, trace },
+-          durationMs: Date.now() - startMs,
++          durationMs: Math.max(0, Date.now() - startMs),
+           provenance: {
+             engineId: 'engine-numpy',
+             libraryName: 'NumPy',
+@@ -990,7 +1118,7 @@ export class OrionOsceOrchestrator {
+             familyName: 'Calcul numérique et matriciel',
+             executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
+             precision: 'Float64 IEEE-754',
+-            assumptions: ['Local TypeScript deterministic fallback (Python bridge not invoked)'],
++            assumptions: ['Local TypeScript deterministic fallback (NumPy not executed)'],
+             coreValidated: false,
+             requiresCoreValidation: true,
+           },
+@@ -1007,22 +1135,16 @@ export class OrionOsceOrchestrator {
+           ok: true,
+           engineUsed: 'sympy-local-deterministic',
+           executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
+-          output: {
+-            input_expression: expr,
+-            simplified,
+-            expanded: expr,
+-            derivative_wrt_x: 'derivative-requires-sympy',
+-            note: 'Local TypeScript fallback (SymPy not executed)',
+-          },
+-          durationMs: Date.now() - startMs,
++          output: { input_expression: expr, simplified, expanded: expr, derivative_wrt_x: 'derivative-requires-sympy' },
++          durationMs: Math.max(0, Date.now() - startMs),
+           provenance: {
+             engineId: 'engine-sympy',
+             libraryName: 'SymPy',
+             pythonPackage: 'sympy',
+             familyName: 'Algèbre symbolique et calcul formel',
+             executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
+-            precision: 'Limited symbolic fallback',
+-            assumptions: ['Local TypeScript fallback; full algebraic simplification requires native SymPy'],
++            precision: 'Limited symbolic rewrite',
++            assumptions: ['Local TypeScript deterministic fallback (SymPy not executed)'],
+             coreValidated: false,
+             requiresCoreValidation: true,
+           },
+@@ -1030,25 +1152,24 @@ export class OrionOsceOrchestrator {
+       }
+ 
+       if (request.taskType === 'numerical_integration') {
+-        const a = Number(request.inputs.lowerBound ?? 0);
+-        const b = Number(request.inputs.upperBound ?? 1);
++        const a = assertStrictFiniteNumber(request.inputs.lowerBound === undefined ? 0 : request.inputs.lowerBound, 'lowerBound');
++        const b = assertStrictFiniteNumber(request.inputs.upperBound === undefined ? 1 : request.inputs.upperBound, 'upperBound');
+         const fnName = String(request.inputs.function ?? 'x**2').trim();
+-        const fn =
+-          fnName === 'x**2'
+-            ? (x: number) => x * x
+-            : fnName === 'exp(x)'
+-              ? (x: number) => Math.exp(x)
+-              : fnName === 'sin(x)'
+-                ? (x: number) => Math.sin(x)
+-                : fnName === 'cos(x)'
+-                  ? (x: number) => Math.cos(x)
+-                  : (x: number) => x;
++        const fnMap: Record<string, (v: number) => number> = {
++          'x**2': (v) => v * v,
++          'exp(x)': Math.exp,
++          'sin(x)': Math.sin,
++          'cos(x)': Math.cos,
++          x: (v) => v,
++        };
++        const fn = fnMap[fnName];
+         const steps = 1000;
+         const h = (b - a) / steps;
+         let integral = 0.5 * (fn(a) + fn(b));
+-        for (let i = 1; i < steps; i++) integral += fn(a + i * h);
+-        integral *= h;
+-        assertFiniteNumber(integral, 'integral');
++        for (let i = 1; i < steps; i += 1) {
++          integral += fn(a + i * h);
++        }
++        integral = assertFiniteNumber(integral * h, 'integral');
+         return {
+           ok: true,
+           engineUsed: 'scipy-local-deterministic',
+@@ -1058,10 +1179,10 @@ export class OrionOsceOrchestrator {
+             lowerBound: a,
+             upperBound: b,
+             integral: Number(integral.toFixed(6)),
+-            estimatedError: Number((h * h).toFixed(8)),
+-            method: 'trapezoidal_local_fallback',
++            estimatedError: Number(Math.abs(h * h).toFixed(8)),
++            method: 'trapezoidal_fallback_ts',
+           },
+-          durationMs: Date.now() - startMs,
++          durationMs: Math.max(0, Date.now() - startMs),
+           provenance: {
+             engineId: 'engine-scipy',
+             libraryName: 'SciPy',
+@@ -1077,34 +1198,38 @@ export class OrionOsceOrchestrator {
+       }
+ 
+       if (request.taskType === 'data_aggregation') {
+-        const records = request.inputs.records as Array<Record<string, unknown>>;
++        const records = validateRecordsInput(request.inputs.records);
+         const groupBy = typeof request.inputs.groupBy === 'string' ? request.inputs.groupBy : null;
+         const aggCol = typeof request.inputs.aggregateColumn === 'string' ? request.inputs.aggregateColumn : null;
+-        const columns = records[0] && typeof records[0] === 'object' ? Object.keys(records[0]) : [];
++        const columns = records[0] ? Object.keys(records[0]) : [];
+         const groups = new Map<string, number[]>();
++        const counts = new Map<string, number>();
+         for (const rec of records) {
+-          if (!rec || typeof rec !== 'object') continue;
+-          const key = groupBy ? String(rec[groupBy] ?? 'null') : 'all';
+-          const value = aggCol ? assertFiniteNumber(Number(rec[aggCol]), 'aggregateColumn') : 0;
+-          const bucket = groups.get(key) ?? [];
+-          bucket.push(value);
+-          groups.set(key, bucket);
++          const key = groupBy ? String(rec[groupBy] ?? 'missing') : 'all';
++          counts.set(key, (counts.get(key) ?? 0) + 1);
++          if (aggCol) {
++            if (!(aggCol in rec)) {
++              throw new Error(`MISSING_AGGREGATE_COLUMN_VALUE:${aggCol}`);
++            }
++            const value = assertStrictFiniteNumber(rec[aggCol], 'aggregateColumn');
++            const bucket = groups.get(key) ?? [];
++            bucket.push(value);
++            groups.set(key, bucket);
++          }
+         }
+-        const aggregation = Array.from(groups.entries()).map(([key, vals]) => {
+-          const sum = vals.reduce((acc, v) => acc + v, 0);
+-          return {
+-            [groupBy ?? 'group']: key,
+-            sum,
+-            mean: vals.length ? sum / vals.length : 0,
+-            count: vals.length,
+-          };
+-        });
++        const aggregation = aggCol
++          ? Array.from(groups.entries()).map(([key, vals]) => {
++              const sum = assertFiniteNumber(vals.reduce((acc, v) => acc + v, 0), 'agg_sum');
++              const mean = assertFiniteNumber(sum / vals.length, 'agg_mean');
++              return { [groupBy ?? 'group']: key, sum, mean, count: vals.length };
++            })
++          : Array.from(counts.entries()).map(([key, count]) => ({ [groupBy ?? 'group']: key, count }));
+         return {
+           ok: true,
+           engineUsed: 'pandas-local-deterministic',
+           executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
+           output: { rowCount: records.length, columns, aggregation },
+-          durationMs: Date.now() - startMs,
++          durationMs: Math.max(0, Date.now() - startMs),
+           provenance: {
+             engineId: 'engine-pandas',
+             libraryName: 'pandas',
+@@ -1120,29 +1245,47 @@ export class OrionOsceOrchestrator {
+       }
+ 
+       if (request.taskType === 'statistical_regression') {
+-        const yVals = (request.inputs.y as unknown[]).map(Number);
+-        const xRaw = request.inputs.x as unknown[];
+-        const xVals = xRaw.map((v) => (Array.isArray(v) ? Number(v[0]) : Number(v)));
++        const { yVals, xVals1d, isMultivariate, nFeatures } = validateRegressionInputs(request.inputs.x, request.inputs.y);
++        if (isMultivariate && nFeatures > 1) {
++          throw new Error('MULTIVARIATE_REGRESSION_REQUIRES_STATSMODELS');
++        }
+         const n = yVals.length;
+-        const meanX = xVals.reduce((acc, v) => acc + v, 0) / n;
++        const meanX = xVals1d.reduce((acc, v) => acc + v, 0) / n;
+         const meanY = yVals.reduce((acc, v) => acc + v, 0) / n;
+-        const num = xVals.reduce((acc, x, i) => acc + (x - meanX) * (yVals[i] - meanY), 0);
+-        const den = xVals.reduce((acc, x) => acc + (x - meanX) ** 2, 0);
+-        const slope = den !== 0 ? num / den : 0;
+-        const intercept = meanY - slope * meanX;
++        const num = xVals1d.reduce((acc, x, i) => acc + (x - meanX) * (yVals[i] - meanY), 0);
++        const den = xVals1d.reduce((acc, x) => acc + (x - meanX) ** 2, 0);
+         const ssTot = yVals.reduce((acc, y) => acc + (y - meanY) ** 2, 0);
+-        const ssRes = yVals.reduce((acc, y, i) => acc + (y - (intercept + slope * xVals[i])) ** 2, 0);
+-        const rvalueSq = ssTot !== 0 ? 1 - ssRes / ssTot : 1;
++        const warnings: string[] = [];
++        let degenerate = false;
++        let slope = 0;
++        if (den === 0) {
++          degenerate = true;
++          warnings.push('CONSTANT_PREDICTOR_X');
++        } else {
++          slope = num / den;
++        }
++        const intercept = meanY - slope * meanX;
++        const ssRes = yVals.reduce((acc, y, i) => acc + (y - (intercept + slope * xVals1d[i])) ** 2, 0);
++        let rvalueSq = 0;
++        if (ssTot === 0) {
++          degenerate = true;
++          rvalueSq = ssRes === 0 ? 1 : 0;
++          warnings.push('CONSTANT_RESPONSE_Y');
++        } else {
++          rvalueSq = 1 - ssRes / ssTot;
++        }
+         return {
+           ok: true,
+           engineUsed: 'statsmodels-local-deterministic',
+           executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
+           output: {
+-            params: [Number(intercept.toFixed(6)), Number(slope.toFixed(6))],
+-            rvalue_sq: Number(rvalueSq.toFixed(6)),
++            params: [Number(assertFiniteNumber(intercept, 'intercept').toFixed(6)), Number(assertFiniteNumber(slope, 'slope').toFixed(6))],
++            rvalue_sq: Number(assertFiniteNumber(rvalueSq, 'rsquared').toFixed(6)),
+             sampleSize: n,
++            degenerate,
++            ...(warnings.length ? { warnings } : {}),
+           },
+-          durationMs: Date.now() - startMs,
++          durationMs: Math.max(0, Date.now() - startMs),
+           provenance: {
+             engineId: 'engine-statsmodels',
+             libraryName: 'statsmodels',
+@@ -1157,46 +1300,47 @@ export class OrionOsceOrchestrator {
+         };
+       }
+ 
+-      const objMult = Number(request.inputs.objective ?? 3);
++      const objMult = assertStrictFiniteNumber(request.inputs.objective === undefined ? 3 : request.inputs.objective, 'objective');
+       const vertices: Array<[number, number]> = [[0, 0], [6, 0], [0, 7], [4.4, 4.8]];
+       let bestVal = -Infinity;
+       let bestPt: [number, number] = [0, 0];
+       for (const [vx, vy] of vertices) {
+-        const val = objMult * vx + 4 * vy;
++        const val = assertFiniteNumber(objMult * vx + 4 * vy, 'objective_candidate');
+         if (val > bestVal) {
+           bestVal = val;
+           bestPt = [vx, vy];
+         }
+       }
++      const bestValFinite = assertFiniteNumber(bestVal, 'objective_value');
+       return {
+         ok: true,
+         engineUsed: 'ortools-local-deterministic',
+         executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
+         output: {
+           status: 'OPTIMAL_ANALYTICAL_SOLVER',
+-          objective_value: Number(bestVal.toFixed(6)),
++          objective_value: Number(bestValFinite.toFixed(6)),
+           variables: { x: bestPt[0], y: bestPt[1] },
+-          solver: 'local_ts_vertex_enumeration',
++          solver: 'ts_vertex_enumeration',
+         },
+-        durationMs: Date.now() - startMs,
++        durationMs: Math.max(0, Date.now() - startMs),
+         provenance: {
+           engineId: 'engine-ortools',
+           libraryName: 'OR-Tools',
+           pythonPackage: 'ortools',
+           familyName: 'Optimisation et recherche opérationnelle',
+           executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
+-          precision: 'Bounded 2D linear vertex enumeration',
+-          assumptions: ['Constraints: x+2y<=14, 3x+y<=18, x>=0, y>=0', 'Local fallback (GLOP not executed)'],
++          precision: 'Analytical 2D LP vertex enumeration',
++          assumptions: ['Constraints: x+2y<=14, 3x+y<=18, x>=0, y>=0', 'Local TypeScript fallback (OR-Tools not executed)'],
+           coreValidated: false,
+           requiresCoreValidation: true,
+         },
+       };
+     } catch (err) {
+       return makeErrorResult(
+-        'osce-orchestrator',
+-        'OSCE Orchestrator',
++        'osce-local',
++        'OSCE Local Fallback',
+         'none',
+-        'Execution',
++        'OSCE Fallback',
+         'LOCAL_DETERMINISTIC_FALLBACK',
+         err instanceof Error ? err.message : String(err),
+       );
+@@ -1205,6 +1349,7 @@ export class OrionOsceOrchestrator {
+ 
+   /**
+    * Asynchronous execution through the configured Python bridge transport.
++   * Enforces an independent timeout and AbortSignal guard.
+    * Never auto-certifies results: always returns `coreValidated: false` until
+    * CORE explicitly calls `validateAndCertifyResult()`.
+    */
+@@ -1225,21 +1370,55 @@ export class OrionOsceOrchestrator {
+       );
+     }
+ 
++    if (options?.signal?.aborted) {
++      return makeErrorResult('osce-bridge', 'Python Bridge', 'none', 'OSCE Bridge', 'PYTHON_BRIDGE_ERROR', 'BRIDGE_ABORTED');
++    }
++
+     if (!this.bridgeTransport) {
+       return this.execute(request);
+     }
+ 
+-    const timeoutMs = options?.timeoutMs ?? OSCE_LIMITS.defaultTimeoutMs;
++    const rawTimeout = options?.timeoutMs ?? OSCE_LIMITS.defaultTimeoutMs;
++    const timeoutMs = Number.isFinite(rawTimeout) && rawTimeout > 0 ? rawTimeout : OSCE_LIMITS.defaultTimeoutMs;
+     const payloadLine = JSON.stringify({
+       taskType: request.taskType,
+       inputs: request.inputs,
+     });
+ 
++    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
++    const forwardAbort = () => controller?.abort();
++    if (options?.signal && controller) {
++      options.signal.addEventListener('abort', forwardAbort, { once: true });
++    }
++
++    let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
++    let onAbortReject: (() => void) | null = null;
+     try {
+-      const transportResult = await this.bridgeTransport.send(payloadLine, {
+-        timeoutMs,
+-        signal: options?.signal,
+-      });
++      const racePromises: Array<Promise<{ stdout: string; stderr?: string; exitCode: number | null }>> = [
++        this.bridgeTransport.send(payloadLine, {
++          timeoutMs,
++          signal: controller?.signal ?? options?.signal,
++        }),
++        new Promise<never>((_, reject) => {
++          timeoutHandle = setTimeout(() => {
++            controller?.abort();
++            reject(new Error('BRIDGE_TIMEOUT_EXCEEDED'));
++          }, timeoutMs);
++        }),
++      ];
++      if (options?.signal) {
++        racePromises.push(
++          new Promise<never>((_, reject) => {
++            onAbortReject = () => {
++              controller?.abort();
++              reject(new Error('BRIDGE_ABORTED'));
++            };
++            options.signal?.addEventListener('abort', onAbortReject, { once: true });
++          }),
++        );
++      }
++
++      const transportResult = await Promise.race(racePromises);
+       return parseAndSanitizeOsceBridgeResponse(
+         transportResult.stdout,
+         transportResult.exitCode,
+@@ -1255,6 +1434,14 @@ export class OrionOsceOrchestrator {
+         'PYTHON_BRIDGE_ERROR',
+         message,
+       );
++    } finally {
++      if (timeoutHandle !== null) clearTimeout(timeoutHandle);
++      if (options?.signal && controller) {
++        options.signal.removeEventListener('abort', forwardAbort);
++      }
++      if (options?.signal && onAbortReject) {
++        options.signal.removeEventListener('abort', onAbortReject);
++      }
+     }
+   }
+ }
+@@ -1264,7 +1451,17 @@ export function parseAndSanitizeOsceBridgeResponse(
+   exitCode: number | null,
+   taskType: OrionOsceTaskType,
+ ): OrionOsceTaskResult {
+-  if (exitCode !== 0 && exitCode !== null) {
++  if (exitCode === null) {
++    return makeErrorResult(
++      'osce-bridge',
++      'Python Bridge',
++      'none',
++      'OSCE Bridge',
++      'PYTHON_BRIDGE_ERROR',
++      'BRIDGE_PROCESS_TERMINATED_OR_UNKNOWN_EXIT',
++    );
++  }
++  if (exitCode !== 0) {
+     return makeErrorResult(
+       'osce-bridge',
+       'Python Bridge',
+@@ -1274,6 +1471,16 @@ export function parseAndSanitizeOsceBridgeResponse(
+       `BRIDGE_PROCESS_FAILED:exitCode=${exitCode}`,
+     );
+   }
++  if (typeof stdout !== 'string') {
++    return makeErrorResult(
++      'osce-bridge',
++      'Python Bridge',
++      'none',
++      'OSCE Bridge',
++      'PYTHON_BRIDGE_ERROR',
++      'BRIDGE_INVALID_STDOUT',
++    );
++  }
+   const lines = stdout
+     .split(/\r?\n/)
+     .map((line) => line.trim())
+@@ -1330,11 +1537,33 @@ export function parseAndSanitizeOsceBridgeResponse(
+       ? (record.provenance as Record<string, unknown>)
+       : {};
+ 
+-  // Anti-self-certification: Python must NEVER stamp coreValidated = true.
+-  const spoofedSelfValidation = rawProv.coreValidated === true;
+-  const rawMode = String(record.executionMode ?? 'PYTHON_BRIDGE_ERROR') as OrionOsceExecutionMode;
+   const descriptor = ORION_OSCE_ENGINES.find((engine) => engine.taskType === taskType);
++  const rawModeStr = typeof record.executionMode === 'string' ? record.executionMode : '';
++  if (!VALID_OSCE_EXECUTION_MODES.has(rawModeStr as OrionOsceExecutionMode)) {
++    return makeErrorResult(
++      descriptor?.id ?? 'osce-bridge',
++      descriptor?.libraryName ?? 'Python Bridge',
++      descriptor?.pythonPackage ?? 'none',
++      descriptor?.familyName ?? 'OSCE Bridge',
++      'PYTHON_BRIDGE_ERROR',
++      `BRIDGE_INVALID_EXECUTION_MODE:${rawModeStr || 'missing'}`,
++    );
++  }
++  const rawMode = rawModeStr as OrionOsceExecutionMode;
+ 
++  if (typeof rawProv.executionMode === 'string' && rawProv.executionMode !== rawMode) {
++    return makeErrorResult(
++      descriptor?.id ?? 'osce-bridge',
++      descriptor?.libraryName ?? 'Python Bridge',
++      descriptor?.pythonPackage ?? 'none',
++      descriptor?.familyName ?? 'OSCE Bridge',
++      'PYTHON_BRIDGE_ERROR',
++      'BRIDGE_PROVENANCE_MODE_MISMATCH',
++    );
++  }
++
++  // Anti-self-certification: Python must NEVER stamp coreValidated = true.
++  const spoofedSelfValidation = rawProv.coreValidated === true;
+   const sanitizedProvenance: OrionOsceExecutionProvenance = {
+     engineId: typeof rawProv.engineId === 'string' ? rawProv.engineId : descriptor?.id ?? 'osce-bridge',
+     libraryName: typeof rawProv.libraryName === 'string' ? rawProv.libraryName : descriptor?.libraryName ?? 'Python Bridge',
+@@ -1363,12 +1592,47 @@ export function parseAndSanitizeOsceBridgeResponse(
+     };
+   }
+ 
++  if (typeof record.durationMs === 'number' && (!Number.isFinite(record.durationMs) || record.durationMs < 0)) {
++    return {
++      ok: false,
++      engineUsed: typeof record.engineUsed === 'string' ? record.engineUsed : sanitizedProvenance.engineId,
++      executionMode: 'PYTHON_BRIDGE_ERROR',
++      output: null,
++      error: 'BRIDGE_INVALID_DURATION_MS',
++      provenance: sanitizedProvenance,
++    };
++  }
++
++  const output = record.output ?? null;
++  if (containsNonFinite(output)) {
++    return {
++      ok: false,
++      engineUsed: typeof record.engineUsed === 'string' ? record.engineUsed : sanitizedProvenance.engineId,
++      executionMode: 'PYTHON_BRIDGE_ERROR',
++      output: null,
++      error: 'BRIDGE_NON_FINITE_OUTPUT',
++      provenance: sanitizedProvenance,
++    };
++  }
++
++  const isOk = record.ok === true;
++  if (isOk && rawMode === 'PYTHON_EXTERNAL_ENGINE' && !hasValidNativeProvenance(sanitizedProvenance)) {
++    return {
++      ok: false,
++      engineUsed: typeof record.engineUsed === 'string' ? record.engineUsed : sanitizedProvenance.engineId,
++      executionMode: 'PYTHON_BRIDGE_ERROR',
++      output: null,
++      error: 'BRIDGE_INCONSISTENT_NATIVE_PROVENANCE',
++      provenance: sanitizedProvenance,
++    };
++  }
++
+   return {
+-    ok: record.ok === true,
++    ok: isOk,
+     engineUsed: typeof record.engineUsed === 'string' ? record.engineUsed : sanitizedProvenance.engineId,
+     executionMode: rawMode,
+-    output: record.output ?? null,
+-    durationMs: typeof record.durationMs === 'number' && Number.isFinite(record.durationMs) ? record.durationMs : undefined,
++    output,
++    durationMs: typeof record.durationMs === 'number' ? record.durationMs : undefined,
+     error: typeof record.error === 'string' ? record.error : undefined,
+     provenance: sanitizedProvenance,
+   };
+-- 
+2.34.1
+

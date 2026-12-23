@@ -1,101 +1,52 @@
-# RAPPORT FINAL D'ÉTAT RÉEL — ORION-ULTIMATE (WORKSPACE WEB + TERMUX:WIDGET)
+# RAPPORT FINAL D'ÉTAT RÉEL — ORION-ULTIMATE v0.5.0
 
-Date : 2026-12-19  
-Environnement audité : `/app/applet` (`orion-ultimate-web@0.4.0`, Python 3.11.2, GNU bash 5.2.15, Node v22.24.0)
+Date : 2026-12-23  
+Workspace : `/app/applet` (`orion-ultimate-web@0.5.0`, Node.js, Python `3.11.2`)
 
-> **Avertissement prioritaire (obstacle externe non levé)** : Ce conteneur ne contient ni dépôt `.git`, ni PR #77 / PR #78, ni le répertoire Python `termux-runtime/`, ni le projet Android natif (`android-app/`, Kotlin, Keystore, ML Kit), ni `llama-server` / modèle `.gguf`, ni `kiwix-serve` / archives `.zim`, ni le téléphone Infinix physique. Aucune modification sur GitHub (branche, commit, PR) ni validation matérielle Infinix n'a été effectuée ni simulée.
+> **Transparence environnementale** : `/app/applet` ne contient ni dépôt `.git`, ni jeton d’écriture GitHub, ni SDK Android, ni paquets Python scientifiques natifs (`numpy`, `scipy`, `sympy`, `pandas`, `statsmodels`, `ortools`), ni `llama-server`/`.gguf`, ni `kiwix-serve`/`.zim`. Aucune publication GitHub ni compilation Android/APK n’a été effectuée ni simulée.
 
 ---
 
-## 1. État initial
+## 1. Travaux réalisés et intégrés dans v0.5.0
 
-- **Composants présents et préservés** : application Web React/TypeScript/PWA (`src/`), suite Vitest (11 fichiers, 71 tests), compagnon `termux-widget/` (passerelle Python stdlib + scripts Bash + 8 tests `unittest`), points de contrôle historiques dans `delivery/checkpoints/`.
-- **Défauts réels confirmés dans `/app/applet`** :
-  1. `dist/` et `delivery/build/` absents après restauration de l'environnement → **12/42 empreintes en échec** dans `delivery/SHA256SUMS.txt`.
-  2. Droit d'exécution (`+x`) perdu sur `termux-widget/bin/*` et `termux-widget/shortcuts/*` → `orion-install` échouait avec le code `126 (Permission denied)`.
-- **Lacunes / obstacles externes** : absence totale de `.git`, PR #77/#78, `termux-runtime/`, `android-app/`, `orion-core/`, `llama-server`, `kiwix-serve` et matériel Infinix.
+1. **Intégration complète OSCE v3.6.1-R1 + R1.1 sous autorité CORE** :
+   - Fusion du catalogue OSCE (9 familles, 6 moteurs principaux + 2 optionnels), de `OrionOsceOrchestrator`, du validateur strict R1.1 et de l’anti-auto-certification (`validateAndCertifyResult()`) dans `src/core/OrionScienceEngine.ts`.
+   - Conservation intégrale de Thoth + ajout des calculs déterministes télécoms (`tryTelecomsCalculation` : conversions `dB ↔ ratio` linéaire et capacité de canal de Shannon-Hartley `C = B · log2(1 + SNR)`).
+   - Déploiement de `orion_osce_bridge.py`, `orion_osce_diagnose.py`, `orion_osce_verify_device.py` dans `termux-widget/server/` et des tests associés dans `termux-widget/tests/`.
+   - Raccordement HTTP réel `POST /v1/osce` dans `termux-widget/server/orion_termux_bridge.py` (auth Bearer, CORS strict, verrou séquentiel `429 SEQUENTIAL_BUSY`, sous-processus sans shell, JSON strict sans `NaN`) et `TermuxBridgeOsceTransport` dans `src/core/OrionApiAdapter.ts`.
+   - Exposition de `executeOsceTask()` et `getOsceStatus()` dans `OrionCore` avec politique `authorizeAction('analyse')`, garde-fou `OrionResourceGuard`, transitions cycle de vie `PRET <-> ACTIF`, et journal d’audit.
+2. **Durcissement CORE, mémoire épistémique et gouvernance** :
+   - `OrionMemorySpaces.ts` : `verified_fact` exige désormais strictement `entry.userApproved === true`.
+   - `OrionCore.ts` : `getSixPillarsStatus()` calcule les 6 booléens réels (coffre privé, sauvegarde explicite, isolement LLM, classe A, `ResourceGuard` en mode `NORMAL`, cycle de vie CORE).
+   - `OrionCore.ts` : `verifyConnections()` fait transiter `engine-qwen` proprement via `PRET` lors des reconnexions et déconnexions (`INDISPONIBLE`).
+   - `OrionCore.ts` : `respond()` applique automatiquement `OrionResourceGuard` (`DEGRADED_SAFE` suspend le LLM et retourne un repli autonome CORE sans appel modèle).
+   - `OrionCore.ts` : `setSensor()` contrôle `authorizeAction('operation_appareil')` avant activation.
+3. **Unification ressources, groupes et profil matériel évolutif** :
+   - Seuil unique `RESOURCE_THRESHOLDS` exporté depuis `src/core/OrionResourceGuard.ts` et réutilisé par `equipment_hardware` (`OrionSpecializedDomains.ts`).
+   - Mapping canonique `DOMAIN_TO_TRANSVERSAL_GROUP` reliant chacun des 10 domaines spécialisés à son groupe propriétaire sans jamais suspendre la classe A (`risk_continuity` → groupe 4 protégé).
+   - Routage naturel étendu dans `OrionSpecializedDomains.ts` pour l’analyse statique de code (`software_dev`) et la décision multicritères pondérée (`economic_decision`).
+   - Extension de `OrionRuntimeProfile` et `OrionModelRequirements` dans `src/core/types.ts` + `evaluateModelCandidate()` dans `src/core/OrionCore.ts` pour supporter les paliers `mobile_local | desktop_cpu | gpu_workstation | remote_server`, GPU et VRAM minimale.
+4. **Synchronisation UI & hygiène du dépôt** :
+   - `App.tsx` raccorde `resourceSnapshotProvider`, `TermuxBridgeOsceTransport`, synchronise `voice.voiceState === 'ÉCOUTE EN COURS'` avec le capteur `microphone` de CORE, et connecte `IntelligenceView`.
+   - `IntelligenceView.tsx` affiche le panneau OSCE (statut, pont, cycle de vie, tests rapides) et précise que le basculement caméra est un **contrôle logique sans flux vidéo**.
+   - Suppression du miroir obsolète et non référencé `public/downloads/osce-v3.6.1-R1/`.
+   - Mise à jour du registre (`core-to-osce-bridge`, 13 connexions vérifiables) et version applicative portée à `0.5.0`.
 
-## 2. Journal des réparations effectuées
+---
 
-| Fichier / répertoire | Défaut constaté | Cause racine | Correction | Justification |
-| --- | --- | --- | --- | --- |
-| `dist/` & `delivery/build/` | 12/42 empreintes SHA-256 en échec | Build compilé exclu/absent après restauration | Reconstruction via `vite build` (`compile_applet`) + recopie dans `delivery/build/` + régénération `delivery/SHA256SUMS.txt` | Restaurer une livraison vérifiable et cohérente |
-| `termux-widget/bin/*`, `termux-widget/shortcuts/*` | `Permission denied` (code 126) | Permissions exécutables perdues | `chmod +x` puis validation complète via smoke test | Garantir le lancement depuis Termux / Termux:Widget |
-| `src/` (code applicatif déjà validé) | Aucun nouveau défaut reproductible | — | **Aucune modification** (règle de préservation) | Ne pas toucher aux composants validés |
+## 2. Preuves de validation mesurées (2026-12-23)
 
-## 3. État de l'architecture (périmètre réellement présent)
+- `npx vitest run` : **17 fichiers / 17, 141 tests / 141 réussis** (voir `docs/validation/TEST_EVIDENCE_REPORT.md`).
+- `python3 -m unittest discover -s termux-widget/tests -p "test_*.py" -v` : **35 tests (29 réussis, 6 ignorés explicitement pour moteurs Python natifs absents)**.
+- `node termux-widget/tests/test_osce_e2e_node_bridge.mjs` : **6 / 6 tâches E2E réussies**.
+- `npm run lint` (`tsc --noEmit`) : **0 erreur**.
+- `npm run build` (`vite build`) : **Succès** (`dist/` PWA généré).
 
-- **Identité** : `ORION — Omniscient Responsive Information & Operations Network` (*« Comprendre. Anticiper. Analyser. Agir. »*)
-- **Autorité centrale** : `OrionCore` (`src/core/OrionCore.ts`) instancié dans `src/App.tsx`.
-  - Voie rapide déterministe : `OrionScienceEngine` (Thoth, zéro LLM).
-  - Pipeline séquentiel en 2 étapes via `OrionMasterAgent` (`retrieve-context` → `generate-response`).
-  - Routeur de modèles : `OrionModelGatewayRouter` → `TermuxQwenModelGateway` (`OrionApiAdapter` loopback + Bearer).
-  - Services raccordés : `OrionIntelligentMemory` (scopes isolés), `OrionDocumentParser` + `OrionRagIndex`, `consentGatedSearchProvider` (Wikipédia FR), `OrionTaskManager`, `OrionDataBackup` (ORIONBK1 chiffré).
-- **Passerelle Termux:Widget** (`termux-widget/server/orion_termux_bridge.py`) : écoute `127.0.0.1:8080`, Bearer `0600` (43 car. base64url), verrou séquentiel d'inférence (`429 SEQUENTIAL_BUSY`), CORS loopback strict, confinement `realpath()` pour `dist/`.
+---
 
-## 4. Preuves de validation (exécutées le 2026-12-19)
+## 3. Ce qui reste hors périmètre ou à vérifier sur cible réelle
 
-| Commande / vérification | Résultat exact |
-| --- | --- |
-| `compile_applet` (`npm run build`) | **Succès** (`Build succeeded`) |
-| `lint_applet` (`tsc --noEmit`) | **Succès** (0 erreur) |
-| `NO_COLOR=1 npm test` (`docs/validation/vitest-output.txt`) | **11/11 fichiers, 71/71 tests réussis** (9,28 s) |
-| `python3 -m unittest discover -s termux-widget/tests -v` (`docs/validation/termux-bridge-unittest.txt`) | **8/8 tests réussis** (4,114 s) |
-| Smoke test réel `termux-widget/` (`docs/validation/termux-widget-smoketest.txt`) | **Succès** (`SMOKE_TEST_PASSED`, token `600`, `200`/`401`/`200`, anti-doublon, `orion-recover`, `orion-stop`) |
-| `sha256sum -c delivery/SHA256SUMS.txt` | Revalidé après régénération (voir résultat ci-dessous) |
-| Tests PR #77 / PR #78 / `termux-runtime/` (623 tests) | **Non exécutés** (fichiers absents du workspace) |
-| Test `llama-server` avec vrai modèle `.gguf` | **Non exécuté** (`llama-server` absent) |
-| Test Kiwix / `.zim`, Android natif, Infinix physique | **Non exécutés** (dépendances et matériel absents) |
-
-## 5. État final de chaque composant
-
-- **CORE Web (`OrionCore`, `OrionMasterAgent`, `OrionModelGatewayRouter`)** : `PRÉSERVÉ ET VALIDÉ`
-- **Calcul scientifique déterministe (Thoth / `OrionScienceEngine`)** : `PRÉSERVÉ ET VALIDÉ`
-- **Mémoire structurée & garde de consentement (`OrionIntelligentMemory`)** : `PRÉSERVÉ ET VALIDÉ`
-- **Documents & RAG local (`OrionDocumentParser`, `OrionRagIndex`)** : `PRÉSERVÉ ET VALIDÉ`
-- **Sauvegardes chiffrées ORIONBK1 (`OrionDataBackup`)** : `PRÉSERVÉ ET VALIDÉ`
-- **Recherche Web Wikipédia FR consentie** : `PRÉSERVÉ ET VALIDÉ`
-- **Sécurité frontend (`OrionApiAdapter`, `toSafeExternalUrl`, `loadPreferences`)** : `PRÉSERVÉ ET VALIDÉ`
-- **Build livrable `dist/` / `delivery/build/` & `SHA256SUMS.txt`** : `CORRIGÉ ET DÉMONTRÉ`
-- **Permissions exécutables & cycle de vie `termux-widget/`** : `CORRIGÉ ET DÉMONTRÉ`
-- **Passerelle locale `orion_termux_bridge.py` (auth, CORS, verrou séquentiel, mock Qwen)** : `CONFORME, VALIDATION COMPLÉMENTAIRE REQUISE`
-- **Voix (Web Speech API)** : `CONFORME, VALIDATION COMPLÉMENTAIRE REQUISE`
-- **Audit PR #77 / PR #78 & corrections `termux-runtime/` (623 tests Python)** : `BLOQUÉ PAR UNE DÉPENDANCE EXTERNE`
-- **Qwen réel via `llama.cpp` / modèle `.gguf`** : `BLOQUÉ PAR UNE DÉPENDANCE EXTERNE`
-- **Kiwix / archives `.zim` & OPDS** : `BLOQUÉ PAR UNE DÉPENDANCE EXTERNE`
-- **Application Android native (Kotlin, Keystore matériel, ML Kit OCR)** : `BLOQUÉ PAR UNE DÉPENDANCE EXTERNE`
-- **Fédération multi-appareils réelle** : `NON VÉRIFIÉ`
-- **Validation terrain sur Infinix physique sous Termux** : `BLOQUÉ PAR UNE DÉPENDANCE EXTERNE`
-
-### Procédure nécessaire pour lever le blocage principal (PR #77 / PR #78 & `termux-runtime/`)
-1. Exécuter cette mission dans un environnement ayant un clone réel de `lukebaemmanuel7-jpg/ORION-ULTIMATE` (avec `.git`, les branches PR #77/#78, et `termux-runtime/`), **ou** fournir les fichiers concernés et leurs tracebacks.
-2. Installer `llama.cpp` et un modèle `.gguf` quantifié (et `kiwix-serve` + `.zim` si requis) directement sur l'environnement cible ou l'Infinix.
-
-## 6. Procédure Termux (sans exécution à distance)
-
-```bash
-# 1. Sauvegarder un runtime existant
-[ -d ~/.orion ] && tar -czf ~/orion-backup-$(date +%Y%m%d-%H%M).tar.gz -C ~ .orion
-
-# 2. Vérifier les dépendances Termux
-pkg update && pkg upgrade -y
-pkg install -y python termux-api
-
-# 3. Déployer la version consolidée (depuis le dossier extrait contenant dist/ et termux-widget/)
-cd ~/ORION-ULTIMATE
-chmod +x termux-widget/bin/* termux-widget/shortcuts/*
-./termux-widget/bin/orion-install
-
-# 4. Démarrer et contrôler
-./termux-widget/bin/orion-start
-./termux-widget/bin/orion-status
-python3 -m unittest discover -s termux-widget/tests -v
-
-# 5. Scénarios de contrôle local
-cat ~/.orion/state/bridge.token  # coller une fois dans Synchronisation (interface Web)
-./termux-widget/bin/orion-recover
-
-# 6. Revenir à la sauvegarde précédente en cas de problème
-./termux-widget/bin/orion-stop
-tar -xzf ~/orion-backup-YYYYMMDD-HHMM.tar.gz -C ~
-```
+1. **Moteurs scientifiques Python natifs** (`numpy`, `scipy`, `sympy`, `pandas`, `statsmodels`, `ortools`) : repli Python pur opérationnel et prouvé, mais exécution native non testable dans ce conteneur.
+2. **32 fiches des domaines principaux, brouillon maître (`ORION_BROUILLON_MAITRE.md`) et commits historiques `9472e02` / `6101639`** : absents et jamais inventés (`MISSING_MAIN_DOMAINS_REPORT`).
+3. **Matériel Infinix / Termux réel, Qwen GGUF (`llama-server`), Kiwix (`.zim`), application Android native**.
+4. **Synchronisation GitHub (`lukebaemmanuel7-jpg/ORION-ULTIMATE`, branche `orion-ultimate-remix1`)** : non réalisable depuis `/app/applet` ; une archive de récupération autonome et vérifiée par SHA-256 est stockée dans `delivery/`.

@@ -1,62 +1,62 @@
-# Rapport de preuves de tests — ORION-ULTIMATE (Web / React / PWA)
+# Rapport de preuves de tests — ORION-ULTIMATE v0.5.0 (Web / React / PWA + Passerelle Termux + OSCE v3.6.1-R1.1)
 
-Date d'exécution : 2026-12-19  
-Environnement : Linux / Node.js / Vitest `2.1.8` (`jsdom`) / Vite `5.4.11` / TypeScript `5.5`
+Date d'exécution : 2026-12-23  
+Environnement vérifié : `/app/applet` (`orion-ultimate-web@0.5.0`, Node.js, Python `3.11.2`, Vitest `2.1.8`, Vite `5.4.11`, TypeScript `5.5`)
 
-## 1. Résumé d'exécution finale
+## 1. Suite Vitest (TypeScript / React / CORE / OSCE)
 
-Sortie brute conservée dans : `docs/validation/vitest-output.txt`
+Exécution réelle via `npx vitest run` : **17 fichiers / 17 réussis, 141 tests / 141 réussis, 0 échec**.
 
-| Suite de tests | Fichier | Tests | Statut | Durée |
-| --- | --- | ---: | --- | ---: |
-| Mémoire intelligente | `src/test/OrionIntelligentMemory.test.ts` | 5 | RÉUSSI | 15 ms |
-| Master Agent & Planificateur | `src/test/OrionMasterAgent.test.ts` | 8 | RÉUSSI | 24 ms |
-| CORE, Routeur & Contraintes Infinix | `src/test/OrionCoreAndRouter.test.ts` | 8 | RÉUSSI | 26 ms |
-| Recherche unifiée & Contrats React↔Termux | `src/test/OrionSearchAndTermux.test.ts` | 5 | RÉUSSI | 106 ms |
-| Documents & Stockage | `src/test/OrionDocumentAndStorage.test.ts` | 8 | RÉUSSI | 66 ms |
-| Sauvegardes chiffrées ORIONBK1 | `src/test/OrionDataBackup.test.ts` | 6 | RÉUSSI | 820 ms |
-| Intégration bout-en-bout | `src/test/OrionIntegration.test.ts` | 1 | RÉUSSI | 182 ms |
-| Consolidation (API, RAG, séquentiel, consentement, portées) | `src/test/OrionConsolidation.test.ts` | 12 | RÉUSSI | 201 ms |
-| Mission Absolue (Thoth, tâches, identité, AbortSignal) | `src/test/OrionMissionAbsolue.test.ts` | 7 | RÉUSSI | 194 ms |
-| Mission 1 (portées, sanitisation, URL guard, AbortSignal, backup) | `src/test/OrionMission1Audit.test.ts` | 6 | RÉUSSI | 432 ms |
-| Mission 2 (sécurité défensive : URLs, API, préférences, récursion, ORIONBK1) | `src/test/OrionSecurityAudit.test.ts` | 5 | RÉUSSI | 530 ms |
-| **Total** | **11 fichiers** | **71** | **71 RÉUSSIS / 0 ÉCHOUÉ** | **13,86 s** |
+| Suite | Fichier | Tests | Statut |
+| --- | --- | ---: | --- |
+| Mémoire intelligente | `src/test/OrionIntelligentMemory.test.ts` | 5 | RÉUSSI |
+| Master Agent & DAG | `src/test/OrionMasterAgent.test.ts` | 8 | RÉUSSI |
+| CORE, Routeur & Profil matériel | `src/test/OrionCoreAndRouter.test.ts` | 8 | RÉUSSI |
+| Recherche unifiée & Contrats Termux | `src/test/OrionSearchAndTermux.test.ts` | 5 | RÉUSSI |
+| Documents & Stockage | `src/test/OrionDocumentAndStorage.test.ts` | 8 | RÉUSSI |
+| Sauvegardes chiffrées ORIONBK1 | `src/test/OrionDataBackup.test.ts` | 6 | RÉUSSI |
+| Intégration bout-en-bout | `src/test/OrionIntegration.test.ts` | 1 | RÉUSSI |
+| Consolidation API, RAG & consentement | `src/test/OrionConsolidation.test.ts` | 12 | RÉUSSI |
+| Mission Absolue (Thoth, tâches, AbortSignal) | `src/test/OrionMissionAbsolue.test.ts` | 7 | RÉUSSI |
+| Mission 1 (portées, sanitisation, URL guard) | `src/test/OrionMission1Audit.test.ts` | 6 | RÉUSSI |
+| Sécurité défensive & archive | `src/test/OrionSecurityAudit.test.ts` | 6 | RÉUSSI |
+| Kiwix SHA-256 & ResourceGuard | `src/test/OrionKiwixAndResourceGuard.test.ts` | 11 | RÉUSSI |
+| Registre d’architecture (13 connexions, 8 risques, 14 états) | `src/test/OrionArchitectureRegistry.test.ts` | 7 | RÉUSSI |
+| 12 scénarios exceptionnels & domaines | `src/test/OrionScenariosAndExceptions.test.ts` | 25 | RÉUSSI |
+| Capacités exécutables (Thoth, séquentiel, 6 piliers, `/v1/status`) | `src/test/OrionExecutableCapabilities.test.ts` | 6 | RÉUSSI |
+| Écosystème scientifique OSCE v3.6.1-R1 + R1.1 | `src/test/OrionOsce.test.ts` | 13 | RÉUSSI |
+| Régression finalisation v0.5.0 (épistémique, piliers, DEGRADED_SAFE, télécoms, GPU/tier) | `src/test/OrionFinalizationAudit.test.ts` | 7 | RÉUSSI |
+| **Total Vitest** | **17 fichiers** | **141** | **141 RÉUSSIS / 0 ÉCHOUÉ** |
 
-## 2. Compilation, typage et artefacts PWA
+## 2. Suite Python & pont OSCE (`termux-widget/`)
+
+Exécution réelle via `python3 -m unittest discover -s termux-widget/tests -p "test_*.py" -v` :
+
+- **35 tests exécutés** : **29 RÉUSSIS (`ok`)**, **6 IGNORÉS (`skipped`)**.
+- Tests réussis (`29`) :
+  - `test_termux_bridge.py` (`11/11`) : auth Bearer, `/health` & `/v1/status` (incl. `osceReady`), CORS strict, sanitisation chat, verrou séquentiel `429 SEQUENTIAL_BUSY`, anti-traversée statique, et endpoint `POST /v1/osce` (401/400/200/429).
+  - `test_orion_osce_bridge.py` (`15/15`) : 6 tâches OSCE en repli Python pur vérifié, bornes mémoire/taille/UTF-8 R1.1, blocage injection d’expressions, pureté stdout JSON ligne unique.
+  - `test_orion_osce_diagnose.py` (`2/2`) : schéma JSON en lecture seule pour `orion_osce_diagnose.py` et `orion_osce_verify_device.py`.
+  - `test_orion_osce_native_engines.py` (`1` réussi + `6` skipped) : `test_fallback_never_impersonates_native_engine` réussi.
+- Tests explicitement ignorés (`skipped=6`, jamais simulés comme réussis) en l’absence des paquets natifs sur l’hôte AI Studio :
+  - `test_numpy_native` (`No module named 'numpy'`)
+  - `test_scipy_native` (`No module named 'scipy'`)
+  - `test_sympy_native` (`No module named 'sympy'`)
+  - `test_pandas_native` (`No module named 'pandas'`)
+  - `test_statsmodels_native` (`No module named 'numpy'`)
+  - `test_ortools_native` (`No module named 'ortools'`)
+
+Exécution réelle E2E Node → `termux-widget/server/orion_osce_bridge.py` (`node termux-widget/tests/test_osce_e2e_node_bridge.mjs`) :
+- **6 / 6 types de tâches réussis** (`matrix_operation`, `symbolic_simplify`, `numerical_integration`, `data_aggregation`, `statistical_regression`, `optimization_linear`) avec `executionMode=PYTHON_FALLBACK_PURE` et `coreValidated=false` avant certification CORE.
+
+## 3. Compilation et typage
 
 - `tsc --noEmit` (`lint_applet`) : **0 erreur** (`Linting completed successfully`).
-- `npm run build` (`compile_applet`) : **réussi** (`Build succeeded - the applet is compiled`).
-- Artefacts PWA vérifiés dans `dist/` :
-  - `dist/manifest.webmanifest` (`short_name: "ORION"`, `display: "standalone"`, icônes `any` et `maskable` séparées).
-  - `dist/sw.js` (Service Worker Workbox généré par `vite-plugin-pwa@0.21.1`).
-  - `dist/pwa-192x192.png`, `dist/pwa-512x512.png`, `dist/pwa-maskable-512x512.png`, `dist/apple-touch-icon.png`.
+- `vite build` (`compile_applet`) : **Succès** (`Build succeeded - the applet is compiled`, manifest + Service Worker Workbox générés dans `dist/`).
 
-## 3. Défauts reproduits et corrigés pendant l'audit et la consolidation
+## 4. Périmètre non exécutable dans cet environnement (`NOT RUN`)
 
-1. **Incompatibilité Vitest / Vite (`ERR_PACKAGE_PATH_NOT_EXPORTED`)** : épinglage de `vitest@2.1.8` pour Vite `5.4.11`.
-2. **Normalisation des sauts de ligne Wikipédia FR** : alignement de `OrionSearchAndTermux.test.ts` sur la normalisation `\s+` de `stripHtmlTags()`.
-3. **Dépendance au global `window` pour les temporisateurs** : remplacée par `globalThis.setTimeout` / `globalThis.clearTimeout`.
-4. **Validation stricte des préférences stockées** : `loadPreferences()` applique une liste blanche explicite champ par champ, valide les types, le thème, les consentements et l'empreinte SHA-256 de l'ancre d'autorité.
-5. **Garde-fou contre les bombes ZIP OOXML** : plafond `OFFICE_MAX_EXPANDED_BYTES = 2 Mio` + décompression unique des entrées XML dans `OrionDocumentParser.ts`.
-6. **Validation de schéma lors de la restauration chiffrée** : limite `<= 4096` fichiers, plafond décompressé `MAX_PLAINTEXT_BYTES`, rejet des phrases blanches/symlinks/traversées/octets nuls, sanitisation des champs tout en préservant les champs optionnels hérités.
-7. **Doublon HTTP & sécurité du jeton Bearer** : `inspectLocalRuntime()`, `TermuxQwenModelGateway` et `SyncView` partagent `isAllowedSecureEndpoint` (`OrionApiAdapter.ts`), avec confinement strict d'origine et contrôle `status: "error"` dans `checkHealth()`.
-8. **Marqueur de provenance RAG manquant sur le premier extrait** : `OrionRagIndex.ts` annote désormais `[extrait #1, car. X–Y]` dès qu'un document comporte plusieurs chunks (`totalChunks > 1`).
-9. **Contrôle des signatures de test** : alignement de `OrionConsolidation.test.ts` sur les contrats TypeScript exacts.
-10. **Libellé obsolète « en parallèle » dans `MasterAgentView.tsx`** : corrigé pour l'exécution séquentielle par défaut (`maxParallelism = 1`), bouton **Annuler** `AbortController` et historique persisté.
-11. **Thème non réactif sur `OrionOrb.tsx`** : ajout d'un `MutationObserver` sur `data-orion-theme` avec nettoyage `disconnect()`.
-12. **Ordre des imports dans `OrionCore.ts`** : `ORION_IDENTITY` et `ORION_MOTTO` placés après le bloc d'imports.
-13. **Fermeture des contournements de consentement (Mission 1)** : `consentGatedSearchProvider` appliqué aussi à `MasterAgent`/`MeetingView`, cache purgé à l'opt-out, et lecture mémoire filtrée par `personalMemoryEnabled`.
-14. **Isolation des portées mémoire & `AbortSignal` propagé (Mission 1)** : doublons/conflits isolés par portée, `signal` propagé jusqu'aux spécialistes/retries/`WikipediaSearchProvider`, timers de timeout nettoyés, redirections chat resserrées.
-15. **Durcissements sécurité Mission 2** : `toSafeExternalUrl()` appliqué sur les 4 vues rendant des liens, plafond de récursion `32` dans `OrionScienceEngine`, politique `referrer: no-referrer` dans `index.html`.
-
-## 4. Tests qui NE PEUVENT PAS être exécutés dans cet environnement (`NOT RUN`)
-
-- Mesures réelles de RAM libre, stockage, chauffe CPU et batterie sur l'**Infinix** physique.
-- Communication réseau réelle avec un serveur **Termux / llama.cpp** sur `http://localhost:8080`.
-- Reconnaissance et synthèse vocale audio réelles (`Web Speech API` `fr-FR`).
-- Installation PWA interactive sur Android Chrome / iOS Safari et vérification hors ligne dans un navigateur réel.
-- Compilation et tests **Android/Kotlin/C++ NDK** (`android-app/`, `orion-core/` non présents dans ce workspace Web).
-- Inspection des branches, PR (`#12, #72, #73, #74, #76`) et issues (`#5, #27, #39, #41, #75`) sur GitHub (`.git` et `gh` absents).
-- Appels réseau en direct vers `fr.wikipedia.org` (validés par mocks HTTP).
-
-Voir les registres complets : `docs/audit/MISSION_2_SECURITE_REDTEAM.md`, `docs/audit/MISSION_1_AUDIT_CONNECTIVITE.md` et `docs/audit/MISSION_ABSOLUE_REGISTRE.md`.
+- Exécution native des bibliothèques scientifiques Python (`numpy`, `scipy`, `sympy`, `pandas`, `statsmodels`, `ortools`) — non installées sur cet hôte (à installer et re-tester sur l’appareil Termux / station cible via `python3 -m unittest termux-widget/tests/test_orion_osce_native_engines.py`).
+- Inférence LLM réelle via `llama-server` / modèle `.gguf`, archives `.zim` Kiwix, reconnaissance/synthèse vocale navigateur sur matériel réel, mesures batterie/thermiques physiques sur **Infinix**.
+- Build ou signature APK Android native (hors périmètre de cette livraison).
+- Push GitHub vers `lukebaemmanuel7-jpg/ORION-ULTIMATE` (`.git` et authentification GitHub absents de `/app/applet`).

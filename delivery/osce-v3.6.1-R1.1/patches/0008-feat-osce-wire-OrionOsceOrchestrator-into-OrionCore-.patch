@@ -1,0 +1,139 @@
+From 399850cbdbbc95f7b6232074d1139af2b35b9079 Mon Sep 17 00:00:00 2001
+From: ORION Engineering <orion-engineering@local>
+Date: Wed, 23 Dec 2026 10:48:55 +0000
+Subject: [PATCH 8/9] feat(osce): wire OrionOsceOrchestrator into OrionCore via
+ executeOsceTask
+
+---
+ src/core/OrionCore.ts | 83 ++++++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 82 insertions(+), 1 deletion(-)
+
+diff --git a/src/core/OrionCore.ts b/src/core/OrionCore.ts
+index 4ed1db9..95e3ede 100644
+--- a/src/core/OrionCore.ts
++++ b/src/core/OrionCore.ts
+@@ -1,5 +1,12 @@
+ import { OrionMasterAgent, buildAgentPlan } from './OrionMasterAgent';
+-import { trySolveDeterministically } from './OrionScienceEngine';
++import {
++  OrionOsceBridgeTransport,
++  OrionOsceOrchestrator,
++  OrionOsceTaskRequest,
++  OrionOsceTaskResult,
++  getOrionOsceCatalogSummary,
++  trySolveDeterministically,
++} from './OrionScienceEngine';
+ import {
+   OrionDomainContext,
+   OrionDomainResult,
+@@ -167,6 +174,7 @@ export interface OrionCoreAuditEntry {
+   timestampMillis: number;
+   route:
+     | 'deterministic-thoth'
++    | 'osce-scientific'
+     | 'specialized-domain'
+     | 'main-domain'
+     | 'conversation-pipeline'
+@@ -497,6 +505,7 @@ export class OrionCore {
+   private readonly auditLog: OrionCoreAuditEntry[] = [];
+   private latestConnectionRecords: OrionConnectionRecord[] = [];
+   private readonly domainsEngine = new OrionSpecializedDomainEngine();
++  private readonly osceOrchestrator: OrionOsceOrchestrator;
+   private readonly groupsManager = new OrionTransversalGroupsManager();
+   private readonly memorySpaces = new OrionMemorySpacesManager();
+   private readonly lifecycleManager = new OrionLifecycleManager();
+@@ -535,7 +544,9 @@ export class OrionCore {
+     homeRuntimeAdapter?: OrionHomeRuntimeAdapter;
+     resilienceRuntimeAdapter?: OrionResilienceRuntimeAdapter;
+     documentRuntimeAdapter?: OrionDocumentRuntimeAdapter;
++    osceBridgeTransport?: OrionOsceBridgeTransport;
+   }) {
++    this.osceOrchestrator = new OrionOsceOrchestrator(params.osceBridgeTransport ?? null);
+     this.modelGateway = params.modelGateway;
+     this.searchMemory = (query, limit) => {
+       if (!this.intelligentMemory) return params.searchMemory(query, limit);
+@@ -751,6 +762,7 @@ export class OrionCore {
+     this.lifecycleManager.register('core-supervisor', 'Supervision CORE', 'supervisor', 'ACTIF');
+     this.lifecycleManager.register('resource-guard', 'Garde-fou global de ressources', 'supervisor', 'ACTIF');
+     this.lifecycleManager.register('engine-thoth', 'Moteur scientifique Thoth', 'engine', 'PRET');
++    this.lifecycleManager.register('engine-osce', 'Écosystème scientifique OSCE', 'engine', 'PRET');
+     this.lifecycleManager.register('engine-qwen', 'Passerelle Qwen / llama-server', 'adapter', 'INDISPONIBLE');
+     this.lifecycleManager.register('api-adapter', 'Adaptateur API local', 'adapter', 'PRET');
+     this.lifecycleManager.register('search-engine', 'Recherche unifiée', 'engine', 'PRET');
+@@ -2284,4 +2296,73 @@ export class OrionCore {
+     }
+     return summaryParts.length > 0 ? `${base}\n\n${summaryParts.join('\n\n')}` : base;
+   }
++
++  setOsceBridgeTransport(transport: OrionOsceBridgeTransport | null): void {
++    this.osceOrchestrator.setBridgeTransport(transport);
++  }
++
++  getOsceStatus() {
++    return {
++      ...getOrionOsceCatalogSummary(),
++      bridgeConfigured: this.osceOrchestrator.isBridgeConfigured(),
++      lifecycleState: this.lifecycleManager.get('engine-osce')?.state ?? 'ABSENT',
++    };
++  }
++
++  /**
++   * CORE-governed scientific execution route for OSCE.
++   * - Enforces resource guard before execution.
++   * - Invokes OSCE only when explicitly requested (never invokes Qwen).
++   * - Preserves deterministic local fallback when no bridge transport is configured.
++   * - Certifies outputs exclusively through CORE validateAndCertifyResult().
++   */
++  async executeOsceTask(
++    request: OrionOsceTaskRequest,
++    options?: { timeoutMs?: number; signal?: AbortSignal },
++  ): Promise<OrionOsceTaskResult> {
++    const resourcePolicy = this.applyResourcePolicy();
++    if (resourcePolicy.mode === 'DEGRADED_SAFE') {
++      this.recordAudit('osce-scientific', 'UNAVAILABLE', 'resource-guard');
++      return {
++        ok: false,
++        engineUsed: 'core-resource-guard',
++        executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
++        output: null,
++        error: `OSCE_DEFERRED_RESOURCE_GUARD:${resourcePolicy.alerts.join(' ')}`.trim(),
++        provenance: {
++          engineId: 'engine-osce',
++          libraryName: 'ORION OSCE',
++          pythonPackage: 'none',
++          familyName: 'Governance',
++          executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
++          precision: 'none',
++          assumptions: ['Deferred by CORE resource guard before execution'],
++          coreValidated: false,
++          requiresCoreValidation: true,
++        },
++      };
++    }
++
++    const currentState = this.lifecycleManager.get('engine-osce')?.state;
++    if (currentState === 'PRET') {
++      this.lifecycleManager.transition('engine-osce', 'ACTIF', 'osce-task-start');
++    }
++
++    try {
++      const rawResult = await this.osceOrchestrator.executeViaBridge(request, options);
++      const certified = this.osceOrchestrator.validateAndCertifyResult(rawResult);
++      const outcome = certified.ok
++        ? 'SUCCESS'
++        : certified.provenance.selfCertificationBlocked
++          ? 'REJECTED'
++          : 'ERROR';
++      this.recordAudit('osce-scientific', outcome, certified.engineUsed);
++      return certified;
++    } finally {
++      const afterState = this.lifecycleManager.get('engine-osce')?.state;
++      if (afterState === 'ACTIF') {
++        this.lifecycleManager.transition('engine-osce', 'PRET', 'osce-task-complete');
++      }
++    }
++  }
+ }
+-- 
+2.34.1
+

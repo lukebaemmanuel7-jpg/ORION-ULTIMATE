@@ -1,4 +1,5 @@
 import { OrionKnowledgeItem } from './types';
+import { RESOURCE_THRESHOLDS, evaluateResourceSnapshot } from './OrionResourceGuard';
 
 export type OrionSpecializedDomainId =
   | 'legal_intelligence'
@@ -11,6 +12,23 @@ export type OrionSpecializedDomainId =
   | 'economic_decision'
   | 'equipment_hardware'
   | 'energy';
+
+/**
+ * Canonical mapping from each specialized domain to its owning transversal group (1..12).
+ * Class A groups (1..4) remain permanently active and cannot be suspended by domain invocation.
+ */
+export const DOMAIN_TO_TRANSVERSAL_GROUP: Record<OrionSpecializedDomainId, number> = {
+  legal_intelligence: 12,
+  agriculture_food: 9,
+  business_entrepreneurship: 9,
+  sport_performance: 9,
+  risk_continuity: 4, // Class A: security & continuity protection (permanent)
+  collective_knowledge: 9,
+  software_dev: 6,
+  economic_decision: 9,
+  equipment_hardware: 5,
+  energy: 9,
+};
 
 export type OrionDomainLifecycleState = 'IDLE' | 'ACTIVE' | 'ERROR';
 
@@ -622,42 +640,48 @@ function runEquipmentHardware(_input: Record<string, unknown>, ctx: OrionDomainC
   const thermal = ctx.thermalStatus ?? 'nominal';
   const cpu = ctx.cpuCores ?? 1;
 
+  // Source unique de vérité partagée avec OrionResourceGuard (aucun seuil dupliqué).
+  const guardEval = evaluateResourceSnapshot({
+    availableRamMb: ramMb ?? RESOURCE_THRESHOLDS.lowRamMb + 400,
+    totalRamMb: Math.max(ramMb ?? 4096, 4096),
+    availableStorageMb: storageMb ?? RESOURCE_THRESHOLDS.lowStorageMb + 500,
+    cpuCores: cpu,
+    batteryPercent: battery,
+    thermalStatus: thermal,
+    networkAvailable: true,
+    activeHeavyTasks: 0,
+    waitingHeavyTasks: 0,
+  });
+
   const alerts: string[] = [];
-  let mode: 'NORMAL' | 'ECO_LOCAL' | 'DEGRADED_SAFE' = 'NORMAL';
-
-  if (ramMb !== null && ramMb < 900) {
-    mode = 'DEGRADED_SAFE';
-    alerts.push(`RAM critique (${ramMb} Mio) : ne pas lancer Qwen lourd, rester en CORE déterministe.`);
-  } else if (ramMb !== null && ramMb < 1400) {
-    if (mode === 'NORMAL') mode = 'ECO_LOCAL';
-    alerts.push(`RAM limitée (${ramMb} Mio) : privilégier un modèle quantifié léger (Qwen 0.5B Q4_K_M).`);
+  if (ramMb !== null && ramMb < RESOURCE_THRESHOLDS.criticalRamMb) {
+    alerts.push(`RAM critique (${ramMb} Mio < ${RESOURCE_THRESHOLDS.criticalRamMb} Mio) : ne pas lancer Qwen lourd, rester en CORE déterministe.`);
+  } else if (ramMb !== null && ramMb < RESOURCE_THRESHOLDS.lowRamMb) {
+    alerts.push(`RAM limitée (${ramMb} Mio < ${RESOURCE_THRESHOLDS.lowRamMb} Mio) : privilégier un modèle quantifié léger (Qwen 0.5B Q4_K_M).`);
   }
 
-  if (storageMb !== null && storageMb < 200) {
-    mode = 'DEGRADED_SAFE';
-    alerts.push(`Stockage critique (${storageMb} Mio) : suspendre l’import de gros fichiers et purger les caches.`);
-  } else if (storageMb !== null && storageMb < 800) {
-    if (mode === 'NORMAL') mode = 'ECO_LOCAL';
-    alerts.push(`Stockage bas (${storageMb} Mio) : libérer de l’espace avant d’ajouter un modèle GGUF ou .zim.`);
+  if (storageMb !== null && storageMb < RESOURCE_THRESHOLDS.criticalStorageMb) {
+    alerts.push(`Stockage critique (${storageMb} Mio < ${RESOURCE_THRESHOLDS.criticalStorageMb} Mio) : suspendre l’import de gros fichiers et purger les caches.`);
+  } else if (storageMb !== null && storageMb < RESOURCE_THRESHOLDS.lowStorageMb) {
+    alerts.push(`Stockage bas (${storageMb} Mio < ${RESOURCE_THRESHOLDS.lowStorageMb} Mio) : libérer de l’espace avant d’ajouter un modèle GGUF ou .zim.`);
   }
 
-  if (battery !== null && battery <= 15) {
-    mode = 'DEGRADED_SAFE';
-    alerts.push(`Batterie très faible (${battery} %) : limiter l’inférence lourde et brancher l’appareil.`);
-  } else if (battery !== null && battery <= 25 && mode === 'NORMAL') {
-    mode = 'ECO_LOCAL';
-    alerts.push(`Batterie modérée/basse (${battery} %) : mode économie recommandé.`);
+  if (battery !== null && battery <= RESOURCE_THRESHOLDS.criticalBatteryPct) {
+    alerts.push(`Batterie très faible (${battery} % ≤ ${RESOURCE_THRESHOLDS.criticalBatteryPct} %) : limiter l’inférence lourde et brancher l’appareil.`);
+  } else if (battery !== null && battery <= RESOURCE_THRESHOLDS.lowBatteryPct) {
+    alerts.push(`Batterie modérée/basse (${battery} % ≤ ${RESOURCE_THRESHOLDS.lowBatteryPct} %) : mode économie recommandé.`);
   }
 
   if (thermal === 'critical' || thermal === 'hot') {
-    mode = 'DEGRADED_SAFE';
     alerts.push(`Température élevée (${thermal}) : suspendre les tâches lourdes pour protéger l’appareil.`);
   }
 
+  const mode = guardEval.mode;
   const lines = [
     `Diagnostic matériel Infinix / Termux — Mode recommandé : ${mode}`,
     `• CPU : ${cpu} cœur(s) | RAM libre : ${ramMb ?? 'non mesurée'} Mio | Stockage libre : ${storageMb ?? 'non mesuré'} Mio`,
     `• Batterie : ${battery !== null ? `${battery} %` : 'non mesurée'} | Thermique : ${thermal}`,
+    `• Modèle Qwen recommandé : ${guardEval.recommendedQwenModel}`,
     ...(alerts.length > 0 ? alerts.map((a) => `• [ALERTE] ${a}`) : ['• Ressources compatibles avec le fonctionnement séquentiel nominal.']),
   ];
 
@@ -666,7 +690,16 @@ function runEquipmentHardware(_input: Record<string, unknown>, ctx: OrionDomainC
     domainName: 'Gestion des équipements et du matériel',
     ok: true,
     summary: lines.join('\n'),
-    data: { mode, ramMb, storageMb, batteryPercent: battery, thermalStatus: thermal, cpuCores: cpu, alerts },
+    data: {
+      mode,
+      recommendedQwenModel: guardEval.recommendedQwenModel,
+      ramMb,
+      storageMb,
+      batteryPercent: battery,
+      thermalStatus: thermal,
+      cpuCores: cpu,
+      alerts,
+    },
     warnings: alerts,
     errorCode: null,
     requiresQwen: false,
@@ -1044,6 +1077,41 @@ export class OrionSpecializedDomainEngine {
     const legalMatch = message.match(/(?:analyse|v[eé]rifie)\s+(?:cette\s+|la\s+)?clause\s*:?\s*(.+)/i);
     if (legalMatch && legalMatch[1].trim().length >= 8) {
       return this.invoke('legal_intelligence', { text: legalMatch[1].trim() }, ctx);
+    }
+
+    // Static code analysis prompt: "analyse code : ..."
+    const codeMatch = message.match(/(?:analyse|audite|v[eé]rifie)\s+(?:ce\s+|le\s+)?code\s*:?\s*([\s\S]+)/i);
+    if (codeMatch && codeMatch[1].trim().length >= 4) {
+      return this.invoke('software_dev', { mode: 'static', code: codeMatch[1].trim() }, ctx);
+    }
+
+    // Weighted MCDA decision prompt: "compare options : Option A (8, 6); Option B (5, 9) poids 2, 1"
+    if (/(?:compare|mcda|d[eé]cision\s+multicrit[eè]res?)/i.test(lower)) {
+      const weightsMatch = message.match(/poids\s*:?\s*([0-9.,;\s]+)/i);
+      const weights = weightsMatch
+        ? weightsMatch[1]
+            .split(/[;\s,]+/)
+            .map((v) => Number(v.replace(',', '.')))
+            .filter((n) => Number.isFinite(n) && n > 0)
+        : [];
+      const optionMatches = Array.from(message.matchAll(/([A-Za-zÀ-ÿ0-9_-]+(?:\s+[A-Za-zÀ-ÿ0-9_-]+)?)\s*\(([0-9.,;\s]+)\)/g));
+      if (optionMatches.length >= 2) {
+        const parsedOptions = optionMatches.map((m) => ({
+          name: m[1].trim(),
+          scores: m[2]
+            .split(/[;\s]+|,(?=\s)/)
+            .map((s) => Number(s.trim().replace(',', '.')))
+            .filter((n) => Number.isFinite(n)),
+        }));
+        const scoreLen = parsedOptions[0].scores.length;
+        if (scoreLen > 0 && parsedOptions.every((o) => o.scores.length === scoreLen)) {
+          const criteria = Array.from({ length: scoreLen }, (_, idx) => ({
+            name: `Critère ${idx + 1}`,
+            weight: weights[idx] ?? 1,
+          }));
+          return this.invoke('economic_decision', { criteria, options: parsedOptions }, ctx);
+        }
+      }
     }
 
     return null;
