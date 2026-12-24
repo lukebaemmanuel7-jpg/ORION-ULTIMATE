@@ -7,13 +7,12 @@ import type { OrionModelGateway } from '../core/types';
 function makeCore(options?: {
   authorizer?: (domain: any, capability: string, input: Readonly<Record<string, unknown>>, context: any) => boolean;
 }) {
-  const modelGateway: OrionModelGateway = {
-    generate: vi.fn(async () => ({
-      answer: 'Analyse produite par le moteur de test.',
-      provider: 'test-language-engine',
-      model: 'test-model',
-    })),
-  };
+  const generate = vi.fn(async () => ({
+    answer: 'Analyse produite par le moteur de test.',
+    provider: 'test-language-engine',
+    model: 'test-model',
+  }));
+  const modelGateway: OrionModelGateway = { generate };
   const searchProvider = {
     id: 'test-search',
     label: 'Test Search',
@@ -33,7 +32,7 @@ function makeCore(options?: {
     masterAgent,
     ...(options?.authorizer ? { mainDomainAuthorizer: options.authorizer } : {}),
   });
-  return { core, modelGateway };
+  return { core, modelGateway, generate };
 }
 
 describe('OrionCore — exécution des 32 domaines principaux', () => {
@@ -54,7 +53,7 @@ describe('OrionCore — exécution des 32 domaines principaux', () => {
   });
 
   it('executes a connected language capability through CORE and its model gateway', async () => {
-    const { core, modelGateway } = makeCore();
+    const { core, generate } = makeCore();
     const result = await core.executeMainDomainCapability(
       'main-domain-01',
       'Compréhension multilingue',
@@ -69,11 +68,11 @@ describe('OrionCore — exécution des 32 domaines principaux', () => {
       languageEngine: 'test-language-engine',
       requiresCoreValidation: true,
     });
-    expect(modelGateway.generate).toHaveBeenCalledTimes(1);
+    expect(generate).toHaveBeenCalledTimes(1);
   });
 
   it('denies execution before invoking a handler when CORE authorization rejects it', async () => {
-    const { core, modelGateway } = makeCore({ authorizer: () => false });
+    const { core, generate } = makeCore({ authorizer: () => false });
     const result = await core.executeMainDomainCapability(
       'main-domain-01',
       'Compréhension multilingue',
@@ -83,11 +82,11 @@ describe('OrionCore — exécution des 32 domaines principaux', () => {
 
     expect(result.status).toBe('PERMISSION_DENIED');
     expect(result.ok).toBe(false);
-    expect(modelGateway.generate).not.toHaveBeenCalled();
+    expect(generate).not.toHaveBeenCalled();
   });
 
   it('returns an unavailable result for an unknown domain without invoking the model', async () => {
-    const { core, modelGateway } = makeCore();
+    const { core, generate } = makeCore();
     const result = await core.executeMainDomainCapability(
       'main-domain-unknown',
       'Capacité inconnue',
