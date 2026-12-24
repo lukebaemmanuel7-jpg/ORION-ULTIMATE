@@ -1,0 +1,411 @@
+{
+  "repository": "lukebaemmanuel7-jpg/ORION-ULTIMATE",
+  "targetBranch": "orion-ultimate-remix1",
+  "backupBranch": "backup/orion-ultimate-archive-20261223",
+  "verifiedRemoteHeadBefore": "48a6a40ca4677be202a577febddb5526a6a8487b",
+  "verifiedRemoteHeadAfter": "48a6a40ca4677be202a577febddb5526a6a8487b",
+  "pushExecuted": false,
+  "pushBlocker": "No GitHub write credentials (PAT, SSH key, or gh auth) in /app/applet container.",
+  "stagedBundleHeadCommit": "e294397ce036c2653f76eebc98079d9283dc0ca1",
+  "stagedCommits": [
+    "e294397 fix(api): support external AbortSignal in OrionApiAdapter.requestJson",
+    "720286e fix(core): wire resourceSnapshotProvider and policy-guard audit route in OrionCore",
+    "90e8824 test,docs,delivery: add v0.5.0 finalization audit tests, reports and OSCE R1/R1.1 delivery",
+    "2178754 feat(web,termux-widget): wire OSCE transport, resource telemetry and /v1/osce bridge",
+    "00042c5 feat(core,science): port ORION v0.5.0 CORE governance, telecoms, resource thresholds and domain sync",
+    "651b8d9 test(osce): add R1.1 security, validation, timeout and OrionCore integration tests",
+    "43c880e feat(osce): wire OrionOsceOrchestrator into OrionCore via executeOsceTask",
+    "0ddce54 fix(osce): harden TS validation, exitCode, provenance, timeouts and CORE gate",
+    "a09f684 fix(osce): bound stdin, harden SymPy AST, strict matrix/data/regression and OR-Tools statuses",
+    "6a420d1 test(osce): add Python, native-engine, diagnose, Node-bridge e2e and Vitest suites",
+    "6c6098b feat(osce): add read-only diagnose and device native verification utilities",
+    "d497b1f feat(osce): add hardened Python bridge for 6 scientific engines",
+    "4dda9bf feat(osce): add catalog, orchestrator, bridge response sanitizer and CORE gate",
+    "715aad6 fix(ts): quote dotted keys in OrionBrowserRuntimeAdapters inspectConfiguration"
+  ],
+  "workspaceComparisonVsRemote": {
+    "localFilesScanned": 214,
+    "remoteFilesAtBase": 2146,
+    "identical": 132,
+    "modified": 29,
+    "newLocal": 53,
+    "remoteOnlyPreserved": 1985,
+    "deletedInStagedBundle": 0
+  },
+  "secretScan": {
+    "status": "CLEAN",
+    "matches": 0
+  },
+  "artifacts": [
+    {
+      "path": "delivery/orion-v0.5.0-remix1-from-48a6a40.bundle",
+      "size": 315462,
+      "sha256": "cc56a12f70eb75a9d065559edf81e7c9028bc4a2a6f5acacb9cbcf7d374d044f"
+    },
+    {
+      "path": "delivery/push_orion_v0.5.0_to_github.sh",
+      "size": 2531,
+      "sha256": "eec6cf143f1adf33c48583be8f7fd0b993f3ce992a4c9c47bb1b2bb10bd9e428"
+    },
+    {
+      "path": "delivery/orion-ultimate-v0.5.0-final-ai-studio.tar.gz",
+      "size": 438900,
+      "sha256": "2575708177861e4a1ac427060ae403693fa9c2bc10498638d5ccf1cc8e2b20cc"
+    },
+    {
+      "path": "delivery/orion-ultimate-v0.5.0-final-ai-studio.zip",
+      "size": 513602,
+      "sha256": "ff7eb995be4dfe26a7d42910df7ea9952ced6e93857afa8f51d1f6a0527ea7d6"
+    },
+    {
+      "path": "delivery/orion_osce_backup_R1_R1.1_20261223.zip",
+      "size": 127809,
+      "sha256": "2240a491fd58d8a0625b23f3989c7a142ee73f3b6314fd9c579ad3e31dff2972"
+    }
+  ],
+  "stagedChangesCount": 57,
+  "stagedChanges": [
+    {
+      "status": "A",
+      "path": "delivery/orion_osce_backup_R1_R1.1_20261223.zip",
+      "size": 127809,
+      "sha256": "2240a491fd58d8a0625b23f3989c7a142ee73f3b6314fd9c579ad3e31dff2972"
+    },
+    {
+      "status": "A",
+      "path": "delivery/osce-v3.6.1-R1.1/BACKUP_SHA256SUMS.txt",
+      "size": 944,
+      "sha256": "43c9584960be605f286da27a50445f5bf0aef12ba5289ca89959b0b71da6917b"
+    },
+    {
+      "status": "A",
+      "path": "delivery/osce-v3.6.1-R1.1/INSTRUCTIONS_APPLICATION.md",
+      "size": 406,
+      "sha256": "378c545502359f6b309dd1d2530300e42a3a7497745bedd4cd850ab4408df4da"
+    },
+    {
+      "status": "A",
+      "path": "delivery/osce-v3.6.1-R1.1/RAPPORT_TECHNIQUE_OSCE_v3.6.1-R1.1.md",
+      "size": 2506,
+      "sha256": "904a229d703d6e8b7d848e3ed8eb0a51a8b5bc55103ddcb140dfb1590c472b13"
+    },
+    {
+      "status": "A",
+      "path": "delivery/osce-v3.6.1-R1.1/orion_osce_delivery_v3.6.1-R1.1.tar.gz",
+      "size": 25988,
+      "sha256": "07a0f88637f42e7837042b627d7dc02992e85c7288d4857674aacfbd29a1350e"
+    },
+    {
+      "status": "A",
+      "path": "delivery/osce-v3.6.1-R1.1/patches/0006-fix-osce-bound-stdin-harden-SymPy-AST-strict-matrix-.patch",
+      "size": 38035,
+      "sha256": "7c18474434867c7535487d96aaef2d39b51c77acd8dc64fd07ed1d12461f8394"
+    },
+    {
+      "status": "A",
+      "path": "delivery/osce-v3.6.1-R1.1/patches/0007-fix-osce-harden-TS-validation-exitCode-provenance-ti.patch",
+      "size": 39530,
+      "sha256": "6207b30fbca843e0073d5ff130535070e95118104b14cbdd02ee9e0aace748a5"
+    },
+    {
+      "status": "A",
+      "path": "delivery/osce-v3.6.1-R1.1/patches/0008-feat-osce-wire-OrionOsceOrchestrator-into-OrionCore-.patch",
+      "size": 5819,
+      "sha256": "27913c2fc523fe4752751f7889b4aefbad746400bcdbed0295716766db8577ab"
+    },
+    {
+      "status": "A",
+      "path": "delivery/osce-v3.6.1-R1.1/patches/0009-test-osce-add-R1.1-security-validation-timeout-and-O.patch",
+      "size": 17943,
+      "sha256": "2698782d3bf48780e18970dc9036e42574d49b2f7f716ec4c8e3c69d270903a3"
+    },
+    {
+      "status": "A",
+      "path": "delivery/osce-v3.6.1-R1.1/patches/SHA256SUMS.txt",
+      "size": 520,
+      "sha256": "7da1fa957d4e0ad3427c176b9fca21248ad6d896bd73dbcfd01cd68efef7e2c3"
+    },
+    {
+      "status": "A",
+      "path": "delivery/osce-v3.6.1-R1/BACKUP_SHA256SUMS.txt",
+      "size": 1646,
+      "sha256": "34903281096ae9b33ebc7c6e458292c602effc1364f0d7e2c30855b412692ac1"
+    },
+    {
+      "status": "A",
+      "path": "delivery/osce-v3.6.1-R1/INSTRUCTIONS_APPLICATION.md",
+      "size": 1423,
+      "sha256": "0bd4003a9f9c24af269b00066e123a0765f5cbcbe2e9e060d3c3cd594aaab0a3"
+    },
+    {
+      "status": "A",
+      "path": "delivery/osce-v3.6.1-R1/RAPPORT_TECHNIQUE_OSCE_v3.6.1-R1.md",
+      "size": 5380,
+      "sha256": "356d462eaa3bafddab9691616556ec2168389076eb5fded0735350487effca0c"
+    },
+    {
+      "status": "A",
+      "path": "delivery/osce-v3.6.1-R1/audit-logs/audit_build_A.txt",
+      "size": 2350,
+      "sha256": "8899968e20c2a48c9961e22bf22117ab8dc0b9f7c1566bb98568e7124cc193aa"
+    },
+    {
+      "status": "A",
+      "path": "delivery/osce-v3.6.1-R1/audit-logs/audit_build_B.txt",
+      "size": 1032,
+      "sha256": "ec6f9d0419a877f00eb81403da2acf5b6999136373bb0430af2cde3caf754668"
+    },
+    {
+      "status": "A",
+      "path": "delivery/osce-v3.6.1-R1/audit-logs/audit_tsc_A.txt",
+      "size": 2725,
+      "sha256": "14de7a25145bff19c6f70191f212e4f6f45c7ef0b814bc9b8017352f2304828f"
+    },
+    {
+      "status": "A",
+      "path": "delivery/osce-v3.6.1-R1/audit-logs/audit_tsc_B.txt",
+      "size": 7453,
+      "sha256": "83cc0fdd274ef65a89d16f27ba5de150bf8d1d6fbf88d529611fa765e96e5852"
+    },
+    {
+      "status": "A",
+      "path": "delivery/osce-v3.6.1-R1/audit-logs/audit_vitest_A.txt",
+      "size": 14978,
+      "sha256": "7fff1c2df6b7ac06ca2a5c29360ce7fa37d5b0fc223914150d0d426e3519480b"
+    },
+    {
+      "status": "A",
+      "path": "delivery/osce-v3.6.1-R1/audit-logs/audit_vitest_B.txt",
+      "size": 13843,
+      "sha256": "e5607fe285c4ee3d6fd1ec29e853d4a19484ce6afe583be04d7ba669be82529d"
+    },
+    {
+      "status": "A",
+      "path": "delivery/osce-v3.6.1-R1/orion_osce_delivery_v3.6.1-R1.tar.gz",
+      "size": 27160,
+      "sha256": "64ac981a1cfb32301ce5f6b8654847c4af60b523c641a9130203fbecb37f041f"
+    },
+    {
+      "status": "A",
+      "path": "delivery/osce-v3.6.1-R1/patches/0001-fix-ts-quote-dotted-keys-in-OrionBrowserRuntimeAdapt.patch",
+      "size": 2217,
+      "sha256": "36b9908b04560e853abf0d5509147ceca06f861fcb0b0cdc8e65bb96fd7db6cc"
+    },
+    {
+      "status": "A",
+      "path": "delivery/osce-v3.6.1-R1/patches/0002-feat-osce-add-catalog-orchestrator-bridge-response-s.patch",
+      "size": 32964,
+      "sha256": "0e37e151356419d88c54ca30994bffb8771c5a95f168430dbd14e8cf663cb1e8"
+    },
+    {
+      "status": "A",
+      "path": "delivery/osce-v3.6.1-R1/patches/0003-feat-osce-add-hardened-Python-bridge-for-6-scientifi.patch",
+      "size": 27709,
+      "sha256": "4018b42dd65d571a55f193201bf9ce4d31e46c61d3f6374025567fbeb16f308a"
+    },
+    {
+      "status": "A",
+      "path": "delivery/osce-v3.6.1-R1/patches/0004-feat-osce-add-read-only-diagnose-and-device-native-v.patch",
+      "size": 17964,
+      "sha256": "5ceeb13fc1d872298f4514d9b5236a72531049042f4d4ea5895d4e3b7ec8de28"
+    },
+    {
+      "status": "A",
+      "path": "delivery/osce-v3.6.1-R1/patches/0005-test-osce-add-Python-native-engine-diagnose-Node-bri.patch",
+      "size": 29985,
+      "sha256": "6fee5a63d6fe497058ee873e42daafe6c1fc9c5b081b6f8fb87be1aca9503bc3"
+    },
+    {
+      "status": "A",
+      "path": "delivery/osce-v3.6.1-R1/patches/SHA256SUMS.txt",
+      "size": 650,
+      "sha256": "2024fa406ce38dc95bd29a003c3879b72baf29b442a5fed32a2616a3278dfee7"
+    },
+    {
+      "status": "M",
+      "path": "docs/audit/RAPPORT_FINAL_ETAT_REEL.md",
+      "size": 5521,
+      "sha256": "f0aa345bf7d51c99988986dffa177f2e2cf499db0cf8bf1fb037690fa41c96dc"
+    },
+    {
+      "status": "M",
+      "path": "docs/validation/TEST_EVIDENCE_REPORT.md",
+      "size": 5199,
+      "sha256": "9ed54933351448d9df77f81e72f15c9cc561010e79f2b0924ef9f4e06acca8cf"
+    },
+    {
+      "status": "M",
+      "path": "package.json",
+      "size": 889,
+      "sha256": "f0b88d9a210a85f3c8836059fa311f6f07990baddd454bab179692c6b1f47c19"
+    },
+    {
+      "status": "M",
+      "path": "src/App.tsx",
+      "size": 63660,
+      "sha256": "04aa93bb74bcdf23a43dab96054b9d33d553dd034946c18fd2acd6760781e0c0"
+    },
+    {
+      "status": "M",
+      "path": "src/core/OrionApiAdapter.ts",
+      "size": 14657,
+      "sha256": "784194dfc004b7e1bc36a62ca19da2d145458784ebd3ba8c8c8e3753cb87b984"
+    },
+    {
+      "status": "M",
+      "path": "src/core/OrionArchitectureRegistry.ts",
+      "size": 38809,
+      "sha256": "8ba34a44230e60da6c233a6b6232e68fa2e915bba454fdf113c1ec1a9be0cce6"
+    },
+    {
+      "status": "M",
+      "path": "src/core/OrionBrowserRuntimeAdapters.ts",
+      "size": 26168,
+      "sha256": "1a8bcec6582a76a7a6f3d2bcad627c4453c5b410fdd38a97c88751af897f5e8b"
+    },
+    {
+      "status": "M",
+      "path": "src/core/OrionCore.ts",
+      "size": 98782,
+      "sha256": "69a87b9a9c223159597302669377c270a9dec31ee93435e894fc8923eaeee014"
+    },
+    {
+      "status": "M",
+      "path": "src/core/OrionResourceGuard.ts",
+      "size": 8533,
+      "sha256": "f7fb6341f87f56874f179b4fd6bab3e014cba98eca6c9e5dded1a0606061c692"
+    },
+    {
+      "status": "M",
+      "path": "src/core/OrionScienceEngine.ts",
+      "size": 60783,
+      "sha256": "bb57b0e06551a0b85709299868ff9e5ac8568e2002ec679efbccd0b2780262d0"
+    },
+    {
+      "status": "M",
+      "path": "src/core/OrionSpecializedDomains.ts",
+      "size": 44489,
+      "sha256": "55f4e0be33f33e621ebcef9a76dc4184b4f14550fc478906ef9911603b0b87a9"
+    },
+    {
+      "status": "M",
+      "path": "src/core/types.ts",
+      "size": 7407,
+      "sha256": "40a63aa034d4f5f813e77d94672b13ee7fe80356cd8fbd5b6dc2e8f7a0d3ab17"
+    },
+    {
+      "status": "A",
+      "path": "src/test/OrionFinalizationAudit.test.ts",
+      "size": 7620,
+      "sha256": "ea5d7e2c2840affa586b11556db3d73009433158bcc5fb3425c4a753d8c894a6"
+    },
+    {
+      "status": "A",
+      "path": "src/test/OrionOsce.test.ts",
+      "size": 18154,
+      "sha256": "e064c6f5412ecb1bb28aabf714af00ce5b1c81f7fa30649daf76bd7524b079ef"
+    },
+    {
+      "status": "M",
+      "path": "src/views/IntelligenceView.tsx",
+      "size": 69444,
+      "sha256": "c2e73cf19e960d8a112eee6a20a0a3add089d78f222d559cc9c9442e1459b1c4"
+    },
+    {
+      "status": "A",
+      "path": "termux-runtime/orion_osce_bridge.py",
+      "size": 37227,
+      "sha256": "3663f61390f517e37961bf067afb0b809c046629bb99a3eb456a1b3858b29ad1"
+    },
+    {
+      "status": "A",
+      "path": "termux-runtime/orion_osce_diagnose.py",
+      "size": 8292,
+      "sha256": "7fd362c3b57a474c2d45db6043157130e0d3d032079f0e40b540fccdd0d70786"
+    },
+    {
+      "status": "A",
+      "path": "termux-runtime/orion_osce_verify_device.py",
+      "size": 8217,
+      "sha256": "d5b36b5f2cab9cee154e2cbbcdc687626d32b5007a9d61c4530043aa7cf26226"
+    },
+    {
+      "status": "A",
+      "path": "termux-runtime/tests/test_orion_osce_bridge.py",
+      "size": 16276,
+      "sha256": "ee9c7fb3b3fa48c320297d0201b40829b638e8bc72c8328f4b70ab5c7cd8f366"
+    },
+    {
+      "status": "A",
+      "path": "termux-runtime/tests/test_orion_osce_diagnose.py",
+      "size": 1771,
+      "sha256": "556a52dab36fa064224fc8f0b7ed4dff3551243b3fd5797fa96e92747311ef24"
+    },
+    {
+      "status": "A",
+      "path": "termux-runtime/tests/test_orion_osce_native_engines.py",
+      "size": 5243,
+      "sha256": "a2c063866af5ab00a1113283874e0316745ffbc9212a32d0169956fed8aadfb2"
+    },
+    {
+      "status": "A",
+      "path": "termux-runtime/tests/test_osce_e2e_node_bridge.mjs",
+      "size": 2012,
+      "sha256": "0f73ae3ac0533f2fd88558307d7f4b614584459e95f51e8aaa3ebbe502f2fcfd"
+    },
+    {
+      "status": "A",
+      "path": "termux-widget/server/orion_osce_bridge.py",
+      "size": 37227,
+      "sha256": "3663f61390f517e37961bf067afb0b809c046629bb99a3eb456a1b3858b29ad1"
+    },
+    {
+      "status": "A",
+      "path": "termux-widget/server/orion_osce_diagnose.py",
+      "size": 8292,
+      "sha256": "7fd362c3b57a474c2d45db6043157130e0d3d032079f0e40b540fccdd0d70786"
+    },
+    {
+      "status": "A",
+      "path": "termux-widget/server/orion_osce_verify_device.py",
+      "size": 8217,
+      "sha256": "d5b36b5f2cab9cee154e2cbbcdc687626d32b5007a9d61c4530043aa7cf26226"
+    },
+    {
+      "status": "M",
+      "path": "termux-widget/server/orion_termux_bridge.py",
+      "size": 29218,
+      "sha256": "3476edfa69309496eb6d4179fc187a78c105cdce7f24dff5ac4ce6b690119394"
+    },
+    {
+      "status": "A",
+      "path": "termux-widget/tests/test_orion_osce_bridge.py",
+      "size": 16287,
+      "sha256": "4d62de8ba797e7c8a6830b1d7a001ec4f186b7029108ddd93fa2e96814f2fe72"
+    },
+    {
+      "status": "A",
+      "path": "termux-widget/tests/test_orion_osce_diagnose.py",
+      "size": 1782,
+      "sha256": "31c2b4f553a39533e9996dd00551ffedbda8dd81f81abd01b14419f674a34617"
+    },
+    {
+      "status": "A",
+      "path": "termux-widget/tests/test_orion_osce_native_engines.py",
+      "size": 5254,
+      "sha256": "3c02a8102e62e9b0c3f223ddac9d7efc8c11c2fd0474af7bf1be4006a61e3bcb"
+    },
+    {
+      "status": "A",
+      "path": "termux-widget/tests/test_osce_e2e_node_bridge.mjs",
+      "size": 2019,
+      "sha256": "9743585897eb48c51628115a0d0447d14527cf59f79b63ca8fa9a984476f3445"
+    },
+    {
+      "status": "M",
+      "path": "termux-widget/tests/test_termux_bridge.py",
+      "size": 14271,
+      "sha256": "69bc1d36dc50e8e910b3729d74b991ddf2accaa40fc55801dae981d7fb8948ab"
+    }
+  ]
+}
