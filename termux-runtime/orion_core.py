@@ -391,7 +391,7 @@ class OrionCore:
         if not isinstance(parsed, dict) or set(parsed) != {"verdict", "findings"}:
             return "INVALID", ["QA verdict schema is invalid."]
         verdict, findings = parsed.get("verdict"), parsed.get("findings")
-        if verdict not in {"PASS", "NEEDS_WORK", "BLOCKED"}:
+        if not isinstance(verdict, str) or verdict not in {"PASS", "NEEDS_WORK", "BLOCKED"}:
             return "INVALID", ["QA verdict value is invalid."]
         if not isinstance(findings, list) or len(findings) > 20:
             return "INVALID", ["QA findings must be a bounded list."]
@@ -415,6 +415,8 @@ class OrionCore:
                 raise ValueError("La liste explicite des équipes est invalide.")
             if any(not isinstance(item, str) or item not in _ALLOWED_SPECIALIST_TEAMS for item in team_ids):
                 raise ValueError("Une équipe spécialiste explicite est inconnue ou invalide.")
+            if not team_ids:
+                raise ValueError("Au moins une équipe spécialiste doit être sélectionnée.")
             if len(set(team_ids)) != len(team_ids):
                 raise ValueError("La liste des équipes spécialistes contient un doublon.")
             selected_teams = list(team_ids)
