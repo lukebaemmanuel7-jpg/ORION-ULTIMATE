@@ -482,6 +482,14 @@ def test_runtime_exposes_kiwix_operations_through_core(tmp_path):
         assert "knowledge.kiwix.auto_acquire" in routes
         assert status["kiwix_catalogue"]["opds"] is True
         assert "reader" in status["kiwix_library"]
+        reader_status = status["kiwix_library"]["native_reader"]
+        assert reader_status["catalog_storage_available"] is True
+        assert reader_status["opds_catalogue_supported"] is True
+        assert reader_status["download_service_available"] is True
+        assert reader_status["native_reader_available"] is False
+        assert reader_status["open_available"] is False
+        assert reader_status["search_available"] is False
+        assert reader_status["article_available"] is False
         assert status["kiwix_catalogue"]["resumable_downloads"] is True
         assert status["kiwix_catalogue"]["sha256_required"] is True
         assert status["kiwix_catalogue"]["requires_kiwix_server"] is False

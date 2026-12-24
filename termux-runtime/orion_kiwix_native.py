@@ -65,12 +65,28 @@ class OrionKiwixNativeLibrary:
             self.error = type(exc).__name__
 
     def status(self):
+        catalog_status = self.catalog.status()
+        catalog_storage_available = bool(catalog_status.get("available", False))
+        download_service_available = (
+            catalog_storage_available
+            and callable(getattr(self.catalog, "download", None))
+        )
+        reader_available = bool(self.available)
         return {
-            "available": bool(self.available),
-            "engine": "python-libzim" if self.available else None,
+            # Keep storage/acquisition and native reading as separate capabilities.
+            "available": reader_available,
+            "state": "ready" if reader_available else "unavailable",
+            "catalog_storage_available": catalog_storage_available,
+            "opds_catalogue_supported": callable(getattr(self.catalog, "catalogue", None)),
+            "download_service_available": download_service_available,
+            "native_reader_available": reader_available,
+            "open_available": reader_available,
+            "search_available": reader_available,
+            "article_available": reader_available,
+            "engine": "python-libzim" if reader_available else None,
             "requires_kiwix_server": False,
             "error": self.error,
-            "stored_archives": self.catalog.status().get("verified", 0),
+            "stored_archives": int(catalog_status.get("verified", 0)),
             "search": "index ZIM intégré lorsque l'archive en possède un",
         }
 

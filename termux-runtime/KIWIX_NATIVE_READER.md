@@ -6,7 +6,7 @@ Kiwix/OPDS est une source de découverte et d'acquisition uniquement. Les archiv
 Le lecteur local `python-libzim` ouvre les fichiers ZIM et utilise leur index de recherche lorsqu'il existe. Les articles sont extraits à la demande en texte brut, avec une limite de taille, sans exécuter le HTML embarqué. La recherche n'est donc pas garantie pour une archive qui ne contient pas d'index de recherche.
 
 ## Installation Termux
-Sur Android, les roues libzim publiées prennent en charge les ABI ARM64-v8a et x86_64 avec CPython 3.13 ou supérieur. Vérifier la compatibilité réelle de la version Python et de l'appareil avant de compter sur le lecteur natif.
+Le lecteur natif est facultatif et indépendant du catalogue OPDS et de l'acquisition. La disponibilité d'une roue dépend de la version de CPython, de l'ABI Android et de la plateforme Termux. L'installateur n'essaie que les distributions binaires : il ne lance pas de compilation native implicite. Si aucune roue compatible n'est disponible, l'installation ORION continue et les capacités de lecture/recherche restent explicitement indisponibles.
 
 Depuis le dossier `termux-runtime` :
 
@@ -14,7 +14,7 @@ Depuis le dossier `termux-runtime` :
 bash install_orion_termux.sh --install --kiwix
 ```
 
-L'option est facultative. Sans libzim, le runtime ORION démarre normalement, mais la lecture et la recherche ZIM affichent une indisponibilité explicite. Aucun serveur Kiwix n'est lancé en secours.
+L'option active les contrôles Kiwix et tente d'installer le lecteur natif lorsqu'une roue binaire compatible existe. L'absence de libzim n'est pas bloquante : le runtime, la découverte OPDS et l'acquisition restent disponibles. Les opérations d'ouverture, de recherche et de lecture déclarent séparément leur indisponibilité. Aucun serveur Kiwix n'est lancé en secours.
 
 ## Sélection et acquisition automatiques
 - Le sélecteur CORE compare les 30 disciplines du référentiel de couverture aux sujets déjà enregistrés.

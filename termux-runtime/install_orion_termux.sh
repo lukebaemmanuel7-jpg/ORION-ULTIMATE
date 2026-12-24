@@ -55,15 +55,18 @@ if ! python -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) el
   exit 18
 fi
 
-if [[ "$ENABLE_KIWIX" -eq 1 ]] && ! python -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 13) else 1)" 2>/dev/null; then
-  echo "python-libzim sur Android exige Python 3.13 ou supérieur." >&2
-  exit 19
-fi
-
 if [[ "$INSTALL" -eq 1 ]]; then
   python -m pip install -r "$ROOT/requirements-sync.txt"
   if [[ "$ENABLE_PDF" -eq 1 ]]; then python -m pip install pypdf; fi
-  if [[ "$ENABLE_KIWIX" -eq 1 ]]; then python -m pip install -r "$ROOT/requirements-kiwix.txt"; fi
+  if [[ "$ENABLE_KIWIX" -eq 1 ]]; then
+    # The native reader is optional. Never attempt a source build on Termux:
+    # an unavailable Android/Python wheel must not block catalogue/download use.
+    if python -m pip install --only-binary=:all: -r "$ROOT/requirements-kiwix.txt"; then
+      echo "Dépendance du lecteur ZIM installée (vérification native ci-dessous)."
+    else
+      echo "AVERTISSEMENT : aucune roue libzim compatible ; catalogue et acquisition Kiwix restent disponibles." >&2
+    fi
+  fi
 fi
 
 echo "== Vérification des dépendances ORION =="
@@ -79,8 +82,11 @@ if [[ "$ENABLE_PDF" -eq 1 ]]; then
   echo "PDF pypdf : OK"
 fi
 if [[ "$ENABLE_KIWIX" -eq 1 ]]; then
-  python -c "from libzim.reader import Archive" || { echo "Lecteur natif libzim indisponible." >&2; exit 20; }
-  echo "Lecteur ZIM natif libzim : OK (sans kiwix-serve)"
+  if python -c "from libzim.reader import Archive" >/dev/null 2>&1; then
+    echo "Lecteur ZIM natif libzim : OK (sans kiwix-serve)"
+  else
+    echo "AVERTISSEMENT : lecteur natif libzim indisponible ; catalogue et acquisition restent utilisables." >&2
+  fi
 fi
 if [[ "$ENABLE_OCR" -eq 1 ]]; then
   command -v pdftoppm >/dev/null || { echo "pdftoppm indisponible." >&2; exit 15; }

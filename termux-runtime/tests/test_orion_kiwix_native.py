@@ -142,3 +142,26 @@ def test_native_reader_degrades_cleanly_without_libzim(tmp_path, monkeypatch):
     native = OrionKiwixNativeLibrary(catalog)
     assert native.status()["available"] is False
     assert native.status()["requires_kiwix_server"] is False
+
+
+
+def test_native_reader_status_separates_catalogue_and_reader_capabilities(tmp_path, monkeypatch):
+    package = types.ModuleType("libzim")
+    monkeypatch.setitem(sys.modules, "libzim", package)
+    monkeypatch.delitem(sys.modules, "libzim.reader", raising=False)
+    monkeypatch.delitem(sys.modules, "libzim.search", raising=False)
+    library = OrionKnowledgeLibrary(tmp_path / "orion")
+    catalog = OrionKiwixCatalog(library, allowed_hosts=("example.org",))
+    native = OrionKiwixNativeLibrary(catalog)
+
+    status = native.status()
+
+    assert status["catalog_storage_available"] is True
+    assert status["opds_catalogue_supported"] is True
+    assert status["download_service_available"] is True
+    assert status["native_reader_available"] is False
+    assert status["open_available"] is False
+    assert status["search_available"] is False
+    assert status["article_available"] is False
+    assert status["state"] == "unavailable"
+    assert status["requires_kiwix_server"] is False
