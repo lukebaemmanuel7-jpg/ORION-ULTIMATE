@@ -38,6 +38,10 @@ class OrionServerCore:
         return {"status": "COMPLETED", "capability": "knowledge.library",
                 "result": self.capabilities.knowledge_status(), "orchestration_owner": "CORE"}
     def _language(self, text: str) -> dict:
+        if not getattr(self.model, "available", False):
+            return {"status": "CAPABILITY_UNAVAILABLE", "capability": "language.local_model",
+                    "message": "Aucun moteur linguistique local n'est configuré.",
+                    "orchestration_owner": "CORE"}
         try:
             answer = self.model.generate(text)
             return {"status": "COMPLETED", "capability": "language.local_model",

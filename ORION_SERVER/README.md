@@ -7,7 +7,7 @@
 - Scheduler: one active top-level request plus at most one waiting; further requests receive HTTP 429.
 - API: loopback-only HTTP, token-protected task/status/capability routes and bounded JSON input.
 - Connected capabilities: existing deterministic calculator and knowledge-library status; optional localhost-only Qwen gateway.
-- Validation: automated GitHub Actions matrix added for Python 3.10–3.13. Results must be checked after the workflow runs.
+- Automated GitHub Actions matrix added for Python 3.10–3.13; initial compile passed, one test mismatch was fixed, and rerun is pending.
 
 ## Documents
 - [Architecture](ARCHITECTURE.md)
