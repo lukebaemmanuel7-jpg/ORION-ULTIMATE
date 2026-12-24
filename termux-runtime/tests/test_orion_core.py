@@ -46,17 +46,15 @@ class HeavyTaskCoordinatorTests(unittest.TestCase):
         result = coordinator.execute("index.documents", lambda left, right: left + right, 2, 3)
 
         self.assertEqual(5, result)
-        self.assertEqual(
-            {
-                "execution": "single-heavy-task",
-                "active": False,
-                "active_task": None,
-                "waiting": 0,
-                "completed": 1,
-                "failed": 0,
-            },
-            coordinator.status(),
-        )
+        status = coordinator.status()
+        self.assertEqual("single-heavy-task", status["execution"])
+        self.assertFalse(status["active"])
+        self.assertIsNone(status["active_task"])
+        self.assertEqual(0, status["waiting"])
+        self.assertEqual(1, status["completed"])
+        self.assertEqual(0, status["failed"])
+        self.assertEqual(2, status["queue_capacity"])
+        self.assertEqual("priority-two-slot", status["queue_policy"])
 
     def test_failure_is_counted_and_lock_is_released(self):
         coordinator = HeavyTaskCoordinator()
