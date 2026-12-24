@@ -267,7 +267,6 @@ class OrionCoreTests(unittest.TestCase):
         model = FakeModel()
         core = OrionCore(model)
         route_entered = threading.Event()
-        release_result = threading.Event()
         results = []
         errors = []
 
