@@ -179,7 +179,7 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 self.assertEqual(1, model.maximum_active)
                 status = runtime.core.status()
                 self.assertEqual("ORION CORE", status["identity"])
-                self.assertEqual(2, status["coordination"]["completed"])
+                self.assertEqual(2, status["model_coordination"]["completed"])
             finally:
                 runtime.close()
 
