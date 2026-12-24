@@ -25,7 +25,6 @@ def build(config: ServerConfig):
 def main():
     config = ServerConfig.from_environment()
     core, token = build(config)
-    print(f"ORION SERVER prêt sur http://{config.host}:{config.port}")
     print(f"Jeton API local : {config.home / 'secrets' / 'api.token'}")
     print("Le jeton n'est jamais affiché dans la console.")
     serve(config, core, token)
