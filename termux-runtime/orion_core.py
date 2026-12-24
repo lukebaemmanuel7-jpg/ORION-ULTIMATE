@@ -145,7 +145,7 @@ class HeavyTaskCoordinator:
                 key=lambda item: (item["priority"], item["sequence"]),
             )
             return {
-                "execution": "single-heavy-task",
+                "execution": "single-active-task",
                 "request_execution": "single-at-a-time",
                 "queue_policy": "priority-two-slot",
                 "queue_capacity": 2,
@@ -263,9 +263,10 @@ class OrionCore:
     """Single authority for registered task routing and sequential coordination."""
 
     def __init__(self, model: object):
-        # Keep model generation and non-model operations on independent lanes.
+        # One admission gate governs model generation and every CORE operation.
+        # Nested work on the owning thread is re-entrant, not parallel.
         self.coordinator = HeavyTaskCoordinator()
-        self.operation_coordinator = HeavyTaskCoordinator()
+        self.operation_coordinator = self.coordinator
         self.model = SerializedModel(model, self.coordinator)
         self._routes: dict[str, tuple[Callable, bool]] = {}
         self._route_lock = RLock()
@@ -301,9 +302,10 @@ class OrionCore:
         """Execute only a previously registered route; callers cannot inject handlers."""
         name, (handler, heavy) = self._resolve_route(route_name)
         try:
-            if heavy:
-                return self.operation_coordinator.execute("core." + name, handler, *args, **kwargs)
-            return handler(*args, **kwargs)
+            priority = 0 if not heavy else 2
+            return self.operation_coordinator.execute_queued(
+                "core." + name, handler, *args, queue_priority=priority, **kwargs
+            )
         except BaseException:
             self._record_failure(name)
             raise
@@ -402,6 +404,18 @@ class OrionCore:
         return verdict, findings
 
     def run_specialist_mission(
+        self, task: str, executor: object, *, team_ids: list[str] | tuple[str, ...] | None = None
+    ) -> dict[str, Any]:
+        return self.operation_coordinator.execute_queued(
+            "core.specialist.mission",
+            self._run_specialist_mission,
+            task,
+            executor,
+            team_ids=team_ids,
+            queue_priority=1,
+        )
+
+    def _run_specialist_mission(
         self, task: str, executor: object, *, team_ids: list[str] | tuple[str, ...] | None = None
     ) -> dict[str, Any]:
         if not isinstance(task, str) or not task.strip() or len(task) > 12_000:
