@@ -44,6 +44,46 @@ export interface BridgeStatusPayload {
   cpuCores: number;
 }
 
+export interface OsceEngineDiagnostic {
+  id: string;
+  name: string;
+  taskType: string;
+  nativeAvailable: boolean;
+  nativeVersion: string | null;
+  importLatencyMs: number;
+  fallbackAvailable: boolean;
+  status: 'NATIVE_AVAILABLE' | 'FALLBACK_AVAILABLE' | 'UNAVAILABLE' | string;
+  termuxNote?: string;
+}
+
+export interface OsceDiagnosePayload {
+  schema: string;
+  generatedAt: string;
+  globalStatus: string;
+  coreAuthority?: string;
+  system: {
+    os: string;
+    arch: string;
+    pythonVersion: string;
+    isTermuxEnvironment: boolean;
+    readOnlyMode: boolean;
+  };
+  summary: {
+    totalEngines: number;
+    nativeAvailableCount: number;
+    fallbackOnlyCount: number;
+    unavailableCount: number;
+  };
+  engines: OsceEngineDiagnostic[];
+  bridgeProbe?: {
+    bridgeFound: boolean;
+    ok: boolean;
+    executionMode?: string;
+    engineUsed?: string;
+    coreValidated?: boolean;
+  };
+}
+
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 function validateBridgeBaseUrl(rawUrl: string): URL | null {
@@ -300,6 +340,85 @@ export class OrionApiAdapter {
             freeMb: typeof sto.freeMb === 'number' ? sto.freeMb : null,
           },
           cpuCores: typeof obj.cpuCores === 'number' && obj.cpuCores >= 1 ? obj.cpuCores : 1,
+        };
+      }
+    );
+  }
+
+  async diagnoseOsce(timeoutMs = 5000): Promise<OrionApiResult<OsceDiagnosePayload>> {
+    return this.requestJson<OsceDiagnosePayload>(
+      '/v1/osce/diagnose',
+      { method: 'GET' },
+      timeoutMs,
+      (raw) => {
+        if (!raw || typeof raw !== 'object') return null;
+        const obj = raw as Record<string, unknown>;
+        if (
+          typeof obj.schema !== 'string' ||
+          typeof obj.globalStatus !== 'string' ||
+          !Array.isArray(obj.engines) ||
+          !obj.summary ||
+          typeof obj.summary !== 'object'
+        ) {
+          return null;
+        }
+        const sysObj = (obj.system && typeof obj.system === 'object' ? obj.system : {}) as Record<string, unknown>;
+        const sumObj = obj.summary as Record<string, unknown>;
+        const probeObj =
+          obj.bridgeProbe && typeof obj.bridgeProbe === 'object'
+            ? (obj.bridgeProbe as Record<string, unknown>)
+            : null;
+        const engines: OsceEngineDiagnostic[] = [];
+        for (const item of obj.engines) {
+          if (!item || typeof item !== 'object') return null;
+          const eng = item as Record<string, unknown>;
+          if (typeof eng.id !== 'string' || typeof eng.name !== 'string' || typeof eng.status !== 'string') {
+            return null;
+          }
+          engines.push({
+            id: eng.id,
+            name: eng.name,
+            taskType: typeof eng.taskType === 'string' ? eng.taskType : '',
+            nativeAvailable: eng.nativeAvailable === true,
+            nativeVersion: typeof eng.nativeVersion === 'string' ? eng.nativeVersion : null,
+            importLatencyMs: typeof eng.importLatencyMs === 'number' ? eng.importLatencyMs : 0,
+            fallbackAvailable: eng.fallbackAvailable === true,
+            status: eng.status,
+            termuxNote: typeof eng.termuxNote === 'string' ? eng.termuxNote : undefined,
+          });
+        }
+        return {
+          schema: obj.schema,
+          generatedAt: typeof obj.generatedAt === 'string' ? obj.generatedAt : '',
+          globalStatus: obj.globalStatus,
+          coreAuthority: typeof obj.coreAuthority === 'string' ? obj.coreAuthority : 'ORION-CORE',
+          system: {
+            os: typeof sysObj.os === 'string' ? sysObj.os : 'unknown',
+            arch: typeof sysObj.arch === 'string' ? sysObj.arch : 'unknown',
+            pythonVersion: typeof sysObj.pythonVersion === 'string' ? sysObj.pythonVersion : 'unknown',
+            isTermuxEnvironment: sysObj.isTermuxEnvironment === true,
+            readOnlyMode: sysObj.readOnlyMode !== false,
+          },
+          summary: {
+            totalEngines: typeof sumObj.totalEngines === 'number' ? sumObj.totalEngines : engines.length,
+            nativeAvailableCount:
+              typeof sumObj.nativeAvailableCount === 'number' ? sumObj.nativeAvailableCount : 0,
+            fallbackOnlyCount: typeof sumObj.fallbackOnlyCount === 'number' ? sumObj.fallbackOnlyCount : 0,
+            unavailableCount: typeof sumObj.unavailableCount === 'number' ? sumObj.unavailableCount : 0,
+          },
+          engines,
+          ...(probeObj
+            ? {
+                bridgeProbe: {
+                  bridgeFound: probeObj.bridgeFound === true,
+                  ok: probeObj.ok === true,
+                  executionMode:
+                    typeof probeObj.executionMode === 'string' ? probeObj.executionMode : undefined,
+                  engineUsed: typeof probeObj.engineUsed === 'string' ? probeObj.engineUsed : undefined,
+                  coreValidated: probeObj.coreValidated === true,
+                },
+              }
+            : {}),
         };
       }
     );

@@ -37,6 +37,7 @@ from typing import Any, Dict, Optional, Tuple
 from urllib.parse import unquote, urlparse
 
 OSCE_BRIDGE_SCRIPT = os.path.join(os.path.dirname(os.path.realpath(__file__)), "orion_osce_bridge.py")
+OSCE_DIAGNOSE_SCRIPT = os.path.join(os.path.dirname(os.path.realpath(__file__)), "orion_osce_diagnose.py")
 OSCE_TIMEOUT_S = 10.0
 OSCE_MAX_OUTPUT_BYTES = 524_288  # 512 Kio max stdout depuis orion_osce_bridge.py
 
@@ -215,7 +216,7 @@ class BridgeConfig:
 def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHandler]:
     class OrionBridgeHandler(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
-        server_version = "ORION-TermuxBridge/0.4"
+        server_version = "ORION-TermuxBridge/0.5"
 
         def log_message(self, fmt: str, *args: Any) -> None:
             # Ne jamais journaliser les en-têtes Authorization ou les corps de requêtes.
@@ -338,11 +339,72 @@ def create_handler(config: BridgeConfig) -> type[http.server.BaseHTTPRequestHand
                 )
                 return
 
+            if path == "/v1/osce/diagnose":
+                if not self._check_origin_or_reject(origin):
+                    return
+                if not self._require_auth(origin):
+                    return
+                self._handle_osce_diagnose(origin)
+                return
+
             if path.startswith("/v1/"):
                 self._send_json(404, {"error": "NOT_FOUND", "message": "Endpoint API inconnu."}, origin)
                 return
 
             self._serve_static(path)
+
+        def _handle_osce_diagnose(self, origin: Optional[str]) -> None:
+            if not os.path.isfile(OSCE_DIAGNOSE_SCRIPT):
+                self._send_json(
+                    503,
+                    {"error": "OSCE_DIAGNOSE_MISSING", "message": "Script orion_osce_diagnose.py absent."},
+                    origin,
+                )
+                return
+            try:
+                proc = subprocess.run(
+                    [sys.executable, OSCE_DIAGNOSE_SCRIPT, "--json"],
+                    text=True,
+                    capture_output=True,
+                    timeout=OSCE_TIMEOUT_S,
+                    check=False,
+                )
+                if len(proc.stdout.encode("utf-8")) > OSCE_MAX_OUTPUT_BYTES:
+                    self._send_json(
+                        502,
+                        {"error": "OSCE_DIAGNOSE_TOO_LARGE", "message": "Rapport OSCE dépassant la limite autorisée."},
+                        origin,
+                    )
+                    return
+                if proc.returncode != 0:
+                    self._send_json(
+                        502,
+                        {"error": "OSCE_DIAGNOSE_FAILED", "message": "Échec de l'exécution du diagnostic OSCE."},
+                        origin,
+                    )
+                    return
+                report = json.loads(proc.stdout.strip())
+                if not isinstance(report, dict) or not isinstance(report.get("engines"), list):
+                    self._send_json(
+                        502,
+                        {"error": "OSCE_DIAGNOSE_INVALID", "message": "Format de diagnostic OSCE invalide."},
+                        origin,
+                    )
+                    return
+                report["coreAuthority"] = CORE_AUTHORITY
+                self._send_json(200, report, origin)
+            except subprocess.TimeoutExpired:
+                self._send_json(
+                    504,
+                    {"error": "OSCE_DIAGNOSE_TIMEOUT", "message": "Diagnostic OSCE interrompu (délai maximal dépassé)."},
+                    origin,
+                )
+            except (ValueError, json.JSONDecodeError):
+                self._send_json(
+                    502,
+                    {"error": "OSCE_DIAGNOSE_INVALID", "message": "Sortie JSON du diagnostic OSCE illisible."},
+                    origin,
+                )
 
         def _handle_osce_post(self, origin: Optional[str]) -> None:
             if not os.path.isfile(OSCE_BRIDGE_SCRIPT):

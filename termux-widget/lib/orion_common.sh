@@ -2,7 +2,7 @@
 # ORION-ULTIMATE — Bibliothèque commune Termux / Termux:Widget
 # Zéro dépendance externe. Compatible Linux & Android Termux.
 
-ORION_VERSION="0.4.0-termux-widget"
+ORION_VERSION="0.5.0-termux-widget"
 ORION_IDENTITY="ORION — Omniscient Responsive Information & Operations Network"
 ORION_MOTTO="Comprendre. Anticiper. Analyser. Agir."
 

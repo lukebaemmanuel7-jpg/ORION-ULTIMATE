@@ -52,6 +52,13 @@ TARGET_ENGINES: List[Dict[str, Any]] = [
         "termuxNote": "pkg install python-pandas (dépend de NumPy ; à vérifier sur appareil)",
     },
     {
+        "id": "polars",
+        "name": "Polars",
+        "taskType": "polars_aggregation",
+        "fallbackSupported": True,
+        "termuxNote": "pip install polars (roue ARM64 ; repli pur Python actif)",
+    },
+    {
         "id": "statsmodels",
         "name": "statsmodels",
         "taskType": "statistical_regression",
@@ -59,11 +66,32 @@ TARGET_ENGINES: List[Dict[str, Any]] = [
         "termuxNote": "pip install statsmodels (requiert NumPy/SciPy compatibles)",
     },
     {
+        "id": "sklearn",
+        "name": "scikit-learn",
+        "taskType": "ml_classification_regression",
+        "fallbackSupported": True,
+        "termuxNote": "pip install scikit-learn (requiert NumPy/SciPy ; repli pur Python actif)",
+    },
+    {
         "id": "ortools",
         "name": "OR-Tools",
         "taskType": "optimization_linear",
         "fallbackSupported": True,
         "termuxNote": "Pas de paquet Termux officiel garanti ; roue ARM64 bionic rare",
+    },
+    {
+        "id": "matplotlib",
+        "name": "Matplotlib",
+        "taskType": "visualization_matplotlib",
+        "fallbackSupported": True,
+        "termuxNote": "pkg install python-matplotlib ou pip install matplotlib (backend Agg)",
+    },
+    {
+        "id": "plotly",
+        "name": "Plotly",
+        "taskType": "visualization_plotly",
+        "fallbackSupported": True,
+        "termuxNote": "Pur Python : pip install plotly (spécification JSON déclarative)",
     },
 ]
 
@@ -174,7 +202,7 @@ def main() -> int:
         global_status = "FALLBACK_ONLY_READY"
 
     report = {
-        "schema": "orion.osce.diagnose.v3.6.1-r1",
+        "schema": "orion.osce.diagnose.v3.6.1-r2",
         "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "system": system_info,
         "globalStatus": global_status,

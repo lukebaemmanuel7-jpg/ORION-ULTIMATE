@@ -161,6 +161,72 @@ def check_ortools() -> Dict[str, Any]:
     }
 
 
+def check_polars() -> Dict[str, Any]:
+    import polars as pl  # type: ignore
+
+    df = pl.DataFrame([{"k": "a", "v": 10}, {"k": "a", "v": 20}, {"k": "b", "v": 5}])
+    grouped = {row["k"]: row["sum"] for row in df.group_by("k").agg(pl.col("v").sum().alias("sum")).to_dicts()}
+    return {
+        "version": getattr(pl, "__version__", "unknown"),
+        "modulePath": getattr(pl, "__file__", "builtin"),
+        "calculation": "Polars group_by('k').agg(sum) -> {a: 30, b: 5}",
+        "result": grouped,
+        "passed": grouped.get("a") == 30 and grouped.get("b") == 5,
+    }
+
+
+def check_sklearn() -> Dict[str, Any]:
+    import sklearn  # type: ignore
+    from sklearn.linear_model import Ridge  # type: ignore
+
+    model = Ridge(alpha=1e-6).fit([[1.0], [2.0], [3.0]], [2.0, 4.0, 6.0])
+    coef = float(model.coef_[0])
+    return {
+        "version": getattr(sklearn, "__version__", "unknown"),
+        "modulePath": getattr(sklearn, "__file__", "builtin"),
+        "calculation": "Ridge(y=2x) -> coef~=2.0",
+        "result": {"coef": coef, "intercept": float(model.intercept_)},
+        "passed": abs(coef - 2.0) < 1e-4,
+    }
+
+
+def check_matplotlib() -> Dict[str, Any]:
+    import io
+    import matplotlib  # type: ignore
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt  # type: ignore
+
+    fig, ax = plt.subplots(figsize=(2, 1.5))
+    ax.plot([0, 1, 2], [0, 1, 4])
+    buf = io.StringIO()
+    fig.savefig(buf, format="svg")
+    plt.close(fig)
+    svg = buf.getvalue()
+    return {
+        "version": getattr(matplotlib, "__version__", "unknown"),
+        "modulePath": getattr(matplotlib, "__file__", "builtin"),
+        "calculation": "Agg SVG render of y=x^2",
+        "result": {"svgBytes": len(svg.encode("utf-8"))},
+        "passed": "<svg" in svg,
+    }
+
+
+def check_plotly() -> Dict[str, Any]:
+    import plotly  # type: ignore
+    import plotly.graph_objects as go  # type: ignore
+
+    fig = go.Figure(data=[go.Scatter(x=[1, 2, 3], y=[2, 4, 6])])
+    raw = fig.to_json()
+    return {
+        "version": getattr(plotly, "__version__", "unknown"),
+        "modulePath": getattr(plotly, "__file__", "builtin"),
+        "calculation": "go.Figure(Scatter) JSON export",
+        "result": {"jsonBytes": len(raw.encode("utf-8"))},
+        "passed": '"data"' in raw and '"scatter"' in raw,
+    }
+
+
 def main() -> int:
     json_mode = "--json" in sys.argv
     prefix = os.environ.get("PREFIX", "")
@@ -180,14 +246,18 @@ def main() -> int:
         _run_check("SymPy", "sympy", check_sympy),
         _run_check("SciPy", "scipy", check_scipy),
         _run_check("pandas", "pandas", check_pandas),
+        _run_check("Polars", "polars", check_polars),
         _run_check("statsmodels", "statsmodels", check_statsmodels),
+        _run_check("scikit-learn", "sklearn", check_sklearn),
         _run_check("OR-Tools", "ortools", check_ortools),
+        _run_check("Matplotlib", "matplotlib", check_matplotlib),
+        _run_check("Plotly", "plotly", check_plotly),
     ]
     installed = sum(1 for c in checks if c["installed"])
     passed = sum(1 for c in checks if c["passed"])
 
     payload = {
-        "schema": "orion.osce.device_verify.v3.6.1-r1",
+        "schema": "orion.osce.device_verify.v3.6.1-r2",
         "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "system": system_info,
         "summary": {

@@ -17,11 +17,11 @@ class OrionOsceDiagnoseTests(unittest.TestCase):
         proc = subprocess.run([sys.executable, str(script), "--json"], text=True, capture_output=True, timeout=15, check=False)
         self.assertEqual(0, proc.returncode, proc.stderr)
         data = json.loads(proc.stdout)
-        self.assertEqual("orion.osce.diagnose.v3.6.1-r1", data["schema"])
+        self.assertEqual("orion.osce.diagnose.v3.6.1-r2", data["schema"])
         self.assertTrue(data["system"]["readOnlyMode"])
-        self.assertEqual(6, data["summary"]["totalEngines"])
+        self.assertEqual(10, data["summary"]["totalEngines"])
         self.assertEqual(
-            6,
+            10,
             data["summary"]["nativeAvailableCount"]
             + data["summary"]["fallbackOnlyCount"]
             + data["summary"]["unavailableCount"],
@@ -34,10 +34,10 @@ class OrionOsceDiagnoseTests(unittest.TestCase):
         proc = subprocess.run([sys.executable, str(script), "--json"], text=True, capture_output=True, timeout=15, check=False)
         self.assertEqual(0, proc.returncode, proc.stderr)
         data = json.loads(proc.stdout)
-        self.assertEqual("orion.osce.device_verify.v3.6.1-r1", data["schema"])
+        self.assertEqual("orion.osce.device_verify.v3.6.1-r2", data["schema"])
         self.assertTrue(data["system"]["readOnlyMode"])
-        self.assertEqual(6, data["summary"]["total"])
-        self.assertEqual(6, len(data["checks"]))
+        self.assertEqual(10, data["summary"]["total"])
+        self.assertEqual(10, len(data["checks"]))
 
 
 if __name__ == "__main__":

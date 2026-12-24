@@ -219,18 +219,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           >
             <div className="min-w-0 space-y-1">
               <div className="font-display text-sm font-semibold">
-                Recherche externe Wikipédia FR
+                Recherche externe (Wikipédia FR &amp; OpenAlex)
               </div>
               <p className="text-xs leading-relaxed" style={{ color: 'var(--orion-text-muted)' }}>
-                Autorise ORION à interroger l’API publique fr.wikipedia.org lorsque la mémoire et
-                les documents locaux ne suffisent pas.
+                Autorise ORION à interroger les API publiques HTTPS fr.wikipedia.org et api.openalex.org
+                lorsque la mémoire et les documents locaux ne suffisent pas.
               </p>
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={preferences.externalSearchEnabled}
-              aria-label="Activer la recherche externe Wikipédia FR"
+              aria-label="Activer la recherche externe (Wikipédia FR et OpenAlex)"
               onClick={() => onToggleExternalSearch(!preferences.externalSearchEnabled)}
               className="relative h-7 w-12 shrink-0 rounded-full border transition-colors"
               style={{
@@ -441,7 +441,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           ))}
         </div>
         <p className="text-xs tabular-nums" style={{ color: 'var(--orion-text-muted)' }}>
-          ORION ULTIMATE — Version 0.4
+          ORION ULTIMATE — Version 0.5.0
         </p>
       </section>
 

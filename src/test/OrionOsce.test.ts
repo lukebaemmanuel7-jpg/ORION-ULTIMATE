@@ -11,19 +11,16 @@ import {
   type OrionOsceBridgeTransport,
 } from '../core/OrionScienceEngine';
 
-describe('ORION OSCE v3.6.1-R1 catalog and governance', () => {
-  it('registers 9 scientific families and 6 core engines under CORE authority', () => {
-    expect(ORION_OSCE_FAMILIES).toHaveLength(9);
+describe('ORION OSCE v3.6.1-R2 catalog and governance', () => {
+  it('registers 10 scientific families and 10 core engines under CORE authority', () => {
+    expect(ORION_OSCE_FAMILIES).toHaveLength(10);
     const summary = getOrionOsceCatalogSummary();
-    expect(summary.version).toBe('3.6.1-R1');
-    expect(summary.coreEngineCount).toBe(6);
+    expect(summary.version).toBe('3.6.1-R2');
+    expect(summary.coreEngineCount).toBe(10);
     expect(summary.governingAuthority).toBe('CORE');
-    expect(ORION_OSCE_ENGINES.some((e) => e.libraryName === 'NumPy')).toBe(true);
-    expect(ORION_OSCE_ENGINES.some((e) => e.libraryName === 'SymPy')).toBe(true);
-    expect(ORION_OSCE_ENGINES.some((e) => e.libraryName === 'SciPy')).toBe(true);
-    expect(ORION_OSCE_ENGINES.some((e) => e.libraryName === 'pandas')).toBe(true);
-    expect(ORION_OSCE_ENGINES.some((e) => e.libraryName === 'statsmodels')).toBe(true);
-    expect(ORION_OSCE_ENGINES.some((e) => e.libraryName === 'OR-Tools')).toBe(true);
+    for (const lib of ['NumPy', 'SymPy', 'SciPy', 'pandas', 'Polars', 'statsmodels', 'scikit-learn', 'OR-Tools', 'Matplotlib', 'Plotly']) {
+      expect(ORION_OSCE_ENGINES.some((e) => e.libraryName === lib)).toBe(true);
+    }
   });
 
   it('keeps OR-Tools and optional compiled engines honestly flagged', () => {
@@ -70,6 +67,56 @@ describe('OrionOsceOrchestrator local deterministic fallback', () => {
     const opt = orch.execute({ taskType: 'optimization_linear', inputs: { objective: 3 } });
     expect(opt.ok).toBe(true);
     expect((opt.output as { objective_value: number }).objective_value).toBeCloseTo(32.4, 4);
+
+    const polars = orch.execute({
+      taskType: 'polars_aggregation',
+      inputs: {
+        records: [{ dept: 'A', val: 15 }, { dept: 'A', val: 25 }],
+        groupBy: 'dept',
+        aggregateColumn: 'val',
+      },
+    });
+    expect(polars.ok).toBe(true);
+    expect(polars.provenance.libraryName).toBe('Polars');
+
+    const mlCluster = orch.execute({
+      taskType: 'ml_classification_regression',
+      inputs: { mode: 'cluster', k: 2, x: [[0, 0], [0.2, 0.1], [10, 10], [10.1, 9.9]] },
+    });
+    expect(mlCluster.ok).toBe(true);
+    expect(mlCluster.output).toMatchObject({ mode: 'cluster', k: 2 });
+
+    const mpl = orch.execute({
+      taskType: 'visualization_matplotlib',
+      inputs: { values: [1, 4, 2, 8], title: 'Signal <test>', kind: 'bar' },
+    });
+    expect(mpl.ok).toBe(true);
+    const svgOut = (mpl.output as { svg: string }).svg;
+    expect(svgOut).toContain('<svg');
+    expect(svgOut).toContain('&lt;test&gt;');
+
+    const plotly = orch.execute({
+      taskType: 'visualization_plotly',
+      inputs: { y: [2, 4, 6], title: 'Courbe' },
+    });
+    expect(plotly.ok).toBe(true);
+    expect((plotly.output as { format: string }).format).toBe('plotly-json');
+
+    const sig = orch.execute({
+      taskType: 'signal_processing',
+      inputs: { samples: [0, 1, 0, -1, 0, 1, 0, -1], sampleRateHz: 1000, rOhm: 1000, cFarad: 1e-6 },
+    });
+    expect(sig.ok).toBe(true);
+    expect((sig.output as { dominantFrequencyHz: number }).dominantFrequencyHz).toBeCloseTo(250, 2);
+    expect((sig.output as { electronics: { rcCutoffHz: number } }).electronics.rcCutoffHz).toBeCloseTo(159.15, 1);
+
+    const fin = orch.execute({
+      taskType: 'quantitative_finance',
+      inputs: { cashFlows: [-1000, 400, 500, 600], discountRate: 0.1, returns: [0.02, 0.04, 0.01, 0.03] },
+    });
+    expect(fin.ok).toBe(true);
+    expect((fin.output as { npv: number; irr: number }).npv).toBeCloseTo(227.648, 2);
+    expect((fin.output as { irr: number }).irr).toBeGreaterThan(0.2);
   });
 
   it('rejects oversized inputs, unsafe expressions, disallowed identifiers and non-finite values', () => {

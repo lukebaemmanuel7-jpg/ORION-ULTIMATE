@@ -359,6 +359,38 @@ class TestOrionTermuxBridge(unittest.TestCase):
         finally:
             self.config.inference_lock.release()
 
+    def test_osce_diagnose_endpoint_auth_and_schema(self) -> None:
+        status, _, data = self._req("GET", "/v1/osce/diagnose")
+        self.assertEqual(status, 401)
+        self.assertEqual(json.loads(data)["error"], "UNAUTHORIZED")
+
+        auth = {"Authorization": f"Bearer {self.token}"}
+        status, _, _ = self._req(
+            "GET",
+            "/v1/osce/diagnose",
+            headers={**auth, "Origin": "https://evil.example"},
+        )
+        self.assertEqual(status, 403)
+
+        status, _, data = self._req("GET", "/v1/osce/diagnose", headers=auth)
+        self.assertEqual(status, 200)
+        report = json.loads(data)
+        self.assertEqual(report["schema"], "orion.osce.diagnose.v3.6.1-r2")
+        self.assertEqual(report["coreAuthority"], "ORION-CORE")
+        self.assertEqual(report["summary"]["totalEngines"], 10)
+        self.assertEqual(len(report["engines"]), 10)
+        self.assertTrue(report["bridgeProbe"]["ok"])
+        self.assertFalse(report["bridgeProbe"]["coreValidated"])
+
+    def test_version_alignment(self) -> None:
+        root_dir = Path(__file__).resolve().parents[2]
+        pkg = json.loads((root_dir / "package.json").read_text(encoding="utf-8"))
+        common_sh = (root_dir / "termux-widget" / "lib" / "orion_common.sh").read_text(encoding="utf-8")
+        self.assertEqual(pkg["version"], "0.5.0")
+        self.assertIn('ORION_VERSION="0.5.0-termux-widget"', common_sh)
+        handler_cls = bridge.create_handler(self.config)
+        self.assertEqual(handler_cls.server_version, "ORION-TermuxBridge/0.5")
+
 
 if __name__ == "__main__":
     unittest.main()

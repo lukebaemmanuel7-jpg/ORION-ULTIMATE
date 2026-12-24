@@ -143,6 +143,19 @@ describe('ORION v0.5.0 finalization audit regressions', () => {
     expect(shannon).not.toBeNull();
     expect(shannon?.numericValue).toBeCloseTo(20e6 * Math.log2(101), -2);
     expect(shannon?.answer).toContain('Mbit/s');
+
+    const rc = trySolveDeterministically('fréquence de coupure filtre RC R 1 kOhm C 100 nF');
+    expect(rc).not.toBeNull();
+    expect(rc?.numericValue).toBeCloseTo(1591.549, 1);
+
+    const rlc = trySolveDeterministically('résonance RLC L 10 mH C 100 nF');
+    expect(rlc).not.toBeNull();
+    expect(rlc?.numericValue).toBeCloseTo(5032.921, 1);
+
+    const npv = trySolveDeterministically('VAN cashflows -1000 400 500 600 taux 10%');
+    expect(npv).not.toBeNull();
+    expect(npv?.numericValue).toBeCloseTo(227.648, 2);
+    expect(npv?.answer).toContain('TRI (IRR)');
   });
 
   it('enforces GPU, VRAM and executionTier requirements in evaluateModelCandidate', () => {

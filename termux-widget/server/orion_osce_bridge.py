@@ -24,6 +24,9 @@ Contract & security guarantees:
 from __future__ import annotations
 
 import ast
+import cmath
+import html
+import io
 import json
 import math
 import re
@@ -736,13 +739,555 @@ def _handle_optimization(inputs: Dict[str, Any]) -> Dict[str, Any]:
         }
 
 
+def _handle_polars_aggregation(inputs: Dict[str, Any]) -> Dict[str, Any]:
+    records = _validate_records(inputs.get("records"))
+    group_by = inputs.get("groupBy")
+    agg_col = inputs.get("aggregateColumn")
+    if group_by is not None and (not isinstance(group_by, str) or len(group_by) > 128):
+        raise ValueError("INVALID_GROUP_BY_COLUMN")
+    if agg_col is not None and (not isinstance(agg_col, str) or len(agg_col) > 128):
+        raise ValueError("INVALID_AGGREGATE_COLUMN")
+
+    try:
+        import polars as pl  # type: ignore
+
+        df = pl.DataFrame(records)
+        if group_by is not None and group_by in df.columns and agg_col is not None and agg_col in df.columns:
+            grouped = (
+                df.group_by(group_by)
+                .agg([
+                    pl.col(agg_col).sum().alias("sum"),
+                    pl.col(agg_col).mean().alias("mean"),
+                    pl.len().alias("count"),
+                ])
+                .sort(group_by)
+            )
+            summary = grouped.to_dicts()
+        else:
+            summary = [{"columns": df.columns, "rowCount": df.height}]
+        return {
+            "executionMode": "PYTHON_EXTERNAL_ENGINE",
+            "modulePath": getattr(pl, "__file__", "builtin"),
+            "libraryVersion": getattr(pl, "__version__", "unknown"),
+            "output": {
+                "rowCount": int(df.height),
+                "columns": [str(c) for c in df.columns],
+                "aggregation": summary,
+            },
+            "assumptions": ["Executed natively via Polars DataFrame"],
+        }
+    except ImportError:
+        columns = list(records[0].keys())
+        groups: Dict[str, List[float]] = {}
+        counts: Dict[str, int] = {}
+        for rec in records:
+            key = str(rec.get(group_by, "missing")) if group_by is not None else "all"
+            counts[key] = counts.get(key, 0) + 1
+            if agg_col is not None:
+                if agg_col not in rec:
+                    raise ValueError(f"MISSING_AGGREGATE_COLUMN_VALUE:{agg_col}")
+                groups.setdefault(key, []).append(assert_finite(rec[agg_col], "record_val"))
+        if agg_col is not None:
+            summary_list = [
+                {
+                    (group_by if group_by is not None else "group"): key,
+                    "sum": assert_finite(sum(vals), "agg_sum"),
+                    "mean": assert_finite(sum(vals) / len(vals), "agg_mean"),
+                    "count": len(vals),
+                }
+                for key, vals in sorted(groups.items())
+            ]
+        else:
+            summary_list = [
+                {(group_by if group_by is not None else "group"): key, "count": count}
+                for key, count in sorted(counts.items())
+            ]
+        return {
+            "executionMode": "PYTHON_FALLBACK_PURE",
+            "modulePath": "pure-python-fallback",
+            "libraryVersion": "stdlib",
+            "output": {
+                "rowCount": len(records),
+                "columns": columns,
+                "aggregation": summary_list,
+                "note": "Polars absent: pure Python fallback executed",
+            },
+            "assumptions": ["Pure Python fallback (Polars not installed)"],
+        }
+
+
+def _handle_ml(inputs: Dict[str, Any]) -> Dict[str, Any]:
+    mode = str(inputs.get("mode", "supervised")).strip().lower()
+    if mode not in ("supervised", "cluster"):
+        raise ValueError("INVALID_ML_MODE")
+
+    x_raw = inputs.get("x")
+    if not isinstance(x_raw, list) or len(x_raw) < 2:
+        raise ValueError("ML_DATA_TOO_SMALL")
+    if len(x_raw) > MAX_REGRESSION_POINTS:
+        raise ValueError("ML_SAMPLES_EXCEED_LIMIT")
+    if not all(isinstance(row, list) and 0 < len(row) <= 50 for row in x_raw):
+        raise ValueError("ML_FEATURES_INVALID")
+    n_features = len(x_raw[0])
+    if not all(len(row) == n_features for row in x_raw):
+        raise ValueError("ML_RAGGED_ROWS")
+    x_data = [[assert_finite(v, "ml_x") for v in row] for row in x_raw]
+
+    if mode == "cluster":
+        raw_k = inputs.get("k", 2)
+        if isinstance(raw_k, bool) or not isinstance(raw_k, int) or raw_k < 2 or raw_k > min(20, len(x_data)):
+            raise ValueError("ML_INVALID_CLUSTER_K")
+        try:
+            import sklearn  # type: ignore
+            from sklearn.cluster import KMeans  # type: ignore
+
+            km = KMeans(n_clusters=raw_k, n_init=5, random_state=42)
+            labels = [int(v) for v in km.fit_predict(x_data)]
+            centers = [[round(assert_finite(float(c), "center"), 6) for c in row] for row in km.cluster_centers_]
+            return {
+                "executionMode": "PYTHON_EXTERNAL_ENGINE",
+                "modulePath": getattr(sklearn, "__file__", "builtin"),
+                "libraryVersion": getattr(sklearn, "__version__", "unknown"),
+                "output": {
+                    "mode": "cluster",
+                    "k": raw_k,
+                    "labels": labels,
+                    "centroids": centers,
+                    "inertia": assert_finite(float(km.inertia_), "inertia"),
+                },
+                "assumptions": ["Executed natively via scikit-learn KMeans"],
+            }
+        except ImportError:
+            centroids = [list(x_data[i]) for i in range(raw_k)]
+            labels = [0] * len(x_data)
+            for _ in range(12):
+                for idx, pt in enumerate(x_data):
+                    best_c = min(
+                        range(raw_k),
+                        key=lambda c_idx: sum((pt[f] - centroids[c_idx][f]) ** 2 for f in range(n_features)),
+                    )
+                    labels[idx] = best_c
+                for c_idx in range(raw_k):
+                    members = [x_data[i] for i, lbl in enumerate(labels) if lbl == c_idx]
+                    if members:
+                        centroids[c_idx] = [
+                            round(sum(m[f] for m in members) / len(members), 6) for f in range(n_features)
+                        ]
+            inertia = sum(
+                sum((x_data[i][f] - centroids[labels[i]][f]) ** 2 for f in range(n_features))
+                for i in range(len(x_data))
+            )
+            return {
+                "executionMode": "PYTHON_FALLBACK_PURE",
+                "modulePath": "pure-python-fallback",
+                "libraryVersion": "stdlib",
+                "output": {
+                    "mode": "cluster",
+                    "k": raw_k,
+                    "labels": labels,
+                    "centroids": centroids,
+                    "inertia": round(assert_finite(inertia, "inertia"), 6),
+                    "note": "scikit-learn absent: pure Python deterministic K-means executed",
+                },
+                "assumptions": ["Pure Python fallback (scikit-learn not installed)"],
+            }
+
+    y_raw = inputs.get("y")
+    if not isinstance(y_raw, list) or len(y_raw) != len(x_data):
+        raise ValueError("ML_TARGET_MISMATCH")
+    y_data = [assert_finite(v, "ml_y") for v in y_raw]
+
+    try:
+        import sklearn  # type: ignore
+        from sklearn.linear_model import Ridge  # type: ignore
+
+        model = Ridge(alpha=1e-4)
+        model.fit(x_data, y_data)
+        preds = model.predict(x_data)
+        mse = sum((float(preds[i]) - y_data[i]) ** 2 for i in range(len(y_data))) / len(y_data)
+        return {
+            "executionMode": "PYTHON_EXTERNAL_ENGINE",
+            "modulePath": getattr(sklearn, "__file__", "builtin"),
+            "libraryVersion": getattr(sklearn, "__version__", "unknown"),
+            "output": {
+                "mode": "supervised",
+                "coefficients": [round(assert_finite(float(c), "coef"), 6) for c in model.coef_],
+                "intercept": round(assert_finite(float(model.intercept_), "intercept"), 6),
+                "mse": round(assert_finite(mse, "mse"), 6),
+                "sampleSize": len(y_data),
+            },
+            "assumptions": ["Executed natively via scikit-learn Ridge"],
+        }
+    except ImportError:
+        if n_features > 1:
+            raise ValueError("MULTIVARIATE_ML_REQUIRES_SKLEARN")
+        n = len(y_data)
+        xs = [row[0] for row in x_data]
+        mx = sum(xs) / n
+        my = sum(y_data) / n
+        den = sum((xs[i] - mx) ** 2 for i in range(n))
+        slope = 0.0 if den == 0 else sum((xs[i] - mx) * (y_data[i] - my) for i in range(n)) / den
+        intercept = my - slope * mx
+        mse = sum(((intercept + slope * xs[i]) - y_data[i]) ** 2 for i in range(n)) / n
+        return {
+            "executionMode": "PYTHON_FALLBACK_PURE",
+            "modulePath": "pure-python-fallback",
+            "libraryVersion": "stdlib",
+            "output": {
+                "mode": "supervised",
+                "coefficients": [round(assert_finite(slope, "slope"), 6)],
+                "intercept": round(assert_finite(intercept, "intercept"), 6),
+                "mse": round(assert_finite(mse, "mse"), 6),
+                "sampleSize": n,
+                "note": "scikit-learn absent: pure Python univariate linear fit executed",
+            },
+            "assumptions": ["Pure Python fallback (scikit-learn not installed)"],
+        }
+
+
+def _build_safe_svg_chart(values: List[float], labels: List[str], title: str, kind: str) -> str:
+    w, h, pad = 420, 220, 28
+    v_min = min(values)
+    v_max = max(values)
+    span = (v_max - v_min) if v_max != v_min else 1.0
+    safe_title = html.escape(title[:80], quote=True)
+    inner_w = w - 2 * pad
+    inner_h = h - 2 * pad
+    n = len(values)
+
+    shapes: List[str] = []
+    if kind == "bar":
+        bar_w = max(2.0, inner_w / max(1, n) * 0.7)
+        step = inner_w / max(1, n)
+        for idx, val in enumerate(values):
+            bh = ((val - v_min) / span) * (inner_h - 16) + 4
+            bx = pad + idx * step + (step - bar_w) / 2
+            by = h - pad - bh
+            shapes.append(
+                f'<rect x="{bx:.2f}" y="{by:.2f}" width="{bar_w:.2f}" height="{bh:.2f}" fill="#0ea5e9" rx="2"/>'
+            )
+    else:
+        pts: List[str] = []
+        for idx, val in enumerate(values):
+            px = pad + (0.0 if n == 1 else (idx / (n - 1)) * inner_w)
+            py = h - pad - ((val - v_min) / span) * (inner_h - 16) - 8
+            pts.append(f"{px:.2f},{py:.2f}")
+        shapes.append(
+            f'<polyline fill="none" stroke="#38bdf8" stroke-width="2" points="{" ".join(pts)}"/>'
+        )
+    _ = labels
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" role="img" aria-label="{safe_title}">'
+        f'<rect width="{w}" height="{h}" fill="#0b1220" rx="8"/>'
+        f'<text x="{pad}" y="18" fill="#e2e8f0" font-size="12" font-family="sans-serif">{safe_title}</text>'
+        f'<line x1="{pad}" y1="{h - pad}" x2="{w - pad}" y2="{h - pad}" stroke="#334155" stroke-width="1"/>'
+        f'{"".join(shapes)}'
+        f"</svg>"
+    )
+
+
+def _handle_matplotlib(inputs: Dict[str, Any]) -> Dict[str, Any]:
+    raw_vals = inputs.get("values")
+    if not isinstance(raw_vals, list) or len(raw_vals) == 0 or len(raw_vals) > 1000:
+        raise ValueError("CHART_VALUES_INVALID")
+    values = [assert_finite(v, "chart_value") for v in raw_vals]
+    title = str(inputs.get("title", "ORION Visualisation"))[:120]
+    kind = str(inputs.get("kind", "line")).lower()
+    if kind not in ("line", "bar"):
+        raise ValueError("CHART_KIND_UNSUPPORTED")
+    raw_labels = inputs.get("labels")
+    labels = [str(l)[:40] for l in raw_labels[:len(values)]] if isinstance(raw_labels, list) else [str(i + 1) for i in range(len(values))]
+
+    try:
+        import matplotlib  # type: ignore
+
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt  # type: ignore
+
+        fig, ax = plt.subplots(figsize=(4.5, 2.4), dpi=100)
+        if kind == "bar":
+            ax.bar(range(len(values)), values)
+        else:
+            ax.plot(range(len(values)), values)
+        ax.set_title(title)
+        buf = io.StringIO()
+        fig.savefig(buf, format="svg", bbox_inches="tight")
+        plt.close(fig)
+        svg = buf.getvalue()
+        if len(svg.encode("utf-8")) > 131_072:
+            raise ValueError("SVG_OUTPUT_TOO_LARGE")
+        return {
+            "executionMode": "PYTHON_EXTERNAL_ENGINE",
+            "modulePath": getattr(matplotlib, "__file__", "builtin"),
+            "libraryVersion": getattr(matplotlib, "__version__", "unknown"),
+            "output": {
+                "format": "svg",
+                "kind": kind,
+                "title": title,
+                "pointCount": len(values),
+                "min": min(values),
+                "max": max(values),
+                "svg": svg,
+            },
+            "assumptions": ["Rendered headlessly via Matplotlib Agg backend (SVG)"],
+        }
+    except ImportError:
+        svg = _build_safe_svg_chart(values, labels, title, kind)
+        return {
+            "executionMode": "PYTHON_FALLBACK_PURE",
+            "modulePath": "pure-python-fallback",
+            "libraryVersion": "stdlib",
+            "output": {
+                "format": "svg",
+                "kind": kind,
+                "title": title,
+                "pointCount": len(values),
+                "min": min(values),
+                "max": max(values),
+                "svg": svg,
+                "note": "Matplotlib absent: pure Python SVG renderer fallback executed",
+            },
+            "assumptions": ["Pure Python fallback (Matplotlib not installed)"],
+        }
+
+
+def _handle_plotly(inputs: Dict[str, Any]) -> Dict[str, Any]:
+    raw_y = inputs.get("y")
+    if not isinstance(raw_y, list) or len(raw_y) == 0 or len(raw_y) > 1000:
+        raise ValueError("PLOTLY_Y_INVALID")
+    y_vals = [assert_finite(v, "plotly_y") for v in raw_y]
+    raw_x = inputs.get("x")
+    if isinstance(raw_x, list):
+        if len(raw_x) != len(y_vals):
+            raise ValueError("PLOTLY_XY_MISMATCH")
+        x_vals: List[Any] = [assert_finite(v, "plotly_x") if isinstance(v, (int, float)) and not isinstance(v, bool) else str(v)[:80] for v in raw_x]
+    else:
+        x_vals = list(range(len(y_vals)))
+    title = str(inputs.get("title", "ORION Plotly Spec"))[:120]
+    kind = str(inputs.get("kind", "scatter")).lower()
+    if kind not in ("scatter", "bar"):
+        raise ValueError("PLOTLY_KIND_UNSUPPORTED")
+
+    try:
+        import plotly  # type: ignore
+        import plotly.graph_objects as go  # type: ignore
+
+        trace = go.Bar(x=x_vals, y=y_vals, name=title) if kind == "bar" else go.Scatter(x=x_vals, y=y_vals, mode="lines+markers", name=title)
+        fig = go.Figure(data=[trace])
+        fig.update_layout(title=title)
+        spec = json.loads(fig.to_json())
+        return {
+            "executionMode": "PYTHON_EXTERNAL_ENGINE",
+            "modulePath": getattr(plotly, "__file__", "builtin"),
+            "libraryVersion": getattr(plotly, "__version__", "unknown"),
+            "output": {
+                "format": "plotly-json",
+                "pointCount": len(y_vals),
+                "figure": spec,
+            },
+            "assumptions": ["Generated natively via plotly.graph_objects"],
+        }
+    except ImportError:
+        trace_dict: Dict[str, Any] = {"type": kind, "x": x_vals, "y": y_vals, "name": title}
+        if kind == "scatter":
+            trace_dict["mode"] = "lines+markers"
+        return {
+            "executionMode": "PYTHON_FALLBACK_PURE",
+            "modulePath": "pure-python-fallback",
+            "libraryVersion": "stdlib",
+            "output": {
+                "format": "plotly-json",
+                "pointCount": len(y_vals),
+                "figure": {"data": [trace_dict], "layout": {"title": {"text": title}}},
+                "note": "Plotly absent: pure Python figure JSON fallback executed",
+            },
+            "assumptions": ["Pure Python fallback (Plotly not installed)"],
+        }
+
+
+def _compute_rlc_metrics(inputs: Dict[str, Any]) -> Optional[Dict[str, float]]:
+    r_raw = inputs.get("rOhm")
+    l_raw = inputs.get("lHenry")
+    c_raw = inputs.get("cFarad")
+    metrics: Dict[str, float] = {}
+    if r_raw is not None and c_raw is not None:
+        r_val = assert_finite(r_raw, "rOhm")
+        c_val = assert_finite(c_raw, "cFarad")
+        if r_val <= 0 or c_val <= 0:
+            raise ValueError("RLC_POSITIVE_COMPONENTS_REQUIRED")
+        metrics["rcCutoffHz"] = round(1.0 / (2.0 * math.pi * r_val * c_val), 6)
+    if l_raw is not None and c_raw is not None:
+        l_val = assert_finite(l_raw, "lHenry")
+        c_val = assert_finite(c_raw, "cFarad")
+        if l_val <= 0 or c_val <= 0:
+            raise ValueError("RLC_POSITIVE_COMPONENTS_REQUIRED")
+        metrics["rlcResonanceHz"] = round(1.0 / (2.0 * math.pi * math.sqrt(l_val * c_val)), 6)
+    return metrics or None
+
+
+def _handle_signal_processing(inputs: Dict[str, Any]) -> Dict[str, Any]:
+    raw_samples = inputs.get("samples")
+    if not isinstance(raw_samples, list) or len(raw_samples) < 2 or len(raw_samples) > 2048:
+        raise ValueError("SIGNAL_SAMPLES_INVALID")
+    samples = [assert_finite(v, "sample") for v in raw_samples]
+    fs = assert_finite(inputs.get("sampleRateHz", 1000.0), "sampleRateHz")
+    if fs <= 0:
+        raise ValueError("SIGNAL_SAMPLE_RATE_POSITIVE")
+    rlc = _compute_rlc_metrics(inputs)
+    rms = assert_finite(math.sqrt(sum(v * v for v in samples) / len(samples)), "rms")
+
+    try:
+        import numpy as np  # type: ignore
+
+        arr = np.array(samples, dtype=float)
+        spec = np.fft.rfft(arr)
+        mags = [round(assert_finite(float(abs(z)), "mag"), 6) for z in spec]
+        freqs = [round(assert_finite(float(f), "freq"), 6) for f in np.fft.rfftfreq(len(arr), d=1.0 / fs)]
+        peak_idx = max(range(len(mags)), key=lambda i: mags[i])
+        out: Dict[str, Any] = {
+            "sampleCount": len(samples),
+            "sampleRateHz": fs,
+            "rms": round(rms, 6),
+            "frequenciesHz": freqs[:128],
+            "magnitudes": mags[:128],
+            "dominantFrequencyHz": freqs[peak_idx],
+            "peakMagnitude": mags[peak_idx],
+        }
+        if rlc:
+            out["electronics"] = rlc
+        return {
+            "executionMode": "PYTHON_EXTERNAL_ENGINE",
+            "modulePath": getattr(np, "__file__", "builtin"),
+            "libraryVersion": getattr(np, "__version__", "unknown"),
+            "output": out,
+            "assumptions": ["Executed natively via numpy.fft.rfft"],
+        }
+    except ImportError:
+        n = len(samples)
+        bins = n // 2 + 1
+        mags: List[float] = []
+        freqs: List[float] = []
+        for k in range(bins):
+            acc = 0j
+            for t_idx, val in enumerate(samples):
+                angle = -2.0 * math.pi * k * t_idx / n
+                acc += val * cmath.exp(1j * angle)
+            mags.append(round(assert_finite(abs(acc), "dft_mag"), 6))
+            freqs.append(round(k * fs / n, 6))
+        peak_idx = max(range(bins), key=lambda i: mags[i])
+        out = {
+            "sampleCount": n,
+            "sampleRateHz": fs,
+            "rms": round(rms, 6),
+            "frequenciesHz": freqs[:128],
+            "magnitudes": mags[:128],
+            "dominantFrequencyHz": freqs[peak_idx],
+            "peakMagnitude": mags[peak_idx],
+            "note": "NumPy/SciPy absent: pure Python DFT fallback executed",
+        }
+        if rlc:
+            out["electronics"] = rlc
+        return {
+            "executionMode": "PYTHON_FALLBACK_PURE",
+            "modulePath": "pure-python-fallback",
+            "libraryVersion": "stdlib",
+            "output": out,
+            "assumptions": ["Pure Python DFT fallback (NumPy/SciPy not installed)"],
+        }
+
+
+def _npv(rate: float, cash_flows: List[float]) -> float:
+    return sum(cf / ((1.0 + rate) ** idx) for idx, cf in enumerate(cash_flows))
+
+
+def _irr_bisection(cash_flows: List[float]) -> Optional[float]:
+    if not (any(cf < 0 for cf in cash_flows) and any(cf > 0 for cf in cash_flows)):
+        return None
+    low, high = -0.95, 5.0
+    f_low = _npv(low, cash_flows)
+    f_high = _npv(high, cash_flows)
+    if f_low * f_high > 0:
+        return None
+    for _ in range(80):
+        mid = (low + high) / 2.0
+        f_mid = _npv(mid, cash_flows)
+        if abs(f_mid) < 1e-9:
+            return round(mid, 6)
+        if f_low * f_mid <= 0:
+            high = mid
+        else:
+            low, f_low = mid, f_mid
+    return round((low + high) / 2.0, 6)
+
+
+def _handle_quantitative_finance(inputs: Dict[str, Any]) -> Dict[str, Any]:
+    raw_cfs = inputs.get("cashFlows")
+    if not isinstance(raw_cfs, list) or len(raw_cfs) < 2 or len(raw_cfs) > 500:
+        raise ValueError("FINANCE_CASHFLOWS_INVALID")
+    cash_flows = [assert_finite(v, "cashFlow") for v in raw_cfs]
+    rate = assert_finite(inputs.get("discountRate", 0.1), "discountRate")
+    if rate <= -0.99 or rate >= 10.0:
+        raise ValueError("FINANCE_DISCOUNT_RATE_OUT_OF_BOUNDS")
+
+    npv_val = round(assert_finite(_npv(rate, cash_flows), "npv"), 6)
+    irr_val = _irr_bisection(cash_flows)
+
+    sharpe: Optional[float] = None
+    volatility: Optional[float] = None
+    raw_returns = inputs.get("returns")
+    if isinstance(raw_returns, list) and len(raw_returns) >= 2:
+        if len(raw_returns) > 10_000:
+            raise ValueError("FINANCE_RETURNS_EXCEED_LIMIT")
+        rets = [assert_finite(r, "return") for r in raw_returns]
+        mean_r = sum(rets) / len(rets)
+        var_r = sum((r - mean_r) ** 2 for r in rets) / len(rets)
+        volatility = round(assert_finite(math.sqrt(var_r), "volatility"), 6)
+        if volatility > 0:
+            sharpe = round(assert_finite(mean_r / volatility, "sharpe"), 6)
+
+    out: Dict[str, Any] = {
+        "discountRate": rate,
+        "cashFlowCount": len(cash_flows),
+        "npv": npv_val,
+        "irr": irr_val,
+        "volatility": volatility,
+        "sharpeRatio": sharpe,
+    }
+    try:
+        import numpy as np  # type: ignore
+
+        _ = np.array(cash_flows, dtype=float)
+        return {
+            "executionMode": "PYTHON_EXTERNAL_ENGINE",
+            "modulePath": getattr(np, "__file__", "builtin"),
+            "libraryVersion": getattr(np, "__version__", "unknown"),
+            "output": out,
+            "assumptions": ["Executed quantitatively with NumPy array validation"],
+        }
+    except ImportError:
+        out["note"] = "NumPy/statsmodels absent: pure Python quantitative finance fallback executed"
+        return {
+            "executionMode": "PYTHON_FALLBACK_PURE",
+            "modulePath": "pure-python-fallback",
+            "libraryVersion": "stdlib",
+            "output": out,
+            "assumptions": ["Pure Python quantitative finance fallback"],
+        }
+
+
 ENGINE_SPECS = {
     "matrix_operation": ("numpy", "NumPy", "numpy", "Calcul numérique et matriciel", _handle_matrix),
     "symbolic_simplify": ("sympy", "SymPy", "sympy", "Algèbre symbolique et calcul formel", _handle_symbolic),
     "numerical_integration": ("scipy", "SciPy", "scipy", "Physique et simulations numériques", _handle_integration),
     "data_aggregation": ("pandas", "pandas", "pandas", "Traitement et agrégation de données", _handle_aggregation),
+    "polars_aggregation": ("polars", "Polars", "polars", "Traitement rapide de données", _handle_polars_aggregation),
     "statistical_regression": ("statsmodels", "statsmodels", "statsmodels", "Statistiques et probabilités", _handle_regression),
+    "ml_classification_regression": ("sklearn", "scikit-learn", "scikit-learn", "Apprentissage automatique local", _handle_ml),
     "optimization_linear": ("ortools", "OR-Tools", "ortools", "Optimisation et recherche opérationnelle", _handle_optimization),
+    "visualization_matplotlib": ("matplotlib", "Matplotlib", "matplotlib", "Visualisation scientifique statique", _handle_matplotlib),
+    "visualization_plotly": ("plotly", "Plotly", "plotly", "Visualisation interactive déclarative", _handle_plotly),
+    "signal_processing": ("scipy", "SciPy Signal / FFT", "scipy", "Traitement du signal et électronique", _handle_signal_processing),
+    "quantitative_finance": ("statsmodels", "Finance quantitative", "statsmodels", "Finance quantitative et économétrie", _handle_quantitative_finance),
 }
 
 

@@ -103,6 +103,54 @@ class OrionOsceNativeEnginesTests(unittest.TestCase):
         self.assertEqual("PYTHON_EXTERNAL_ENGINE", data["executionMode"])
         self.assertEqual("GLOP", data["output"]["solver"])
 
+    def test_polars_native(self):
+        try:
+            import polars as pl  # type: ignore
+        except ImportError as exc:
+            raise unittest.SkipTest(f"Polars absent sur cet hôte: {exc}")
+        _ = pl
+        data = self._run_bridge(
+            {"taskType": "polars_aggregation", "inputs": {"records": [{"k": "a", "v": 10}, {"k": "a", "v": 20}], "groupBy": "k", "aggregateColumn": "v"}}
+        )
+        self.assertTrue(data["ok"])
+        self.assertEqual("PYTHON_EXTERNAL_ENGINE", data["executionMode"])
+
+    def test_sklearn_native(self):
+        try:
+            import sklearn  # type: ignore
+        except ImportError as exc:
+            raise unittest.SkipTest(f"scikit-learn absent sur cet hôte: {exc}")
+        _ = sklearn
+        data = self._run_bridge(
+            {"taskType": "ml_classification_regression", "inputs": {"mode": "supervised", "x": [[1], [2], [3]], "y": [2, 4, 6]}}
+        )
+        self.assertTrue(data["ok"])
+        self.assertEqual("PYTHON_EXTERNAL_ENGINE", data["executionMode"])
+
+    def test_matplotlib_native(self):
+        try:
+            import matplotlib  # type: ignore
+        except ImportError as exc:
+            raise unittest.SkipTest(f"Matplotlib absent sur cet hôte: {exc}")
+        _ = matplotlib
+        data = self._run_bridge(
+            {"taskType": "visualization_matplotlib", "inputs": {"values": [1, 2, 3], "title": "Native"}}
+        )
+        self.assertTrue(data["ok"])
+        self.assertEqual("PYTHON_EXTERNAL_ENGINE", data["executionMode"])
+
+    def test_plotly_native(self):
+        try:
+            import plotly  # type: ignore
+        except ImportError as exc:
+            raise unittest.SkipTest(f"Plotly absent sur cet hôte: {exc}")
+        _ = plotly
+        data = self._run_bridge(
+            {"taskType": "visualization_plotly", "inputs": {"y": [1, 2, 3], "title": "Native"}}
+        )
+        self.assertTrue(data["ok"])
+        self.assertEqual("PYTHON_EXTERNAL_ENGINE", data["executionMode"])
+
     def test_fallback_never_impersonates_native_engine(self):
         data = self._run_bridge({"taskType": "matrix_operation", "inputs": {"matrix": [[1, 2], [3, 4]]}})
         self.assertTrue(data["ok"])

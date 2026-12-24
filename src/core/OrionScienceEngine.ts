@@ -437,6 +437,83 @@ function tryElectronicsCalculation(text: string): OrionScienceResult | null {
   return null;
 }
 
+function tryFilterOrResonanceCalculation(text: string): OrionScienceResult | null {
+  if (!/(coupure|filtre\s*rc|rc\b|r[eé]sonance|rlc|lc\b)/i.test(text)) {
+    return null;
+  }
+  const rMatch = text.match(/(\d+(?:[.,]\d+)?)\s*(m?k?)(?:ohms?|Ω)\b/i);
+  const cMatch = text.match(/(\d+(?:[.,]\d+)?)\s*(p|n|u|µ|m)?f\b/i);
+  const lMatch = text.match(/(\d+(?:[.,]\d+)?)\s*(u|µ|m)?h\b/i);
+
+  const parsePrefix = (prefix: string | undefined): number => {
+    const p = (prefix ?? '').toLowerCase();
+    if (p === 'k') return 1e3;
+    if (p === 'm') return 1e-3;
+    if (p === 'u' || p === 'µ') return 1e-6;
+    if (p === 'n') return 1e-9;
+    if (p === 'p') return 1e-12;
+    return 1;
+  };
+
+  if (lMatch && cMatch) {
+    const lVal = Number(lMatch[1].replace(',', '.')) * parsePrefix(lMatch[2]);
+    const cVal = Number(cMatch[1].replace(',', '.')) * parsePrefix(cMatch[2]);
+    if (lVal > 0 && cVal > 0) {
+      const f0 = 1 / (2 * Math.PI * Math.sqrt(lVal * cVal));
+      return {
+        kind: 'arithmetic',
+        input: text,
+        numericValue: f0,
+        answer: `Fréquence de résonance LC/RLC f₀ = 1/(2π√(LC)) ≈ ${formatNumber(f0)} Hz (calcul déterministe Thoth).`,
+      };
+    }
+  }
+
+  if (rMatch && cMatch) {
+    const rMult = rMatch[2] === 'M' ? 1e6 : rMatch[2].toLowerCase() === 'k' ? 1e3 : 1;
+    const rVal = Number(rMatch[1].replace(',', '.')) * rMult;
+    const cVal = Number(cMatch[1].replace(',', '.')) * parsePrefix(cMatch[2]);
+    if (rVal > 0 && cVal > 0) {
+      const fc = 1 / (2 * Math.PI * rVal * cVal);
+      return {
+        kind: 'arithmetic',
+        input: text,
+        numericValue: fc,
+        answer: `Fréquence de coupure filtre RC (-3 dB) f_c = 1/(2πRC) ≈ ${formatNumber(fc)} Hz (calcul déterministe Thoth).`,
+      };
+    }
+  }
+
+  return null;
+}
+
+function tryFinanceCalculation(text: string): OrionScienceResult | null {
+  if (!/\b(van|npv|tri|irr)\b/i.test(text)) return null;
+  const rateMatch = text.match(/(?:taux|rate)\s*:?\s*(-?\d+(?:[.,]\d+)?)\s*(%)?/i);
+  const rateRaw = rateMatch ? Number(rateMatch[1].replace(',', '.')) : 10;
+  const rate = rateMatch?.[2] || Math.abs(rateRaw) > 1 ? rateRaw / 100 : rateRaw;
+  if (!Number.isFinite(rate) || rate <= -0.99 || rate >= 10) return null;
+
+  const cleanedForFlows = text
+    .replace(/(?:taux|rate)\s*:?\s*-?\d+(?:[.,]\d+)?\s*%?/gi, ' ')
+    .replace(/\b(van|npv|tri|irr|flux|cashflows?|cash|de|:)\b/gi, ' ');
+  const flows = parseNumberList(cleanedForFlows);
+  if (flows.length < 2) return null;
+
+  const npvVal = flows.reduce((acc, cf, idx) => acc + cf / Math.pow(1 + rate, idx), 0);
+  const irrVal = computeIrrBisection(flows);
+  return {
+    kind: 'arithmetic',
+    input: text,
+    numericValue: npvVal,
+    answer: [
+      `Analyse financière déterministe (Thoth, ${flows.length} flux, taux ${(rate * 100).toFixed(2)} %) :`,
+      `• VAN (NPV) = ${formatNumber(npvVal)}`,
+      `• TRI (IRR) = ${irrVal !== null ? `${formatNumber(irrVal * 100)} %` : 'non défini (aucun changement de signe)'}`,
+    ].join('\n'),
+  };
+}
+
 function tryTelecomsCalculation(text: string): OrionScienceResult | null {
   const lower = text.toLowerCase();
 
@@ -520,9 +597,16 @@ export function trySolveDeterministically(message: string): OrionScienceResult |
   const telecom = tryTelecomsCalculation(trimmed);
   if (telecom) return telecom;
 
-  // 1b. Electronics / Ohm's law & power
+  // 1b. Electronics / Ohm's law, RC cutoff & RLC resonance
   const elec = tryElectronicsCalculation(trimmed);
   if (elec) return elec;
+
+  const filterRes = tryFilterOrResonanceCalculation(trimmed);
+  if (filterRes) return filterRes;
+
+  // 1c. Finance NPV / IRR
+  const fin = tryFinanceCalculation(trimmed);
+  if (fin) return fin;
 
   // 2. Descriptive statistics intent
   const statsMatch = trimmed.match(
@@ -579,8 +663,14 @@ export type OrionOsceTaskType =
   | 'symbolic_simplify'
   | 'numerical_integration'
   | 'data_aggregation'
+  | 'polars_aggregation'
   | 'statistical_regression'
-  | 'optimization_linear';
+  | 'ml_classification_regression'
+  | 'optimization_linear'
+  | 'visualization_matplotlib'
+  | 'visualization_plotly'
+  | 'signal_processing'
+  | 'quantitative_finance';
 
 export type OrionOsceExecutionMode =
   | 'PYTHON_EXTERNAL_ENGINE'
@@ -681,12 +771,13 @@ export const ORION_OSCE_FAMILIES: readonly OrionOsceFamilyDescriptor[] = [
   { id: 1, name: 'Arithmétique et calcul déterministe', primaryLibraries: ['Thoth (natif TS)', 'SymPy'], governingAuthority: 'CORE' },
   { id: 2, name: 'Algèbre symbolique et calcul formel', primaryLibraries: ['SymPy'], governingAuthority: 'CORE' },
   { id: 3, name: 'Calcul numérique et matriciel', primaryLibraries: ['NumPy'], governingAuthority: 'CORE' },
-  { id: 4, name: 'Physique et simulations numériques', primaryLibraries: ['SciPy'], governingAuthority: 'CORE' },
-  { id: 5, name: 'Statistiques et probabilités', primaryLibraries: ['statsmodels', 'SciPy'], governingAuthority: 'CORE' },
-  { id: 6, name: 'Traitement et agrégation de données', primaryLibraries: ['pandas'], governingAuthority: 'CORE' },
+  { id: 4, name: 'Physique, simulations et traitement du signal', primaryLibraries: ['SciPy', 'NumPy FFT'], governingAuthority: 'CORE' },
+  { id: 5, name: 'Statistiques, probabilités et ML local', primaryLibraries: ['statsmodels', 'scikit-learn'], governingAuthority: 'CORE' },
+  { id: 6, name: 'Traitement et agrégation de données', primaryLibraries: ['pandas', 'Polars'], governingAuthority: 'CORE' },
   { id: 7, name: 'Optimisation et recherche opérationnelle', primaryLibraries: ['OR-Tools', 'SciPy'], governingAuthority: 'CORE' },
   { id: 8, name: 'Finance quantitative et économétrie', primaryLibraries: ['statsmodels', 'QuantLib (optionnel)'], governingAuthority: 'CORE' },
-  { id: 9, name: 'Modélisation convexe avancée', primaryLibraries: ['CVXPY (optionnel)'], governingAuthority: 'CORE' },
+  { id: 9, name: 'Visualisation scientifique statique & interactive', primaryLibraries: ['Matplotlib', 'Plotly'], governingAuthority: 'CORE' },
+  { id: 10, name: 'Modélisation convexe avancée', primaryLibraries: ['CVXPY (optionnel)'], governingAuthority: 'CORE' },
 ] as const;
 
 export const ORION_OSCE_ENGINES: readonly OrionOsceEngineDescriptor[] = [
@@ -714,7 +805,7 @@ export const ORION_OSCE_ENGINES: readonly OrionOsceEngineDescriptor[] = [
     id: 'engine-scipy',
     libraryName: 'SciPy',
     pythonPackage: 'scipy',
-    familyName: 'Physique et simulations numériques',
+    familyName: 'Physique, simulations et traitement du signal',
     taskType: 'numerical_integration',
     priority: 'core',
     termuxSupported: true,
@@ -731,14 +822,34 @@ export const ORION_OSCE_ENGINES: readonly OrionOsceEngineDescriptor[] = [
     termuxInstallNote: 'pkg install python-pandas (dépend de NumPy ; à vérifier sur appareil)',
   },
   {
+    id: 'engine-polars',
+    libraryName: 'Polars',
+    pythonPackage: 'polars',
+    familyName: 'Traitement et agrégation de données',
+    taskType: 'polars_aggregation',
+    priority: 'core',
+    termuxSupported: true,
+    termuxInstallNote: 'pip install polars (roue ARM64 ou repli pur Python actif)',
+  },
+  {
     id: 'engine-statsmodels',
     libraryName: 'statsmodels',
     pythonPackage: 'statsmodels',
-    familyName: 'Statistiques et probabilités',
+    familyName: 'Statistiques, probabilités et ML local',
     taskType: 'statistical_regression',
     priority: 'core',
     termuxSupported: true,
     termuxInstallNote: 'pip install statsmodels (requiert NumPy/SciPy compatibles)',
+  },
+  {
+    id: 'engine-sklearn',
+    libraryName: 'scikit-learn',
+    pythonPackage: 'scikit-learn',
+    familyName: 'Statistiques, probabilités et ML local',
+    taskType: 'ml_classification_regression',
+    priority: 'core',
+    termuxSupported: true,
+    termuxInstallNote: 'pip install scikit-learn (requiert NumPy/SciPy ou repli pur Python)',
   },
   {
     id: 'engine-ortools',
@@ -751,6 +862,26 @@ export const ORION_OSCE_ENGINES: readonly OrionOsceEngineDescriptor[] = [
     termuxInstallNote: 'Pas de paquet Termux officiel garanti ; roue ARM64 bionic rare — repli pur Python actif',
   },
   {
+    id: 'engine-matplotlib',
+    libraryName: 'Matplotlib',
+    pythonPackage: 'matplotlib',
+    familyName: 'Visualisation scientifique statique & interactive',
+    taskType: 'visualization_matplotlib',
+    priority: 'core',
+    termuxSupported: true,
+    termuxInstallNote: 'pkg install python-matplotlib ou pip install matplotlib (backend headless Agg)',
+  },
+  {
+    id: 'engine-plotly',
+    libraryName: 'Plotly',
+    pythonPackage: 'plotly',
+    familyName: 'Visualisation scientifique statique & interactive',
+    taskType: 'visualization_plotly',
+    priority: 'core',
+    termuxSupported: true,
+    termuxInstallNote: 'Pur Python : pip install plotly (génération de figure JSON validée)',
+  },
+  {
     id: 'engine-quantlib',
     libraryName: 'QuantLib',
     pythonPackage: 'QuantLib',
@@ -758,7 +889,7 @@ export const ORION_OSCE_ENGINES: readonly OrionOsceEngineDescriptor[] = [
     taskType: null,
     priority: 'optional',
     termuxSupported: false,
-    termuxInstallNote: 'Compilation C++ lourde ; non raccordé au bridge dans cette version',
+    termuxInstallNote: 'Compilation C++ lourde ; finance VAN/TRI/Sharpe assurée via quantitative_finance',
   },
   {
     id: 'engine-cvxpy',
@@ -775,7 +906,7 @@ export const ORION_OSCE_ENGINES: readonly OrionOsceEngineDescriptor[] = [
 export function getOrionOsceCatalogSummary() {
   const coreEngines = ORION_OSCE_ENGINES.filter((engine) => engine.priority === 'core');
   return {
-    version: '3.6.1-R1',
+    version: '3.6.1-R2',
     familyCount: ORION_OSCE_FAMILIES.length,
     engineCount: ORION_OSCE_ENGINES.length,
     coreEngineCount: coreEngines.length,
@@ -998,6 +1129,42 @@ function hasValidNativeProvenance(provenance: OrionOsceExecutionProvenance): boo
   return true;
 }
 
+function computeNpv(rate: number, cashFlows: number[]): number {
+  return cashFlows.reduce((acc, cf, idx) => acc + cf / Math.pow(1 + rate, idx), 0);
+}
+
+function computeIrrBisection(cashFlows: number[]): number | null {
+  const hasNeg = cashFlows.some((v) => v < 0);
+  const hasPos = cashFlows.some((v) => v > 0);
+  if (!hasNeg || !hasPos) return null;
+  let low = -0.95;
+  let high = 5.0;
+  let fLow = computeNpv(low, cashFlows);
+  const fHigh = computeNpv(high, cashFlows);
+  if (fLow * fHigh > 0) return null;
+  for (let i = 0; i < 80; i += 1) {
+    const mid = (low + high) / 2;
+    const fMid = computeNpv(mid, cashFlows);
+    if (Math.abs(fMid) < 1e-9) return Number(mid.toFixed(6));
+    if (fLow * fMid <= 0) {
+      high = mid;
+    } else {
+      low = mid;
+      fLow = fMid;
+    }
+  }
+  return Number(((low + high) / 2).toFixed(6));
+}
+
+function escapeXmlAttr(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function validateOsceTaskRequest(request: OrionOsceTaskRequest): void {
   if (!request || typeof request !== 'object' || !request.taskType || !request.inputs || typeof request.inputs !== 'object' || Array.isArray(request.inputs)) {
     throw new Error('INVALID_OSCE_REQUEST');
@@ -1032,7 +1199,8 @@ export function validateOsceTaskRequest(request: OrionOsceTaskRequest): void {
       }
       break;
     }
-    case 'data_aggregation': {
+    case 'data_aggregation':
+    case 'polars_aggregation': {
       validateRecordsInput(request.inputs.records);
       const groupBy = request.inputs.groupBy;
       const aggCol = request.inputs.aggregateColumn;
@@ -1048,8 +1216,85 @@ export function validateOsceTaskRequest(request: OrionOsceTaskRequest): void {
       validateRegressionInputs(request.inputs.x, request.inputs.y);
       break;
     }
+    case 'ml_classification_regression': {
+      const mode = String(request.inputs.mode ?? 'supervised').trim().toLowerCase();
+      if (mode !== 'supervised' && mode !== 'cluster') {
+        throw new Error('INVALID_ML_MODE');
+      }
+      const xRaw = request.inputs.x;
+      if (!Array.isArray(xRaw) || xRaw.length < 2) throw new Error('ML_DATA_TOO_SMALL');
+      if (xRaw.length > OSCE_LIMITS.maxRegressionPoints) throw new Error('ML_SAMPLES_EXCEED_LIMIT');
+      if (!xRaw.every((row) => Array.isArray(row) && row.length > 0 && row.length <= 50)) {
+        throw new Error('ML_FEATURES_INVALID');
+      }
+      const nFeatures = (xRaw[0] as unknown[]).length;
+      for (const row of xRaw as unknown[][]) {
+        if (row.length !== nFeatures) throw new Error('ML_RAGGED_ROWS');
+        for (const cell of row) assertStrictFiniteNumber(cell, 'ml_x');
+      }
+      if (mode === 'cluster') {
+        const k = request.inputs.k === undefined ? 2 : request.inputs.k;
+        if (typeof k !== 'number' || !Number.isInteger(k) || k < 2 || k > Math.min(20, xRaw.length)) {
+          throw new Error('ML_INVALID_CLUSTER_K');
+        }
+      } else {
+        const yRaw = request.inputs.y;
+        if (!Array.isArray(yRaw) || yRaw.length !== xRaw.length) throw new Error('ML_TARGET_MISMATCH');
+        for (const cell of yRaw) assertStrictFiniteNumber(cell, 'ml_y');
+      }
+      break;
+    }
     case 'optimization_linear': {
       assertStrictFiniteNumber(request.inputs.objective === undefined ? 3 : request.inputs.objective, 'objective');
+      break;
+    }
+    case 'visualization_matplotlib': {
+      const values = request.inputs.values;
+      if (!Array.isArray(values) || values.length === 0 || values.length > 1000) {
+        throw new Error('CHART_VALUES_INVALID');
+      }
+      for (const v of values) assertStrictFiniteNumber(v, 'chart_value');
+      const kind = String(request.inputs.kind ?? 'line').toLowerCase();
+      if (kind !== 'line' && kind !== 'bar') throw new Error('CHART_KIND_UNSUPPORTED');
+      break;
+    }
+    case 'visualization_plotly': {
+      const y = request.inputs.y;
+      if (!Array.isArray(y) || y.length === 0 || y.length > 1000) throw new Error('PLOTLY_Y_INVALID');
+      for (const v of y) assertStrictFiniteNumber(v, 'plotly_y');
+      if (request.inputs.x !== undefined) {
+        if (!Array.isArray(request.inputs.x) || request.inputs.x.length !== y.length) {
+          throw new Error('PLOTLY_XY_MISMATCH');
+        }
+      }
+      const kind = String(request.inputs.kind ?? 'scatter').toLowerCase();
+      if (kind !== 'scatter' && kind !== 'bar') throw new Error('PLOTLY_KIND_UNSUPPORTED');
+      break;
+    }
+    case 'signal_processing': {
+      const samples = request.inputs.samples;
+      if (!Array.isArray(samples) || samples.length < 2 || samples.length > 2048) {
+        throw new Error('SIGNAL_SAMPLES_INVALID');
+      }
+      for (const s of samples) assertStrictFiniteNumber(s, 'sample');
+      const fs = assertStrictFiniteNumber(request.inputs.sampleRateHz === undefined ? 1000 : request.inputs.sampleRateHz, 'sampleRateHz');
+      if (fs <= 0) throw new Error('SIGNAL_SAMPLE_RATE_POSITIVE');
+      break;
+    }
+    case 'quantitative_finance': {
+      const cfs = request.inputs.cashFlows;
+      if (!Array.isArray(cfs) || cfs.length < 2 || cfs.length > 500) {
+        throw new Error('FINANCE_CASHFLOWS_INVALID');
+      }
+      for (const cf of cfs) assertStrictFiniteNumber(cf, 'cashFlow');
+      const rate = assertStrictFiniteNumber(request.inputs.discountRate === undefined ? 0.1 : request.inputs.discountRate, 'discountRate');
+      if (rate <= -0.99 || rate >= 10) throw new Error('FINANCE_DISCOUNT_RATE_OUT_OF_BOUNDS');
+      if (request.inputs.returns !== undefined) {
+        if (!Array.isArray(request.inputs.returns) || request.inputs.returns.length > 10_000) {
+          throw new Error('FINANCE_RETURNS_EXCEED_LIMIT');
+        }
+        for (const r of request.inputs.returns) assertStrictFiniteNumber(r, 'return');
+      }
       break;
     }
     default:
@@ -1268,7 +1513,8 @@ export class OrionOsceOrchestrator {
         };
       }
 
-      if (request.taskType === 'data_aggregation') {
+      if (request.taskType === 'data_aggregation' || request.taskType === 'polars_aggregation') {
+        const isPolars = request.taskType === 'polars_aggregation';
         const records = validateRecordsInput(request.inputs.records);
         const groupBy = typeof request.inputs.groupBy === 'string' ? request.inputs.groupBy : null;
         const aggCol = typeof request.inputs.aggregateColumn === 'string' ? request.inputs.aggregateColumn : null;
@@ -1297,18 +1543,281 @@ export class OrionOsceOrchestrator {
           : Array.from(counts.entries()).map(([key, count]) => ({ [groupBy ?? 'group']: key, count }));
         return {
           ok: true,
-          engineUsed: 'pandas-local-deterministic',
+          engineUsed: isPolars ? 'polars-local-deterministic' : 'pandas-local-deterministic',
           executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
           output: { rowCount: records.length, columns, aggregation },
           durationMs: Math.max(0, Date.now() - startMs),
           provenance: {
-            engineId: 'engine-pandas',
-            libraryName: 'pandas',
-            pythonPackage: 'pandas',
+            engineId: isPolars ? 'engine-polars' : 'engine-pandas',
+            libraryName: isPolars ? 'Polars' : 'pandas',
+            pythonPackage: isPolars ? 'polars' : 'pandas',
             familyName: 'Traitement et agrégation de données',
             executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
             precision: 'Float64 tabular aggregation',
-            assumptions: ['Local TypeScript deterministic fallback (pandas not executed)'],
+            assumptions: [`Local TypeScript deterministic fallback (${isPolars ? 'Polars' : 'pandas'} not executed)`],
+            coreValidated: false,
+            requiresCoreValidation: true,
+          },
+        };
+      }
+
+      if (request.taskType === 'ml_classification_regression') {
+        const mode = String(request.inputs.mode ?? 'supervised').trim().toLowerCase();
+        const xData = request.inputs.x as number[][];
+        const nFeatures = xData[0].length;
+        if (mode === 'cluster') {
+          const k = (request.inputs.k as number | undefined) ?? 2;
+          const centroids = xData.slice(0, k).map((r) => [...r]);
+          const labels = new Array<number>(xData.length).fill(0);
+          for (let iter = 0; iter < 12; iter += 1) {
+            for (let i = 0; i < xData.length; i += 1) {
+              let bestC = 0;
+              let bestDist = Infinity;
+              for (let c = 0; c < k; c += 1) {
+                const dist = xData[i].reduce((s, val, f) => s + (val - centroids[c][f]) ** 2, 0);
+                if (dist < bestDist) {
+                  bestDist = dist;
+                  bestC = c;
+                }
+              }
+              labels[i] = bestC;
+            }
+            for (let c = 0; c < k; c += 1) {
+              const members = xData.filter((_, idx) => labels[idx] === c);
+              if (members.length > 0) {
+                centroids[c] = Array.from({ length: nFeatures }, (_, f) =>
+                  Number((members.reduce((s, m) => s + m[f], 0) / members.length).toFixed(6))
+                );
+              }
+            }
+          }
+          const inertia = Number(
+            xData
+              .reduce((acc, pt, idx) => acc + pt.reduce((s, val, f) => s + (val - centroids[labels[idx]][f]) ** 2, 0), 0)
+              .toFixed(6)
+          );
+          return {
+            ok: true,
+            engineUsed: 'sklearn-local-deterministic',
+            executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
+            output: { mode: 'cluster', k, labels, centroids, inertia },
+            durationMs: Math.max(0, Date.now() - startMs),
+            provenance: {
+              engineId: 'engine-sklearn',
+              libraryName: 'scikit-learn',
+              pythonPackage: 'scikit-learn',
+              familyName: 'Statistiques, probabilités et ML local',
+              executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
+              precision: 'Deterministic K-means IEEE-754',
+              assumptions: ['Local TypeScript deterministic fallback (scikit-learn not executed)'],
+              coreValidated: false,
+              requiresCoreValidation: true,
+            },
+          };
+        }
+        if (nFeatures > 1) throw new Error('MULTIVARIATE_ML_REQUIRES_SKLEARN');
+        const yData = request.inputs.y as number[];
+        const xs = xData.map((r) => r[0]);
+        const n = yData.length;
+        const mx = xs.reduce((a, b) => a + b, 0) / n;
+        const my = yData.reduce((a, b) => a + b, 0) / n;
+        const den = xs.reduce((a, x) => a + (x - mx) ** 2, 0);
+        const slope = den === 0 ? 0 : xs.reduce((a, x, i) => a + (x - mx) * (yData[i] - my), 0) / den;
+        const intercept = my - slope * mx;
+        const mse = yData.reduce((a, y, i) => a + (intercept + slope * xs[i] - y) ** 2, 0) / n;
+        return {
+          ok: true,
+          engineUsed: 'sklearn-local-deterministic',
+          executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
+          output: {
+            mode: 'supervised',
+            coefficients: [Number(slope.toFixed(6))],
+            intercept: Number(intercept.toFixed(6)),
+            mse: Number(mse.toFixed(6)),
+            sampleSize: n,
+          },
+          durationMs: Math.max(0, Date.now() - startMs),
+          provenance: {
+            engineId: 'engine-sklearn',
+            libraryName: 'scikit-learn',
+            pythonPackage: 'scikit-learn',
+            familyName: 'Statistiques, probabilités et ML local',
+            executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
+            precision: 'Univariate linear fit IEEE-754',
+            assumptions: ['Local TypeScript deterministic fallback (scikit-learn not executed)'],
+            coreValidated: false,
+            requiresCoreValidation: true,
+          },
+        };
+      }
+
+      if (request.taskType === 'visualization_matplotlib') {
+        const values = request.inputs.values as number[];
+        const title = String(request.inputs.title ?? 'ORION Visualisation').slice(0, 120);
+        const kind = String(request.inputs.kind ?? 'line').toLowerCase();
+        const w = 420;
+        const h = 220;
+        const pad = 28;
+        const vMin = Math.min(...values);
+        const vMax = Math.max(...values);
+        const span = vMax !== vMin ? vMax - vMin : 1;
+        const innerW = w - 2 * pad;
+        const innerH = h - 2 * pad;
+        const shapes =
+          kind === 'bar'
+            ? values
+                .map((v, idx) => {
+                  const step = innerW / Math.max(1, values.length);
+                  const bw = Math.max(2, step * 0.7);
+                  const bh = ((v - vMin) / span) * (innerH - 16) + 4;
+                  const bx = pad + idx * step + (step - bw) / 2;
+                  const by = h - pad - bh;
+                  return `<rect x="${bx.toFixed(2)}" y="${by.toFixed(2)}" width="${bw.toFixed(2)}" height="${bh.toFixed(2)}" fill="#0ea5e9" rx="2"/>`;
+                })
+                .join('')
+            : `<polyline fill="none" stroke="#38bdf8" stroke-width="2" points="${values
+                .map((v, idx) => {
+                  const px = pad + (values.length === 1 ? 0 : (idx / (values.length - 1)) * innerW);
+                  const py = h - pad - ((v - vMin) / span) * (innerH - 16) - 8;
+                  return `${px.toFixed(2)},${py.toFixed(2)}`;
+                })
+                .join(' ')}"/>`;
+        const safeTitle = escapeXmlAttr(title.slice(0, 80));
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="${safeTitle}"><rect width="${w}" height="${h}" fill="#0b1220" rx="8"/><text x="${pad}" y="18" fill="#e2e8f0" font-size="12" font-family="sans-serif">${safeTitle}</text><line x1="${pad}" y1="${h - pad}" x2="${w - pad}" y2="${h - pad}" stroke="#334155" stroke-width="1"/>${shapes}</svg>`;
+        return {
+          ok: true,
+          engineUsed: 'matplotlib-local-deterministic',
+          executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
+          output: { format: 'svg', kind, title, pointCount: values.length, min: vMin, max: vMax, svg },
+          durationMs: Math.max(0, Date.now() - startMs),
+          provenance: {
+            engineId: 'engine-matplotlib',
+            libraryName: 'Matplotlib',
+            pythonPackage: 'matplotlib',
+            familyName: 'Visualisation scientifique statique & interactive',
+            executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
+            precision: 'Deterministic SVG renderer',
+            assumptions: ['Local TypeScript deterministic SVG fallback (Matplotlib not executed)'],
+            coreValidated: false,
+            requiresCoreValidation: true,
+          },
+        };
+      }
+
+      if (request.taskType === 'visualization_plotly') {
+        const y = request.inputs.y as number[];
+        const x = Array.isArray(request.inputs.x) ? request.inputs.x : y.map((_, i) => i);
+        const title = String(request.inputs.title ?? 'ORION Plotly Spec').slice(0, 120);
+        const kind = String(request.inputs.kind ?? 'scatter').toLowerCase();
+        const trace: Record<string, unknown> = { type: kind, x, y, name: title };
+        if (kind === 'scatter') trace.mode = 'lines+markers';
+        return {
+          ok: true,
+          engineUsed: 'plotly-local-deterministic',
+          executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
+          output: { format: 'plotly-json', pointCount: y.length, figure: { data: [trace], layout: { title: { text: title } } } },
+          durationMs: Math.max(0, Date.now() - startMs),
+          provenance: {
+            engineId: 'engine-plotly',
+            libraryName: 'Plotly',
+            pythonPackage: 'plotly',
+            familyName: 'Visualisation scientifique statique & interactive',
+            executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
+            precision: 'Canonical Plotly JSON spec',
+            assumptions: ['Local TypeScript deterministic JSON fallback (Plotly not executed)'],
+            coreValidated: false,
+            requiresCoreValidation: true,
+          },
+        };
+      }
+
+      if (request.taskType === 'signal_processing') {
+        const samples = request.inputs.samples as number[];
+        const fs = Number(request.inputs.sampleRateHz ?? 1000);
+        const n = samples.length;
+        const bins = Math.floor(n / 2) + 1;
+        const magnitudes: number[] = [];
+        const frequenciesHz: number[] = [];
+        for (let k = 0; k < bins; k += 1) {
+          let re = 0;
+          let im = 0;
+          for (let t = 0; t < n; t += 1) {
+            const angle = (-2 * Math.PI * k * t) / n;
+            re += samples[t] * Math.cos(angle);
+            im += samples[t] * Math.sin(angle);
+          }
+          magnitudes.push(Number(Math.hypot(re, im).toFixed(6)));
+          frequenciesHz.push(Number(((k * fs) / n).toFixed(6)));
+        }
+        let peakIdx = 0;
+        for (let k = 1; k < bins; k += 1) {
+          if (magnitudes[k] > magnitudes[peakIdx]) peakIdx = k;
+        }
+        const rms = Number(Math.sqrt(samples.reduce((a, v) => a + v * v, 0) / n).toFixed(6));
+        const electronics: Record<string, number> = {};
+        if (typeof request.inputs.rOhm === 'number' && typeof request.inputs.cFarad === 'number' && request.inputs.rOhm > 0 && request.inputs.cFarad > 0) {
+          electronics.rcCutoffHz = Number((1 / (2 * Math.PI * request.inputs.rOhm * request.inputs.cFarad)).toFixed(6));
+        }
+        if (typeof request.inputs.lHenry === 'number' && typeof request.inputs.cFarad === 'number' && request.inputs.lHenry > 0 && request.inputs.cFarad > 0) {
+          electronics.rlcResonanceHz = Number((1 / (2 * Math.PI * Math.sqrt(request.inputs.lHenry * request.inputs.cFarad))).toFixed(6));
+        }
+        return {
+          ok: true,
+          engineUsed: 'scipy-signal-local-deterministic',
+          executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
+          output: {
+            sampleCount: n,
+            sampleRateHz: fs,
+            rms,
+            frequenciesHz: frequenciesHz.slice(0, 128),
+            magnitudes: magnitudes.slice(0, 128),
+            dominantFrequencyHz: frequenciesHz[peakIdx],
+            peakMagnitude: magnitudes[peakIdx],
+            ...(Object.keys(electronics).length > 0 ? { electronics } : {}),
+          },
+          durationMs: Math.max(0, Date.now() - startMs),
+          provenance: {
+            engineId: 'engine-scipy',
+            libraryName: 'SciPy',
+            pythonPackage: 'scipy',
+            familyName: 'Physique, simulations et traitement du signal',
+            executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
+            precision: 'Discrete Fourier Transform IEEE-754',
+            assumptions: ['Local TypeScript DFT fallback (NumPy/SciPy FFT not executed)'],
+            coreValidated: false,
+            requiresCoreValidation: true,
+          },
+        };
+      }
+
+      if (request.taskType === 'quantitative_finance') {
+        const cashFlows = request.inputs.cashFlows as number[];
+        const discountRate = Number(request.inputs.discountRate ?? 0.1);
+        const npv = Number(computeNpv(discountRate, cashFlows).toFixed(6));
+        const irr = computeIrrBisection(cashFlows);
+        let volatility: number | null = null;
+        let sharpeRatio: number | null = null;
+        if (Array.isArray(request.inputs.returns) && request.inputs.returns.length >= 2) {
+          const rets = request.inputs.returns as number[];
+          const mean = rets.reduce((a, b) => a + b, 0) / rets.length;
+          const variance = rets.reduce((a, r) => a + (r - mean) ** 2, 0) / rets.length;
+          volatility = Number(Math.sqrt(variance).toFixed(6));
+          if (volatility > 0) sharpeRatio = Number((mean / volatility).toFixed(6));
+        }
+        return {
+          ok: true,
+          engineUsed: 'statsmodels-finance-local-deterministic',
+          executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
+          output: { discountRate, cashFlowCount: cashFlows.length, npv, irr, volatility, sharpeRatio },
+          durationMs: Math.max(0, Date.now() - startMs),
+          provenance: {
+            engineId: 'engine-statsmodels',
+            libraryName: 'statsmodels',
+            pythonPackage: 'statsmodels',
+            familyName: 'Finance quantitative et économétrie',
+            executionMode: 'LOCAL_DETERMINISTIC_FALLBACK',
+            precision: 'Quantitative DCF & Sharpe IEEE-754',
+            assumptions: ['Local TypeScript quantitative finance fallback'],
             coreValidated: false,
             requiresCoreValidation: true,
           },

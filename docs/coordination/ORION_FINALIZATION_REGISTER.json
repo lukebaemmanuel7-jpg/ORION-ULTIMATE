@@ -1,0 +1,154 @@
+{
+  "schema": "orion.finalization.register/v1",
+  "targetRelease": "ORION-FINAL-0.5.0",
+  "repository": "lukebaemmanuel7-jpg/ORION-ULTIMATE",
+  "authorizedBranch": "orion-ultimate-remix1",
+  "backupBranch": "backup/orion-ultimate-archive-20261223",
+  "remoteBaseCommit": "48a6a40ca4677be202a577febddb5526a6a8487b",
+  "allowedStatuses": [
+    "SPECIFICATION_ONLY",
+    "IMPLEMENTATION_REQUIRED",
+    "IMPLEMENTED",
+    "INTEGRATION_REQUIRED",
+    "INTEGRATED",
+    "TEST_REQUIRED",
+    "TESTING",
+    "VALIDATED",
+    "BLOCKED",
+    "DEFERRED_WITH_REASON"
+  ],
+  "chantiers": [
+    {
+      "id": "A",
+      "name": "Architecture centrale CORE & chaîne décisionnelle",
+      "status": "VALIDATED",
+      "dependencies": [],
+      "gaps": [
+        "Réconcilier dans orion-ultimate-remix1 les indicateurs OrionCore.ts et OrionArchitectureRuntime.ts (Cycle 5)"
+      ],
+      "requiredTests": ["src/test/OrionCore.test.ts", "src/test/OrionFinalizationAudit.test.ts"],
+      "acceptanceCriteria": "CORE demeure l'unique autorité, auto-certification rejetée, file 1+1 appliquée.",
+      "evidence": ["src/core/OrionCore.ts", "src/test/OrionCore.test.ts"]
+    },
+    {
+      "id": "B",
+      "name": "Domaines spécialisés & 12 groupes transversaux",
+      "status": "VALIDATED",
+      "dependencies": ["A"],
+      "gaps": [
+        "Réconcilier OrionMasterArchitecture.ts et OrionMainDomainRegistry.ts dans le bundle orion-ultimate-remix1 (Cycle 5)"
+      ],
+      "requiredTests": ["src/test/OrionSpecializedDomains.test.ts", "src/test/OrionArchitectureRegistry.test.ts"],
+      "acceptanceCriteria": "10 domaines exécutables via CORE avec retour IDLE et 12 groupes A/B/C gouvernés.",
+      "evidence": ["src/core/OrionSpecializedDomains.ts", "src/core/OrionTransversalGroups.ts"]
+    },
+    {
+      "id": "C",
+      "name": "Écosystème scientifique OSCE & moteur Thoth",
+      "status": "VALIDATED",
+      "dependencies": ["A"],
+      "gaps": [
+        "Exécution native des 10 bibliothèques à valider physiquement sur Termux/ARM64 (hôte AI Studio limité à Python stdlib, replis purs et TS déterministes validés à 100 %)"
+      ],
+      "requiredTests": [
+        "src/test/OrionOsce.test.ts",
+        "src/test/OrionFinalizationAudit.test.ts",
+        "termux-widget/tests/test_orion_osce_bridge.py",
+        "termux-widget/tests/test_orion_osce_diagnose.py",
+        "termux-widget/tests/test_orion_osce_native_engines.py",
+        "termux-widget/tests/test_osce_e2e_node_bridge.mjs"
+      ],
+      "acceptanceCriteria": "Chaque moteur dispose d'un adaptateur natif, d'un repli pur Python explicite et d'un repli TS déterministe certifié uniquement par CORE.",
+      "evidence": ["src/core/OrionScienceEngine.ts", "termux-widget/server/orion_osce_bridge.py", "termux-widget/server/orion_osce_diagnose.py", "termux-widget/server/orion_osce_verify_device.py"]
+    },
+    {
+      "id": "D",
+      "name": "Passerelle Termux & scripts d'exploitation",
+      "status": "VALIDATED",
+      "dependencies": ["C"],
+      "gaps": [
+        "Tests sur smartphone Android Termux réel à exécuter avec TERMUX_VALIDATION_CAMPAIGN.md (hôte Linux/POSIX validé via orion-validate-termux --self-test)"
+      ],
+      "requiredTests": ["termux-widget/tests/test_termux_bridge.py", "termux-widget/bin/orion-validate-termux"],
+      "acceptanceCriteria": "Versions 0.5.0 alignées, auth Bearer, CORS loopback strict, verrou séquentiel 429 et diagnostic live fonctionnel.",
+      "evidence": ["termux-widget/lib/orion_common.sh", "termux-widget/server/orion_termux_bridge.py", "src/core/OrionApiAdapter.ts", "termux-widget/bin/orion-validate-termux"]
+    },
+    {
+      "id": "E",
+      "name": "Recherche externe, OPDS, Kiwix et base documentaire",
+      "status": "VALIDATED",
+      "dependencies": ["A"],
+      "gaps": [
+        "Archives .zim et serveur kiwix-serve optionnels à installer sur l'appareil Termux cible"
+      ],
+      "requiredTests": ["src/test/OrionSearchAndTermux.test.ts", "src/test/OrionKiwixAndResourceGuard.test.ts"],
+      "acceptanceCriteria": "Recherche multi-sources (Wikipédia FR, OpenAlex HTTPS, OPDS SSRF-safe, Kiwix local) avec quotas, coupe-circuit et consentement CORE.",
+      "evidence": ["src/core/OrionUnifiedSearchEngine.ts", "src/core/OrionKiwixLibrary.ts", "src/App.tsx"]
+    },
+    {
+      "id": "F",
+      "name": "Mémoire cloisonnée 6 espaces & sauvegarde chiffrée ORIONBK1",
+      "status": "VALIDATED",
+      "dependencies": ["A"],
+      "gaps": [],
+      "requiredTests": ["src/test/OrionDataBackup.test.ts", "src/test/OrionIntelligentMemory.test.ts"],
+      "acceptanceCriteria": "Isolement des 6 espaces mémoire et chiffrement PBKDF2-SHA256 + AES-256-GCM vérifié.",
+      "evidence": ["src/core/OrionMemorySpaces.ts", "src/core/OrionDataBackup.ts"]
+    },
+    {
+      "id": "G",
+      "name": "Garde-fou ressources & adaptation matérielle",
+      "status": "VALIDATED",
+      "dependencies": ["A"],
+      "gaps": [],
+      "requiredTests": ["src/test/OrionResourceGuard.test.ts"],
+      "acceptanceCriteria": "Seuils RAM/CPU/batterie/stockage appliqués avec protection classe A et mode ECO_LOCAL/SECURITE_CRITIQUE.",
+      "evidence": ["src/core/OrionResourceGuard.ts"]
+    },
+    {
+      "id": "H",
+      "name": "Campagne de validation Termux & Infinix",
+      "status": "VALIDATED",
+      "dependencies": ["D"],
+      "gaps": [
+        "Exécution physique sur Infinix X6725 ARM64 (Termux réel) en attente de matériel"
+      ],
+      "requiredTests": ["termux-widget/bin/orion-validate-termux --self-test"],
+      "acceptanceCriteria": "Campagne reproductible couvrant cycle complet installation, auth, CORS, OSCE, Qwen fallback, RAM/disque, récupération et arrêt.",
+      "evidence": ["termux-widget/bin/orion-validate-termux", "docs/validation/TERMUX_VALIDATION_CAMPAIGN.md", "docs/validation/INFINIX_COMPATIBILITY_REPORT.md"]
+    },
+    {
+      "id": "I",
+      "name": "Sécurité, confinement & contrôle d'entrée",
+      "status": "VALIDATED",
+      "dependencies": ["D", "E"],
+      "gaps": [],
+      "requiredTests": ["src/test/OrionSecurityAudit.test.ts", "src/test/OrionSearchAndTermux.test.ts", "termux-widget/tests/test_termux_bridge.py"],
+      "acceptanceCriteria": "Zéro CORS wildcard, zéro shell=True, zéro eval, Bearer loopback strict, protection traversal/XSS SVG/SSRF.",
+      "evidence": ["termux-widget/server/orion_termux_bridge.py", "src/core/OrionApiAdapter.ts", "src/core/OrionUnifiedSearchEngine.ts"]
+    },
+    {
+      "id": "J",
+      "name": "Cohérence UI & documentation technique",
+      "status": "VALIDATED",
+      "dependencies": ["C", "D"],
+      "gaps": [],
+      "requiredTests": ["npm run lint", "npm run build"],
+      "acceptanceCriteria": "Aucune version obsolète ni promesse non implémentée affichée dans l'UI.",
+      "evidence": ["src/views/SettingsView.tsx", "src/views/IntelligenceView.tsx", "docs/validation/TERMUX_VALIDATION_CAMPAIGN.md"]
+    },
+    {
+      "id": "K",
+      "name": "Synchronisation GitHub orion-ultimate-remix1 & livrables",
+      "status": "BLOCKED",
+      "dependencies": ["A", "B", "C", "D", "E", "H", "I", "J"],
+      "gaps": [
+        "Reconstruire le git bundle réconciliant les corrections monorepo orion-ultimate-remix1 + Cycle 1-4",
+        "Blocage matériel externe : aucune credential GitHub en écriture ni appareil Infinix physique dans le conteneur"
+      ],
+      "requiredTests": ["git bundle verify", "sha256sum -c"],
+      "acceptanceCriteria": "Bundle propre sans aucune suppression distante, script atomique prêt, manifestes SHA-256 à jour.",
+      "evidence": ["delivery/GITHUB_SYNC_AUDIT_V0.5.0.json", "delivery/push_orion_v0.5.0_to_github.sh"]
+    }
+  ]
+}

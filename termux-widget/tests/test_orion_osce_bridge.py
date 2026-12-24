@@ -308,5 +308,57 @@ class OrionOsceBridgeTests(unittest.TestCase):
         finally:
             sys.path.pop(0)
 
+    def test_r2_extended_engines_and_domains(self):
+        cases = [
+            (
+                "polars_aggregation",
+                "polars",
+                {"records": [{"k": "A", "v": 10}, {"k": "A", "v": 30}], "groupBy": "k", "aggregateColumn": "v"},
+            ),
+            (
+                "ml_classification_regression",
+                "sklearn",
+                {"mode": "cluster", "k": 2, "x": [[0, 0], [0.1, 0.1], [10, 10], [10.2, 9.8]]},
+            ),
+            (
+                "visualization_matplotlib",
+                "matplotlib",
+                {"values": [1, 3, 2, 5], "title": "Graph <safe>", "kind": "bar"},
+            ),
+            (
+                "visualization_plotly",
+                "plotly",
+                {"y": [2, 4, 6], "title": "Série", "kind": "scatter"},
+            ),
+            (
+                "signal_processing",
+                "numpy",
+                {"samples": [0, 1, 0, -1, 0, 1, 0, -1], "sampleRateHz": 1000, "rOhm": 1000, "cFarad": 1e-6},
+            ),
+            (
+                "quantitative_finance",
+                "numpy",
+                {"cashFlows": [-1000, 400, 500, 600], "discountRate": 0.1, "returns": [0.02, 0.04, 0.01]},
+            ),
+        ]
+        for task_type, pkg, inputs in cases:
+            with self.subTest(task_type=task_type):
+                proc = self._run_bridge(json.dumps({"taskType": task_type, "inputs": inputs}))
+                self.assertEqual(0, proc.returncode)
+                data = json.loads(proc.stdout.strip())
+                self.assertTrue(data["ok"], data)
+                self.assertEqual(self._expected_mode(pkg), data["executionMode"])
+                self.assertFalse(data["provenance"]["coreValidated"])
+
+        # XSS escape check in fallback SVG
+        svg_proc = self._run_bridge(json.dumps({
+            "taskType": "visualization_matplotlib",
+            "inputs": {"values": [1, 2], "title": "<script>alert(1)</script>"},
+        }))
+        svg_data = json.loads(svg_proc.stdout.strip())
+        self.assertTrue(svg_data["ok"])
+        self.assertNotIn("<script>", svg_data["output"]["svg"])
+
+
 if __name__ == "__main__":
     unittest.main()

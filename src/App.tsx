@@ -29,6 +29,8 @@ import { OrionIntelligentMemory } from './core/OrionIntelligentMemory';
 import { OrionMasterAgent, createBuiltInSpecialists } from './core/OrionMasterAgent';
 import { OrionTaskManager } from './core/OrionTaskManager';
 import {
+  KiwixCatalogSearchProvider,
+  OpenAlexSearchProvider,
   OrionUnifiedSearchEngine,
   WikipediaSearchProvider,
 } from './core/OrionUnifiedSearchEngine';
@@ -208,7 +210,13 @@ export const App: React.FC = () => {
   }, []);
 
   const engine = useMemo(() => {
-    const searchEngine = new OrionUnifiedSearchEngine([new WikipediaSearchProvider()]);
+    let coreRef: OrionCore | null = null;
+    const kiwixProvider = new KiwixCatalogSearchProvider(() => coreRef!.getKiwixLibrary());
+    const searchEngine = new OrionUnifiedSearchEngine([
+      new WikipediaSearchProvider(),
+      new OpenAlexSearchProvider(),
+      kiwixProvider,
+    ]);
     const consentGatedSearchProvider: OrionSearchProvider = {
       id: searchEngine.id,
       label: searchEngine.label,
@@ -295,6 +303,7 @@ export const App: React.FC = () => {
         externalSearchEnabled: prefsRef.current.externalSearchEnabled,
       }),
     });
+    coreRef = core;
 
     return { searchEngine, router, core, candidates, osceTransport };
   }, [persistKnowledgeItem, searchLocalKnowledge, searchMemoryItems]);
@@ -1078,7 +1087,7 @@ export const App: React.FC = () => {
               onTestSearch={async (query) => {
                 if (!prefsRef.current.externalSearchEnabled) {
                   notify(
-                    'La recherche externe Wikipédia FR est désactivée dans les paramètres de confidentialité.'
+                    'La recherche externe (Wikipédia FR & OpenAlex) est désactivée dans les paramètres de confidentialité.'
                   );
                   return [];
                 }

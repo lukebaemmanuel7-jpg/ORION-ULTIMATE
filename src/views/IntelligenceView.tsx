@@ -6,7 +6,7 @@ import {
   OrionRuntimeProfile,
   OrionRuntimeSnapshot,
 } from '../core/types';
-import { BridgeStatusPayload } from '../core/OrionApiAdapter';
+import { BridgeStatusPayload, OsceDiagnosePayload } from '../core/OrionApiAdapter';
 import {
   evaluateModelCandidate,
   OrionCoreAuditEntry,
@@ -69,6 +69,7 @@ interface IntelligenceViewProps {
   architectureOverview?: ArchitectureOverviewProp;
   connections?: OrionConnectionRecord[];
   osceStatus?: OsceStatusProp;
+  osceDiagnostics?: OsceDiagnosePayload | null;
   onExecuteOsce?: (request: OrionOsceTaskRequest) => Promise<OrionOsceTaskResult>;
   resourceEvaluation?: ResourceEvaluation | null;
   onInvokeDomain?: (id: OrionSpecializedDomainId, input: Record<string, unknown>) => OrionDomainResult;
@@ -128,6 +129,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
   architectureOverview,
   connections = [],
   osceStatus,
+  osceDiagnostics = null,
   onExecuteOsce,
   resourceEvaluation = null,
   onInvokeDomain,
@@ -532,7 +534,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
         </section>
       )}
 
-      {/* Scientific Ecosystem OSCE v3.6.1-R1.1 */}
+      {/* Scientific Ecosystem OSCE v3.6.1-R2 */}
       {osceStatus && (
         <section
           className="rounded-2xl border p-6 space-y-4"
@@ -581,6 +583,50 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
               </div>
             ))}
           </div>
+          {osceDiagnostics && (
+            <div
+              className="rounded-xl border p-3.5 space-y-2.5"
+              style={{
+                backgroundColor: 'var(--orion-bg)',
+                borderColor: 'var(--orion-border)',
+              }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold" style={{ color: 'var(--orion-accent)' }}>
+                  Diagnostic passerelle ({osceDiagnostics.globalStatus})
+                </span>
+                <span className="font-mono-data" style={{ color: 'var(--orion-text-muted)' }}>
+                  Python {osceDiagnostics.system.pythonVersion} ({osceDiagnostics.system.arch}) —{' '}
+                  {osceDiagnostics.summary.nativeAvailableCount} natifs /{' '}
+                  {osceDiagnostics.summary.fallbackOnlyCount} replis purs
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                {osceDiagnostics.engines.map((eng) => (
+                  <div
+                    key={eng.id}
+                    className="rounded-lg border px-2.5 py-2 text-xs"
+                    style={{
+                      backgroundColor: 'var(--orion-panel)',
+                      borderColor: eng.nativeAvailable ? 'var(--orion-success)' : 'var(--orion-border)',
+                    }}
+                  >
+                    <div className="font-semibold truncate">{eng.name}</div>
+                    <div
+                      className="font-mono-data text-[11px]"
+                      style={{
+                        color: eng.nativeAvailable ? 'var(--orion-success)' : 'var(--orion-text-muted)',
+                      }}
+                    >
+                      {eng.nativeAvailable
+                        ? `Natif v${eng.nativeVersion ?? '?'}`
+                        : 'Repli Python'}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {onExecuteOsce && (
             <div className="flex flex-wrap gap-2">
               <button
@@ -620,6 +666,44 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
               >
                 <Play className="h-3 w-3" />
                 Tester optimisation 2D
+              </button>
+              <button
+                type="button"
+                disabled={osceRunning}
+                onClick={() =>
+                  void handleRunOsceDemo({
+                    taskType: 'signal_processing',
+                    inputs: { samples: [0, 1, 0, -1, 0, 1, 0, -1], sampleRateHz: 1000, rOhm: 1000, cFarad: 1e-6 },
+                  })
+                }
+                className="flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+                style={{
+                  backgroundColor: 'var(--orion-bg)',
+                  borderColor: 'var(--orion-border)',
+                  color: 'var(--orion-accent)',
+                }}
+              >
+                <Play className="h-3 w-3" />
+                Tester signal FFT / RC
+              </button>
+              <button
+                type="button"
+                disabled={osceRunning}
+                onClick={() =>
+                  void handleRunOsceDemo({
+                    taskType: 'quantitative_finance',
+                    inputs: { cashFlows: [-1000, 400, 500, 600], discountRate: 0.1 },
+                  })
+                }
+                className="flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+                style={{
+                  backgroundColor: 'var(--orion-bg)',
+                  borderColor: 'var(--orion-border)',
+                  color: 'var(--orion-accent)',
+                }}
+              >
+                <Play className="h-3 w-3" />
+                Tester finance VAN / TRI
               </button>
             </div>
           )}

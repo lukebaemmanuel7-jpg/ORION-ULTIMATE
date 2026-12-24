@@ -122,7 +122,7 @@ export const OFFICIAL_FUNCTIONAL_FAMILIES: OrionFunctionalFamily[] = [
     name: 'Intelligence',
     status: 'CONSTRUIT_ET_TESTE',
     realOwner: 'OrionCore / OrionMasterAgent / OrionScienceEngine (Thoth + OSCE)',
-    notes: 'CORE, Thoth (incl. télécoms Shannon/dB), et orchestrateur OSCE v3.6.1-R1.1 raccordés ; Qwen et moteurs Python natifs requis côté Termux/PC.',
+    notes: 'CORE, Thoth (incl. télécoms Shannon/dB, filtres RC/RLC, finance VAN/TRI), et orchestrateur OSCE v3.6.1-R2 (10 moteurs, 12 tâches) raccordés ; Qwen et moteurs Python natifs requis côté Termux/PC.',
   },
   {
     id: 2,

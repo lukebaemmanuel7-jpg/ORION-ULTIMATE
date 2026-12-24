@@ -309,6 +309,12 @@ export async function inspectBridgeStatus(bridgeToken: string) {
   return result.ok ? result.data : null;
 }
 
+export async function inspectOsceDiagnostics(bridgeToken: string) {
+  const adapter = new OrionApiAdapter({ tokenProvider: () => bridgeToken });
+  const result = await adapter.diagnoseOsce(5000);
+  return result.ok ? result.data : null;
+}
+
 /**
  * Real gateway adapter for an optional local Qwen / llama.cpp OpenAI-compatible server on localhost:8080.
  */
