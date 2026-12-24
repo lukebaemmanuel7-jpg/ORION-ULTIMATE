@@ -1,56 +1,167 @@
-import http.client, json, threading, unittest
+import http.client, json, socket, threading, unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 import sys
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from api.http import make_handler
+from api.http import MAX_BODY, make_handler
 from core.orchestrator import OrionServerCore
+
 
 class FakeCapabilities:
     def calculate(self, text):
-        return {"expression":"2+2","result":"4","verified":True} if text == "2+2" else None
-    def knowledge_status(self): return {"available":True,"knowledge_files":0}
+        return {"expression": "2+2", "result": "4", "verified": True} if text == "2+2" else None
+
+    def knowledge_status(self):
+        return {"available": True, "knowledge_files": 0}
+
+
 class FakeModel:
-    available=False
-    def generate(self, text): raise RuntimeError("not configured")
+    available = False
+
+    def generate(self, text):
+        raise RuntimeError("not configured")
+
 
 class ApiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.token="test-token-that-is-long-enough-for-tests"
-        cls.core=OrionServerCore(FakeCapabilities(),FakeModel())
-        cls.server=ThreadingHTTPServer(("127.0.0.1",0),make_handler(cls.core,cls.token))
-        cls.thread=threading.Thread(target=cls.server.serve_forever,daemon=True)
+        cls.token = "test-token-that-is-long-enough-for-tests"
+        cls.core = OrionServerCore(FakeCapabilities(), FakeModel())
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(cls.core, cls.token))
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
-        cls.port=cls.server.server_address[1]
+        cls.port = cls.server.server_address[1]
+
     @classmethod
     def tearDownClass(cls):
-        cls.server.shutdown(); cls.server.server_close(); cls.thread.join(1)
-    def request(self, method, path, body=None, token=None):
-        conn=http.client.HTTPConnection("127.0.0.1",self.port,timeout=2)
-        headers={}
-        data=None
-        if body is not None:
-            data=json.dumps(body)
-            headers["Content-Type"]="application/json"
-        if token: headers["Authorization"]="Bearer "+token
-        conn.request(method,path,body=data,headers=headers)
-        response=conn.getresponse(); raw=response.read(); status=response.status; conn.close()
-        return status, json.loads(raw) if raw else {}
-    def test_health_is_local_liveness(self):
-        status,payload=self.request("GET","/health")
-        self.assertEqual(status,200); self.assertEqual(payload["status"],"ok")
-    def test_private_routes_require_token(self):
-        status,_=self.request("GET","/v1/status")
-        self.assertEqual(status,401)
-    def test_authenticated_status(self):
-        status,payload=self.request("GET","/v1/status",token=self.token)
-        self.assertEqual(status,200); self.assertEqual(payload["authority"],"ORION_SERVER_CORE")
-    def test_task_uses_core_and_deterministic_calculator(self):
-        status,payload=self.request("POST","/v1/tasks",{"input":"2+2"},self.token)
-        self.assertEqual(status,200); self.assertEqual(payload["result"]["result"],"4")
-    def test_rejects_extra_request_fields(self):
-        status,_=self.request("POST","/v1/tasks",{"input":"2+2","shell":"whoami"},self.token)
-        self.assertEqual(status,400)
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join(1)
 
-if __name__ == "__main__": unittest.main()
+    def request(self, method, path, body=None, token=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=2)
+        headers = {}
+        data = None
+        if body is not None:
+            data = json.dumps(body)
+            headers["Content-Type"] = "application/json"
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        conn.request(method, path, body=data, headers=headers)
+        response = conn.getresponse()
+        raw = response.read()
+        status = response.status
+        conn.close()
+        return status, json.loads(raw) if raw else {}
+
+    def raw_request(self, raw):
+        conn = socket.create_connection(("127.0.0.1", self.port), timeout=3)
+        conn.sendall(raw)
+        conn.shutdown(socket.SHUT_WR)
+        response = bytearray()
+        while True:
+            chunk = conn.recv(4096)
+            if not chunk:
+                break
+            response.extend(chunk)
+        conn.close()
+        head, _, body = bytes(response).partition(b"\r\n\r\n")
+        lines = head.split(b"\r\n")
+        status = int(lines[0].split()[1])
+        headers = {}
+        for line in lines[1:]:
+            if b":" in line:
+                key, value = line.split(b":", 1)
+                headers[key.decode("ascii").lower()] = value.decode("latin-1").strip()
+        return status, json.loads(body) if body else {}, headers
+
+    def _raw_post(self, extra_headers=b"", body=b'{"input":"2+2"}'):
+        return (
+            b"POST /v1/tasks HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            + f"Authorization: Bearer {self.token}\r\n".encode()
+            + b"Content-Type: application/json\r\n"
+            + extra_headers
+            + b"Connection: close\r\n\r\n"
+            + body
+        )
+
+    def test_health_is_local_liveness(self):
+        status, payload = self.request("GET", "/health")
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["status"], "ok")
+
+    def test_private_routes_require_token(self):
+        status, _ = self.request("GET", "/v1/status")
+        self.assertEqual(status, 401)
+
+    def test_authenticated_status(self):
+        status, payload = self.request("GET", "/v1/status", token=self.token)
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["authority"], "ORION_SERVER_CORE")
+
+    def test_task_uses_core_and_deterministic_calculator(self):
+        status, payload = self.request("POST", "/v1/tasks", {"input": "2+2"}, self.token)
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["result"]["result"], "4")
+
+    def test_rejects_extra_request_fields(self):
+        status, _ = self.request("POST", "/v1/tasks", {"input": "2+2", "shell": "whoami"}, self.token)
+        self.assertEqual(status, 400)
+
+    def test_unsupported_methods_return_json_405_and_allow_header(self):
+        for method in ("PUT", "PATCH", "DELETE", "OPTIONS"):
+            status, payload = self.request(method, "/v1/status", token=self.token)
+            self.assertEqual(status, 405)
+            self.assertEqual(payload, {"error": "METHOD_NOT_ALLOWED"})
+        raw = (
+            b"PUT /v1/status HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            b"Connection: close\r\n\r\n"
+        )
+        status, _, headers = self.raw_request(raw)
+        self.assertEqual(status, 405)
+        self.assertEqual(headers.get("allow"), "GET, POST")
+
+    def test_internal_errors_do_not_leak_exception_type(self):
+        original = self.core.execute
+
+        def fail(_):
+            raise RuntimeError("private internal detail")
+
+        self.core.execute = fail
+        try:
+            status, payload = self.request("POST", "/v1/tasks", {"input": "test"}, self.token)
+        finally:
+            self.core.execute = original
+        self.assertEqual(status, 500)
+        self.assertEqual(payload, {"error": "INTERNAL_ERROR"})
+
+    def test_missing_content_length_returns_411(self):
+        status, payload, _ = self.raw_request(self._raw_post())
+        self.assertEqual(status, 411)
+        self.assertEqual(payload, {"error": "CONTENT_LENGTH_REQUIRED"})
+
+    def test_duplicate_content_length_is_rejected(self):
+        body = b'{"input":"2+2"}'
+        headers = (
+            f"Content-Length: {len(body)}\r\nContent-Length: {len(body)}\r\n".encode()
+        )
+        status, payload, _ = self.raw_request(self._raw_post(headers, body))
+        self.assertEqual(status, 400)
+        self.assertEqual(payload, {"error": "INVALID_CONTENT_LENGTH"})
+
+    def test_transfer_encoding_is_rejected(self):
+        headers = b"Transfer-Encoding: chunked\r\nContent-Length: 1\r\n"
+        status, payload, _ = self.raw_request(self._raw_post(headers, b"0"))
+        self.assertEqual(status, 400)
+        self.assertEqual(payload, {"error": "INVALID_TRANSFER_ENCODING"})
+
+    def test_oversized_request_is_rejected_before_read(self):
+        headers = f"Content-Length: {MAX_BODY + 1}\r\n".encode()
+        status, payload, _ = self.raw_request(self._raw_post(headers, b"x"))
+        self.assertEqual(status, 413)
+        self.assertEqual(payload, {"error": "REQUEST_TOO_LARGE"})
+
+
+if __name__ == "__main__":
+    unittest.main()
