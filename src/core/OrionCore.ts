@@ -1013,7 +1013,26 @@ export class OrionCore {
     this.syncGlobalLifecycle();
     const specializedDomains = this.domainsEngine.listDomains();
     const transversalGroups = this.groupsManager.listGroups();
+    const mainDomainDefinitions = this.mainDomainRegistry.list();
     const mainDomainDefinitionStatus = this.mainDomainRegistry.getSnapshot();
+    const mainDomainSlots32 = Array.from({ length: 32 }, (_, index) => {
+      const ordinal = index + 1;
+      const id = 'main-domain-slot-' + String(ordinal).padStart(2, '0');
+      const definition = mainDomainDefinitions.find((item) => item.id === id) ?? null;
+      return {
+        id,
+        ordinal,
+        officialName: definition?.officialName ?? null,
+        definitionStatus: definition ? 'SPECIFICATION_RECOVERED' as const : 'SPECIFICATION_MISSING' as const,
+        definition,
+      };
+    });
+    const missingMainDomains = {
+      expectedCount: 32,
+      recoveredCount: mainDomainDefinitions.length,
+      missingCount: 32 - mainDomainDefinitions.length,
+      missingSlots: mainDomainSlots32.filter((slot) => slot.definition === null).map((slot) => slot.id),
+    };
     return {
       families: OFFICIAL_FUNCTIONAL_FAMILIES,
       groupings: OFFICIAL_FUNCTIONAL_GROUPINGS,
@@ -1038,7 +1057,11 @@ export class OrionCore {
       phase2ComparisonContracts14: ORION_PHASE2_COMPARISON_CONTRACTS,
       mainDomains32: ORION_MAIN_DOMAIN_DEFINITIONS,
       mainDomainCatalogSummary: ORION_MAIN_DOMAIN_CATALOG_SUMMARY,
-      mainDomainHistoricalSourceRecords: this.mainDomainRegistry.list(),
+      mainDomainDefinitions,
+      mainDomainSlots32,
+      mainDomainDefinitionStatus,
+      missingMainDomains,
+      mainDomainHistoricalSourceRecords: mainDomainDefinitions,
       mainDomainHistoricalSourceStatus: mainDomainDefinitionStatus,
       specializedDomains,
       specializedDomainRuntimeContracts: buildOrionSpecializedDomainRuntimeContracts(specializedDomains),
