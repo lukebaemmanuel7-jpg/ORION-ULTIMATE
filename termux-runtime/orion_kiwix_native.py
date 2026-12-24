@@ -67,7 +67,7 @@ class OrionKiwixNativeLibrary:
     def status(self):
         catalog_status = self.catalog.status()
         catalog_storage_available = bool(catalog_status.get("available", False))
-        download_service_available = (
+        download_service_supported = (
             catalog_storage_available
             and callable(getattr(self.catalog, "download", None))
         )
@@ -78,7 +78,7 @@ class OrionKiwixNativeLibrary:
             "state": "ready" if reader_available else "unavailable",
             "catalog_storage_available": catalog_storage_available,
             "opds_catalogue_supported": callable(getattr(self.catalog, "catalogue", None)),
-            "download_service_available": download_service_available,
+            "download_service_supported": download_service_supported,
             "native_reader_available": reader_available,
             "open_available": reader_available,
             "search_available": reader_available,

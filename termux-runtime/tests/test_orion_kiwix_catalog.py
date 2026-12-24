@@ -485,7 +485,7 @@ def test_runtime_exposes_kiwix_operations_through_core(tmp_path):
         reader_status = status["kiwix_library"]["native_reader"]
         assert reader_status["catalog_storage_available"] is True
         assert reader_status["opds_catalogue_supported"] is True
-        assert reader_status["download_service_available"] is True
+        assert reader_status["download_service_supported"] is True
         assert isinstance(reader_status["native_reader_available"], bool)
         assert reader_status["open_available"] is reader_status["native_reader_available"]
         assert reader_status["search_available"] is reader_status["native_reader_available"]
