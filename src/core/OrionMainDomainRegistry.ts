@@ -91,12 +91,17 @@ export function validateOrionMainDomainDefinition(
 
   const id = value.id;
   const ordinal = value.ordinal;
-  const domain = typeof id === 'string'
-    ? ORION_MAIN_DOMAIN_DEFINITIONS.find((candidate) => candidate.id === id)
+  const domain = Number.isInteger(ordinal)
+    ? ORION_MAIN_DOMAIN_DEFINITIONS.find((candidate) => candidate.ordinal === ordinal)
     : undefined;
+  const expectedSlotId = domain
+    ? 'main-domain-slot-' + String(domain.ordinal).padStart(2, '0')
+    : null;
 
   if (!domain) errors.push('UNKNOWN_MAIN_DOMAIN');
-  if (!Number.isInteger(ordinal) || ordinal !== domain?.ordinal) errors.push('MAIN_DOMAIN_ORDINAL_MISMATCH');
+  if (!Number.isInteger(ordinal) || ordinal !== domain?.ordinal || id !== expectedSlotId) {
+    errors.push('MAIN_DOMAIN_ORDINAL_MISMATCH');
+  }
   if (typeof value.officialName !== 'string' || !value.officialName.trim()) errors.push('OFFICIAL_NAME_REQUIRED');
   if (!Number.isInteger(value.familyId) ||
       !OFFICIAL_FUNCTIONAL_FAMILIES.some((family) => family.id === value.familyId)) {
