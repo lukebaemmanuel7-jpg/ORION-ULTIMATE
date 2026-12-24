@@ -1,44 +1,45 @@
 # ORION SERVER — staged integration plan
 
 ## Stage 0 — preservation and classification
-- [x] Dedicated branch created from the approved source commit.
-- [x] 77 selected source files copied under `ORION_SERVER/source/`.
-- [x] Source blob SHA values verified with zero mismatches.
-- [x] Initial domain classification and architecture documents added.
-- [ ] Complete caller/import graph, tests and duplicate implementation audit.
+- [x] Dedicated branch created from approved source commit.
+- [x] Selected implementations preserved under `source/`.
+- [x] Direct internal imports discovered in selected Termux runtime and added.
+- [x] 49 selected Termux tests and 10 active shared-core/web tests preserved.
+- [x] Architecture, domain map, dependency register, security baseline, portability contract and validation gates documented.
+- [ ] Finish dynamic import, native dependency and caller graph audit.
 
 ## Stage 1 — contracts and portable shell
-- Define canonical request/response, task state, capability, permission and error schemas.
-- Implement config/path abstraction and host adapter interfaces.
-- Implement server lifecycle, loopback API, auth, health and graceful shutdown.
-- Add contract tests before importing domain code.
+- [ ] Define canonical request/response, task state, capability, permission and error schemas.
+- [ ] Implement external configuration and path abstraction.
+- [ ] Implement portable host adapter interfaces.
+- [ ] Implement server lifecycle, loopback API, authentication, health and graceful shutdown.
+- [ ] Add API contract tests before importing domain code.
 
-## Stage 2 — CORE and safe minimum vertical slice
-- Select one server-side CORE implementation and wrap other platform variants as adapters only where necessary.
-- Integrate one deterministic capability and one local model gateway behind CORE.
-- Verify one-active/one-waiting admission, authorization and result validation.
+## Stage 2 — CORE and safe vertical slice
+- [ ] Select one server-side CORE authority; wrap platform variants only where justified.
+- [ ] Integrate one deterministic capability and one local model gateway behind CORE.
+- [ ] Verify one-active/one-waiting admission, authorization, validation and cancellation.
 
 ## Stage 3 — durable foundations
-- Add explicit memory repository, key custody adapter, schema versioning, backup and recovery.
-- Add knowledge catalogue and Kiwix integration with explicit acquisition consent.
-- Add document parsing and evidence-preserving research adapters.
+- [ ] Memory repository, key custody adapter, schema versioning, backup and recovery.
+- [ ] Knowledge catalogue/Kiwix with explicit acquisition consent.
+- [ ] Document parsing and evidence-preserving research adapters.
 
 ## Stage 4 — advanced capabilities
-- Scientific engines and numerical backends.
-- Skills and specialist agents under CORE authorization.
-- Controlled automation, sync and multi-device support.
-- Optional OCR, vision and native Kiwix backends.
+- [ ] Scientific engines and pluggable numerical backends.
+- [ ] Specialist agents/skills under CORE authorization.
+- [ ] Controlled automation, sync and multi-device support.
+- [ ] Optional OCR, vision and native Kiwix backends.
 
 ## Stage 5 — clients and deployment
-- Web UI connects only through the stable API.
-- APK connects as a client/device adapter.
-- Termux Widget manages start/status/stop/recovery without owning server logic.
-- Build reproducible Termux and PC installers and migration/export tooling.
+- [ ] Web client through the stable API.
+- [ ] APK as client/device adapter.
+- [ ] Termux Widget for lifecycle/status/recovery.
+- [ ] Reproducible Termux and PC installers, upgrade/rollback and migration/export.
 
 ## Stage 6 — release gates
-- Unit, contract, integration, security, recovery and load tests.
-- Clean-install and upgrade/rollback on Termux ARM64 and PC Linux.
-- No feature marked complete without evidence from its corresponding test gate.
+- [ ] Unit, contract, integration, security, recovery, portability and load tests.
+- [ ] Clean-install and upgrade/rollback on Termux ARM64 and PC Linux.
+- [ ] Mark features complete only with test evidence.
 
-## Sequencing constraint
-Do not integrate all domains at once. Complete one vertical slice at a time; preserve source snapshots and commit each coherent, tested stage atomically.
+Work sequentially, one coherent vertical slice at a time. Keep source snapshots immutable.

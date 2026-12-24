@@ -1,23 +1,25 @@
-# ORION SERVER — source classification
+# ORION SERVER — classified source map
 
-All paths below are preserved snapshots under `ORION_SERVER/source/`. Classification is by responsibility inferred from file names and inspected source excerpts; it does not certify completeness or runtime integration.
+Preserved source mirror: 103 production/configuration/documentation files and 59 tests. See [SOURCE_INDEX](SOURCE_INDEX.md) for every path.
 
-| Domain | Preserved source paths | Intended responsibility |
+| Domain | Main source areas | Integration boundary |
 |---|---|---|
-| CORE / admission | `termux-runtime/orion_core.py`; Android `core/OrionCore.kt`, `core/OrionMasterAgent.kt`, `core/OrionHeavyTaskCoordinator.kt`; shared `OrionAgentOrchestrator.kt`, `OrionCapabilityRegistry.kt` | Canonical routing, bounded admission, authorization boundaries and final validation. |
-| Memory / vault | `termux-runtime/orion_memory.py`, `orion_memory_crypto.py`, `orion_memory_service.py`; `src/core/OrionIntelligentMemory.ts`; `UniversalMemoryRepository.kt`, `PortableFileUniversalMemoryRepository.kt`; Android encrypted repository and key manager | Explicit personal memory, portable storage, encryption and recovery. |
-| Knowledge / offline | `orion_knowledge_library.py`, `orion_kiwix_catalog.py`, `orion_kiwix_native.py`, `orion_offline_book_library.py`; `src/core/OrionRagIndex.ts` | Knowledge catalogue, approved ZIM acquisition, indexing and retrieval. |
-| Language models / resources | `orion_adaptive_qwen.py`, `orion_qwen_supervisor.py`, `orion_resource_monitor.py`; `AdaptiveModelBroker.kt`, `ModelTaskRouter.kt`, Android `LocalModelLibrary.kt` | Model lifecycle, selection and resource-aware execution. |
-| Research / search | `orion_web_research.py`, `orion_web_evidence.py`; `src/core/OrionUnifiedSearchEngine.ts`; Android Wikipedia, DuckDuckGo and Bing RSS providers | Search-provider abstraction, evidence capture and provenance. |
-| Science / computation | `src/core/OrionScienceEngine.ts`; Android `OrionThothScientificEngine.kt`; shared `OrionStatisticsEngine.kt` | Deterministic math/statistics and future pluggable scientific backends. |
-| Documents / OCR | `orion_documents.py`, `orion_termux_document_adapters.py`, `src/core/OrionDocumentParser.ts`; Android office parser and OCR | Parsing, extraction, OCR and safe export adapters. |
-| Agents / skills / automation | `orion_agents.py`, `orion_skills.py`, `orion_skills_runtime.py`, `orion_automation.py`; `OrionBuiltInSpecialists.kt` | Specialist execution under CORE permissions and bounded task lifecycle. |
-| Security / sync / recovery | `orion_bridge_auth.py`, `orion_sync_runtime.py`; `PortableDataImportCoordinator.kt`, `PortableDataRecoveryPlanner.kt`, `OrionMultiDeviceEngine.kt` | Authentication, data portability, recovery and controlled device sync. |
-| Host / web client | `start_orion_termux.py`, `orion_termux_web.py`, deploy script, three Termux Widget commands; `src/App.tsx`, views and components | Existing Termux host entry, UI surfaces and operational commands. These are not yet the portable server entry point. |
+| CORE | Termux `orion_core.py`; Kotlin CORE/master agent/coordinator; shared agent orchestrator and capability registry | One canonical authority for admission, policy, sequential routing and response validation. |
+| Memory / vault | Python memory, crypto, service and keyring; TypeScript intelligent memory; Kotlin repositories and Android encrypted repository/key manager | Explicit opt-in writes, durable storage, encryption adapter, backup and recovery. |
+| Knowledge / offline | Knowledge library, Kiwix catalogue/native reader, offline book library, RAG index | Offline corpus, approved downloads, integrity and retrieval. |
+| Models / resources | Adaptive Qwen, supervisor, resource monitor, Kotlin broker/router, Android local model library | Model lifecycle and resource-aware selection. |
+| Research / search | Web research/evidence, unified search, Android search providers | Provider abstraction, bounded retrieval, evidence and provenance. |
+| Science | TypeScript science engine, Android Thoth engine, Kotlin statistics engine, Python calculator | Deterministic math/statistics and pluggable numerical backends. |
+| Documents | Python document service/adapters, TypeScript parser, Android Office parser/OCR | Safe parsing, extraction and export. |
+| Agents / skills / automation | Python agents, skills, skill config/runtime, automation; Kotlin specialists/orchestrator | Domain execution only under CORE permissions and queue limits. |
+| Security / sync | Bridge auth, federation, trust registry, sync protocol/batch/inbox/replay/journal/HTTPS | Authentication, peer trust, controlled sync and replay protection. |
+| Host / clients | Termux runtime/start/web/deploy/widget, React app/views/components, Android host | Separate server lifecycle, browser client and APK adapter. |
 
-## Explicit gaps to resolve before integration
-- Confirm the complete current runtime entry graph and all imports/callers.
-- Reconcile overlapping CORE implementations across Python, Kotlin and TypeScript; select one server-side authority rather than running competing coordinators.
-- Inspect omitted files for actual interfaces, schemas, tests and dependency constraints.
-- Establish one API contract shared by web and APK clients.
-- Decide which Android-only facilities remain APK adapters and which server equivalents are required on PC.
+## Test preservation
+49 Termux tests for selected runtime capabilities and 10 active shared-core/web tests are preserved. They have not been executed against this workspace.
+
+## Integration gaps
+- Versioned API schema and transport are not implemented.
+- Canonical server-side CORE has not yet been selected and integrated.
+- Complete dynamic dependency/caller graph and per-platform locks remain.
+- Historical archive comparison is a separate later task; archive snapshots are excluded.

@@ -1,48 +1,15 @@
-# ORION SERVER — preserved source files
+# ORION SERVER — complete preserved source inventory
 
-All files in this directory are byte-for-byte Git-blob copies of existing implementations from the source commit below. Original repository files remain untouched.
+- Source: `lukebaemmanuel7-jpg/ORION-ULTIMATE`, branch `orion-ultimate-remix2`, commit `6bb2f41363919028c776d856934de81ce08c8295`.
+- Destination: `orion-server-foundation`.
+- Preserved files: 103 production/configuration/documentation files and 59 tests (162 total).
+- Files are preserved as original Git blob objects at paths mirrored under `ORION_SERVER/source/`.
+- No historical archive snapshots are included.
+- This inventory is not a claim that all modules have been integrated or executed.
 
-- Source branch: `orion-ultimate-remix2`
-- Source commit: `6bb2f41363919028c776d856934de81ce08c8295`
-- Destination branch: `orion-server-foundation`
-- Copy root: `ORION_SERVER/source/`
-- Validation: source file existence and exact Git blob SHA equality; no build/runtime test is implied.
-
-## Inventory
-
-- `ORION_SERVER/source/termux-runtime/orion_core.py`
-- `ORION_SERVER/source/termux-runtime/orion_memory.py`
-- `ORION_SERVER/source/termux-runtime/orion_memory_crypto.py`
-- `ORION_SERVER/source/termux-runtime/orion_memory_service.py`
-- `ORION_SERVER/source/termux-runtime/orion_knowledge_library.py`
-- `ORION_SERVER/source/termux-runtime/orion_kiwix_catalog.py`
-- `ORION_SERVER/source/termux-runtime/orion_kiwix_native.py`
-- `ORION_SERVER/source/termux-runtime/orion_offline_book_library.py`
-- `ORION_SERVER/source/termux-runtime/orion_documents.py`
-- `ORION_SERVER/source/termux-runtime/orion_adaptive_qwen.py`
-- `ORION_SERVER/source/termux-runtime/orion_qwen_supervisor.py`
-- `ORION_SERVER/source/termux-runtime/orion_resource_monitor.py`
-- `ORION_SERVER/source/termux-runtime/orion_agents.py`
-- `ORION_SERVER/source/termux-runtime/orion_skills.py`
-- `ORION_SERVER/source/termux-runtime/orion_skills_runtime.py`
-- `ORION_SERVER/source/termux-runtime/orion_automation.py`
-- `ORION_SERVER/source/termux-runtime/orion_web_research.py`
-- `ORION_SERVER/source/termux-runtime/orion_web_evidence.py`
-- `ORION_SERVER/source/termux-runtime/orion_termux_document_adapters.py`
-- `ORION_SERVER/source/termux-runtime/orion_bridge_auth.py`
-- `ORION_SERVER/source/termux-runtime/orion_sync_runtime.py`
-- `ORION_SERVER/source/termux-runtime/start_orion_termux.py`
-- `ORION_SERVER/source/termux-runtime/orion_termux_web.py`
-- `ORION_SERVER/source/termux-runtime/deploy_orion_runtime.sh`
-- `ORION_SERVER/source/termux-widget/bin/orion-start`
-- `ORION_SERVER/source/termux-widget/bin/orion-status`
-- `ORION_SERVER/source/termux-widget/bin/orion-recover`
-- `ORION_SERVER/source/src/core/OrionIntelligentMemory.ts`
-- `ORION_SERVER/source/src/core/OrionRagIndex.ts`
-- `ORION_SERVER/source/src/core/OrionScienceEngine.ts`
-- `ORION_SERVER/source/src/core/OrionUnifiedSearchEngine.ts`
-- `ORION_SERVER/source/src/core/OrionDocumentParser.ts`
-- `ORION_SERVER/source/src/App.tsx`
+## Production/configuration/documentation files
+- `ORION_SERVER/source/README.md`
+- `ORION_SERVER/source/android-app/app/build.gradle.kts`
 - `ORION_SERVER/source/android-app/app/src/main/java/com/orion/assistant/AndroidDocumentOcr.kt`
 - `ORION_SERVER/source/android-app/app/src/main/java/com/orion/assistant/AndroidEncryptedOrionMemoryRepository.kt`
 - `ORION_SERVER/source/android-app/app/src/main/java/com/orion/assistant/BingRssSearchProvider.kt`
@@ -56,6 +23,8 @@ All files in this directory are byte-for-byte Git-blob copies of existing implem
 - `ORION_SERVER/source/android-app/app/src/main/java/com/orion/assistant/core/OrionMasterAgent.kt`
 - `ORION_SERVER/source/android-app/app/src/main/java/com/orion/assistant/core/OrionOfficeDocumentParser.kt`
 - `ORION_SERVER/source/android-app/app/src/main/java/com/orion/assistant/core/OrionThothScientificEngine.kt`
+- `ORION_SERVER/source/build.gradle.kts`
+- `ORION_SERVER/source/orion-core/build.gradle.kts`
 - `ORION_SERVER/source/orion-core/src/main/kotlin/com/orion/assistant/core/AdaptiveModelBroker.kt`
 - `ORION_SERVER/source/orion-core/src/main/kotlin/com/orion/assistant/core/ModelTaskRouter.kt`
 - `ORION_SERVER/source/orion-core/src/main/kotlin/com/orion/assistant/core/OrionAgentOrchestrator.kt`
@@ -67,11 +36,19 @@ All files in this directory are byte-for-byte Git-blob copies of existing implem
 - `ORION_SERVER/source/orion-core/src/main/kotlin/com/orion/assistant/core/PortableDataRecoveryPlanner.kt`
 - `ORION_SERVER/source/orion-core/src/main/kotlin/com/orion/assistant/core/PortableFileUniversalMemoryRepository.kt`
 - `ORION_SERVER/source/orion-core/src/main/kotlin/com/orion/assistant/core/UniversalMemoryRepository.kt`
+- `ORION_SERVER/source/package.json`
+- `ORION_SERVER/source/settings.gradle.kts`
+- `ORION_SERVER/source/src/App.tsx`
 - `ORION_SERVER/source/src/components/OrionEmblem.tsx`
 - `ORION_SERVER/source/src/components/OrionModal.tsx`
 - `ORION_SERVER/source/src/components/OrionOrb.tsx`
 - `ORION_SERVER/source/src/components/OrionSidebar.tsx`
 - `ORION_SERVER/source/src/components/PWAInstallButton.tsx`
+- `ORION_SERVER/source/src/core/OrionDocumentParser.ts`
+- `ORION_SERVER/source/src/core/OrionIntelligentMemory.ts`
+- `ORION_SERVER/source/src/core/OrionRagIndex.ts`
+- `ORION_SERVER/source/src/core/OrionScienceEngine.ts`
+- `ORION_SERVER/source/src/core/OrionUnifiedSearchEngine.ts`
 - `ORION_SERVER/source/src/views/AgentsView.tsx`
 - `ORION_SERVER/source/src/views/ChatView.tsx`
 - `ORION_SERVER/source/src/views/HomeView.tsx`
@@ -87,3 +64,111 @@ All files in this directory are byte-for-byte Git-blob copies of existing implem
 - `ORION_SERVER/source/src/views/VaultView.tsx`
 - `ORION_SERVER/source/src/views/VoiceView.tsx`
 - `ORION_SERVER/source/src/views/WorkbenchView.tsx`
+- `ORION_SERVER/source/termux-runtime/deploy_orion_runtime.sh`
+- `ORION_SERVER/source/termux-runtime/orion_adaptive_qwen.py`
+- `ORION_SERVER/source/termux-runtime/orion_agents.py`
+- `ORION_SERVER/source/termux-runtime/orion_automation.py`
+- `ORION_SERVER/source/termux-runtime/orion_bridge_auth.py`
+- `ORION_SERVER/source/termux-runtime/orion_calculator.py`
+- `ORION_SERVER/source/termux-runtime/orion_conversation.py`
+- `ORION_SERVER/source/termux-runtime/orion_core.py`
+- `ORION_SERVER/source/termux-runtime/orion_documents.py`
+- `ORION_SERVER/source/termux-runtime/orion_federation.py`
+- `ORION_SERVER/source/termux-runtime/orion_kiwix_catalog.py`
+- `ORION_SERVER/source/termux-runtime/orion_kiwix_native.py`
+- `ORION_SERVER/source/termux-runtime/orion_knowledge_library.py`
+- `ORION_SERVER/source/termux-runtime/orion_language_profile.py`
+- `ORION_SERVER/source/termux-runtime/orion_memory.py`
+- `ORION_SERVER/source/termux-runtime/orion_memory_crypto.py`
+- `ORION_SERVER/source/termux-runtime/orion_memory_service.py`
+- `ORION_SERVER/source/termux-runtime/orion_offline_book_library.py`
+- `ORION_SERVER/source/termux-runtime/orion_qwen_supervisor.py`
+- `ORION_SERVER/source/termux-runtime/orion_resource_monitor.py`
+- `ORION_SERVER/source/termux-runtime/orion_skill_config.py`
+- `ORION_SERVER/source/termux-runtime/orion_skills.py`
+- `ORION_SERVER/source/termux-runtime/orion_skills_runtime.py`
+- `ORION_SERVER/source/termux-runtime/orion_sync_batch.py`
+- `ORION_SERVER/source/termux-runtime/orion_sync_https_handler.py`
+- `ORION_SERVER/source/termux-runtime/orion_sync_inbox.py`
+- `ORION_SERVER/source/termux-runtime/orion_sync_journal.py`
+- `ORION_SERVER/source/termux-runtime/orion_sync_protocol.py`
+- `ORION_SERVER/source/termux-runtime/orion_sync_replay.py`
+- `ORION_SERVER/source/termux-runtime/orion_sync_runtime.py`
+- `ORION_SERVER/source/termux-runtime/orion_termux_document_adapters.py`
+- `ORION_SERVER/source/termux-runtime/orion_termux_keyring.py`
+- `ORION_SERVER/source/termux-runtime/orion_termux_runtime.py`
+- `ORION_SERVER/source/termux-runtime/orion_termux_web.py`
+- `ORION_SERVER/source/termux-runtime/orion_trust_registry.py`
+- `ORION_SERVER/source/termux-runtime/orion_voice.py`
+- `ORION_SERVER/source/termux-runtime/orion_voice_adapter.py`
+- `ORION_SERVER/source/termux-runtime/orion_web_evidence.py`
+- `ORION_SERVER/source/termux-runtime/orion_web_research.py`
+- `ORION_SERVER/source/termux-runtime/requirements-kiwix.txt`
+- `ORION_SERVER/source/termux-runtime/requirements-sync.txt`
+- `ORION_SERVER/source/termux-runtime/start_orion_termux.py`
+- `ORION_SERVER/source/termux-widget/bin/orion-recover`
+- `ORION_SERVER/source/termux-widget/bin/orion-start`
+- `ORION_SERVER/source/termux-widget/bin/orion-status`
+- `ORION_SERVER/source/tsconfig.json`
+- `ORION_SERVER/source/vite.config.ts`
+
+## Preserved tests
+- `ORION_SERVER/source/orion-core/src/test/kotlin/com/orion/assistant/core/OrionAgentOrchestratorTest.kt`
+- `ORION_SERVER/source/orion-core/src/test/kotlin/com/orion/assistant/core/OrionCapabilityRegistryTest.kt`
+- `ORION_SERVER/source/orion-core/src/test/kotlin/com/orion/assistant/core/OrionStatisticsEngineTest.kt`
+- `ORION_SERVER/source/orion-core/src/test/kotlin/com/orion/assistant/core/OrionVisionEngineTest.kt`
+- `ORION_SERVER/source/orion-core/src/test/kotlin/com/orion/assistant/core/PortableDataImportCoordinatorTest.kt`
+- `ORION_SERVER/source/orion-core/src/test/kotlin/com/orion/assistant/core/PortableDataRecoveryPlannerTest.kt`
+- `ORION_SERVER/source/orion-core/src/test/kotlin/com/orion/assistant/core/PortableFileUniversalMemoryRepositoryTest.kt`
+- `ORION_SERVER/source/src/test/OrionCoreAndRouter.test.ts`
+- `ORION_SERVER/source/src/test/OrionIntelligentMemory.test.ts`
+- `ORION_SERVER/source/src/test/OrionKiwixAndResourceGuard.test.ts`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_adaptive_qwen.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_agents.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_automation.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_bridge_auth.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_calculator.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_conversation.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_core.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_documents.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_federation.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_kiwix_auto.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_kiwix_catalog.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_kiwix_native.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_knowledge_library.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_knowledge_routing.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_language_profile.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_memory.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_qwen_supervisor.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_resource_monitor.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_skill_config.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_skills.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_sync_aead.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_sync_apply.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_sync_batch.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_sync_delivery.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_sync_ecdh.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_sync_ecdsa.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_sync_ed25519.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_sync_encrypted_https_handler.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_sync_federation.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_sync_https_handler.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_sync_inbox.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_sync_journal.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_sync_key_schedule.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_sync_protocol.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_sync_receiver.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_sync_replay.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_sync_replay_store.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_sync_runtime.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_sync_transport.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_sync_trust_registry.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_sync_wire_aead.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_termux_document_adapters.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_termux_keyring.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_termux_runtime.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_termux_web.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_voice.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_voice_adapter.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_web_evidence.py`
+- `ORION_SERVER/source/termux-runtime/tests/test_orion_web_research.py`
