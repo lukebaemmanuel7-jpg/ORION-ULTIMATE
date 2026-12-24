@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { OrionCore } from '../core/OrionCore';
+import type { OrionMainDomainAuthorizer } from '../core/OrionMainDomainExecutors';
 import { ORION_MAIN_DOMAIN_DEFINITIONS } from '../core/OrionMainDomainCatalog';
 import { OrionMasterAgent, createBuiltInSpecialists } from '../core/OrionMasterAgent';
 import type { OrionModelGateway } from '../core/types';
 
 function makeCore(options?: {
-  authorizer?: (domain: any, capability: string, input: Readonly<Record<string, unknown>>, context: any) => boolean;
+  authorizer?: OrionMainDomainAuthorizer;
 }) {
   const generate = vi.fn(async () => ({
     answer: 'Analyse produite par le moteur de test.',
