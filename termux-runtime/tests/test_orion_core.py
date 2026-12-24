@@ -47,7 +47,7 @@ class HeavyTaskCoordinatorTests(unittest.TestCase):
 
         self.assertEqual(5, result)
         status = coordinator.status()
-        self.assertEqual("single-heavy-task", status["execution"])
+        self.assertEqual("single-active-task", status["execution"])
         self.assertFalse(status["active"])
         self.assertIsNone(status["active_task"])
         self.assertEqual(0, status["waiting"])
@@ -184,31 +184,33 @@ class SerializedModelTests(unittest.TestCase):
 
 
 class OrionCoreTests(unittest.TestCase):
-    def test_model_and_shared_operation_locks_are_separate(self):
+    def test_model_and_operations_share_one_sequential_gate(self):
         model = FakeModel()
         model.release.set()
         core = OrionCore(model)
 
         self.assertIsInstance(core.model, SerializedModel)
+        self.assertIs(core.coordinator, core.operation_coordinator)
         self.assertEqual("answer:hello", core.model.generate("hello"))
         self.assertEqual("indexed", core.run_heavy("knowledge.index", lambda: "indexed"))
-        self.assertEqual(1, core.coordinator.status()["completed"])
-        self.assertEqual(1, core.operation_coordinator.status()["completed"])
+        self.assertEqual(2, core.coordinator.status()["completed"])
+        self.assertEqual(2, core.operation_coordinator.status()["completed"])
         self.assertEqual("ORION CORE", core.status()["identity"])
 
-    def test_specialist_handoff_does_not_hold_qwen_or_shared_operation_lock(self):
+    def test_specialist_mission_holds_shared_gate_and_queues_model_generation(self):
         model = FakeModel()
         model.release.set()
         core = OrionCore(model)
         entered = threading.Event()
         release = threading.Event()
         errors = []
+        results = []
 
         class BlockingExecutor:
             def execute_specialist_step(self, mission_id, team_id, title, prompt, budget):
                 if not entered.is_set():
                     entered.set()
-                    if not release.wait(timeout=2):
+                    if not release.wait(timeout=3):
                         raise TimeoutError("handoff release timed out")
                 return {"agent_id": team_id, "status": "COMPLETED", "output": "Étape terminée."}
 
@@ -220,25 +222,46 @@ class OrionCoreTests(unittest.TestCase):
 
         def run_mission():
             try:
-                core.run_specialist_mission(
+                result = core.run_specialist_mission(
                     "Analyser l'architecture et documenter la mémoire.", BlockingExecutor()
                 )
+                results.append(("mission", result["status"]))
             except BaseException as exc:
                 errors.append(exc)
 
-        thread = threading.Thread(target=run_mission)
-        thread.start()
+        def run_model():
+            try:
+                results.append(("model", core.model.generate("after mission")))
+            except BaseException as exc:
+                errors.append(exc)
+
+        mission_thread = threading.Thread(target=run_mission)
+        mission_thread.start()
         self.assertTrue(entered.wait(timeout=1))
+        model_thread = threading.Thread(target=run_model)
+        model_thread.start()
+
+        deadline = time.monotonic() + 1
+        while core.coordinator.status()["waiting"] < 1 and time.monotonic() < deadline:
+            time.sleep(0.005)
+
         try:
-            self.assertEqual("answer:independent", core.model.generate("independent"))
-            self.assertEqual("local-index", core.run_heavy("knowledge.index", lambda: "local-index"))
-            self.assertFalse(core.coordinator.status()["active"])
+            snapshot = core.coordinator.status()
+            self.assertEqual("core.specialist.mission", snapshot["active_task"])
+            self.assertEqual(1, snapshot["waiting"])
+            self.assertEqual([], model.calls)
         finally:
             release.set()
-            thread.join(timeout=2)
+            mission_thread.join(timeout=3)
+            model_thread.join(timeout=3)
 
-        self.assertFalse(thread.is_alive())
+        self.assertFalse(mission_thread.is_alive())
+        self.assertFalse(model_thread.is_alive())
         self.assertEqual([], errors)
+        self.assertEqual("COMPLETED", dict(results)["mission"])
+        self.assertEqual("answer:after mission", dict(results)["model"])
+        self.assertEqual(["after mission"], model.calls)
+        self.assertFalse(core.coordinator.status()["active"])
 
     def test_heavy_operation_can_call_model_without_deadlock(self):
         model = FakeModel()
@@ -248,7 +271,7 @@ class OrionCoreTests(unittest.TestCase):
         result = core.run_heavy("core.pipeline", core.model.generate, "nested")
 
         self.assertEqual("answer:nested", result)
-        self.assertEqual(1, core.coordinator.status()["completed"])
+        self.assertEqual(2, core.coordinator.status()["completed"])
 
 
 class OrionCoreFacetRoutingTests(unittest.TestCase):
