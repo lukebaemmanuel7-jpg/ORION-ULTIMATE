@@ -158,7 +158,7 @@ def test_native_reader_status_separates_catalogue_and_reader_capabilities(tmp_pa
 
     assert status["catalog_storage_available"] is True
     assert status["opds_catalogue_supported"] is True
-    assert status["download_service_available"] is True
+    assert status["download_service_supported"] is True
     assert status["native_reader_available"] is False
     assert status["open_available"] is False
     assert status["search_available"] is False
