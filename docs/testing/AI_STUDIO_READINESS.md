@@ -4,7 +4,7 @@
 
 Ce document définit les contrôles à effectuer sur la branche unifiée Web, Android, Kotlin partagé et Termux. Il ne constitue pas un rapport de réussite. Aucune ligne ne doit être marquée PASS sans preuve d'exécution, commit exact et environnement identifié.
 
-**Branche candidate :** `orion/unified-runtime-ai-studio-20261222`
+**Branche candidate :** `orion-ultimate-remix1`
 
 **Périmètre source :**
 - client Web React/Vite et CORE TypeScript ;
@@ -16,6 +16,9 @@ Ce document définit les contrôles à effectuer sur la branche unifiée Web, An
 AI Studio doit d'abord annoncer les capacités réelles de son environnement. Si aucun terminal, shell ou exécuteur de code n'est disponible, il peut effectuer un audit statique, mais il ne doit pas prétendre avoir exécuté les commandes.
 
 ## 1. Préconditions et outils
+
+Référence de préparation : `docs/roadmap/ORION_V1_V10_MASTER_PLAN.md`, `docs/roadmap/ORION_CAPABILITY_RECOVERY_REGISTER.md` et `docs/roadmap/ORION_SOURCE_RECOVERY_INVENTORY.md`. Le plan directeur ne remplace pas les contrôles ci-dessous.
+
 
 | Surface | Prérequis | Commandes prévues | État initial |
 |---|---|---|---|
@@ -31,7 +34,7 @@ AI Studio doit d'abord annoncer les capacités réelles de son environnement. Si
 
 Le dépôt ne fournit actuellement aucun Gradle Wrapper. Ne pas supposer que `./gradlew` existe. Les commandes Gradle supposent une installation Gradle compatible disponible dans l'environnement.
 
-Les workflows GitHub Actions ne sont pas la voie de validation de cette campagne. Les résultats attendus doivent provenir de l'exécution AI Studio et des environnements matériels dédiés.
+Les workflows GitHub Actions ne sont pas la voie de validation de cette campagne. Ne lancer, relancer ni consommer aucun workflow avant la compilation APK finale explicitement autorisée. Les résultats attendus doivent provenir de l'exécution AI Studio et des environnements matériels dédiés.
 
 ## 2. Instructions générales à l'exécutant
 
