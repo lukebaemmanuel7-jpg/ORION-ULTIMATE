@@ -1,0 +1,1 @@
+Domain capability services. Keep each service independently testable and subordinate to CORE: memory/vault; knowledge/Kiwix/RAG; model gateway; research/evidence; science/computation; documents/OCR; agents/skills; automation; sync/recovery. Do not create competing orchestration authorities.

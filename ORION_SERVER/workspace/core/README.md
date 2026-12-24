@@ -1,0 +1,1 @@
+Canonical CORE boundary: intent classification, bounded admission, permission gates, capability routing, sequential execution, result validation and canonical ORION response. No specialist may bypass this layer.
