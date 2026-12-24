@@ -1,0 +1,90 @@
+# ORION SERVER — initial source collection
+
+- Source repository: `lukebaemmanuel7-jpg/ORION-ULTIMATE`
+- Source branch: `orion-ultimate-remix2`
+- Source commit: `6bb2f41363919028c776d856934de81ce08c8295`
+- Destination branch: `orion-server-foundation`
+- This collection preserves selected existing files at their original repository paths.
+- Git blob objects are reused unchanged; no source file content was rewritten.
+- This commit validates source-path existence and collection only; it does not claim build or runtime validation.
+- Historical branch snapshots are excluded from this initial collection to avoid bulk duplication.
+
+## Included inventory
+
+- `termux-runtime/orion_core.py`
+- `termux-runtime/orion_memory.py`
+- `termux-runtime/orion_memory_crypto.py`
+- `termux-runtime/orion_memory_service.py`
+- `termux-runtime/orion_knowledge_library.py`
+- `termux-runtime/orion_kiwix_catalog.py`
+- `termux-runtime/orion_kiwix_native.py`
+- `termux-runtime/orion_offline_book_library.py`
+- `termux-runtime/orion_documents.py`
+- `termux-runtime/orion_adaptive_qwen.py`
+- `termux-runtime/orion_qwen_supervisor.py`
+- `termux-runtime/orion_resource_monitor.py`
+- `termux-runtime/orion_agents.py`
+- `termux-runtime/orion_skills.py`
+- `termux-runtime/orion_skills_runtime.py`
+- `termux-runtime/orion_automation.py`
+- `termux-runtime/orion_web_research.py`
+- `termux-runtime/orion_web_evidence.py`
+- `termux-runtime/orion_termux_document_adapters.py`
+- `termux-runtime/orion_bridge_auth.py`
+- `termux-runtime/orion_sync_runtime.py`
+- `termux-runtime/start_orion_termux.py`
+- `termux-runtime/orion_termux_web.py`
+- `termux-runtime/deploy_orion_runtime.sh`
+- `termux-widget/bin/orion-start`
+- `termux-widget/bin/orion-status`
+- `termux-widget/bin/orion-recover`
+- `src/core/OrionIntelligentMemory.ts`
+- `src/core/OrionRagIndex.ts`
+- `src/core/OrionScienceEngine.ts`
+- `src/core/OrionUnifiedSearchEngine.ts`
+- `src/core/OrionDocumentParser.ts`
+- `src/App.tsx`
+- `android-app/app/src/main/java/com/orion/assistant/AndroidDocumentOcr.kt`
+- `android-app/app/src/main/java/com/orion/assistant/AndroidEncryptedOrionMemoryRepository.kt`
+- `android-app/app/src/main/java/com/orion/assistant/BingRssSearchProvider.kt`
+- `android-app/app/src/main/java/com/orion/assistant/DuckDuckGoInstantAnswerProvider.kt`
+- `android-app/app/src/main/java/com/orion/assistant/WikipediaSearchProvider.kt`
+- `android-app/app/src/main/java/com/orion/assistant/core/AndroidPortableDataKeyManager.kt`
+- `android-app/app/src/main/java/com/orion/assistant/core/LocalModelLibrary.kt`
+- `android-app/app/src/main/java/com/orion/assistant/core/OrionBuiltInSpecialists.kt`
+- `android-app/app/src/main/java/com/orion/assistant/core/OrionCore.kt`
+- `android-app/app/src/main/java/com/orion/assistant/core/OrionHeavyTaskCoordinator.kt`
+- `android-app/app/src/main/java/com/orion/assistant/core/OrionMasterAgent.kt`
+- `android-app/app/src/main/java/com/orion/assistant/core/OrionOfficeDocumentParser.kt`
+- `android-app/app/src/main/java/com/orion/assistant/core/OrionThothScientificEngine.kt`
+- `orion-core/src/main/kotlin/com/orion/assistant/core/AdaptiveModelBroker.kt`
+- `orion-core/src/main/kotlin/com/orion/assistant/core/ModelTaskRouter.kt`
+- `orion-core/src/main/kotlin/com/orion/assistant/core/OrionAgentOrchestrator.kt`
+- `orion-core/src/main/kotlin/com/orion/assistant/core/OrionCapabilityRegistry.kt`
+- `orion-core/src/main/kotlin/com/orion/assistant/core/OrionMultiDeviceEngine.kt`
+- `orion-core/src/main/kotlin/com/orion/assistant/core/OrionStatisticsEngine.kt`
+- `orion-core/src/main/kotlin/com/orion/assistant/core/OrionVisionEngine.kt`
+- `orion-core/src/main/kotlin/com/orion/assistant/core/PortableDataImportCoordinator.kt`
+- `orion-core/src/main/kotlin/com/orion/assistant/core/PortableDataRecoveryPlanner.kt`
+- `orion-core/src/main/kotlin/com/orion/assistant/core/PortableFileUniversalMemoryRepository.kt`
+- `orion-core/src/main/kotlin/com/orion/assistant/core/UniversalMemoryRepository.kt`
+- `src/components/OrionEmblem.tsx`
+- `src/components/OrionModal.tsx`
+- `src/components/OrionOrb.tsx`
+- `src/components/OrionSidebar.tsx`
+- `src/components/PWAInstallButton.tsx`
+- `src/views/AgentsView.tsx`
+- `src/views/ChatView.tsx`
+- `src/views/HomeView.tsx`
+- `src/views/IntelligenceView.tsx`
+- `src/views/MasterAgentView.tsx`
+- `src/views/MeetingView.tsx`
+- `src/views/MemoryView.tsx`
+- `src/views/ModulesView.tsx`
+- `src/views/ProfileView.tsx`
+- `src/views/SettingsView.tsx`
+- `src/views/SyncView.tsx`
+- `src/views/TasksView.tsx`
+- `src/views/VaultView.tsx`
+- `src/views/VoiceView.tsx`
+- `src/views/WorkbenchView.tsx`
