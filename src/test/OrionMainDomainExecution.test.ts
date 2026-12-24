@@ -32,7 +32,7 @@ function makeCore(options?: {
     masterAgent,
     ...(options?.authorizer ? { mainDomainAuthorizer: options.authorizer } : {}),
   });
-  return { core, modelGateway, generate };
+  return { core, generate };
 }
 
 describe('OrionCore — exécution des 32 domaines principaux', () => {
@@ -96,6 +96,6 @@ describe('OrionCore — exécution des 32 domaines principaux', () => {
 
     expect(result.status).toBe('CAPABILITY_UNAVAILABLE');
     expect(result.ok).toBe(false);
-    expect(modelGateway.generate).not.toHaveBeenCalled();
+    expect(generate).not.toHaveBeenCalled();
   });
 });
