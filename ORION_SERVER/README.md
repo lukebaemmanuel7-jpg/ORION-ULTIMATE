@@ -7,7 +7,7 @@
 - Scheduler: one active top-level request plus at most one waiting; further requests receive HTTP 429.
 - API: loopback-only HTTP, token-protected task/status/capability routes and bounded JSON input.
 - Connected capabilities: existing deterministic calculator and knowledge-library status; optional localhost-only Qwen gateway.
-- Automated GitHub Actions matrix added for Python 3.10–3.13; initial compile passed, one test mismatch was fixed, and rerun is pending.
+- CI: 17 tests and bytecode compilation passed on Python 3.10, 3.11, 3.12 and 3.13 ([run #51622834072](https://github.com/lukebaemmanuel7-jpg/ORION-ULTIMATE/actions/runs/51622834072)).
 
 ## Documents
 - [Architecture](ARCHITECTURE.md)
@@ -28,4 +28,4 @@
 Default binding is 127.0.0.1:8002. API token is stored locally at `ORION_HOME/secrets/api.token`; it is never printed or committed.
 
 ## Important limitation
-The workspace is an initial portable Python server slice, not a completed ORION release. Research, memory, documents, Kiwix downloads, agents, sync, web client, APK, deployment automation and PC/Termux installation validation remain pending. Do not treat source preservation or CI configuration as proof that these capabilities are integrated.
+The workspace is an initial portable Python server slice, not a completed ORION release. Research, memory, documents, Kiwix downloads, agents, sync, web client, APK, deployment automation and clean-install validation remain pending. Wheel packaging and PC/Termux deployment are not yet release-ready.

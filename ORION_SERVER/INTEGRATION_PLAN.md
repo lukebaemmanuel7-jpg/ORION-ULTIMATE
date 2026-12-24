@@ -14,14 +14,15 @@
 - [x] Create loopback-first HTTP API, token authentication, bounded JSON input and health/status/capability endpoints.
 - [x] Externalize home/data/model/cache/log paths and host/port/profile configuration.
 - [x] Add local-only optional model gateway.
-- [ ] Execute CI tests and validate clean Termux/PC installations.
+- [x] Python 3.10–3.13 compilation and unit/API tests pass in GitHub Actions.
+- [ ] Clean Termux and Linux PC install/start/stop/recovery.
 
 ## Stage 2 — first capability integrations
 - [x] Reuse existing deterministic calculator through a lazy source adapter.
 - [x] Reuse existing knowledge library status through a lazy source adapter.
 - [x] Route both through canonical CORE.
 - [x] Add optional localhost-only Qwen gateway as subordinate language capability.
-- [ ] Integrate research, document parsing and memory after their permissions, dependencies and security contracts are covered.
+- [ ] Integrate research, document parsing and memory after permissions, dependencies and security contracts are covered.
 - [ ] Integrate Kiwix acquisition with explicit confirmation and integrity gates.
 
 ## Stage 3 — durable foundations
