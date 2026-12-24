@@ -8,6 +8,10 @@ from __future__ import annotations
 
 import re
 from contextlib import contextmanager
+from dataclasses import dataclass
+import json
+import unicodedata
+import uuid
 from threading import Condition, RLock, get_ident
 from time import monotonic, time
 from typing import Any, Callable
@@ -158,6 +162,30 @@ class HeavyTaskCoordinator:
             }
 
 
+
+@dataclass(frozen=True)
+class FacetDefinition:
+    id: str
+    legacy_teams: tuple[str, ...]
+    execution: str
+
+
+FACETS = {
+    "athena": FacetDefinition("athena", ("core-01",), "language-and-architecture"),
+    "seshat": FacetDefinition("seshat", ("mind-01",), "knowledge-and-retrieval"),
+    "harmonia": FacetDefinition("harmonia", ("connect-01",), "communication-and-writing"),
+    "thoth": FacetDefinition("thoth", (), "deterministic-services-first"),
+}
+
+_FACET_PATTERNS = {
+    "athena": re.compile(r"\b(?:architecture|architectur|analyser|analyse|système|systeme|stratégie|strategie|planifier|conception|core)\b"),
+    "seshat": re.compile(r"\b(?:documenter|document|bibliothèque|bibliotheque|indexer|indexation|mémoire|memoire|connaissance|catalogue|archive)\b"),
+    "harmonia": re.compile(r"\b(?:traduire|traduction|communication|communiquer|message|rédiger|rediger|reformuler|conversation)\b"),
+    "thoth": re.compile(r"\b(?:calculer|calcul|équation|equation|physique|mathématique|mathematique|statistique|probabilité|probabilite|circuit|simulation|optimisation)\b"),
+}
+_ALLOWED_SPECIALIST_TEAMS = frozenset({"core-01", "mind-01", "connect-01"})
+
+
 class SerializedModel:
     """Model adapter routing every generation through the shared CORE."""
 
@@ -235,7 +263,9 @@ class OrionCore:
     """Single authority for registered task routing and sequential coordination."""
 
     def __init__(self, model: object):
+        # Keep model generation and non-model operations on independent lanes.
         self.coordinator = HeavyTaskCoordinator()
+        self.operation_coordinator = HeavyTaskCoordinator()
         self.model = SerializedModel(model, self.coordinator)
         self._routes: dict[str, tuple[Callable, bool]] = {}
         self._route_lock = RLock()
@@ -272,7 +302,7 @@ class OrionCore:
         name, (handler, heavy) = self._resolve_route(route_name)
         try:
             if heavy:
-                return self.coordinator.execute("core." + name, handler, *args, **kwargs)
+                return self.operation_coordinator.execute("core." + name, handler, *args, **kwargs)
             return handler(*args, **kwargs)
         except BaseException:
             self._record_failure(name)
@@ -282,7 +312,7 @@ class OrionCore:
         """Admit one complete user request through the bounded CORE queue."""
         name, (handler, _heavy) = self._resolve_route(route_name)
         try:
-            return self.coordinator.execute_queued(
+            return self.operation_coordinator.execute_queued(
                 "core." + name, handler, *args, queue_priority=priority, **kwargs
             )
         except BaseException:
@@ -315,7 +345,153 @@ class OrionCore:
         """Compatibility entry point; new runtime operations should use dispatch()."""
         if not callable(operation):
             raise TypeError("Une opération CORE exécutable est requise.")
-        return self.coordinator.execute(task_name, operation, *args, **kwargs)
+        return self.operation_coordinator.execute(task_name, operation, *args, **kwargs)
+
+
+    @staticmethod
+    def _normalize_facet_text(task: str) -> str:
+        raw = unicodedata.normalize("NFKD", str(task or "").casefold())
+        return "".join(char for char in raw if not unicodedata.combining(char))
+
+    @classmethod
+    def route_facets(cls, task: str, *, max_facets: int = 3) -> tuple[str, ...]:
+        if type(max_facets) is not int or max_facets < 1 or max_facets > 4:
+            raise ValueError("La limite de facettes CORE doit être comprise entre 1 et 4.")
+        normalized = cls._normalize_facet_text(task)
+        selected = []
+        for facet_id in FACETS:
+            if _FACET_PATTERNS[facet_id].search(normalized):
+                selected.append(facet_id)
+                if len(selected) >= max_facets:
+                    break
+        return tuple(selected or ("athena",))
+
+    @classmethod
+    def route_facet(cls, task: str) -> str:
+        return cls.route_facets(task, max_facets=1)[0]
+
+    def plan_facets(self, task: str, *, max_facets: int = 3) -> tuple[FacetDefinition, ...]:
+        return tuple(FACETS[facet_id] for facet_id in self.route_facets(task, max_facets=max_facets))
+
+    @staticmethod
+    def _qa_verdict(result: object) -> tuple[str, list[str]]:
+        if not isinstance(result, dict) or result.get("status") != "COMPLETED":
+            return "INVALID", ["QA result is not completed."]
+        output = result.get("output")
+        marker = "ORION_QA_VERDICT_V1"
+        if not isinstance(output, str) or not output.startswith(marker):
+            return "INVALID", ["QA verdict marker is missing."]
+        payload = output[len(marker):].lstrip()
+        if payload.startswith(r"\n"):
+            payload = payload[2:].lstrip()
+        try:
+            parsed = json.loads(payload)
+        except (TypeError, ValueError):
+            return "INVALID", ["QA verdict JSON is malformed."]
+        if not isinstance(parsed, dict) or set(parsed) != {"verdict", "findings"}:
+            return "INVALID", ["QA verdict schema is invalid."]
+        verdict, findings = parsed.get("verdict"), parsed.get("findings")
+        if verdict not in {"PASS", "NEEDS_WORK", "BLOCKED"}:
+            return "INVALID", ["QA verdict value is invalid."]
+        if not isinstance(findings, list) or len(findings) > 20:
+            return "INVALID", ["QA findings must be a bounded list."]
+        if any(not isinstance(item, str) or not item.strip() or len(item) > 500 for item in findings):
+            return "INVALID", ["QA finding is invalid."]
+        if (verdict == "PASS" and findings) or (verdict != "PASS" and not findings):
+            return "INVALID", ["QA verdict and findings are inconsistent."]
+        return verdict, findings
+
+    def run_specialist_mission(
+        self, task: str, executor: object, *, team_ids: list[str] | tuple[str, ...] | None = None
+    ) -> dict[str, Any]:
+        if not isinstance(task, str) or not task.strip() or len(task) > 12_000:
+            raise ValueError("La mission CORE doit contenir entre 1 et 12000 caractères.")
+        specialist_step = getattr(executor, "execute_specialist_step", None)
+        qa_step = getattr(executor, "execute_qa_step", None)
+        if not callable(specialist_step) or not callable(qa_step):
+            raise TypeError("Un exécuteur à étapes spécialiste et QA indépendantes est requis.")
+        if team_ids is not None:
+            if isinstance(team_ids, (str, bytes)) or not isinstance(team_ids, (list, tuple)):
+                raise ValueError("La liste explicite des équipes est invalide.")
+            if any(not isinstance(item, str) or item not in _ALLOWED_SPECIALIST_TEAMS for item in team_ids):
+                raise ValueError("Une équipe spécialiste explicite est inconnue ou invalide.")
+            if len(set(team_ids)) != len(team_ids):
+                raise ValueError("La liste des équipes spécialistes contient un doublon.")
+            selected_teams = list(team_ids)
+            selected_facets = list(self.route_facets(task))
+        else:
+            selected_facets = list(self.route_facets(task))
+            if "thoth" in selected_facets:
+                return {
+                    "status": "DETERMINISTIC_SERVICE_REQUIRED",
+                    "facets": selected_facets,
+                    "unresolved_facets": ["thoth"],
+                    "orchestration_owner": "orion-core",
+                    "execution_owner": "orion-agent-single-step-executor",
+                    "collaboration_mode": "core-owned-sequential-handoffs-independent-qa",
+                }
+            selected_teams = [
+                team_id for facet_id in selected_facets
+                for team_id in FACETS[facet_id].legacy_teams
+            ]
+        mission_id = "mission-" + uuid.uuid4().hex
+        budget = [20]
+        budget[0] -= 1
+        outputs = []
+        for index, team_id in enumerate(selected_teams, start=1):
+            facet_id = next(
+                (key for key in selected_facets if team_id in FACETS[key].legacy_teams),
+                "explicit",
+            )
+            title = f"Étape {index} — {facet_id}"
+            prompt = (
+                "Exécute uniquement cette étape de la mission ORION. "
+                "Ne revendique aucune action non réalisée. Livrable vérifiable attendu.\n\n"
+                f"Mission : {task}\nFacette : {facet_id}\nÉquipe : {team_id}"
+            )
+            budget[0] = max(0, budget[0] - 1)
+            result = specialist_step(mission_id, team_id, title, prompt, budget)
+            if not isinstance(result, dict) or result.get("status") != "COMPLETED":
+                return {
+                    "status": "FAILED", "mission_id": mission_id,
+                    "facets": selected_facets, "completed_steps": outputs,
+                    "failed_team": team_id,
+                    "orchestration_owner": "orion-core",
+                    "execution_owner": "orion-agent-single-step-executor",
+                    "collaboration_mode": "core-owned-sequential-handoffs-independent-qa",
+                }
+            output = result.get("output")
+            if not isinstance(output, str) or not output.strip():
+                return {
+                    "status": "FAILED", "mission_id": mission_id,
+                    "facets": selected_facets, "completed_steps": outputs,
+                    "failed_team": team_id,
+                    "orchestration_owner": "orion-core",
+                    "execution_owner": "orion-agent-single-step-executor",
+                    "collaboration_mode": "core-owned-sequential-handoffs-independent-qa",
+                }
+            outputs.append({"team_id": team_id, "status": "COMPLETED", "output": output[:10_000]})
+        qa_prompt = (
+            "Effectue une revue indépendante des livrables ci-dessous. "
+            "Réponds strictement avec ORION_QA_VERDICT_V1 puis un JSON "
+            '{"verdict":"PASS|NEEDS_WORK|BLOCKED","findings":[]} .\n\n'
+            + json.dumps(outputs, ensure_ascii=False)
+        )
+        budget[0] = max(0, budget[0] - 1)
+        qa_result = qa_step(mission_id, "Revue QA indépendante", qa_prompt, budget)
+        verdict, findings = self._qa_verdict(qa_result)
+        return {
+            "status": "COMPLETED" if verdict == "PASS" else "QA_REVIEW_REQUIRED",
+            "mission_id": mission_id,
+            "facets": selected_facets,
+            "completed_steps": outputs,
+            "qa_verdict": verdict,
+            "qa_findings": findings,
+            "remaining_model_calls": budget[0],
+            "orchestration_owner": "orion-core",
+            "execution_owner": "orion-agent-single-step-executor",
+            "collaboration_mode": "core-owned-sequential-handoffs-independent-qa",
+        }
 
     def status(self) -> dict[str, Any]:
         with self._route_lock:
@@ -337,5 +513,6 @@ class OrionCore:
             "intent_routes": intent_routes,
             "route_calls": calls,
             "route_failures": failures,
-            "coordination": self.coordinator.status(),
+            "coordination": self.operation_coordinator.status(),
+            "model_coordination": self.coordinator.status(),
         }
