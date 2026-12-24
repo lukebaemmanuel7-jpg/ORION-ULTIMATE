@@ -12,9 +12,11 @@ def make_handler(core, token):
     class Handler(BaseHTTPRequestHandler):
         server_version = "ORION-Server/0.1"
         sys_version = ""
+
         def log_message(self, fmt, *args):
             # Do not log request bodies, authorization headers, or personal prompts.
             return
+
         def _send(self, status, payload):
             raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             self.send_response(status)
@@ -22,13 +24,17 @@ def make_handler(core, token):
             self.send_header("Content-Length", str(len(raw)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
+            if status == 405:
+                self.send_header("Allow", "GET, POST")
             self.end_headers()
             self.wfile.write(raw)
+
         def _authorized(self):
             if valid_bearer(self.headers.get("Authorization"), token):
                 return True
             self._send(401, {"error": "UNAUTHORIZED"})
             return False
+
         def do_GET(self):
             path = urlsplit(self.path).path
             if path == "/health":
@@ -40,21 +46,46 @@ def make_handler(core, token):
             if path == "/v1/capabilities":
                 return self._send(200, {"capabilities": core.capabilities.describe(core.model.available)})
             self._send(404, {"error": "NOT_FOUND"})
+
+        def do_PUT(self):
+            return self._send(405, {"error": "METHOD_NOT_ALLOWED"})
+
+        def do_PATCH(self):
+            return self._send(405, {"error": "METHOD_NOT_ALLOWED"})
+
+        def do_DELETE(self):
+            return self._send(405, {"error": "METHOD_NOT_ALLOWED"})
+
+        def do_OPTIONS(self):
+            return self._send(405, {"error": "METHOD_NOT_ALLOWED"})
+
         def do_POST(self):
             if urlsplit(self.path).path != "/v1/tasks":
                 return self._send(404, {"error": "NOT_FOUND"})
             if not self._authorized():
                 return
-            try:
-                length = int(self.headers.get("Content-Length", "-1"))
-            except ValueError:
+            if self.headers.get_all("Transfer-Encoding"):
+                return self._send(400, {"error": "INVALID_TRANSFER_ENCODING"})
+            lengths = self.headers.get_all("Content-Length", [])
+            if not lengths:
+                return self._send(411, {"error": "CONTENT_LENGTH_REQUIRED"})
+            if len(lengths) != 1:
                 return self._send(400, {"error": "INVALID_CONTENT_LENGTH"})
-            if length < 1 or length > MAX_BODY:
-                return self._send(413, {"error": "REQUEST_TOO_LARGE_OR_EMPTY"})
+            length_text = lengths[0].strip()
+            if not length_text.isascii() or not length_text.isdigit():
+                return self._send(400, {"error": "INVALID_CONTENT_LENGTH"})
+            length = int(length_text)
+            if length > MAX_BODY:
+                return self._send(413, {"error": "REQUEST_TOO_LARGE"})
+            if length < 1:
+                return self._send(400, {"error": "INVALID_REQUEST"})
             if self.headers.get_content_type() != "application/json":
                 return self._send(415, {"error": "JSON_REQUIRED"})
             try:
-                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                raw_body = self.rfile.read(length)
+                if len(raw_body) != length:
+                    return self._send(400, {"error": "INVALID_REQUEST"})
+                payload = json.loads(raw_body.decode("utf-8"))
                 if not isinstance(payload, dict) or set(payload) != {"input"}:
                     raise ValueError
                 result = core.execute(payload["input"])
@@ -65,9 +96,11 @@ def make_handler(core, token):
                 return self._send(503, {"error": "CORE_QUEUE_TIMEOUT"})
             except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
                 return self._send(400, {"error": "INVALID_REQUEST"})
-            except Exception as exc:
-                return self._send(500, {"error": "INTERNAL_ERROR", "type": type(exc).__name__})
+            except Exception:
+                return self._send(500, {"error": "INTERNAL_ERROR"})
+
     return Handler
+
 
 def serve(config, core, token):
     server = ThreadingHTTPServer((config.host, config.port), make_handler(core, token))
