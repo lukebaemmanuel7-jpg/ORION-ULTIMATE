@@ -1,0 +1,3 @@
+# Optional native ZIM reader only; catalogue and acquisition do not depend on it.
+# Termux installer uses binary-only resolution and degrades cleanly when no wheel matches.
+libzim>=4.1.0,<5.0.0
