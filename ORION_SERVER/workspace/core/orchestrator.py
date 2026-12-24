@@ -1,0 +1,57 @@
+"""Canonical server-side CORE; the preserved multi-lane legacy CORE is not instantiated."""
+from __future__ import annotations
+from adapters.model_gateway import LocalModelGateway, ModelUnavailable
+from core.coordinator import BoundedCoordinator
+from services.capabilities import CapabilityRegistry
+
+class OrionServerCore:
+    def __init__(self, capabilities: CapabilityRegistry, model: LocalModelGateway):
+        self.coordinator = BoundedCoordinator()
+        self.capabilities = capabilities
+        self.model = model
+        self._routes = {
+            "calculator.simple": self._calculator,
+            "knowledge.status": self._knowledge_status,
+            "language.generate": self._language,
+        }
+    def classify(self, text: str) -> str:
+        result = self.capabilities.calculate(text)
+        if result is not None:
+            return "calculator.simple"
+        normalized = " ".join(text.casefold().split())
+        status_queries = (
+            "statut de la bibliothèque", "statut de la bibliotheque",
+            "état de la bibliothèque", "etat de la bibliotheque",
+            "statut kiwix", "état kiwix", "etat kiwix",
+            "library status", "kiwix status",
+        )
+        if any(term in normalized for term in status_queries):
+            return "knowledge.status"
+        return "language.generate"
+    def _calculator(self, text: str) -> dict:
+        result = self.capabilities.calculate(text)
+        if result is None:
+            raise ValueError("Expression arithmétique non reconnue.")
+        return {"status": "COMPLETED", "capability": "calculator.simple", "result": result,
+                "verified": result.get("verified") is True, "orchestration_owner": "CORE"}
+    def _knowledge_status(self, text: str) -> dict:
+        return {"status": "COMPLETED", "capability": "knowledge.library",
+                "result": self.capabilities.knowledge_status(), "orchestration_owner": "CORE"}
+    def _language(self, text: str) -> dict:
+        try:
+            answer = self.model.generate(text)
+            return {"status": "COMPLETED", "capability": "language.local_model",
+                    "answer": answer, "orchestration_owner": "CORE", "language_engine": "local-subordinate"}
+        except ModelUnavailable as exc:
+            return {"status": "CAPABILITY_UNAVAILABLE", "capability": "language.local_model",
+                    "message": str(exc), "orchestration_owner": "CORE"}
+    def execute(self, text: str) -> dict:
+        if not isinstance(text, str) or not text.strip() or len(text) > 12000:
+            raise ValueError("Le champ input doit contenir de 1 à 12000 caractères.")
+        route = self.classify(text)
+        handler = self._routes[route]
+        with self.coordinator.slot(route, priority=0 if route == "calculator.simple" else 1):
+            return handler(text)
+    def status(self) -> dict:
+        return {"authority": "ORION_SERVER_CORE", "legacy_core_instantiated": False,
+                "routes": sorted(self._routes), "scheduler": self.coordinator.status()}

@@ -1,0 +1,78 @@
+"""Loopback-first, bounded HTTP API; no shell or arbitrary path endpoints."""
+from __future__ import annotations
+import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
+from api.auth import valid_bearer
+from core.coordinator import QueueFull
+
+MAX_BODY = 16 * 1024
+
+def make_handler(core, token):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "ORION-Server/0.1"
+        sys_version = ""
+        def log_message(self, fmt, *args):
+            # Do not log request bodies, authorization headers, or personal prompts.
+            return
+        def _send(self, status, payload):
+            raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(raw)
+        def _authorized(self):
+            if valid_bearer(self.headers.get("Authorization"), token):
+                return True
+            self._send(401, {"error": "UNAUTHORIZED"})
+            return False
+        def do_GET(self):
+            path = urlsplit(self.path).path
+            if path == "/health":
+                return self._send(200, {"status": "ok", "service": "ORION SERVER"})
+            if not self._authorized():
+                return
+            if path == "/v1/status":
+                return self._send(200, core.status())
+            if path == "/v1/capabilities":
+                return self._send(200, {"capabilities": core.capabilities.describe(core.model.available)})
+            self._send(404, {"error": "NOT_FOUND"})
+        def do_POST(self):
+            if urlsplit(self.path).path != "/v1/tasks":
+                return self._send(404, {"error": "NOT_FOUND"})
+            if not self._authorized():
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "-1"))
+            except ValueError:
+                return self._send(400, {"error": "INVALID_CONTENT_LENGTH"})
+            if length < 1 or length > MAX_BODY:
+                return self._send(413, {"error": "REQUEST_TOO_LARGE_OR_EMPTY"})
+            if self.headers.get_content_type() != "application/json":
+                return self._send(415, {"error": "JSON_REQUIRED"})
+            try:
+                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                if not isinstance(payload, dict) or set(payload) != {"input"}:
+                    raise ValueError
+                result = core.execute(payload["input"])
+                return self._send(200, result)
+            except QueueFull:
+                return self._send(429, {"error": "CORE_QUEUE_FULL"})
+            except TimeoutError:
+                return self._send(503, {"error": "CORE_QUEUE_TIMEOUT"})
+            except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
+                return self._send(400, {"error": "INVALID_REQUEST"})
+            except Exception as exc:
+                return self._send(500, {"error": "INTERNAL_ERROR", "type": type(exc).__name__})
+    return Handler
+
+def serve(config, core, token):
+    server = ThreadingHTTPServer((config.host, config.port), make_handler(core, token))
+    server.daemon_threads = True
+    try:
+        server.serve_forever(poll_interval=0.5)
+    finally:
+        server.server_close()

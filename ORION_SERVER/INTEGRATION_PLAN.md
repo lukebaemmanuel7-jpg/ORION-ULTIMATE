@@ -4,21 +4,25 @@
 - [x] Dedicated branch created from approved source commit.
 - [x] Selected implementations preserved under `source/`.
 - [x] Direct internal imports discovered in selected Termux runtime and added.
-- [x] 49 selected Termux tests and 10 active shared-core/web tests preserved.
+- [x] Selected Termux and active shared-core/web tests preserved.
 - [x] Architecture, domain map, dependency register, security baseline, portability contract and validation gates documented.
 - [ ] Finish dynamic import, native dependency and caller graph audit.
 
-## Stage 1 — contracts and portable shell
-- [ ] Define canonical request/response, task state, capability, permission and error schemas.
-- [ ] Implement external configuration and path abstraction.
-- [ ] Implement portable host adapter interfaces.
-- [ ] Implement server lifecycle, loopback API, authentication, health and graceful shutdown.
-- [ ] Add API contract tests before importing domain code.
+## Stage 1 — canonical CORE and portable shell
+- [x] Select one server-side CORE authority; legacy multi-lane CORE is not instantiated.
+- [x] Enforce one active top-level request and at most one waiting request.
+- [x] Create loopback-first HTTP API, token authentication, bounded JSON input and health/status/capability endpoints.
+- [x] Externalize home/data/model/cache/log paths and host/port/profile configuration.
+- [x] Add local-only optional model gateway.
+- [ ] Execute CI tests and validate clean Termux/PC installations.
 
-## Stage 2 — CORE and safe vertical slice
-- [ ] Select one server-side CORE authority; wrap platform variants only where justified.
-- [ ] Integrate one deterministic capability and one local model gateway behind CORE.
-- [ ] Verify one-active/one-waiting admission, authorization, validation and cancellation.
+## Stage 2 — first capability integrations
+- [x] Reuse existing deterministic calculator through a lazy source adapter.
+- [x] Reuse existing knowledge library status through a lazy source adapter.
+- [x] Route both through canonical CORE.
+- [x] Add optional localhost-only Qwen gateway as subordinate language capability.
+- [ ] Integrate research, document parsing and memory after their permissions, dependencies and security contracts are covered.
+- [ ] Integrate Kiwix acquisition with explicit confirmation and integrity gates.
 
 ## Stage 3 — durable foundations
 - [ ] Memory repository, key custody adapter, schema versioning, backup and recovery.

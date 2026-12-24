@@ -1,0 +1,72 @@
+from __future__ import annotations
+import sys, tempfile, threading, time, unittest
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from core.coordinator import BoundedCoordinator, QueueFull
+from core.orchestrator import OrionServerCore
+
+class FakeCapabilities:
+    def calculate(self, text):
+        if text == "2+2": return {"expression":"2+2","result":"4","verified":True}
+        return None
+    def knowledge_status(self): return {"available":True,"knowledge_files":0}
+class FakeModel:
+    available = False
+    def generate(self, text): raise AssertionError("not configured")
+
+class CoordinatorTests(unittest.TestCase):
+    def test_rejects_third_request(self):
+        gate = BoundedCoordinator()
+        entered = threading.Event()
+        release = threading.Event()
+        def active():
+            with gate.slot("active"):
+                entered.set(); release.wait(2)
+        first = threading.Thread(target=active); first.start()
+        self.assertTrue(entered.wait(1))
+        queued = threading.Event()
+        def waiting():
+            with gate.slot("waiting"): queued.set()
+        second = threading.Thread(target=waiting); second.start()
+        deadline = time.time()+1
+        while gate.status()["waiting"] != 1 and time.time()<deadline: time.sleep(.005)
+        with self.assertRaises(QueueFull):
+            with gate.slot("third"): pass
+        release.set(); first.join(1); second.join(1)
+        self.assertTrue(queued.is_set())
+        self.assertEqual(gate.status()["completed"],2)
+    def test_timeout_removes_waiter(self):
+        gate = BoundedCoordinator(wait_timeout=.02)
+        with gate.slot("active"):
+            errors=[]
+            def wait():
+                try:
+                    with gate.slot("wait"): pass
+                except Exception as e: errors.append(e)
+            thread=threading.Thread(target=wait); thread.start(); thread.join(.5)
+            self.assertIsInstance(errors[0], TimeoutError)
+        self.assertEqual(gate.status()["waiting"],0)
+
+class CoreTests(unittest.TestCase):
+    def test_deterministic_capability_has_priority(self):
+        core=OrionServerCore(FakeCapabilities(),FakeModel())
+        result=core.execute("2+2")
+        self.assertEqual(result["result"]["result"],"4")
+        self.assertTrue(result["verified"])
+    def test_model_is_not_fabricated_when_unavailable(self):
+        core=OrionServerCore(FakeCapabilities(),FakeModel())
+        result=core.execute("Explique les télécommunications")
+        self.assertEqual(result["status"],"CAPABILITY_UNAVAILABLE")
+    def test_knowledge_is_routed_through_core(self):
+        core=OrionServerCore(FakeCapabilities(),FakeModel())
+        result=core.execute("statut de la bibliothèque Kiwix")
+        self.assertEqual(result["capability"],"knowledge.library")
+    def test_knowledge_explanation_is_not_misrouted_to_status(self):
+        core=OrionServerCore(FakeCapabilities(),FakeModel())
+        self.assertEqual(core.classify("Explique le fonctionnement de la bibliothèque Kiwix"),"language.generate")
+    def test_legacy_core_not_instantiated(self):
+        core=OrionServerCore(FakeCapabilities(),FakeModel())
+        self.assertFalse(core.status()["legacy_core_instantiated"])
+
+if __name__ == "__main__": unittest.main()

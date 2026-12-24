@@ -1,0 +1,57 @@
+"""Portable server configuration; no platform-specific paths are hard-coded."""
+from __future__ import annotations
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+def _path_env(name: str, default: Path) -> Path:
+    value = os.environ.get(name)
+    return Path(value).expanduser().absolute() if value else default.expanduser().absolute()
+
+@dataclass(frozen=True)
+class ServerConfig:
+    home: Path
+    data_dir: Path
+    models_dir: Path
+    cache_dir: Path
+    log_dir: Path
+    host: str
+    port: int
+    profile: str
+    model_url: str | None
+    @classmethod
+    def from_environment(cls) -> "ServerConfig":
+        home = _path_env("ORION_HOME", Path.home() / ".orion-server")
+        host = os.environ.get("ORION_HOST", "127.0.0.1").strip()
+        if host not in {"127.0.0.1", "localhost", "::1"}:
+            raise ValueError("Le serveur reste limité à loopback dans cette version.")
+        try:
+            port = int(os.environ.get("ORION_PORT", "8002"))
+        except ValueError:
+            raise ValueError("ORION_PORT invalide.") from None
+        if not 1 <= port <= 65535:
+            raise ValueError("ORION_PORT hors limites.")
+        profile = os.environ.get("ORION_PROFILE", "auto").strip().lower()
+        if profile not in {"auto", "termux", "linux-pc"}:
+            raise ValueError("ORION_PROFILE doit être auto, termux ou linux-pc.")
+        model_url = os.environ.get("ORION_MODEL_URL", "").strip() or None
+        return cls(
+            home=home,
+            data_dir=_path_env("ORION_DATA_DIR", home / "data"),
+            models_dir=_path_env("ORION_MODELS_DIR", home / "models"),
+            cache_dir=_path_env("ORION_CACHE_DIR", home / "cache"),
+            log_dir=_path_env("ORION_LOG_DIR", home / "logs"),
+            host=host, port=port, profile=profile, model_url=model_url,
+        )
+    def prepare(self) -> None:
+        for path in (self.home, self.data_dir, self.models_dir, self.cache_dir, self.log_dir):
+            if path.exists() and path.is_symlink():
+                raise ValueError(f"Chemin ORION non sûr : {path}")
+            path.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(self.home, 0o700)
+            os.chmod(self.data_dir, 0o700)
+            os.chmod(self.log_dir, 0o700)
+        except OSError:
+            if os.name != "nt":
+                raise
