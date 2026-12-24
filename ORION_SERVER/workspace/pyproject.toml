@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "orion-server-workspace"
-version = "0.1.0"
+version = "0.2.0"
 description = "Portable CORE-led ORION server"
 requires-python = ">=3.10"
 dependencies = []
@@ -17,4 +17,4 @@ py-modules = []
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["server*", "core*", "adapters*", "services*", "api*"]
+include = ["server*", "core*", "adapters*", "services*", "api*", "persistence*"]
