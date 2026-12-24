@@ -105,6 +105,7 @@ def make_handler(core, token):
 def serve(config, core, token):
     server = ThreadingHTTPServer((config.host, config.port), make_handler(core, token))
     server.daemon_threads = True
+    print(f"ORION SERVER prêt sur http://{config.host}:{server.server_address[1]}", flush=True)
     try:
         server.serve_forever(poll_interval=0.5)
     finally:
