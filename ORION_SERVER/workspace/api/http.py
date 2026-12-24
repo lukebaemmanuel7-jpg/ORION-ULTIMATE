@@ -10,7 +10,7 @@ MAX_BODY = 16 * 1024
 
 def make_handler(core, token):
     class Handler(BaseHTTPRequestHandler):
-        server_version = "ORION-Server/0.1"
+        server_version = "ORION-Server/0.2.0"
         sys_version = ""
 
         def log_message(self, fmt, *args):
