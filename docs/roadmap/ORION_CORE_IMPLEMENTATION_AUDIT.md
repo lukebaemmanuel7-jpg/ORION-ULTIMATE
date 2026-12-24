@@ -55,11 +55,11 @@ Sources principales :
 - `termux-runtime/orion_core.py`
 - `termux-runtime/orion_termux_runtime.py`
 
-Le CORE Python maintient une table de routes enregistrées, refuse les routes inconnues et distribue les appels par `dispatch` ou `dispatch_request`. Le coordinateur limite l’admission à une tâche active et une tâche en attente et exécute les opérations de manière séquentielle. La façade `OrionTermuxRuntime` enregistre ses services et méthodes comme routes CORE.
+Le CORE Python maintient une table de routes enregistrées, refuse les routes inconnues et distribue les appels par `dispatch` ou `dispatch_request`. Chaque `HeavyTaskCoordinator` limite l’admission à une tâche active et une tâche en attente et exécute ses opérations de manière séquentielle. Attention : `OrionCore` instancie actuellement deux coordinateurs distincts, l’un pour la génération du modèle et l’autre pour les opérations ; la limite est donc appliquée par voie, pas comme une file globale unique. La façade `OrionTermuxRuntime` enregistre ses services et méthodes comme routes CORE.
 
-Le runtime Termux est donc le noyau de routage opérationnel Python actuel, mais ses identifiants de routes ne constituent pas automatiquement les 32 domaines TypeScript. Une couche d’interopérabilité explicite sera nécessaire avant de prétendre à une architecture unifiée.
+Le runtime Termux est donc le noyau de routage opérationnel Python actuel, mais ses identifiants de routes ne constituent pas automatiquement les 32 domaines TypeScript. Une couche d’interopérabilité explicite sera nécessaire avant de prétendre à une architecture unifiée. La fusion éventuelle des deux voies de coordination devra respecter la règle globale d’une tâche active et d’une seule tâche en attente, sans introduire de parallélisme non souhaité.
 
-Le fichier `termux-runtime/orion_runtime.py` est un autre bootstrap local plus ancien, avec ses propres constantes de ports et son propre stockage SQLite. Il doit rester distingué de la façade intégrée `orion_termux_runtime.py jusqu’à décision explicite de consolidation.
+Le fichier `termux-runtime/orion_runtime.py` est un autre bootstrap local plus ancien, avec ses propres constantes de ports et son propre stockage SQLite. Il doit rester distingué de la façade intégrée `orion_termux_runtime.py` jusqu’à décision explicite de consolidation.
 
 ## 4. Décision d’architecture proposée
 
