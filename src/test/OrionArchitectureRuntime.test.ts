@@ -15,7 +15,9 @@ describe('ORION runtime architecture consolidation', () => {
   it('exposes 32 main-domain contracts without claiming executable handlers', () => {
     expect(ORION_MAIN_DOMAIN_RUNTIME_CONTRACTS).toHaveLength(32);
     expect(ORION_MAIN_DOMAIN_RUNTIME_CONTRACTS.every((domain) =>
-      domain.executionStatus === 'SPECIFICATION_ONLY' && domain.executorId === null
+      domain.executionStatus === 'ROUTE_PREPARED' &&
+      domain.executorId === 'orion-main-domain:' + domain.id &&
+      domain.catalogImplementationStatus === 'SPECIFICATION_ONLY'
     )).toBe(true);
     expect(ORION_MAIN_DOMAIN_RUNTIME_CONTRACTS.every((domain) =>
       domain.responsibilities.length > 0 &&
