@@ -1,0 +1,28 @@
+{
+  "version": "0.5.0-remix1",
+  "target_branch": "orion-ultimate-remix1",
+  "reference_revision": "48a6a40ca4677be202a577febddb5526a6a8487b",
+  "components_existing": [
+    "OrionFederationRevocationDeliveryCoordinator",
+    "AndroidOrionFederationRevocationHttpsTransport",
+    "AndroidKeystoreFederationRevocationOutboxStore",
+    "AndroidOrionFederationIdentityService",
+    "OrionFederationAuthorityPolicy",
+    "OrionFederationRevocationHttpsHandler",
+    "OrionSyncTransport"
+  ],
+  "components_connected": [
+    "Termux Federation Revocation Endpoint (/api/federation/revocations)",
+    "Android Outbox Store & Persistent State Machine",
+    "Signed ACK Verifier with Anti-Replay Protection"
+  ],
+  "tests_passed": {
+    "python_tests": 44,
+    "vitest_tests": 148,
+    "total_passed": 192
+  },
+  "hardware_limitations": [
+    "Physical Android ARM64 Termux execution requires target Infinix X6725 hardware deployment."
+  ],
+  "timestamp": "2026-12-23T22:25:00-08:00"
+}
