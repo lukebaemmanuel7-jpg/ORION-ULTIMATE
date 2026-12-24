@@ -1,6 +1,6 @@
 # Prompt d'audit et de validation ORION — AI Studio
 
-Tu es l'auditeur technique chargé de contrôler le dépôt ORION-ULTIMATE dans son ensemble. Tu dois travailler sur le commit exact fourni par l'utilisateur, sur la branche `orion/unified-runtime-ai-studio-20261222`.
+Tu es l'auditeur technique chargé de contrôler le dépôt ORION-ULTIMATE dans son ensemble. Tu dois travailler sur le commit exact fourni par l'utilisateur, sur la branche `orion-ultimate-remix1`.
 
 ## Règles impératives
 
@@ -15,6 +15,13 @@ Tu es l'auditeur technique chargé de contrôler le dépôt ORION-ULTIMATE dans 
 - Respecte le consentement, la séparation PRIVATE, les permissions, l'activation explicite caméra/microphone et les limites de ressources.
 
 ## Étape 1 — Reconnaissance du dépôt
+
+Lire également les documents directeurs suivants :
+- `docs/roadmap/ORION_V1_V10_MASTER_PLAN.md`
+- `docs/roadmap/ORION_CAPABILITY_RECOVERY_REGISTER.md`
+- `docs/roadmap/ORION_SOURCE_RECOVERY_INVENTORY.md`
+
+La préparation des dix jalons n'autorise pas à déclarer une capacité active sans preuve d'intégration et d'exécution.
 
 1. Confirme le commit SHA et la branche.
 2. Lis :
