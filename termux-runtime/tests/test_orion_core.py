@@ -263,6 +263,57 @@ class OrionCoreTests(unittest.TestCase):
         self.assertEqual(["after mission"], model.calls)
         self.assertFalse(core.coordinator.status()["active"])
 
+    def test_light_routes_wait_behind_active_model_generation(self):
+        model = FakeModel()
+        core = OrionCore(model)
+        route_entered = threading.Event()
+        release_result = threading.Event()
+        results = []
+        errors = []
+
+        def light_operation():
+            route_entered.set()
+            return "light-result"
+
+        core.register_route("light.check", light_operation, heavy=False)
+
+        def run_model():
+            try:
+                results.append(("model", core.model.generate("blocking")))
+            except BaseException as exc:
+                errors.append(exc)
+
+        def run_route():
+            try:
+                results.append(("route", core.dispatch("light.check")))
+            except BaseException as exc:
+                errors.append(exc)
+
+        model_thread = threading.Thread(target=run_model)
+        model_thread.start()
+        self.assertTrue(model.entered.wait(timeout=1))
+        route_thread = threading.Thread(target=run_route)
+        route_thread.start()
+
+        deadline = time.monotonic() + 1
+        while core.coordinator.status()["waiting"] < 1 and time.monotonic() < deadline:
+            time.sleep(0.005)
+
+        try:
+            self.assertEqual(1, core.coordinator.status()["waiting"])
+            self.assertFalse(route_entered.is_set())
+        finally:
+            model.release.set()
+            model_thread.join(timeout=3)
+            route_thread.join(timeout=3)
+
+        self.assertFalse(model_thread.is_alive())
+        self.assertFalse(route_thread.is_alive())
+        self.assertEqual([], errors)
+        self.assertTrue(route_entered.is_set())
+        self.assertEqual("light-result", dict(results)["route"])
+        self.assertEqual("answer:blocking", dict(results)["model"])
+
     def test_heavy_operation_can_call_model_without_deadlock(self):
         model = FakeModel()
         model.release.set()
