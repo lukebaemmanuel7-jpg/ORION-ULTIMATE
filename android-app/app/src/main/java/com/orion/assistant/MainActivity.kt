@@ -3842,7 +3842,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val result = orionCore.executeCapability(
                 OrionCapabilityRequest(OrionAndroidAutomationCapabilities.READ_SCREEN_ID, emptyMap())
             )
-            val output = if (result.status == com.orion.assistant.core.OrionCapabilityStatus.SUCCESS) {
+            val output = if (isAndroidCapabilitySuccess(result)) {
                 val packageName = result.data["package"].orEmpty()
                 val visibleText = result.data["text"].orEmpty()
                 if (visibleText.isBlank()) {
@@ -3925,9 +3925,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val screen = orionCore.executeCapability(
                 OrionCapabilityRequest(OrionAndroidAutomationCapabilities.READ_SCREEN_ID, emptyMap())
             )
-            if (screen.status != com.orion.assistant.core.OrionCapabilityStatus.SUCCESS) {
+            if (!isAndroidCapabilitySuccess(screen)) {
                 finishAssistantTurn(
-                    screen.message + " Active le service dans Paramètres > Contrôle Android.",
+                    capabilityResultMessage(screen) + " Active le service dans Paramètres > Contrôle Android.",
                     conversationId = conversationId,
                     speakResponse = speakResponse
                 )
@@ -3939,7 +3939,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 mapOf("expected_package" to packageName, "target_text" to targetText),
                 "ORION va cliquer sur «${targetText}» dans $packageName. Vérifie que la fenêtre affichée est la bonne."
             ) { result ->
-                finishAssistantTurn(result.message, conversationId = conversationId, speakResponse = speakResponse)
+                finishAssistantTurn(capabilityResultMessage(result), conversationId = conversationId, speakResponse = speakResponse)
             }
             return true
         }
