@@ -10,6 +10,13 @@ if [[ -L "$SERVER_HOME" || -L "$CURRENT_DIR" || -L "$APP_DIR" || -L "$PID_FILE" 
   echo "Chemin ORION SERVER symbolique refusé." >&2
   exit 73
 fi
+RUN_DIR="$SERVER_HOME/run"
+LOCK_DIR="$RUN_DIR/control.lock"
+if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+  echo "Une opération ORION SERVER est déjà en cours." >&2
+  exit 75
+fi
+trap 'rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
 if [[ ! -f "$PID_FILE" ]]; then
   echo "Aucun PID ORION SERVER enregistré."
   exit 0
