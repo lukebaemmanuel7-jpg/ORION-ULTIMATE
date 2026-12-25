@@ -8,7 +8,7 @@ export interface OrionHardwareRuntimeAdapter {
 
 export function createOrionMainDomain20Handlers(
   adapter: OrionHardwareRuntimeAdapter | undefined,
-  coreSensorState: () => Readonly<Record<string, boolean>>,
+  coreSensorState: () => { readonly camera: boolean; readonly microphone: boolean },
 ): OrionMainDomainCapabilityHandlers {
   return {
     'main-domain-20:Inventaire matériel': async (_input, context) => {
