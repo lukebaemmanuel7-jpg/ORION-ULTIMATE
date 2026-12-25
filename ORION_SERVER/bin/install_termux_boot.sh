@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SERVER_HOME="\${ORION_SERVER_HOME:-$HOME/.orion-server}"
+SERVER_HOME="${ORION_SERVER_HOME:-$HOME/.orion-server}"
 CURRENT_DIR="$SERVER_HOME/current"
 START_SCRIPT="$CURRENT_DIR/bin/start.sh"
 TERMUX_CONFIG_DIR="$HOME/.termux"
@@ -9,7 +9,7 @@ BOOT_DIR="$TERMUX_CONFIG_DIR/boot"
 TARGET="$BOOT_DIR/ORION-server"
 MARKER="# ORION-TERMUX-BOOT v1"
 
-if [[ -z "\${PREFIX:-}" || "$PREFIX" != */com.termux/files/usr ]]; then
+if [[ -z "${PREFIX:-}" || "$PREFIX" != */com.termux/files/usr ]]; then
   echo "Ce programme doit être exécuté depuis Termux." >&2
   exit 64
 fi
