@@ -24,8 +24,7 @@ class OrionApplication : Application() {
         private set
     lateinit var agentRuntime: AndroidOrionAgentRuntime
         private set
-    lateinit var structuredMemoryRepository: AndroidEncryptedOrionMemoryRepository
-        private set
+    private lateinit var structuredMemoryRepository: AndroidEncryptedOrionMemoryRepository
     lateinit var memoryCoordinator: UniversalMemoryCoordinator
         private set
     lateinit var missionJournal: AndroidEncryptedOrionMissionJournal
