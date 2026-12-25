@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# ORION-ULTIMATE — Installation idempotente des raccourcis Termux:Widget
+# Ne détruit jamais les données, la mémoire ni le jeton existants.
+set -euo pipefail 2>/dev/null || set -eu
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=../lib/orion_common.sh
+source "$SCRIPT_DIR/../lib/orion_common.sh"
+
+if ! command -v python3 >/dev/null 2>&1; then
+  orion_log "ERROR" "python3 introuvable. Installez-le avec : pkg install python"
+  exit 1
+fi
+
+ARCH="$(uname -m 2>/dev/null || echo inconnu)"
+PY_VER="$(python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}")' 2>/dev/null || echo inconnu)"
+orion_log "INFO" "Environnement détecté : arch=$ARCH, python=$PY_VER"
+if command -v getprop >/dev/null 2>&1; then
+  DEV_MODEL="$(getprop ro.product.model 2>/dev/null || echo inconnu)"
+  ANDROID_VER="$(getprop ro.build.version.release 2>/dev/null || echo inconnu)"
+  orion_log "INFO" "Appareil Android détecté : modèle=$DEV_MODEL, Android=$ANDROID_VER"
+fi
+
+orion_ensure_dirs
+orion_ensure_token
+orion_ensure_runtime_id
+
+SHORTCUTS_DIR="${ORION_SHORTCUTS_DIR:-$HOME/.shortcuts}"
+mkdir -p "$SHORTCUTS_DIR"
+chmod 700 "$SHORTCUTS_DIR"
+
+installed_count=0
+required_shortcuts="ORION-Start.sh ORION-Stop.sh ORION-Status.sh ORION-Recover.sh"
+for sc in $required_shortcuts; do
+  src="$ORION_WIDGET_ROOT/shortcuts/$sc"
+  dst="$SHORTCUTS_DIR/$sc"
+  if [ ! -f "$src" ]; then
+    orion_log "ERROR" "Raccourci obligatoire introuvable dans le paquet : $src"
+    exit 1
+  fi
+  if ! sed "s|__ORION_WIDGET_ROOT__|$ORION_WIDGET_ROOT|g" "$src" > "$dst"; then
+    orion_log "ERROR" "Impossible d'écrire le raccourci : $dst"
+    exit 1
+  fi
+  chmod 700 "$dst"
+  if [ ! -x "$dst" ]; then
+    orion_log "ERROR" "Le raccourci n'est pas exécutable : $dst"
+    exit 1
+  fi
+  installed_count=$((installed_count + 1))
+  orion_log "INFO" "Raccourci installé : $dst"
+done
+
+if [ "$installed_count" -ne 4 ]; then
+  orion_log "ERROR" "Installation incomplète des raccourcis Termux:Widget ($installed_count/4)."
+  exit 1
+fi
+
+# Copie non destructive de l'interface Web compilée (paquet ../web ou dépôt ../dist)
+if [ -f "$ORION_WIDGET_ROOT/../web/index.html" ] && { [ "${ORION_COPY_WEB:-0}" = "1" ] || [ ! -f "$ORION_HOME/web/index.html" ]; }; then
+  mkdir -p "$ORION_HOME/web"
+  cp -rf "$ORION_WIDGET_ROOT/../web/." "$ORION_HOME/web/"
+  orion_log "INFO" "Interface Web copiée depuis le paquet dans $ORION_HOME/web"
+elif [ -f "$ORION_WIDGET_ROOT/../dist/index.html" ] && [ "${ORION_COPY_WEB:-0}" = "1" ]; then
+  mkdir -p "$ORION_HOME/web"
+  cp -rf "$ORION_WIDGET_ROOT/../dist/." "$ORION_HOME/web/"
+  orion_log "INFO" "Interface Web copiée depuis dist/ dans $ORION_HOME/web"
+fi
+
+orion_log "INFO" "Installation Termux:Widget terminée ($installed_count/4 raccourcis vérifiés). Ajoutez le widget Termux sur votre écran d'accueil Android."

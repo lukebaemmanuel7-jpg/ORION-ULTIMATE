@@ -1,0 +1,18 @@
+{
+  "schema": "ORION-EMBEDDINGS-MODEL-V1",
+  "enabled": false,
+  "engine": "llama-server",
+  "binary": "~/.orion/bin/llama-server",
+  "model": {
+    "id": "qwen3-embedding-0.6b-q4_k_m",
+    "path": "~/.orion/models/Qwen3-Embedding-0.6B-Q4_K_M.gguf",
+    "source_url": "https://huggingface.co/openmycel/Qwen3-Embedding-0.6B-GGUF/resolve/main/Qwen3-Embedding-0.6B-Q4_K_M.gguf",
+    "size_bytes": 396474560,
+    "sha256": "23d234bb57a42528a22a13e7beb8b57d8844b2b9cc741b4c27a8ff132abf0dfd"
+  },
+  "host": "127.0.0.1",
+  "port": 8083,
+  "mode": "embedding",
+  "startup_timeout_seconds": 90,
+  "note": "Example only. Enable only after the exact GGUF and llama-server binary have been installed and locally verified."
+}

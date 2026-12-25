@@ -1,0 +1,27 @@
+{
+  "schema": "ORION-QWEN-MODELS-V1",
+  "llama_server": "~/.orion/bin/llama-server",
+  "primary": {
+    "id": "qwen2.5-1.5b-instruct-q4_k_m",
+    "path": "~/.orion/models/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+    "source_url": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+    "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+    "context_tokens": 1024,
+    "threads": 2,
+    "minimum_available_ram_mib": 1536
+  },
+  "fallback": {
+    "id": "qwen2.5-0.5b-instruct-q4_k_m",
+    "path": "~/.orion/models/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+    "source_url": "https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
+    "sha256": "6eb923e7d26e9cea28811e1a8e852009b21242fb157b26149d3b188f3a8c8653",
+    "context_tokens": 2048,
+    "threads": 3,
+    "minimum_available_ram_mib": 900
+  },
+  "fallback_minimum_available_mib": 512,
+  "downgrade_below_mib": 900,
+  "upgrade_at_mib": 1792,
+  "startup_timeout_seconds": 90,
+  "api_key_file": null
+}
