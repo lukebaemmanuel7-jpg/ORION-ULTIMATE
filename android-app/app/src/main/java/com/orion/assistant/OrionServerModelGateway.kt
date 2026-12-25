@@ -3,6 +3,7 @@ package com.orion.assistant
 import com.orion.assistant.core.OrionModelGateway
 import com.orion.assistant.core.OrionModelRequest
 import com.orion.assistant.core.OrionModelResult
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
@@ -49,9 +50,10 @@ class OrionServerModelGateway(
         if (handshake.optString("protocol") != "orion.server.v1") return null
         val clients = handshake.optJSONArray("supported_clients") ?: return null
         if ((0 until clients.length()).none { clients.optString(it) == "android-apk" }) return null
-        val response = postJson(
-            "/v1/tasks", token, JSONObject().put("input", buildInput(request))
-        ) ?: return null
+        val payload = JSONObject()
+            .put("input", request.userMessage.take(1_800))
+            .put("context", buildContext(request))
+        val response = postJson("/v1/tasks", token, payload) ?: return null
         val capability = response.optString("capability", "server.task")
         if (response.optString("status") == "CAPABILITY_UNAVAILABLE") {
             if (capability == "language.local_model") return null
@@ -85,23 +87,32 @@ class OrionServerModelGateway(
         true
     }.getOrDefault(false)
 
-    private fun buildInput(request: OrionModelRequest): String = buildString {
-        append("Réponds via le CORE ORION. N'invente aucune capacité, source ou action. ")
-        append("Réponds en français par défaut.\n")
-        request.memories.take(3).forEach {
-            append("\n[MÉMOIRE LOCALE] ").append(it.title.take(120)).append(": ")
-                .append(it.content.take(350))
-        }
-        request.knowledge.take(4).forEach {
-            append("\n[CONNAISSANCE LOCALE] ").append(it.title.take(120)).append(": ")
-                .append(it.content.take(450))
-        }
+    private fun buildContext(request: OrionModelRequest): JSONObject {
+        val conversation = JSONArray()
         request.conversation.takeLast(6).forEach {
-            append("\n[").append(if (it.role.name == "USER") "UTILISATEUR" else "ORION")
-                .append("] ").append(it.content.take(650))
+            conversation.put(
+                JSONObject()
+                    .put("role", if (it.role.name == "USER") "USER" else "ASSISTANT")
+                    .put("content", it.content.take(650))
+            )
         }
-        append("\n[DEMANDE] ").append(request.userMessage.take(1_800))
-    }.take(12_000)
+        val memories = JSONArray()
+        request.memories.take(3).forEach {
+            memories.put(
+                JSONObject().put("title", it.title.take(120)).put("content", it.content.take(350))
+            )
+        }
+        val knowledge = JSONArray()
+        request.knowledge.take(4).forEach {
+            knowledge.put(
+                JSONObject().put("title", it.title.take(120)).put("content", it.content.take(450))
+            )
+        }
+        return JSONObject()
+            .put("conversation", conversation)
+            .put("memories", memories)
+            .put("knowledge", knowledge)
+    }
 
     private fun formatDeterministicResult(capability: String, response: JSONObject): String? {
         if (capability != "calculator.simple") return null
