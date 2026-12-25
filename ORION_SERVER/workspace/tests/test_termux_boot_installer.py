@@ -53,6 +53,8 @@ class TermuxBootInstallerTests(unittest.TestCase):
         self.assertIn('while [[ ! -e "$STOP_MARKER" ]]', content)
         self.assertIn('BACKOFF < 300', content)
         self.assertIn('STOP_MARKER="$RUN_DIR/boot.disabled"', content)
+        syntax = subprocess.run(["bash", "-n", str(target)], capture_output=True, text=True, timeout=5)
+        self.assertEqual(syntax.returncode, 0, syntax.stderr)
         second = self.run_installer()
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertIn(MARKER, target.read_text(encoding="utf-8"))
