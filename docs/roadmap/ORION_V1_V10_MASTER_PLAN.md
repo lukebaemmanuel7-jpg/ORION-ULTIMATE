@@ -514,3 +514,31 @@ Le fichier `termux-runtime/orion_runtime.py` est un autre bootstrap local plus a
 ## Conclusion
 
 ORION possède déjà trois CORE complémentaires mais non encore harmonisés : un CORE Kotlin natif, un CORE Python de routes Termux et un CORE TypeScript qui expose le catalogue et l’exécution des 32 domaines. La prochaine étape n’est pas de remplacer l’un par l’autre : c’est de stabiliser leurs contrats, mesurer leur couverture par des tests réels et établir une interopérabilité contrôlée.
+
+## 9. Livraison téléchargeable, jalons immuables et procédure V1–V10
+
+Les dix versions sont dix états cumulatifs du même produit sur la branche fonctionnelle `orion-ultimate-remix1`. Elles ne sont ni dix applications indépendantes ni dix copies divergentes.
+
+### 9.1 Référence de code et gel
+- Le développement fonctionnel se fait sur `orion-ultimate-remix1`.
+- Chaque jalon conserve un commit Git distinct et vérifiable. Après validation de la version, créer une étiquette immuable : `orion-v1.0.0` à `orion-v10.0.0`.
+- L'étiquette n'est créée qu'après les étapes de validation exigées pour la version : contrôles statiques, tests automatisés pertinents, téléchargement dans un worktree Termux isolé, tests Termux et essais Android requis, correction des anomalies bloquantes et confirmation de stabilité.
+- Une version suivante ne remplace jamais le code d'une version gelée. L'historique Git et les étiquettes permettent de récupérer chaque snapshot source exact.
+- Les archives ZIP/TAR source générées par GitHub à partir d'une étiquette servent au téléchargement du code. Elles ne sont pas présentées comme des APK installables.
+
+### 9.2 Contrat de validation et d'approbation
+- Avant chaque essai, enregistrer le SHA du commit, l'étiquette candidate, les commandes exactes, les versions d'outils, les résultats et les limites connues.
+- Le dépôt GitHub reste la source de développement ; Termux sert à récupérer le SHA exact, tester et démontrer sur l'appareil.
+- Après les résultats Termux, corriger sur la branche GitHub, produire un nouveau commit candidat et recommencer les contrôles affectés.
+- Ne jamais déclarer `STABLE` ou `FROZEN` sur la seule base d'un audit statique ou de tests simplement présents dans le dépôt.
+- Aucun APK final n'est compilé avant la fin du développement, de l'intégration et de la stabilisation globale, conformément à la procédure du projet.
+- Aucun workflow GitHub Actions n'est lancé ou relancé dans cette procédure.
+
+### 9.3 Séparation du composant serveur
+Le composant ORION SERVER conserve son chantier et sa branche de développement propres, notamment `orion-server-foundation`. Ses jalons techniques ne sont pas des versions Android/Web du produit. Son intégration à une livraison produit est optionnelle et doit respecter les contrats, le repli local et l'autonomie de l'APK.
+
+### 9.4 État de départ de la livraison
+- Branche fonctionnelle : `orion-ultimate-remix1`.
+- Commit de départ inspecté pour la préparation des livraisons : `2aad70956b4b278dbbd6df44808b79a894d5dea5`.
+- État : inventaire statique commencé ; aucune nouvelle version V1–V10 n'est encore gelée par cette section.
+- Première livraison à préparer : V1 — Fondation, CORE et gouvernance.
