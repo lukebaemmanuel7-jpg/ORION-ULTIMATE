@@ -1,5 +1,7 @@
 package com.orion.assistant
 
+import android.app.Activity
+import android.content.Context
 import com.orion.assistant.core.AndroidOrionFederationIdentityService
 import com.orion.assistant.core.OrionFederatedDevice
 import com.orion.assistant.core.OrionFederationRevocationDeliveryResult
@@ -15,11 +17,14 @@ import javax.net.ssl.SSLSocketFactory
  * a revocation, or enqueues an event.
  */
 class AndroidOrionFederationRevocationDeliveryCoordinator(
+    context: Context,
     private val identities: AndroidOrionFederationIdentityService,
     allowedEndpointHost: String,
     sslSocketFactory: SSLSocketFactory,
     bridgeTokenProvider: () -> String
 ) {
+    private val humanApprovals = AndroidHumanFederationRevocationApprovalStore(context)
+
     private val transport = AndroidOrionFederationRevocationHttpsTransport(
         allowedEndpointHost = allowedEndpointHost,
         sslSocketFactory = sslSocketFactory,
@@ -44,6 +49,34 @@ class AndroidOrionFederationRevocationDeliveryCoordinator(
     }
 
     /**
+     * Show the exact event, responder fingerprint and HTTPS destination before
+     * issuing a short-lived, one-use approval bound to those exact values.
+     */
+    fun confirmAndIssue(
+        activity: Activity, eventId: String, responder: OrionFederatedDevice, endpoint: String,
+        onConfirmed: (String) -> Unit, onCancelled: () -> Unit = {}
+    ) {
+        if (identities.existingIdentity() == null ||
+            !isQueuedForPinnedResponder(eventId, responder, Instant.now().epochSecond)) {
+            onCancelled()
+            return
+        }
+        humanApprovals.confirmAndIssue(activity, eventId, responder, endpoint, onConfirmed, onCancelled)
+    }
+
+    private fun isQueuedForPinnedResponder(
+        eventId: String, responder: OrionFederatedDevice, nowEpochSeconds: Long
+    ): Boolean = runCatching {
+        val pinned = identities.peerTrustStore().listTrustedPeers().singleOrNull { peer ->
+            peer.device.deviceId == responder.deviceId && peer.expiresAtEpochSeconds > nowEpochSeconds &&
+                sameDevice(peer.device, responder)
+        } ?: return@runCatching false
+        identities.federationRevocationOutbox().snapshot().any { entry ->
+            entry.eventId == eventId && entry.responderDeviceId == pinned.deviceId &&
+                entry.state in setOf(OrionFederationRevocationDeliveryState.PENDING, OrionFederationRevocationDeliveryState.IN_FLIGHT)
+        }
+    }.getOrDefault(false)
+    /**
      * Deliver only after the host UI has completed an explicit human approval.
      * The responder must still be the exact, unexpired pinned identity at send
      * time; approval cannot override a revoked or rotated peer.
@@ -52,10 +85,11 @@ class AndroidOrionFederationRevocationDeliveryCoordinator(
         eventId: String,
         responder: OrionFederatedDevice,
         endpoint: String,
-        explicitlyApprovedByHuman: Boolean,
+        oneTimeHumanApprovalId: String,
         nowEpochSeconds: Long = Instant.now().epochSecond
     ): Result {
-        if (!explicitlyApprovedByHuman) return Result.HUMAN_APPROVAL_REQUIRED
+        if (!humanApprovals.consume(oneTimeHumanApprovalId, eventId, responder, endpoint))
+            return Result.HUMAN_APPROVAL_REQUIRED
         if (nowEpochSeconds <= 0L || !responder.isValid()) return Result.RESPONDER_NOT_PINNED
         val local = identities.existingIdentity() ?: return Result.LOCAL_IDENTITY_UNAVAILABLE
         val pinned = runCatching {
