@@ -59,6 +59,39 @@ class FederationTlsProvisioningTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             provision_local_tls_identity(self.root)
 
+
+    def test_refuses_preexisting_data_root_with_open_permissions_without_chmod(self):
+        self.root.mkdir(parents=True)
+        os.chmod(self.root, 0o755)
+        with self.assertRaises(PermissionError):
+            provision_local_tls_identity(self.root)
+        self.assertEqual(self.root.stat().st_mode & 0o777, 0o755)
+
+    def test_refuses_preexisting_intermediate_directory_with_open_permissions(self):
+        self.root.mkdir(parents=True)
+        data = self.root / "data"
+        data.mkdir(mode=0o700)
+        os.chmod(data, 0o755)
+        with self.assertRaises(PermissionError):
+            provision_local_tls_identity(self.root)
+        self.assertEqual(data.stat().st_mode & 0o777, 0o755)
+
+    def test_refuses_certificate_directory_with_group_or_world_access(self):
+        provision_local_tls_identity(self.root)
+        directory = self.root / "data" / "security" / "federation"
+        os.chmod(directory, 0o750)
+        with self.assertRaises(PermissionError):
+            load_local_tls_server_context(self.root)
+
+    def test_refuses_certificate_symlink(self):
+        result = provision_local_tls_identity(self.root)
+        cert_path = Path(result["certificate_path"])
+        real_cert = self.root / "real-cert.pem"
+        cert_path.rename(real_cert)
+        cert_path.symlink_to(real_cert)
+        with self.assertRaises(PermissionError):
+            load_local_tls_server_context(self.root)
+
     def test_refuses_private_key_with_group_or_world_permissions(self):
         result = provision_local_tls_identity(self.root)
         key_path = Path(result["private_key_path"])
