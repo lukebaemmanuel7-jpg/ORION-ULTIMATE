@@ -1,0 +1,50 @@
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from server.config import ServerConfig
+
+
+class ServerConfigTests(unittest.TestCase):
+    def test_static_model_mode_remains_the_default(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {
+                "ORION_HOME": directory,
+            }, clear=True):
+                config = ServerConfig.from_environment()
+        self.assertEqual(config.model_mode, "static")
+        self.assertIsNone(config.model_url)
+
+    def test_adaptive_model_mode_is_explicit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {
+                "ORION_HOME": directory,
+                "ORION_MODEL_MODE": "adaptive",
+            }, clear=True):
+                config = ServerConfig.from_environment()
+        self.assertEqual(config.model_mode, "adaptive")
+
+    def test_ambiguous_static_url_and_adaptive_mode_are_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {
+                "ORION_HOME": directory,
+                "ORION_MODEL_MODE": "adaptive",
+                "ORION_MODEL_URL": "http://127.0.0.1:8080",
+            }, clear=True):
+                with self.assertRaises(ValueError):
+                    ServerConfig.from_environment()
+
+    def test_unknown_model_mode_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {
+                "ORION_HOME": directory,
+                "ORION_MODEL_MODE": "automatic-magic",
+            }, clear=True):
+                with self.assertRaises(ValueError):
+                    ServerConfig.from_environment()
+
+
+if __name__ == "__main__":
+    unittest.main()
