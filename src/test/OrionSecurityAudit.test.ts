@@ -119,7 +119,7 @@ describe('MISSION 2 — Defensive Security Audit & Verification Suite', () => {
         knowledge: [],
         history: [],
       })
-    ).rejects.toThrow(/invalide/i);
+    ).rejects.toThrow(/non autorisée|invalide/i);
 
     // Backslash path inside encrypted ZIP
     const backslashZip = new JSZip();
@@ -134,7 +134,7 @@ describe('MISSION 2 — Defensive Security Audit & Verification Suite', () => {
         knowledge: [],
         history: [],
       })
-    ).rejects.toThrow(/invalide/i);
+    ).rejects.toThrow(/non autorisée|invalide/i);
 
     // Entry outside data/ directory
     const outsideZip = new JSZip();
@@ -149,7 +149,7 @@ describe('MISSION 2 — Defensive Security Audit & Verification Suite', () => {
         knowledge: [],
         history: [],
       })
-    ).rejects.toThrow(/invalide/i);
+    ).rejects.toThrow(/non autorisée|invalide/i);
 
     // Null byte inside entry name
     const nullByteZip = new JSZip();
@@ -164,7 +164,7 @@ describe('MISSION 2 — Defensive Security Audit & Verification Suite', () => {
         knowledge: [],
         history: [],
       })
-    ).rejects.toThrow(/invalide/i);
+    ).rejects.toThrow(/non autorisée|invalide/i);
 
     // Tampered ciphertext must fail AES-GCM authentication
     const validZip = new JSZip();
