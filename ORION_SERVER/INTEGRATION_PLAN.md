@@ -14,13 +14,13 @@
 - [x] Create loopback-first HTTP API, token authentication, bounded JSON input and health/status/capability endpoints.
 - [x] Externalize home/data/model/cache/log paths and host/port/profile configuration.
 - [x] Add local-only optional model gateway.
-- [x] Python 3.10–3.13 compilation and unit/API tests pass in GitHub Actions for the initial V1 baseline.
-- [ ] Re-run the CI matrix for the V2 branch changes and validate clean Termux/Linux PC install, start, stop and recovery.
+- [x] Add versioned client handshake for Android APK, web and Termux-local clients.
+- [x] Add read-only resource telemetry and execution profile reporting.
+- [ ] Re-run the CI matrix for the candidate and validate clean Termux/Linux PC install, start, stop and recovery.
 
 ## Stage 2 — first capability integrations
 - [x] Reuse existing deterministic calculator through a lazy source adapter.
-- [x] Reuse existing knowledge library status through a lazy source adapter.
-- [x] Route both through canonical CORE.
+- [x] Reuse existing knowledge-library status through a lazy source adapter.
 - [x] Add optional localhost-only Qwen gateway as subordinate language capability.
 - [ ] Integrate research, document parsing and memory after permissions, dependencies and security contracts are covered.
 - [ ] Integrate Kiwix acquisition with explicit confirmation and integrity gates.
@@ -29,8 +29,8 @@
 - [x] Add a configurable persistent DATA root with a versioned schema manifest.
 - [x] Create separated memory, conversations, knowledge, documents, backups, vault and index areas without deleting existing content.
 - [x] Enforce private directory/file modes, symlink/type checks, atomic manifest writes and a process lock.
-- [x] Initialize the DATA fabric during server composition and expose its readiness as a CORE capability.
-- [ ] Connect the preserved portable memory repository and service through a consent-aware CORE adapter.
+- [x] Initialize DATA fabric during server composition and expose readiness as a CORE capability.
+- [ ] Connect portable memory repository and service through a consent-aware CORE adapter.
 - [ ] Add passphrase/key-custody lifecycle and encrypted-at-rest operation with declared optional dependencies.
 - [ ] Connect durable conversation history with explicit persistence policy and bounded retrieval.
 - [ ] Connect knowledge/document import, parsing, indexing and export without bypassing CORE.
