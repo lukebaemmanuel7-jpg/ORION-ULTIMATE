@@ -1,6 +1,7 @@
 """Portable ORION server composition root."""
 from __future__ import annotations
 from pathlib import Path
+from adapters.adaptive_model_gateway import AdaptiveModelGateway
 from adapters.model_gateway import LocalModelGateway
 from adapters.resource_monitor import HostResourceMonitor
 from api.auth import load_or_create_token
@@ -18,7 +19,10 @@ def build(config: ServerConfig):
     token = load_or_create_token(config.home)
     source_runtime = Path(__file__).resolve().parents[2] / "source" / "termux-runtime"
     capabilities = CapabilityRegistry(source_runtime, config.data_dir, data_layout=data_layout)
-    model = LocalModelGateway(config.model_url)
+    if config.model_mode == "adaptive":
+        model = AdaptiveModelGateway.from_environment(source_runtime)
+    else:
+        model = LocalModelGateway(config.model_url)
     resources = HostResourceMonitor(config.data_dir)
     core = OrionServerCore(capabilities, model, resources=resources)
     return core, token
