@@ -63,6 +63,41 @@ class DataLayoutTests(unittest.TestCase):
             with self.assertRaises(DataLayoutError):
                 DataLayout(root).initialize()
 
+
+    def test_status_detects_a_missing_or_symlinked_area_after_initialization(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "data"
+            layout = DataLayout(root)
+            layout.initialize()
+            memory = root / "memory"
+            memory.rmdir()
+            outside = Path(temporary) / "outside"
+            outside.mkdir()
+            memory.symlink_to(outside, target_is_directory=True)
+            self.assertEqual(layout.status()["status"], "degraded")
+
+    def test_status_detects_a_corrupt_or_incompatible_manifest(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            layout = DataLayout(Path(temporary) / "data")
+            layout.initialize()
+            layout.manifest.write_text("{broken", encoding="utf-8")
+            self.assertEqual(layout.status()["status"], "degraded")
+
+    def test_rejected_migration_does_not_create_new_data_areas(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "data"
+            metadata = root / "metadata"
+            metadata.mkdir(parents=True)
+            (metadata / "data_schema.json").write_text(json.dumps({
+                "format": "ORION-SERVER-DATA",
+                "schema_version": 0,
+                "created_at_ms": 1,
+                "directories": [],
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(DataLayoutError, "Migration DATA requise"):
+                DataLayout(root).initialize()
+            self.assertFalse((root / "memory").exists())
+
     def test_server_build_initializes_and_advertises_data_fabric(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
