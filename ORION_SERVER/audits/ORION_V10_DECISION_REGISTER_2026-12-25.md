@@ -1,7 +1,7 @@
 # ORION V10 — registre des décisions d'architecture et de périmètre
 
-**Statut :** propositions consolidées, validation utilisateur et arbitrages CORE requis.  
-**Branche :** `audit/orion-v10-paper-readiness-20261225`.  
+**Statut :** propositions consolidées, validation utilisateur et arbitrages CORE requis.
+**Branche :** `audit/orion-v10-paper-readiness-20261225`.
 **Objectif :** transformer les questions ouvertes du dossier maître en décisions explicites, sans confondre recommandation technique et approbation utilisateur.
 
 ## 1. Décisions à arbitrer
