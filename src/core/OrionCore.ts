@@ -509,6 +509,7 @@ export class OrionCore {
   private readonly mainDomainAdapterReadiness: Readonly<Record<string, boolean>>;
   private readonly mainDomainAuthorizer?: OrionMainDomainAuthorizer;
   private readonly domainContextProvider: () => OrionDomainContext;
+  private readonly verifyPersonalMemoryIntegrity: () => boolean;
   private activeCalls = 0;
   private waitingCalls = 0;
   private sequentialTail: Promise<void> = Promise.resolve();
@@ -526,6 +527,7 @@ export class OrionCore {
     externalSearchEnabled?: () => boolean;
     allowRetrievedKnowledgePersistence?: () => boolean;
     domainContextProvider?: () => OrionDomainContext;
+    verifyPersonalMemoryIntegrity?: () => boolean;
     mainDomainRegistry?: OrionMainDomainRegistry;
     mainDomainCapabilityHandlers?: OrionMainDomainCapabilityHandlers;
     mainDomainAuthorizer?: OrionMainDomainAuthorizer;
@@ -542,7 +544,7 @@ export class OrionCore {
     this.searchMemory = (query, limit) => {
       // Unscoped legacy adapters cannot prove consent or memory-space provenance.
       if (!this.intelligentMemory) return [];
-      const personalMemoryEnabled = this.hasPersonalMemoryConsent();
+      const personalMemoryEnabled = this.isPersonalMemoryAccessAllowed();
       const personal = this.memorySpaces.searchSpace('personal', query, 'core', {
         personalMemoryEnabled,
         limit,
@@ -711,6 +713,7 @@ export class OrionCore {
     // Durable knowledge caching is opt-in; retrieval alone never authorizes storage.
     this.allowRetrievedKnowledgePersistence = params.allowRetrievedKnowledgePersistence ?? (() => false);
     this.domainContextProvider = params.domainContextProvider ?? (() => ({}));
+    this.verifyPersonalMemoryIntegrity = params.verifyPersonalMemoryIntegrity ?? (() => false);
 
     // Bind the six memory spaces to their existing stores through one permission-aware facade.
     if (this.intelligentMemory) {
@@ -811,13 +814,22 @@ export class OrionCore {
     this.lifecycleManager.register('ui-shell', 'Interface officielle ORION', 'ui', 'ACTIF');
   }
 
-  private hasPersonalMemoryConsent(): boolean {
-    return this.domainContextProvider().personalMemoryEnabled === true;
+  private isMemoryMigrationIntegrityVerified(): boolean {
+    try {
+      return this.verifyPersonalMemoryIntegrity() === true;
+    } catch {
+      return false;
+    }
+  }
+
+  private isPersonalMemoryAccessAllowed(): boolean {
+    return this.domainContextProvider().personalMemoryEnabled === true &&
+      this.isMemoryMigrationIntegrityVerified();
   }
 
   getMemoryFacts(): OrionMemoryFact[] {
     if (!this.intelligentMemory) return [];
-    const personalMemoryEnabled = this.hasPersonalMemoryConsent();
+    const personalMemoryEnabled = this.isPersonalMemoryAccessAllowed();
     return this.intelligentMemory.snapshot().filter(
       (fact) => personalMemoryEnabled || fact.scope === 'mission'
     );
@@ -825,7 +837,7 @@ export class OrionCore {
 
   getMemoryConflicts(options?: { scopes?: OrionMemoryScope[] }): Array<[OrionMemoryFact, OrionMemoryFact]> {
     if (!this.intelligentMemory) return [];
-    if (this.hasPersonalMemoryConsent()) return this.intelligentMemory.conflicts(options);
+    if (this.isPersonalMemoryAccessAllowed()) return this.intelligentMemory.conflicts(options);
     const scopes = options?.scopes
       ? options.scopes.filter((scope) => scope === 'mission')
       : ['mission' as OrionMemoryScope];
@@ -851,7 +863,7 @@ export class OrionCore {
     const access = this.memorySpaces.canAccess(scope === 'mission' ? 'operational' : 'personal', {
       operation: 'write',
       caller: 'core',
-      personalMemoryEnabled: this.hasPersonalMemoryConsent(),
+      personalMemoryEnabled: this.isPersonalMemoryAccessAllowed(),
     });
     if (!access.allowed) {
       this.recordAudit('memory', 'REJECTED', 'personal-memory-consent');
@@ -882,7 +894,7 @@ export class OrionCore {
 
   restoreMemoryFacts(items: OrionMemoryFact[]): OrionMemoryFact[] {
     if (!this.intelligentMemory) return [];
-    const personalMemoryEnabled = this.hasPersonalMemoryConsent();
+    const personalMemoryEnabled = this.isPersonalMemoryAccessAllowed();
     const existing = this.intelligentMemory.snapshot();
     const allowed = personalMemoryEnabled
       ? items
@@ -1144,7 +1156,7 @@ export class OrionCore {
       modelReachable: probe.modelReachable ?? false,
       externalSearchEnabled: probe.externalSearchEnabled ?? this.externalSearchEnabled(),
       personalMemoryEnabled:
-        probe.personalMemoryEnabled === false ? false : this.hasPersonalMemoryConsent(),
+        probe.personalMemoryEnabled === false ? false : this.isPersonalMemoryAccessAllowed(),
       hasDomains: probe.hasDomains ?? this.domainsEngine.listDomains().length === 10,
       hasGroups: probe.hasGroups ?? this.groupsManager.listGroups().length === 12,
       hasMemorySpaces: probe.hasMemorySpaces ?? this.memorySpaces.listPolicies().length === 6,
@@ -1154,7 +1166,7 @@ export class OrionCore {
       hasUnifiedMemoryFacade: this.memorySpaces.hasCompleteBackendCoverage(),
       hasMemoryAccessRouted: true,
       hasPrivateVaultEncryption: false,
-      hasMemoryMigrationIntegrity: false,
+      hasMemoryMigrationIntegrity: this.isMemoryMigrationIntegrityVerified(),
       hasVaultBackupRecovery: false,
       hasArchitectureDashboard: true,
       hasGlobalAccessEnforcement: false,
@@ -1887,7 +1899,7 @@ export class OrionCore {
     options?: { personalMemoryEnabled?: boolean; limit?: number }
   ): OrionKnowledgeItem[] {
     const personalMemoryEnabled =
-      this.hasPersonalMemoryConsent() && options?.personalMemoryEnabled !== false;
+      this.isPersonalMemoryAccessAllowed() && options?.personalMemoryEnabled !== false;
     return this.memorySpaces.searchSpace(space, query, caller, {
       ...options,
       personalMemoryEnabled,

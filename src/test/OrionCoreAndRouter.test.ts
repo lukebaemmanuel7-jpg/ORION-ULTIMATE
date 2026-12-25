@@ -29,6 +29,7 @@ function makeCore(options: {
   saveSpy?: (item: OrionKnowledgeItem) => boolean;
   allowRetrievedKnowledgePersistence?: () => boolean;
   domainContextProvider?: () => OrionDomainContext;
+  verifyPersonalMemoryIntegrity?: () => boolean;
   modelGatewayOverride?: OrionModelGateway;
   personalTaskManager?: OrionPersonalTaskManagerPort;
   intelligentMemory?: OrionIntelligentMemoryPort;
@@ -68,6 +69,7 @@ function makeCore(options: {
     intelligentMemory: options.intelligentMemory,
     allowRetrievedKnowledgePersistence: options.allowRetrievedKnowledgePersistence,
     domainContextProvider: options.domainContextProvider,
+    verifyPersonalMemoryIntegrity: options.verifyPersonalMemoryIntegrity,
   });
 
   return { core, gateway, searchProvider, saveKnowledge };
@@ -138,6 +140,7 @@ describe('OrionCore', () => {
       answer: 'OK',
       intelligentMemory: memory,
       domainContextProvider: () => ({ personalMemoryEnabled: personalEnabled }),
+      verifyPersonalMemoryIntegrity: () => true,
     });
 
     const denied = core.rememberMemory({
@@ -191,6 +194,18 @@ describe('OrionCore', () => {
   });
 
 
+
+  it('keeps personal memory disabled until migration integrity is explicitly verified', () => {
+    const memory = new OrionIntelligentMemory();
+    memory.remember({ subject: 'Préférence', predicate: 'langue', value: 'français', content: 'La langue préférée est le français.', source: 'test:user', scope: 'personal' });
+    const { core } = makeCore({
+      intelligentMemory: memory,
+      domainContextProvider: () => ({ personalMemoryEnabled: true }),
+    });
+    expect(core.getMemoryFacts()).toEqual([]);
+    expect(core.searchMemorySpace('personal', '', 'core')).toEqual([]);
+    expect(core.rememberMemory({ subject: 'Préférence', predicate: 'langue', value: 'français', content: 'Français', source: 'test:user', scope: 'personal' })).toBeNull();
+  });
   it('fails closed when personal-memory consent is absent and exposes no manager mutators', async () => {
     const personalMemory = new OrionIntelligentMemory();
     personalMemory.remember({ subject: 'Préférence', predicate: 'langue', value: 'français', content: 'La langue préférée est le français.', source: 'test:user', scope: 'personal' });
