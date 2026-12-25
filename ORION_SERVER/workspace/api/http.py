@@ -1,6 +1,7 @@
 """Loopback-first, bounded HTTP API; no shell or arbitrary path endpoints."""
 from __future__ import annotations
 import json
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 from api.auth import valid_bearer
@@ -9,6 +10,13 @@ from core.coordinator import QueueFull
 MAX_BODY = 16 * 1024
 API_PROTOCOL = "orion.server.v1"
 SUPPORTED_CLIENTS = ("android-apk", "web", "termux-local")
+WEB_ROOT = Path(__file__).resolve().parents[1] / "web"
+WEB_ASSETS = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/index.html": ("index.html", "text/html; charset=utf-8"),
+    "/style.css": ("style.css", "text/css; charset=utf-8"),
+    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+}
 
 
 def make_handler(core, token, bridge_authenticator=None):
@@ -31,6 +39,33 @@ def make_handler(core, token, bridge_authenticator=None):
             self.end_headers()
             self.wfile.write(raw)
 
+        def _send_static(self, path):
+            asset = WEB_ASSETS.get(path)
+            if asset is None:
+                return False
+            filename, content_type = asset
+            try:
+                body = (WEB_ROOT / filename).read_bytes()
+            except OSError:
+                self._send(503, {"error": "WEB_ASSET_UNAVAILABLE"})
+                return True
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'self'; script-src 'self'; style-src 'self'; "
+                "connect-src 'self'; img-src 'self' data:; object-src 'none'; "
+                "base-uri 'none'; frame-ancestors 'none'",
+            )
+            self.end_headers()
+            self.wfile.write(body)
+            return True
+
         def _authorized(self):
             authorization = self.headers.get("Authorization", "")
             supplied = authorization[7:].strip() if authorization.startswith("Bearer ") else None
@@ -45,6 +80,8 @@ def make_handler(core, token, bridge_authenticator=None):
             path = urlsplit(self.path).path
             if path == "/health":
                 return self._send(200, {"status": "ok", "service": "ORION SERVER"})
+            if self._send_static(path):
+                return
             if path in {"/v1/auth/challenge", "/api/auth/challenge"}:
                 if bridge_authenticator is None:
                     return self._send(503, {"error": "BRIDGE_AUTH_UNAVAILABLE"})
