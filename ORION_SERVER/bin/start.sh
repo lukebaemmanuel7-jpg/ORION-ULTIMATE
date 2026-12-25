@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SERVER_HOME="${ORION_SERVER_HOME:-$HOME/.orion-server}"
+APP_DIR="$SERVER_HOME/app"
+RUN_DIR="$SERVER_HOME/run"
+LOG_DIR="$SERVER_HOME/logs"
+PID_FILE="$RUN_DIR/server.pid"
+LOG_FILE="$LOG_DIR/server.log"
+PYTHON="${PYTHON:-python3}"
+
+if [[ -L "$SERVER_HOME" || -L "$APP_DIR" || -L "$RUN_DIR" || -L "$LOG_DIR" || -L "$PID_FILE" ]]; then
+  echo "Chemin ORION SERVER symbolique refusé." >&2
+  exit 73
+fi
+if [[ ! -f "$APP_DIR/run_server.py" ]]; then
+  echo "ORION SERVER non installé. Exécutez install_orion_server.sh." >&2
+  exit 78
+fi
+mkdir -p "$RUN_DIR" "$LOG_DIR"
+chmod 700 "$RUN_DIR" "$LOG_DIR"
+
+if [[ -e "$PID_FILE" ]]; then
+  PID="$(cat "$PID_FILE" 2>/dev/null || true)"
+  if [[ "$PID" =~ ^[0-9]+$ && -r "/proc/$PID/cmdline" ]]; then
+    CMDLINE="$(tr '\0' ' ' < "/proc/$PID/cmdline" 2>/dev/null || true)"
+    if [[ "$CMDLINE" == *"$APP_DIR/run_server.py"* ]]; then
+      echo "ORION SERVER est déjà démarré (PID $PID)."
+      exit 0
+    fi
+  fi
+  echo "Fichier PID existant mais non vérifiable; aucun processus ne sera arrêté ni remplacé : $PID_FILE" >&2
+  exit 75
+fi
+
+ORION_HOME_VALUE="${ORION_HOME:-$SERVER_HOME}"
+ORION_DATA_VALUE="${ORION_DATA_DIR:-$SERVER_HOME/data}"
+ORION_BRIDGE_VALUE="${ORION_BRIDGE_DATA_ROOT:-$ORION_DATA_VALUE}"
+PORT="${ORION_PORT:-8004}"
+
+nohup env \
+  ORION_HOME="$ORION_HOME_VALUE" \
+  ORION_DATA_DIR="$ORION_DATA_VALUE" \
+  ORION_BRIDGE_DATA_ROOT="$ORION_BRIDGE_VALUE" \
+  ORION_PORT="$PORT" \
+  PYTHONPATH="$APP_DIR" \
+  "$PYTHON" "$APP_DIR/run_server.py" \
+  >> "$LOG_FILE" 2>&1 < /dev/null &
+PID=$!
+
+TEMP_PID="$PID_FILE.tmp.$$"
+printf '%s\n' "$PID" > "$TEMP_PID"
+chmod 600 "$TEMP_PID"
+mv "$TEMP_PID" "$PID_FILE"
+
+if ORION_PORT="$PORT" "$PYTHON" - <<'PY'
+import json
+import os
+import time
+from urllib.request import urlopen
+
+url = "http://127.0.0.1:" + os.environ["ORION_PORT"] + "/health"
+for _ in range(40):
+    try:
+        with urlopen(url, timeout=0.5) as response:
+            payload = json.loads(response.read(2048).decode("utf-8"))
+        if response.status == 200 and payload.get("service") == "ORION SERVER":
+            raise SystemExit(0)
+    except Exception:
+        time.sleep(0.25)
+raise SystemExit(1)
+PY
+then
+  echo "ORION SERVER prêt sur http://127.0.0.1:$PORT (PID $PID)."
+  echo "Console web : http://127.0.0.1:$PORT"
+  exit 0
+fi
+
+echo "ORION SERVER n'a pas confirmé son état de santé. Journaux : $LOG_FILE" >&2
+exit 1
