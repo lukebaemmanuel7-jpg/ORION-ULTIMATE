@@ -18,7 +18,6 @@ if ! mkdir "$LOCK_DIR" 2>/dev/null; then
 fi
 trap 'rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
 if [[ ! -f "$PID_FILE" ]]; then
-  if command -v termux-wake-unlock >/dev/null 2>&1; then termux-wake-unlock >/dev/null 2>&1 || true; fi
   echo "Aucun PID ORION SERVER enregistré."
   exit 0
 fi
