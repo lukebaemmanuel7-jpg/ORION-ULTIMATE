@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/v10-kotlin-core-test-failures-20261225
+      - feature/android-orion-server-client-v10-20261225
   workflow_dispatch:
 
 permissions:
