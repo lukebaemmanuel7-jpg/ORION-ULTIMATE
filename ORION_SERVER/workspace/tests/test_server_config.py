@@ -8,6 +8,14 @@ from server.config import ServerConfig
 
 
 class ServerConfigTests(unittest.TestCase):
+    def test_non_numeric_loopback_bind_is_rejected(self):
+        with patch.dict(os.environ, {"ORION_HOST": "0.0.0.0"}, clear=True):
+            with self.assertRaises(ValueError):
+                ServerConfig.from_environment()
+        with patch.dict(os.environ, {"ORION_HOST": "localhost"}, clear=True):
+            with self.assertRaises(ValueError):
+                ServerConfig.from_environment()
+
     def test_static_model_mode_remains_the_default(self):
         with tempfile.TemporaryDirectory() as directory:
             with patch.dict(os.environ, {
