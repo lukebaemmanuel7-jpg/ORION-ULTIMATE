@@ -2188,8 +2188,18 @@ class OrionTermuxRuntime:
         if (type(self._federation_authority_manifest_version) is not int
                 or self._federation_authority_manifest_version <= 0
                 or not isinstance(self._federation_authority_manifest_sha256, str)
-                or len(self._federation_authority_manifest_sha256) != 64):
+                or len(self._federation_authority_manifest_sha256) != 64
+                or not all(char in "0123456789abcdef" for char in self._federation_authority_manifest_sha256)):
             raise PermissionError("Une politique persistante vérifiée est obligatoire avant la création du serveur.")
+        from orion_federation_startup import federation_startup_snapshot
+        startup = federation_startup_snapshot(
+            self.data_root,
+            handler_configured=True,
+            verified_manifest_version=self._federation_authority_manifest_version,
+            verified_manifest_sha256=self._federation_authority_manifest_sha256,
+        )
+        if startup.get("state") != "ACTIVE_POLICY_VERIFIED":
+            raise PermissionError("Le manifeste ou la racine persistante ne correspond plus à la politique vérifiée.")
         from orion_bridge_auth import OrionBridgeAuthenticator
         if not isinstance(bridge_authenticator, OrionBridgeAuthenticator):
             raise TypeError("Authentificateur bridge Termux requis.")
