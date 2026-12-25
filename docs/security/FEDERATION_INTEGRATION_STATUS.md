@@ -518,3 +518,20 @@ La fabrique existante utilisant un contexte TLS fourni par l'hôte applique dés
 Quatre tests supplémentaires couvrent les permissions de la racine et des répertoires intermédiaires, le dossier TLS trop ouvert et le certificat symbolique. Trois tests runtime couvrent le refus avant chargement du contexte TLS, le rejet d'un manifeste modifié après vérification et la création sans démarrage du listener. **Les neuf tests de provisionnement et les tests runtime restent écrits mais non exécutés.** Aucun build, test Termux, test Android ou E2E n'a été exécuté dans cette passe.
 
 **Limites restantes :** le manifeste d'autorité et sa racine doivent toujours être provisionnés et vérifiés séparément; l'activation persistante au démarrage n'est pas automatique; la confiance TLS et le jeton bridge doivent être transmis à Android par un canal indépendant et authentifié; aucun écran humain ne déclenche encore le parcours complet. Aucun envoi de révocation réel n'est autorisé.
+
+
+### Appairage manuel Android–Termux du canal TLS — 25 décembre 2026
+
+Le parcours d'appairage est maintenant relié aux composants existants, sans découverte automatique de confiance :
+
+- `start_orion_termux.py --provision-federation-tls --data CHEMIN` crée explicitement le certificat P-256 loopback s'il n'existe pas; le refus d'écrasement reste actif et aucun listener n'est démarré.
+- `--show-federation-tls-pairing` affiche, uniquement sur demande explicite dans la session Termux locale, le jeton bridge privé et l'empreinte SHA-256 du certificat public. La fonction de résumé relit et valide la paire certificat/clé, les SAN loopback, la clé P-256, l'EKU serveur et la période de validité. Elle ne renvoie jamais la clé privée.
+- Dans Paramètres Android > Liaison Android–Termux, l'utilisateur saisit manuellement le jeton et l'empreinte. L'écran valide le format, affiche une confirmation de l'empreinte et utilise `AndroidTermuxBridgeTlsTrust` pour enregistrer ensemble le jeton et le pin dans les préférences chiffrées par Android Keystore.
+- Le pin existant est relu dans le formulaire pour éviter de le supprimer lors d'une modification du jeton. La dissociation Android efface désormais le jeton et le pin ensemble.
+- Le pin est une confiance explicite par empreinte du certificat feuille; le contrôle de nom d'hôte HTTPS reste actif. Aucune empreinte n'est acceptée depuis une réponse réseau, aucun trust-on-first-use n'est introduit.
+
+Si l'utilisateur ne renseigne pas de pin, le bridge HTTP existant peut rester appairé, mais la fabrique de livraison fédérée HTTPS reste indisponible. La rotation du certificat n'est pas automatique : il faut une procédure séparée, avec nouvel échange manuel du pin. Le jeton bridge reste un secret sensible; la commande d'affichage ne doit être exécutée que localement et sa sortie ne doit pas être partagée.
+
+**Tests ajoutés mais non exécutés :** dix tests Python de provisionnement/résumé TLS, trois tests runtime de fabrique CORE et sept tests JVM de stockage/pinning Android. Aucun test, build, démarrage de listener, synchronisation Termux, validation Android ou E2E n'a été exécuté dans cette passe.
+
+**Limites restantes :** appairage manuel seulement; pas de QR ni de canal d'approbation distant; le serveur TLS n'est toujours pas démarré; l'activation persistante de la politique fédérée au démarrage Termux reste à raccorder; aucune livraison de révocation réelle n'est autorisée.
