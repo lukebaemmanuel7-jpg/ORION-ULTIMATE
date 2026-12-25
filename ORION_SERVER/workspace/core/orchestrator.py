@@ -207,6 +207,19 @@ class OrionServerCore:
         with self.coordinator.slot(route, priority=0 if route == "calculator.simple" else 1):
             return handler(handler_input)
 
+    def parse_document(self, file_name: str, data: bytes, mime_type: str | None = None) -> dict:
+        if not isinstance(data, bytes) or not data or len(data) > 12 * 1024 * 1024:
+            raise ValueError("Document vide ou supérieur à 12 Mio.")
+        with self.coordinator.slot("documents.parse", priority=1):
+            parsed = self.capabilities.parse_document(file_name, data, mime_type)
+        extracted = parsed.get("status") == "extracted"
+        return {
+            "status": "COMPLETED" if extracted else "DOCUMENT_NOT_EXTRACTED",
+            "capability": "documents.parse",
+            "result": parsed,
+            "orchestration_owner": "CORE",
+        }
+
     def close(self) -> None:
         close = getattr(self.model, "close", None)
         if callable(close):
