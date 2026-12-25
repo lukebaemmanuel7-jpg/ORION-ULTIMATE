@@ -3,6 +3,7 @@ set -euo pipefail
 
 SOURCE_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE="$SOURCE_ROOT/workspace"
+SOURCE_MIRROR="$SOURCE_ROOT/source"
 SERVER_HOME="${ORION_SERVER_HOME:-$HOME/.orion-server}"
 CURRENT_DIR="$SERVER_HOME/current"
 BACKUP_ROOT="$SERVER_HOME/backups"
@@ -17,7 +18,7 @@ if [[ -L "$SERVER_HOME" || -L "$CURRENT_DIR" || -L "$BACKUP_ROOT" || -L "$RUN_DI
   echo "Répertoire ORION SERVER symbolique refusé." >&2
   exit 73
 fi
-if [[ ! -f "$WORKSPACE/run_server.py" ]]; then
+if [[ ! -f "$WORKSPACE/run_server.py" || ! -f "$SOURCE_MIRROR/termux-runtime/orion_bridge_auth.py" ]]; then
   echo "Workspace ORION SERVER incomplet." >&2
   exit 66
 fi
@@ -29,7 +30,7 @@ then
   echo "Python 3.10 ou supérieur est requis." >&2
   exit 69
 fi
-if find "$WORKSPACE" "$SOURCE_ROOT/bin" -type l -print -quit 2>/dev/null | grep -q .; then
+if find "$WORKSPACE" "$SOURCE_MIRROR" "$SOURCE_ROOT/bin" -type l -print -quit 2>/dev/null | grep -q .; then
   echo "Source contenant un lien symbolique refusée." >&2
   exit 73
 fi
@@ -90,10 +91,13 @@ for cmdfile in /proc/[0-9]*/cmdline; do
 done
 
 STAGE="$(mktemp -d "$SERVER_HOME/.install-stage.XXXXXX")"
-mkdir -p "$STAGE/app" "$STAGE/bin"
+mkdir -p "$STAGE/app" "$STAGE/bin" "$STAGE/source"
 cp -R "$WORKSPACE/." "$STAGE/app/"
 cp -R "$SOURCE_ROOT/bin/." "$STAGE/bin/"
+cp -R "$SOURCE_MIRROR/." "$STAGE/source/"
 test -f "$STAGE/app/run_server.py"
+test -f "$STAGE/source/termux-runtime/orion_bridge_auth.py"
+test -f "$STAGE/source/termux-runtime/orion_calculator.py"
 test -f "$STAGE/bin/start.sh"
 test -f "$STAGE/bin/stop.sh"
 chmod 700 "$STAGE/bin/"*.sh
