@@ -44,6 +44,10 @@ class VoiceActivationTests(unittest.TestCase):
     def test_actions_require_explicit_spoken_confirmation_and_clear_pending(self):
         policy = VoicePrivacyPolicy()
         policy.request_action("task-1", "Envoyer un message")
+        self.assertIsNone(policy.confirm_action("oui"))
+        self.assertIsNone(policy.pending_action)
+        policy.enable_microphone(True)
+        policy.request_action("task-1", "Envoyer un message")
         self.assertIsNone(policy.confirm_action("peut-être"))
         self.assertIsNotNone(policy.pending_action)
         self.assertIsNone(policy.confirm_action("non"))
@@ -55,6 +59,7 @@ class VoiceActivationTests(unittest.TestCase):
     def test_action_confirmation_expires(self):
         now = [10.0]
         policy = VoicePrivacyPolicy(clock=lambda: now[0])
+        policy.enable_microphone(True)
         policy.request_action("task-3", "Valider une tâche", timeout_seconds=5.0)
         now[0] += 5.0
         self.assertIsNone(policy.confirm_action("oui"))
