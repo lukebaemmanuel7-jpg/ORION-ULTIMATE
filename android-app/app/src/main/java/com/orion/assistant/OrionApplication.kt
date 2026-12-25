@@ -14,6 +14,7 @@ import com.orion.assistant.core.MemorySearchRequest
  * The same CORE model router and encrypted task journal survive Activity teardown.
  */
 class OrionApplication : Application() {
+    private lateinit var securePrefs: AndroidEncryptedOrionPreferences
     lateinit var modelRouter: OrionModelGatewayRouter
         private set
     lateinit var nativeGgufModelGateway: NativeGgufModelGateway
@@ -37,15 +38,32 @@ class OrionApplication : Application() {
     internal lateinit var githubGateway: OrionGitHubToolGateway
         private set
 
-    /** Idempotent searchable projection; the encrypted task journal remains authoritative. */
-    fun rememberCompletedTask(task: com.orion.assistant.core.OrionPersistedAgentTask): Boolean {
+    /** Task memory is disabled by default and requires both a global opt-in and per-task approval. */
+    fun rememberCompletedTask(
+        task: com.orion.assistant.core.OrionPersistedAgentTask,
+        explicitlyApproved: Boolean = false
+    ): Boolean {
+        if (!explicitlyApproved || !securePrefs.getBoolean("task_memory_enabled", false)) return false
         val record = com.orion.assistant.core.OrionAgentTaskMemoryProjection.project(task) ?: return false
         return runCatching { structuredMemoryRepository.upsert(record) }.getOrDefault(false)
     }
 
+    fun setTaskMemoryEnabled(enabled: Boolean, explicitlyConfirmed: Boolean): Boolean {
+        if (!explicitlyConfirmed) return false
+        return runCatching { securePrefs.putBoolean("task_memory_enabled", enabled); true }.getOrDefault(false)
+    }
+
+    fun legacyMemoryMigrationStatus(): String = structuredMemoryRepository.legacyMigrationStatus()
+
+    fun migrateLegacyMemory(explicitlyApproved: Boolean): String =
+        structuredMemoryRepository.migrateLegacyMemory(explicitlyApproved)
+
+    fun purgeLegacyMemorySources(explicitlyApproved: Boolean): Boolean =
+        structuredMemoryRepository.purgeLegacyPlaintextSources(explicitlyApproved)
+
     override fun onCreate() {
         super.onCreate()
-        val securePrefs = AndroidEncryptedOrionPreferences(
+        securePrefs = AndroidEncryptedOrionPreferences(
             java.io.File(filesDir, "data/preferences/settings.enc")
         )
         val dataDirectory = java.io.File(filesDir, "data")
@@ -106,7 +124,7 @@ class OrionApplication : Application() {
                 com.orion.assistant.core.OrionAgentOrganization.agent(task.agentId)?.teamId == task.teamId
             },
             memoryContextProvider = { prompt ->
-                structuredMemoryRepository.search(
+                if (!securePrefs.getBoolean("task_memory_enabled", false)) emptyList() else structuredMemoryRepository.search(
                     MemorySearchRequest(query = prompt, domains = setOf(MemoryDomain.TASK), limit = 3)
                 ).map { record ->
                     OrionKnowledgeItem(
