@@ -9,6 +9,10 @@ Cette matrice distingue systématiquement quatre états :
 Un état « Présent » ou un test écrit ne vaut jamais validation. Les preuves d'un commit ne sont pas transférées automatiquement à ses descendants après modification des fichiers concernés.
 Les anciens journaux et leurs limites d'environnement sont classés dans `LEGACY_EVIDENCE_INDEX.md`; ils restent des archives et ne remplacent pas les preuves du candidat courant.
 
+## État global du registre des capacités
+
+Le registre maître contient 111 capacités : **66 `SOURCE_REPÉRÉE`**, **36 `RACCORDEMENT_À_VÉRIFIER`**, **2 `NON_IDENTIFIÉ`** et **7 `EXTERNE/CONDITIONNEL`**. Ces états indiquent le niveau d'identification documentaire, pas le fonctionnement : une source repérée n'est ni une intégration ni une validation. Les 36 raccordements à vérifier et les 2 capacités non identifiées restent des écarts explicites de l'audit V10 global.
+
 ## État des versions
 
 | Version | Domaine | État de l'audit du code | Blocage / porte de sortie |
