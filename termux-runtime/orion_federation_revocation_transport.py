@@ -148,6 +148,10 @@ class OrionFederationRevocationHttpsServer:
                     if self.headers.get("Transfer-Encoding") is not None:
                         self._reply(400)
                         return
+                    content_types = self.headers.get_all("Content-Type", [])
+                    if len(content_types) != 1:
+                        self._reply(415)
+                        return
                     if self.headers.get_content_type() != REQUEST_CONTENT_TYPE:
                         self._reply(415)
                         return
@@ -191,7 +195,8 @@ class OrionFederationRevocationHttpsServer:
                         if (type(response.status_code) is not int or
                             response.status_code not in {200, 400, 401, 403, 409, 413, 503} or
                             not isinstance(response.body, bytes) or
-                            len(response.body) > MAX_REVOCATION_ACK_BYTES):
+                            len(response.body) > MAX_REVOCATION_ACK_BYTES or
+                            (response.status_code == 200 and not response.body)):
                             self._reply(503)
                             return
                         content_type = (
