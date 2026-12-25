@@ -301,7 +301,8 @@ class OrionAccessibilityService : AccessibilityService() {
             inputVariation == InputType.TYPE_NUMBER_VARIATION_PASSWORD) return true
         val resource = node.viewIdResourceName.orEmpty().lowercase(Locale.ROOT)
         val label = node.contentDescription?.toString().orEmpty().lowercase(Locale.ROOT)
-        val hint = (node.hintText?.toString().orEmpty() + " " + node.text?.toString().orEmpty())\n            .lowercase(Locale.ROOT)
+        val hint = (node.hintText?.toString().orEmpty() + " " + node.text?.toString().orEmpty())
+            .lowercase(Locale.ROOT)
         val sensitiveTerms = listOf(
             "password", "passwd", "passcode", "mot_de_passe", "mot de passe",
             "otp", "verification_code", "verification code", "one_time_code", "authenticator", "recovery code", "two-factor", "two factor", "2fa", "verification",
