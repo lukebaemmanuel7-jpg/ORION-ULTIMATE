@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/v10-kotlin-core-test-failures-20261225
+      - feature/android-orion-server-client-v10-20261225
   workflow_dispatch:
 
 permissions:
@@ -21,6 +22,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Validate Termux launcher shell and behavior
+        run: |
+          bash -n termux-runtime/bin/orion-android-start.sh
+          bash -n termux-runtime/bin/orion-android-stop.sh
+          bash -n tests/termux/test_orion_android_launchers.sh
+          bash tests/termux/test_orion_android_launchers.sh
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
