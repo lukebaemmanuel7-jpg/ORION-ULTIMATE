@@ -194,6 +194,7 @@ Un statut ne peut être sauté sans preuve explicite. Les tests simplement prés
 - Développement anticipé déjà commencé sur V3 : l’accès à la mémoire personnelle exige désormais un opt-in explicite ; l’historique conversationnel et les écritures personnelles Python exigent le chiffrement authentifié ; le coffre privé TypeScript reste volontairement indisponible tant qu’un backend durable chiffré n’est pas raccordé. Commits de travail : `264adb20`, `3d6a0ee6`, `19f1da9d`, `6584ed80`.
 - Développement anticipé déjà commencé sur V4 : normalisation accentuée du classement français, canonicalisation des sources, suppression des paramètres de suivi, rejet des URL avec identifiants intégrés et exclusion des résultats sans correspondance. Commit : `ee5ceec1`.
 - Tests Vitest/Python correspondants ajoutés ou adaptés (`b24075bc`, `eee2ed0c`, `5596fdbd`, `5c8454e8`) ; leur exécution reste à faire. Ces commits ne constituent pas une validation de version.
+- Développement anticipé commencé sur V5 : statistiques descriptives avec accumulation de variance de Welford, calcul de médiane plus sûr et refus explicite des débordements numériques ; tests de bornes ajoutés mais non exécutés. Commits : `ee1c844c`, `c3e30b38`.
 
 ## 8. Source de vérité unique
 
