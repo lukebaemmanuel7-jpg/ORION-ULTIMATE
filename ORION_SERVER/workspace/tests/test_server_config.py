@@ -16,6 +16,7 @@ class ServerConfigTests(unittest.TestCase):
                 config = ServerConfig.from_environment()
         self.assertEqual(config.model_mode, "static")
         self.assertIsNone(config.model_url)
+        self.assertEqual(config.port, 8004)
 
     def test_adaptive_model_mode_is_explicit(self):
         with tempfile.TemporaryDirectory() as directory:
