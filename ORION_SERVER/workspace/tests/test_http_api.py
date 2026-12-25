@@ -105,6 +105,31 @@ class ApiTests(unittest.TestCase):
             + body
         )
 
+    def request_raw(self, method, path):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=2)
+        conn.request(method, path)
+        response = conn.getresponse()
+        result = (response.status, dict(response.getheaders()), response.read())
+        conn.close()
+        return result
+
+    def test_local_web_console_is_served_without_exposing_api_data(self):
+        status, headers, body = self.request_raw("GET", "/")
+        self.assertEqual(status, 200)
+        self.assertIn("text/html", headers["Content-Type"])
+        self.assertIn("ORION", body.decode("utf-8"))
+        self.assertIn("Content-Security-Policy", headers)
+        self.assertIn("script-src 'self'", headers["Content-Security-Policy"])
+
+    def test_web_assets_are_allowlisted_and_same_origin(self):
+        for path, expected in (("/app.js", "v1/tasks"), ("/style.css", "--accent")):
+            status, headers, body = self.request_raw("GET", path)
+            self.assertEqual(status, 200)
+            self.assertIn(expected, body.decode("utf-8"))
+            self.assertEqual(headers["X-Frame-Options"], "DENY")
+        status, _, _ = self.request_raw("GET", "/../secrets/api.token")
+        self.assertEqual(status, 404)
+
     def test_health_is_local_liveness(self):
         status, payload = self.request("GET", "/health")
         self.assertEqual(status, 200)
