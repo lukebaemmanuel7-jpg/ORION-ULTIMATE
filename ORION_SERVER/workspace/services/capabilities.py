@@ -40,7 +40,7 @@ class CapabilityRegistry:
         capabilities = [
             {"id": "calculator.simple", "status": "ready", "source": "preserved-termux-module", "side_effects": False},
             {"id": "knowledge.library", "status": "ready", "source": "preserved-termux-module", "side_effects": False},
-            {"id": "language.local_model", "status": "ready" if model_available else "not_configured",
+            {"id": "language.local_model", "status": "configured" if model_available else "not_configured",
              "source": "localhost-adapter", "side_effects": False},
             {"id": "memory", "status": "disabled", "reason": "Activation explicite et intégration chiffrée requises."},
             {"id": "web_research", "status": "not_connected", "reason": "Adaptateur de recherche à intégrer et tester."},
