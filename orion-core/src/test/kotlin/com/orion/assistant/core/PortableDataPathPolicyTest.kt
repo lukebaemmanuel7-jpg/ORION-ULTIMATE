@@ -17,7 +17,8 @@ class PortableDataPathPolicyTest {
 
     @Test fun acceptsAllDeclaredRootAreas() {
         PortableDataArea.entries.forEach { area ->
-            assertEquals(area, PortableDataPathPolicy.parse("${area.directory}/item.bin")?.area)
+            val path = if (area == PortableDataArea.SECURITY) "security/system/item.bin" else "${area.directory}/item.bin"
+            assertEquals(area, PortableDataPathPolicy.parse(path)?.area)
         }
     }
 
@@ -32,6 +33,20 @@ class PortableDataPathPolicyTest {
         listOf(
             "unknown/file", ".memory/file", "memory/.staging", "memory/a:b",
             "memory/file\u0000name", "memory/file\nname", "documents/CON.txt", "documents/aux", "memory/trailing.", "memory/trailing "
+        ).forEach { assertNull(PortableDataPathPolicy.parse(it), it) }
+    }
+
+
+    @Test fun securityAreaOnlyAcceptsNonSecretSubdirectoriesAndPaths() {
+        assertNotNull(PortableDataPathPolicy.parse("security/system/audit-record.json"))
+        assertNotNull(PortableDataPathPolicy.parse("security/audit/event.json"))
+        assertNotNull(PortableDataPathPolicy.parse("security/policies/retention.md"))
+        listOf(
+            "security/bridge-auth.json",
+            "security/system/memory-keyring.json",
+            "security/audit/api.token",
+            "security/system/private.pem",
+            "security/other/item.json"
         ).forEach { assertNull(PortableDataPathPolicy.parse(it), it) }
     }
 

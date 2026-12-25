@@ -130,6 +130,28 @@ class PortableDataSnapshotStoreTest {
         assertEquals(1, assertNotNull(store.listSnapshots()).size)
     }
 
+
+    @Test fun excludesPrivateVaultAndInternalMetadataFromGenericSnapshots() = withRoot { root ->
+        writeData(root, "profile.json", "safe")
+        Files.createDirectories(root.resolve("data/vault"))
+        Files.writeString(root.resolve("data/vault/private.bin"), "vault secret")
+        Files.createDirectories(root.resolve("data/metadata"))
+        Files.writeString(root.resolve("data/metadata/schema.json"), "internal metadata")
+        val result = PortableDataSnapshotStore(root).createSnapshot(1_800_000_000_000L)
+        assertEquals(PortableDataSnapshotStatus.CREATED, result.status)
+        assertEquals(setOf("data/memory/profile.json"), assertNotNull(result.manifest).files.keys)
+    }
+
+    @Test fun refusesCredentialFilesInSecurityArea() = withRoot { root ->
+        writeData(root, "profile.json", "safe")
+        val security = root.resolve("data/security")
+        Files.createDirectories(security)
+        Files.writeString(security.resolve("bridge-auth.json"), "credential")
+        val result = PortableDataSnapshotStore(root).createSnapshot(1_800_000_000_000L)
+        assertEquals(PortableDataSnapshotStatus.INVALID_DATA_TREE, result.status)
+        assertTrue(result.manifest == null)
+    }
+
     @Test fun emptyDataDirectoryCanBeSnapshotted() = withRoot { root ->
         Files.createDirectories(root.resolve("data"))
         val result = PortableDataSnapshotStore(root).createSnapshot(1_800_000_000_000L)

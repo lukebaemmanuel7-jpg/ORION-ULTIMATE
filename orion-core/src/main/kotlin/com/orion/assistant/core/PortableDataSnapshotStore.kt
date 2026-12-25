@@ -274,6 +274,8 @@ class PortableDataSnapshotStore(rootDirectory: Path) {
     private data class CaptureResult(val status: CaptureStatus, val hash: String)
     private enum class PublishStatus { PUBLISHED, ATOMIC_UNAVAILABLE, FAILED }
 
+    private val snapshotExcludedAreas = setOf("vault", "metadata")
+
     private fun scanSources(maxEntries: Int, maxBytes: Long): List<SourceFile>? {
         val result = mutableListOf<SourceFile>()
         var total = 0L
@@ -285,9 +287,16 @@ class PortableDataSnapshotStore(rootDirectory: Path) {
                     return FileVisitResult.SKIP_SUBTREE
                 }
                 if (dir != dataRoot) {
-                    val relative = "data/" + dataRoot.relativize(dir).joinToString("/") { it.toString() } + "/placeholder"
-                    val parsed = PortableDataPathPolicy.parse(relative.removePrefix("data/"))
-                    if (parsed == null) invalid = true
+                    val relativeDirectory = dataRoot.relativize(dir).joinToString("/") { it.toString() }
+                    val segments = relativeDirectory.split("/")
+                    val areaName = segments.firstOrNull()
+                    if (areaName in snapshotExcludedAreas) return FileVisitResult.SKIP_SUBTREE
+                    if (segments.size == 1) {
+                        if (PortableDataArea.fromDirectory(areaName.orEmpty()) == null) invalid = true
+                    } else {
+                        val parsed = PortableDataPathPolicy.parse("$relativeDirectory/placeholder")
+                        if (parsed == null) invalid = true
+                    }
                 }
                 return if (invalid) FileVisitResult.TERMINATE else FileVisitResult.CONTINUE
             }

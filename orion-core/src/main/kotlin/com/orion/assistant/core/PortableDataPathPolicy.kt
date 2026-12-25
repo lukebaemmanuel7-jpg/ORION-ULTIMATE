@@ -39,6 +39,9 @@ object PortableDataPathPolicy {
     const val MAX_SEGMENTS = 11
     const val MAX_BUNDLE_BYTES = 4L * 1024L * 1024L * 1024L
     private val segmentPattern = Regex("[A-Za-z0-9][A-Za-z0-9._ -]{0,99}")
+    private val securitySubdirectories = setOf("system", "audit", "policies")
+    private val sensitiveSecurityName = Regex("(?i)(?:^|[._-])(auth|token|secret|keyring|credential|password|private-key)(?:[._-]|$)")
+    private val sensitiveKeyExtensions = setOf("pem", "p12", "pfx", "jks", "keystore", "key")
 
     /**
      * Accepts only relative POSIX paths rooted in a known data/ area.
@@ -62,6 +65,13 @@ object PortableDataPathPolicy {
         }) return null
 
         val area = PortableDataArea.fromDirectory(parts.first()) ?: return null
+        if (area == PortableDataArea.SECURITY) {
+            if (parts.size < 3 || parts[1] !in securitySubdirectories) return null
+            if (parts.drop(2).any { segment ->
+                sensitiveSecurityName.containsMatchIn(segment) ||
+                    segment.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT) in sensitiveKeyExtensions
+            }) return null
+        }
         val relative = parts.drop(1).joinToString("/")
         return PortableDataPath(
             normalizedPath = "data/${area.directory}/$relative",
