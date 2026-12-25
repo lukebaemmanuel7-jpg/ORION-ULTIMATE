@@ -105,11 +105,23 @@ class OrionServerModelGateway(
 
     internal fun parseDocumentResponse(response: JSONObject?): String? {
         val envelope = response ?: return null
-        if (envelope.optString("status") != "COMPLETED") return null
-        if (envelope.optString("capability") != "documents.parse") return null
         val parsed = envelope.optJSONObject("result") ?: return null
-        if (parsed.optString("status") != "extracted") return null
-        val text = parsed.optString("text")
+        return parseDocumentFields(
+            responseStatus = envelope.optString("status"),
+            capability = envelope.optString("capability"),
+            documentStatus = parsed.optString("status"),
+            text = parsed.optString("text")
+        )
+    }
+
+    internal fun parseDocumentFields(
+        responseStatus: String,
+        capability: String,
+        documentStatus: String,
+        text: String
+    ): String? {
+        if (responseStatus != "COMPLETED" || capability != "documents.parse" ||
+            documentStatus != "extracted") return null
         return text.takeIf { it.isNotBlank() && it.length <= 500_000 }
     }
 
