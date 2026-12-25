@@ -4,7 +4,7 @@
 From repository root:
 `PYTHONPATH=ORION_SERVER/workspace python ORION_SERVER/workspace/run_server.py`
 
-Defaults: loopback only, port 8002. Data/configuration paths are controlled by `ORION_HOME`, `ORION_DATA_DIR`, `ORION_MODELS_DIR`, `ORION_CACHE_DIR`, `ORION_LOG_DIR`, `ORION_HOST`, `ORION_PORT`, `ORION_PROFILE`, and optional `ORION_MODEL_URL`.
+Defaults: loopback only, port 8004. Data/configuration paths are controlled by `ORION_HOME`, `ORION_DATA_DIR`, `ORION_MODELS_DIR`, `ORION_CACHE_DIR`, `ORION_LOG_DIR`, `ORION_HOST`, `ORION_PORT`, `ORION_PROFILE`, and optional `ORION_MODEL_URL`.
 
 The API token is generated once at `ORION_HOME/secrets/api.token` (mode 0600 where supported). Read it locally to call protected routes. The token is not printed or committed.
 
