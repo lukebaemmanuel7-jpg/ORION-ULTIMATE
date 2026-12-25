@@ -2144,6 +2144,32 @@ class OrionTermuxRuntime:
             finally:
                 self.skills.cancel()
 
+    @_core_route("federation.revocation.https.server.create", heavy=True)
+    def create_federation_revocation_https_server(
+        self, *, ssl_context, bridge_authenticator,
+        host: str = "127.0.0.1", port: int = 0,
+    ):
+        """Create, but never start, the authenticated loopback revocation HTTPS server.
+
+        The authority manifest and revocation handler must already be explicitly
+        provisioned. TLS certificate material and the bridge authenticator are
+        supplied by the host; this method creates neither. The returned server
+        starts only after its owner explicitly calls start().
+        """
+        handler = self.federation_revocation_handler
+        if handler is None:
+            raise PermissionError("La politique de révocation n'est pas activée.")
+        from orion_bridge_auth import OrionBridgeAuthenticator
+        if not isinstance(bridge_authenticator, OrionBridgeAuthenticator):
+            raise TypeError("Authentificateur bridge Termux requis.")
+        from orion_federation_revocation_transport import OrionFederationRevocationHttpsServer
+        return OrionFederationRevocationHttpsServer(
+            host, port,
+            ssl_context=ssl_context,
+            handler=handler._handle_authenticated,
+            authenticate_token=bridge_authenticator.authenticate_token,
+        )
+
     @_core_route("sync.https.server.create", heavy=True)
     def create_sync_https_server(
         self, host: str, port: int, *, ssl_context, receive_handler,
