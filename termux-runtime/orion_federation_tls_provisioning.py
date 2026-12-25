@@ -157,6 +157,34 @@ def provision_local_tls_identity(
     }
 
 
+def read_local_tls_identity_summary(data_root: str | os.PathLike[str]) -> dict[str, str]:
+    """Return public certificate pin metadata after validating the local identity pair."""
+    load_local_tls_server_context(data_root)
+    directory = _safe_directory(data_root)
+    cert_path = directory / CERTIFICATE_RELATIVE_PATH.name
+    raw = cert_path.read_bytes()
+    certificate = x509.load_pem_x509_certificate(raw)
+    now = datetime.now(timezone.utc)
+    not_before = certificate.not_valid_before.replace(tzinfo=timezone.utc)
+    not_after = certificate.not_valid_after.replace(tzinfo=timezone.utc)
+    if not_before > now or not_after <= now:
+        raise PermissionError("Le certificat TLS local est expiré ou pas encore valide.")
+    public_key = certificate.public_key()
+    if not isinstance(public_key, ec.EllipticCurvePublicKey) or not isinstance(public_key.curve, ec.SECP256R1):
+        raise PermissionError("Le certificat TLS local doit utiliser ECDSA P-256.")
+    san = certificate.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    if (set(san.get_values_for_type(x509.DNSName)) != {"localhost"}
+            or {str(value) for value in san.get_values_for_type(x509.IPAddress)} != {"127.0.0.1", "::1"}):
+        raise PermissionError("Les noms du certificat TLS ne correspondent pas au service loopback.")
+    eku = certificate.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value
+    if ExtendedKeyUsageOID.SERVER_AUTH not in eku:
+        raise PermissionError("Le certificat TLS n'est pas destiné à l'authentification serveur.")
+    return {
+        "certificate_sha256": certificate.fingerprint(hashes.SHA256()).hex(),
+        "valid_until_utc": not_after.isoformat(),
+    }
+
+
 def load_local_tls_server_context(data_root: str | os.PathLike[str]) -> ssl.SSLContext:
     """Load the provisioned localhost certificate for the explicit listener."""
     directory = _safe_directory(data_root)
