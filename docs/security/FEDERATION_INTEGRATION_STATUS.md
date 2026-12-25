@@ -429,3 +429,16 @@ La frontière d'approbation Android affiche l'événement, le répondant, l'empr
 - la fabrique applicative et le coordinateur ont été ajustés pour supprimer toute dépendance au stockage persistant d'approbation.
 
 **Non terminé :** aucun écran Paramètres ne déclenche encore `confirmAndIssue`; aucun endpoint Termux de révocation HTTPS ni sa configuration TLS de confiance n'est provisionné dans l'application. Aucun agent ou modèle n'a accès à cette capacité. Aucun test, build Gradle, test instrumenté, test Termux ou test E2E n'a été exécuté dans cette passe. L'envoi réel demeure désactivé tant que le provisioning et l'interface humaine ne sont pas raccordés.
+
+
+### Vérification du démarrage Termux et du transport HTTP — 25 décembre 2026
+
+L'inspection croisée de `start_orion_termux.py`, `orion_termux_runtime.py` et `orion_termux_web.py` confirme les limites suivantes :
+
+- le runtime initialise `federation_revocation_handler` à `None`;
+- il expose des méthodes CORE explicites de configuration, dont le chargement du manifeste persistant signé, mais le chemin normal de démarrage n'appelle aucune de ces méthodes;
+- le diagnostic de statut inspecte les fichiers et l'état mémoire; il ne revalide pas lui-même la signature et ne configure pas le handler;
+- le serveur web Termux actuel est un `ThreadingHTTPServer` lié à localhost et renvoie une URL `http://127.0.0.1`; ce serveur n'est pas le transport HTTPS attendu par Android;
+- la route `/api/federation/revocations` est protégée par le jeton bridge et répond explicitement 503 tant que le handler n'a pas été configuré.
+
+**Conclusion :** même après installation et vérification du manifeste, la révocation n'est pas activée automatiquement. Le serveur web local existant ne doit pas être présenté comme un endpoint TLS compatible avec le transport Android. Il manque un adaptateur HTTPS dédié, un certificat et une confiance client provisionnés hors bande, ainsi qu'un mécanisme de démarrage explicite qui réinjecte les dépendances vérifiées sans élargir l'autorité du bridge. Aucune activation ni écoute réseau supplémentaire n'a été effectuée.
