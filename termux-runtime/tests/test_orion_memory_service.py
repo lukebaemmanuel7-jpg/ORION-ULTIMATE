@@ -5,32 +5,52 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from orion_memory_service import OrionMemoryService
+from orion_memory_crypto import OrionMemoryEncryption
 
 
 class OrionMemoryServiceTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
+        self.crypto = OrionMemoryEncryption(
+            self.root / "data" / "security" / "memory-keyring.json"
+        )
+        self.crypto.initialize("test-only-memory-passphrase")
 
     def tearDown(self):
+        self.crypto.lock()
         self.temp.cleanup()
+
+    def secure_service(self, **kwargs):
+        options = {
+            "personal_memory_enabled": True,
+            "memory_cipher": self.crypto,
+        }
+        options.update(kwargs)
+        return OrionMemoryService(self.root, **options)
 
     def test_personal_memory_requires_explicit_request_and_enabled_setting(self):
         disabled = OrionMemoryService(self.root, personal_memory_enabled=False)
         self.assertFalse(disabled.remember_explicit_personal("Fact", explicitly_requested=True))
-        enabled = OrionMemoryService(self.root, personal_memory_enabled=True)
+        plaintext_enabled = OrionMemoryService(self.root, personal_memory_enabled=True)
+        self.assertFalse(plaintext_enabled.remember_explicit_personal("Fact", explicitly_requested=True))
+        enabled = self.secure_service()
         self.assertFalse(enabled.remember_explicit_personal("Fact", explicitly_requested=False))
         self.assertTrue(enabled.remember_explicit_personal("Fact", explicitly_requested=True))
         self.assertEqual(1, enabled.count("PERSONAL"))
 
-    def test_conversation_turn_is_saved_in_conversation_domain(self):
-        service = OrionMemoryService(self.root)
+    def test_conversation_turn_is_saved_only_with_opt_in_and_encryption(self):
+        plaintext = OrionMemoryService(self.root, personal_memory_enabled=True)
+        self.assertFalse(plaintext.save_conversation_turn("user", "Ne pas stocker"))
+        self.assertEqual(0, plaintext.count("CONVERSATION"))
+
+        service = self.secure_service()
         self.assertTrue(service.save_conversation_turn("user", "Explique la photosynthèse", now_epoch_ms=10))
         self.assertTrue(service.save_conversation_turn("assistant", "La photosynthèse utilise la lumière", now_epoch_ms=11))
         self.assertEqual(2, service.count("CONVERSATION"))
 
     def test_same_millisecond_conversation_turns_keep_user_before_assistant(self):
-        service = OrionMemoryService(self.root)
+        service = self.secure_service()
         self.assertTrue(service.save_conversation_turn("assistant", "Réponse", now_epoch_ms=100))
         self.assertTrue(service.save_conversation_turn("user", "Question", now_epoch_ms=100))
         history = service.recent_conversations(10)
@@ -38,12 +58,12 @@ class OrionMemoryServiceTests(unittest.TestCase):
         self.assertEqual(["user", "assistant"], roles)
 
     def test_oversized_conversation_turn_is_rejected_without_truncation(self):
-        service = OrionMemoryService(self.root)
+        service = self.secure_service()
         self.assertFalse(service.save_conversation_turn("user", "x" * 10_001, now_epoch_ms=100))
         self.assertEqual(0, service.count("CONVERSATION"))
 
     def test_repeated_identical_conversation_turns_are_not_overwritten(self):
-        service = OrionMemoryService(self.root)
+        service = self.secure_service()
         self.assertTrue(service.save_conversation_turn("user", "Bonjour ORION.", now_epoch_ms=100))
         self.assertTrue(service.save_conversation_turn("user", "Bonjour ORION.", now_epoch_ms=101))
         self.assertEqual(2, service.count("CONVERSATION"))
@@ -52,7 +72,7 @@ class OrionMemoryServiceTests(unittest.TestCase):
         self.assertEqual({"user"}, {record.tags[-1] for record in history})
 
     def test_context_search_is_ranked_and_personal_is_excluded_by_default(self):
-        service = OrionMemoryService(self.root, personal_memory_enabled=True)
+        service = self.secure_service()
         service.remember_explicit_personal("Mon sujet privé", explicitly_requested=True)
         service.repository.upsert(__import__("orion_memory").make_record(
             "KNOWLEDGE", "science", "Photosynthèse", "La photosynthèse convertit la lumière",
