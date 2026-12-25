@@ -110,6 +110,18 @@ class FederationTests(unittest.TestCase):
                          verify_pairing(invite, challenge, verifier=lambda *_: True,
                                         trust_store=trust, explicit_approval=True, now=1301).status)
 
+    def test_pairing_invitation_rejects_coerced_time_values(self):
+        a = device("device-A-001")
+        for invalid in (True, False, 1.5, "1000", 0, -1):
+            with self.subTest(create_value=invalid):
+                with self.assertRaises(ValueError):
+                    PairingInvitation.create(a, invalid)
+
+        invitation = PairingInvitation.create(a, 1000)
+        for invalid in (True, 1001.5, "1001", -1):
+            with self.subTest(validation_value=invalid):
+                self.assertFalse(invitation.valid(invalid))
+
     def test_replay_guard(self):
         guard = ReplayGuard()
         self.assertTrue(guard.accept("0123456789abcdef", 0))
