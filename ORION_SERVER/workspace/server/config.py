@@ -64,6 +64,12 @@ class ServerConfig:
         )
 
     def prepare(self) -> None:
+        if self.bridge_secrets_dir is not None:
+            data_root = self.data_dir.resolve(strict=False)
+            secrets_root = self.bridge_secrets_dir.resolve(strict=False)
+            if (data_root == secrets_root or data_root in secrets_root.parents or
+                    secrets_root in data_root.parents):
+                raise ValueError("Les secrets bridge doivent rester hors du répertoire DATA.")
         paths = [self.home, self.data_dir, self.models_dir, self.cache_dir, self.log_dir]
         if self.bridge_secrets_dir is not None:
             paths.append(self.bridge_secrets_dir)

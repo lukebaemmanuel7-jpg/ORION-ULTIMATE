@@ -56,6 +56,20 @@ class ServerConfigTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     ServerConfig.from_environment()
 
+
+    def test_bridge_secrets_directory_must_remain_outside_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            data_dir = Path(directory) / "data"
+            secrets_dir = data_dir / "security"
+            with patch.dict(os.environ, {
+                "ORION_HOME": directory,
+                "ORION_DATA_DIR": str(data_dir),
+                "ORION_BRIDGE_SECRETS_DIR": str(secrets_dir),
+            }, clear=True):
+                config = ServerConfig.from_environment()
+            with self.assertRaises(ValueError):
+                config.prepare()
+
     def test_adaptive_model_mode_is_explicit(self):
         with tempfile.TemporaryDirectory() as directory:
             with patch.dict(os.environ, {

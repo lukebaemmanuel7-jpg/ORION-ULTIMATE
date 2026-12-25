@@ -22,16 +22,16 @@ class OrionBridgeAuthenticator:
 
     def __init__(self, secrets_directory: str | Path):
         requested = Path(secrets_directory).expanduser()
-        self.security = Path(os.path.abspath(requested))
-        if self.security.resolve(strict=False) != self.security:
+        self.secrets_directory = Path(os.path.abspath(requested))
+        if self.secrets_directory.resolve(strict=False) != self.secrets_directory:
             raise ValueError("Répertoire secrets bridge avec parent symbolique refusé.")
-        if self.security.exists() and (self.security.is_symlink() or not self.security.is_dir()):
+        if self.secrets_directory.exists() and (self.secrets_directory.is_symlink() or not self.secrets_directory.is_dir()):
             raise ValueError("Répertoire secrets bridge non sûr.")
-        self.security.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if self.security.is_symlink() or not self.security.is_dir():
+        self.secrets_directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if self.secrets_directory.is_symlink() or not self.secrets_directory.is_dir():
             raise ValueError("Répertoire secrets bridge non sûr.")
-        os.chmod(self.security, 0o700)
-        self.path = self.security / "bridge-auth.json"
+        os.chmod(self.secrets_directory, 0o700)
+        self.path = self.secrets_directory / "bridge-auth.json"
         self._metadata = self._load_or_create()
 
     @staticmethod
