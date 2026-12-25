@@ -509,12 +509,12 @@ Le provisionneur local a été durci avant son raccordement :
 Le runtime CORE expose maintenant la route explicite
 `federation.revocation.https.server.create_provisioned`. Elle :
 1. exige un handler actif, une version de manifeste persistante vérifiée et son empreinte SHA-256, ainsi que le même `OrionBridgeAuthenticator` déjà lié à l'activation CORE;
-2. vérifie ces prérequis avant même de charger le certificat;
+2. vérifie ces prérequis et relit l'état/digest du manifeste persistant avant même de charger le certificat;
 3. charge le contexte TLS provisionné sous `data/security/federation`;
 4. crée le serveur HTTPS loopback sans le démarrer.
 
 La fabrique existante utilisant un contexte TLS fourni par l'hôte applique désormais les mêmes prérequis de politique persistante vérifiée. Le démarrage reste une opération CORE distincte et explicite. Aucun certificat n'est créé automatiquement, aucun secret n'est transmis à Android et aucune confiance distante n'est établie par cette route.
 
-Quatre tests supplémentaires couvrent les permissions de la racine et des répertoires intermédiaires, le dossier TLS trop ouvert et le certificat symbolique. Deux tests runtime couvrent le refus avant chargement du contexte TLS et la création sans démarrage du listener. **Les neuf tests de provisionnement et les tests runtime restent écrits mais non exécutés.** Aucun build, test Termux, test Android ou E2E n'a été exécuté dans cette passe.
+Quatre tests supplémentaires couvrent les permissions de la racine et des répertoires intermédiaires, le dossier TLS trop ouvert et le certificat symbolique. Trois tests runtime couvrent le refus avant chargement du contexte TLS, le rejet d'un manifeste modifié après vérification et la création sans démarrage du listener. **Les neuf tests de provisionnement et les tests runtime restent écrits mais non exécutés.** Aucun build, test Termux, test Android ou E2E n'a été exécuté dans cette passe.
 
 **Limites restantes :** le manifeste d'autorité et sa racine doivent toujours être provisionnés et vérifiés séparément; l'activation persistante au démarrage n'est pas automatique; la confiance TLS et le jeton bridge doivent être transmis à Android par un canal indépendant et authentifié; aucun écran humain ne déclenche encore le parcours complet. Aucun envoi de révocation réel n'est autorisé.
