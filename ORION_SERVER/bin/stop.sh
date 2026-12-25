@@ -18,6 +18,7 @@ if ! mkdir "$LOCK_DIR" 2>/dev/null; then
 fi
 trap 'rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
 if [[ ! -f "$PID_FILE" ]]; then
+  if command -v termux-wake-unlock >/dev/null 2>&1; then termux-wake-unlock >/dev/null 2>&1 || true; fi
   echo "Aucun PID ORION SERVER enregistré."
   exit 0
 fi
@@ -28,6 +29,7 @@ if [[ ! "$PID" =~ ^[0-9]+$ ]]; then
 fi
 if ! kill -0 "$PID" 2>/dev/null; then
   rm -- "$PID_FILE"
+  if command -v termux-wake-unlock >/dev/null 2>&1; then termux-wake-unlock >/dev/null 2>&1 || true; fi
   echo "Ancien fichier PID nettoyé; aucun processus actif."
   exit 0
 fi
@@ -48,6 +50,7 @@ for _ in $(seq 1 40); do
     if [[ "$CURRENT" == "$PID" && ! -L "$PID_FILE" ]]; then
       rm -- "$PID_FILE"
     fi
+    if command -v termux-wake-unlock >/dev/null 2>&1; then termux-wake-unlock >/dev/null 2>&1 || true; fi
     echo "ORION SERVER arrêté proprement."
     exit 0
   fi
