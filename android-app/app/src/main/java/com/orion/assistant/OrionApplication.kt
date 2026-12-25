@@ -26,6 +26,8 @@ class OrionApplication : Application() {
         private set
     lateinit var githubCredentials: AndroidKeystoreGitHubCredentialProvider
         private set
+    lateinit var federationIdentityService: com.orion.assistant.core.AndroidOrionFederationIdentityService
+        private set
     lateinit var githubApprovals: AndroidHumanGitHubApprovalStore
         private set
     lateinit var githubAudit: AndroidFileGitHubAuditSink
@@ -36,6 +38,23 @@ class OrionApplication : Application() {
         private set
     internal lateinit var githubGateway: OrionGitHubToolGateway
         private set
+
+    /**
+     * Build a revocation delivery adapter only after the host has provisioned
+     * the exact trusted Termux endpoint and TLS trust policy. No default host,
+     * certificate, or bridge token is guessed by the application.
+     */
+    fun createFederationRevocationDeliveryCoordinator(
+        allowedEndpointHost: String,
+        sslSocketFactory: javax.net.ssl.SSLSocketFactory,
+        bridgeTokenProvider: () -> String
+    ): AndroidOrionFederationRevocationDeliveryCoordinator =
+        AndroidOrionFederationRevocationDeliveryCoordinator(
+            identities = federationIdentityService,
+            allowedEndpointHost = allowedEndpointHost,
+            sslSocketFactory = sslSocketFactory,
+            bridgeTokenProvider = bridgeTokenProvider
+        )
 
     /** Idempotent searchable projection; the encrypted task journal remains authoritative. */
     fun rememberCompletedTask(task: com.orion.assistant.core.OrionPersistedAgentTask): Boolean {
@@ -56,6 +75,8 @@ class OrionApplication : Application() {
         )
         missionJournal = AndroidEncryptedOrionMissionJournal(java.io.File(dataDirectory, "missions"))
         githubCredentials = AndroidKeystoreGitHubCredentialProvider(applicationContext)
+        // Facade construction is passive: it does not create keys or pair peers.
+        federationIdentityService = com.orion.assistant.core.AndroidOrionFederationIdentityService(applicationContext)
         githubApprovals = AndroidHumanGitHubApprovalStore(applicationContext)
         githubAudit = AndroidFileGitHubAuditSink(applicationContext)
         githubAuditFile = java.io.File(filesDir, "orion-github-audit.jsonl")
