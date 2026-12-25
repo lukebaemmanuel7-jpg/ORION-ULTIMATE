@@ -21,6 +21,14 @@ if [[ ! -f "$WORKSPACE/run_server.py" ]]; then
   echo "Workspace ORION SERVER incomplet." >&2
   exit 66
 fi
+if ! python3 - <<'PY'
+import sys
+raise SystemExit(0 if sys.version_info >= (3, 10) else 1)
+PY
+then
+  echo "Python 3.10 ou supérieur est requis." >&2
+  exit 69
+fi
 if find "$WORKSPACE" "$SOURCE_ROOT/bin" -type l -print -quit 2>/dev/null | grep -q .; then
   echo "Source contenant un lien symbolique refusée." >&2
   exit 73
