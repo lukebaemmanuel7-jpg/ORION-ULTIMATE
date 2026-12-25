@@ -172,20 +172,6 @@ class OrionServerModelGateway(
     ): JSONObject? {
         val connection = open(path, "GET", bearerToken, headers) ?: return null
         return try {
-            if (connection.responseCode !in 200..299) null else readJson(connection, maxResponseBytes)
-        } catch (_: Exception) {
-            null
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    private fun postJson(\n        path: String,\n        bearerToken: String,\n        body: JSONObject,\n        maxResponseBytes: Int = MAX_RESPONSE_BYTES\n    ): JSONObject? {
-        val connection = open(path, "POST", bearerToken) ?: return null
-        return try {
-            connection.doOutput = true
-            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             if (connection.responseCode !in 200..299) null else readJson(connection)
         } catch (_: Exception) {
             null
@@ -194,9 +180,31 @@ class OrionServerModelGateway(
         }
     }
 
-    private fun readJson(connection: HttpURLConnection): JSONObject? {
+    private fun postJson(
+        path: String,
+        bearerToken: String,
+        body: JSONObject,
+        maxResponseBytes: Int = MAX_RESPONSE_BYTES
+    ): JSONObject? {
+        val connection = open(path, "POST", bearerToken) ?: return null
+        return try {
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            if (connection.responseCode !in 200..299) null else readJson(connection, maxResponseBytes)
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun readJson(
+        connection: HttpURLConnection,
+        maxBytes: Int = MAX_RESPONSE_BYTES
+    ): JSONObject? {
         if (connection.contentType?.startsWith("application/json", ignoreCase = true) != true ||
-            connection.contentLengthLong > MAX_RESPONSE_BYTES
+            connection.contentLengthLong > maxBytes
         ) return null
         val bytes = ByteArrayOutputStream()
         connection.inputStream.use { input ->
