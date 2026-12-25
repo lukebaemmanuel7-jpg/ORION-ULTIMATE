@@ -537,6 +537,23 @@ Le dossier ne pourra être déclaré complet que si :
 
 Ces vérifications sont des contrôles de structure documentaire et des lectures de métadonnées GitHub. Elles ne remplacent pas les tests d'exécution, la revue de code exhaustive ou les validations appareil/PC.
 
+## 22. Registre des huit risques d'intégration à fermer
+
+Les risques ci-dessous proviennent de l'inspection statique du candidat serveur. Ils décrivent des risques d'intégration, pas des défauts intrinsèques prouvés des sources d'origine.
+
+| ID | Risque | Disposition documentaire / technique requise |
+|---|---|---|
+| R1 | Plusieurs autorités CORE/router Python, Kotlin et TypeScript | Définir un CORE canonique par runtime et des contrats d'adaptateur explicites ; les variantes clientes ne deviennent pas autorités concurrentes. |
+| R2 | Ancien CORE Python avec deux coordinateurs séparés (modèle/opérations) | Unifier l'admission top-level à un seul active + un waiting dans le runtime canonique ; conserver la source miroir inchangée et ajouter des tests de concurrence. |
+| R3 | Passerelle modèle injectée, non fournie automatiquement par CORE | Définir adapter, santé/readiness, annulation, sélection selon ressources et repli ; distinguer CORE construit de modèle prêt. |
+| R4 | Orchestration spécialisée Kotlin exige exécuteur, autorisation et stockage durable injectés | Fournir ces trois services, définir atomicité des claims, enqueue, annulation et reprise après crash. |
+| R5 | Dépendances de plateforme mélangées au domaine portable (fcntl, Android SDK, ML Kit, WorkManager) | Isoler les opérations hôte ; ne pas importer les dépendances Android dans le serveur ; valider les profils Linux/Termux. |
+| R6 | Console Web Termux historique différente d'une API versionnée | Maintenir l'API serveur versionnée comme contrat client ; ne pas exposer les surfaces de contrôle historiques comme API universelle. |
+| R7 | Routage scientifique sans service déterministe | Connecter Thoth et les services numériques par contrats explicites ; refuser ou signaler l'indisponibilité plutôt que substituer une réponse de modèle à un calcul. |
+| R8 | Portabilité des dépendances et primitives non prouvée | Fermer l'audit imports dynamiques, locks, wheels, SBOM, licences et gestion de clés ; Termux ARM64 et Linux x86_64 d'abord. |
+
+Chaque risque doit être associé à un propriétaire, une étape d'intégration, un test de non-régression et une preuve de clôture. Les sources préservées ne doivent pas être modifiées silencieusement ; les corrections passent par un adaptateur ou un espace de travail serveur avec provenance.
+
 ## Sources de référence examinées
 
 - `src/core/OrionMainDomainCatalog.ts` — branche `feat/orion-32-main-domains-v1-20261222`.
