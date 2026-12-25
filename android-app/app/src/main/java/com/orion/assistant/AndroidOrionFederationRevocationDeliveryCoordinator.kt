@@ -1,12 +1,10 @@
 package com.orion.assistant
 
 import android.app.Activity
-import android.content.Context
 import com.orion.assistant.core.AndroidOrionFederationIdentityService
 import com.orion.assistant.core.OrionFederatedDevice
 import com.orion.assistant.core.OrionFederationRevocationDeliveryResult
 import com.orion.assistant.core.OrionFederationRevocationDeliveryState
-import com.orion.assistant.core.OrionFederationRevocationTransport
 import java.time.Instant
 import javax.net.ssl.SSLSocketFactory
 
@@ -17,13 +15,13 @@ import javax.net.ssl.SSLSocketFactory
  * a revocation, or enqueues an event.
  */
 class AndroidOrionFederationRevocationDeliveryCoordinator(
-    context: Context,
     private val identities: AndroidOrionFederationIdentityService,
     allowedEndpointHost: String,
     sslSocketFactory: SSLSocketFactory,
     bridgeTokenProvider: () -> String
 ) {
-    private val humanApprovals = AndroidHumanFederationRevocationApprovalStore(context)
+    // Approval tokens exist only in this process and disappear on process death.
+    private val humanApprovals = AndroidHumanFederationRevocationApprovalStore()
 
     private val transport = AndroidOrionFederationRevocationHttpsTransport(
         allowedEndpointHost = allowedEndpointHost,
@@ -81,6 +79,7 @@ class AndroidOrionFederationRevocationDeliveryCoordinator(
                 entry.state in setOf(OrionFederationRevocationDeliveryState.PENDING, OrionFederationRevocationDeliveryState.IN_FLIGHT)
         }
     }.getOrDefault(false)
+
     /**
      * Deliver only after the host UI has completed an explicit human approval.
      * The responder must still be the exact, unexpired pinned identity at send
