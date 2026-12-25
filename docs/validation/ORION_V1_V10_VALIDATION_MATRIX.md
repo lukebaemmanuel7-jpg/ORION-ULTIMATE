@@ -31,6 +31,12 @@ Un état « Présent » ou un test écrit ne vaut jamais validation. Les preuves
 - **ORION SERVER V2 :** preuve distincte documentée dans `ORION_SERVER/VALIDATION.md` : commit `681a4fa0940658a1e5a3a2eb8899c28c1cc45b27`, 30 tests réussis et smoke HTTP/authentification/calcul/persistance exécuté sur Termux.
 - **ORION SERVER V1 :** preuve historique seulement, documentée dans `ORION_SERVER/VALIDATION.md`; elle ne valide pas V2.
 
+## Bloqueurs transversaux de reproductibilité et sécurité
+
+- **Dépendances Web/TypeScript :** aucun `package-lock.json` n'est versionné dans le candidat. Une installation isolée antérieure a signalé 10 vulnérabilités (6 modérées, 1 élevée, 3 critiques); les avis précis n'ont pas encore été triés. Ne pas considérer une installation ou un `npm test` comme une validation de sécurité des dépendances. Avant gel, récupérer le rapport `npm audit --json`, corriger les dépendances réellement vulnérables, puis versionner un lockfile reproductible et vérifier `npm ci`.
+- **Tests non exécutés après correctifs :** les nouveaux tests Kotlin Android, les tests Termux de consentement mémoire, voix et fédération, ainsi que les tests DOCX profondément imbriqués restent en attente d'exécution sur le candidat exact.
+- **Coffre privé V3 :** l'absence de backend durable chiffré raccordé est un blocage fonctionnel déclaré; ne pas le masquer par des tests de staging d'archive.
+
 ## Séquence obligatoire avant chaque validation future
 
 1. Auditer le diff complet depuis le dernier commit validé; vérifier que les fichiers et tests concernés sont bien dans le commit candidat.
