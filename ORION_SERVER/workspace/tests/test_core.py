@@ -59,6 +59,30 @@ class CoreTests(unittest.TestCase):
         core=OrionServerCore(FakeCapabilities(),FakeModel())
         result=core.execute("Explique les télécommunications")
         self.assertEqual(result["status"],"CAPABILITY_UNAVAILABLE")
+    def test_private_context_is_used_only_for_language_generation(self):
+        class CapturingModel:
+            available = True
+            def __init__(self): self.prompt = None
+            def generate(self, prompt): self.prompt = prompt; return "réponse"
+        model = CapturingModel()
+        core = OrionServerCore(FakeCapabilities(), model)
+        result = core.execute(
+            "Explique les télécommunications",
+            context={
+                "conversation": [{"role": "USER", "content": "contexte récent"}],
+                "memories": [{"title": "préférence", "content": "réponse concise"}],
+                "knowledge": [],
+            },
+        )
+        self.assertEqual(result["status"], "COMPLETED")
+        self.assertIn("contexte récent", model.prompt)
+        self.assertIn("réponse concise", model.prompt)
+
+    def test_context_shape_is_validated_before_any_routing(self):
+        core = OrionServerCore(FakeCapabilities(), FakeModel())
+        with self.assertRaises(ValueError):
+            core.execute("cherche sur le web : 5G", context={"unknown": ["private"]})
+
     def test_knowledge_is_routed_through_core(self):
         core=OrionServerCore(FakeCapabilities(),FakeModel())
         result=core.execute("statut de la bibliothèque Kiwix")
