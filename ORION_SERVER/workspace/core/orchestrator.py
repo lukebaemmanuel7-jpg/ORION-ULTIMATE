@@ -192,7 +192,7 @@ class OrionServerCore:
                     label = "MÉMOIRE LOCALE" if name == "memories" else "CONNAISSANCE LOCALE"
                     parts.append(f"[{label}] {title}: {value}")
         parts.append("[DEMANDE UTILISATEUR] " + text)
-        prompt = "\\n".join(parts)
+        prompt = "\n".join(parts)
         if len(prompt) > 12000:
             raise ValueError("Contexte linguistique trop volumineux.")
         return prompt
@@ -200,9 +200,10 @@ class OrionServerCore:
     def execute(self, text: str, context=None) -> dict:
         if not isinstance(text, str) or not text.strip() or len(text) > 12000:
             raise ValueError("Le champ input doit contenir de 1 à 12000 caractères.")
+        prepared_prompt = self._language_prompt(text, context) if context is not None else text
         route = self.classify(text)
         handler = self._routes[route]
-        handler_input = self._language_prompt(text, context) if route == "language.generate" else text
+        handler_input = prepared_prompt if route == "language.generate" else text
         with self.coordinator.slot(route, priority=0 if route == "calculator.simple" else 1):
             return handler(handler_input)
 
