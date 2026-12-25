@@ -1386,11 +1386,20 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 with self.assertRaises(PermissionError):
                     runtime.start_federation_revocation_https_server()
                 self.assertFalse(server.started)
+                from orion_bridge_auth import OrionBridgeAuthenticator
+                bridge = OrionBridgeAuthenticator(root)
+                runtime._federation_bridge_authenticator = bridge
+                runtime._federation_authority_manifest_version = 1
+                runtime._federation_authority_manifest_sha256 = "a" * 64
                 runtime.federation_revocation_handler = object()
-                self.assertEqual(
-                    ("127.0.0.1", 43127),
-                    runtime.start_federation_revocation_https_server(),
-                )
+                with patch(
+                    "orion_federation_startup.federation_startup_snapshot",
+                    return_value={"state": "ACTIVE_POLICY_VERIFIED"},
+                ):
+                    self.assertEqual(
+                        ("127.0.0.1", 43127),
+                        runtime.start_federation_revocation_https_server(),
+                    )
                 self.assertEqual(
                     "https://127.0.0.1:43127/api/federation/revocations",
                     runtime.federation_revocation_https_endpoint(),
@@ -1399,6 +1408,53 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 self.assertTrue(server.closed)
                 with self.assertRaises(RuntimeError):
                     runtime.federation_revocation_https_endpoint()
+            finally:
+                runtime.close()
+
+    def test_federation_https_start_rejects_policy_changed_after_creation(self):
+        from orion_bridge_auth import OrionBridgeAuthenticator
+
+        class FakeServer:
+            started = False
+            def start(self):
+                self.started = True
+                return "127.0.0.1", 43127
+            def close(self):
+                pass
+
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})(),
+            )
+            try:
+                runtime._federation_revocation_https_server = FakeServer()
+                runtime._federation_bridge_authenticator = OrionBridgeAuthenticator(root)
+                runtime._federation_authority_manifest_version = 1
+                runtime._federation_authority_manifest_sha256 = "a" * 64
+                runtime.federation_revocation_handler = object()
+                with patch(
+                    "orion_federation_startup.federation_startup_snapshot",
+                    return_value={"state": "MANIFEST_CHANGED_SINCE_VERIFICATION"},
+                ):
+                    with self.assertRaises(PermissionError):
+                        runtime.start_federation_revocation_https_server()
+                self.assertFalse(runtime._federation_revocation_https_server.started)
+            finally:
+                runtime.close()
+
+    def test_federation_https_runtime_rejects_noncanonical_loopback_host(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})(),
+            )
+            try:
+                with self.assertRaises(PermissionError):
+                    runtime._create_federation_revocation_https_server(
+                        ssl_context=None, bridge_authenticator=None, host="localhost", port=0
+                    )
+                self.assertIsNone(runtime._federation_revocation_https_server)
             finally:
                 runtime.close()
 
