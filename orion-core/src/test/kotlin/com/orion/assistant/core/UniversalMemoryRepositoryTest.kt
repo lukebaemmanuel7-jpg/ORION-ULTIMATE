@@ -33,6 +33,36 @@ class UniversalMemoryRepositoryTest {
         assertIs<MemoryWriteResult.Stored>(enabled.remember(request))
     }
 
+    @Test fun personalMemoryOptOutAlsoGatesDirectCoordinatorSearch() {
+        val (enabled, repository) = coordinator(true)
+        assertIs<MemoryWriteResult.Stored>(enabled.remember(
+            MemoryWriteRequest(
+                MemoryDomain.PERSONAL, "profile", "Private schedule", "Confidential hours",
+                explicitlyRequested = true, nowEpochMillis = 1
+            )
+        ))
+        assertIs<MemoryWriteResult.Stored>(enabled.remember(
+            MemoryWriteRequest(
+                MemoryDomain.KNOWLEDGE, "reference", "Public schedule", "Public hours",
+                nowEpochMillis = 2
+            )
+        ))
+
+        val disabled = UniversalMemoryCoordinator(repository) { false }
+        assertEquals(
+            0,
+            disabled.search(MemorySearchRequest(
+                "confidential", setOf(MemoryDomain.PERSONAL)
+            )).size
+        )
+        assertEquals(
+            1,
+            disabled.search(MemorySearchRequest(
+                "public", setOf(MemoryDomain.KNOWLEDGE)
+            )).size
+        )
+    }
+
     @Test fun tabsAndNewlinesNormalizeLikeOrdinaryWhitespace() {
         val (memory, _) = coordinator()
         val spaced = assertIs<MemoryWriteResult.Stored>(memory.remember(
