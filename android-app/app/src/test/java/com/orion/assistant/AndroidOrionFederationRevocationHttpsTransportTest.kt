@@ -2,6 +2,7 @@ package com.orion.assistant
 
 import javax.net.ssl.SSLContext
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -45,6 +46,26 @@ class AndroidOrionFederationRevocationHttpsTransportTest {
                 client.validateEndpoint(endpoint)
             }
         }
+    }
+
+    @Test
+    fun rejectsUntrustedDestinationBeforeRetrievingBridgeToken() {
+        var tokenRequested = false
+        val client = AndroidOrionFederationRevocationHttpsTransport(
+            allowedEndpointHost = "127.0.0.1",
+            sslSocketFactory = SSLContext.getDefault().socketFactory,
+            bridgeTokenProvider = {
+                tokenRequested = true
+                "A".repeat(43)
+            }
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            client.exchange(
+                "https://attacker.example/api/federation/revocations",
+                byteArrayOf(1)
+            )
+        }
+        assertFalse(tokenRequested)
     }
 
     @Test
