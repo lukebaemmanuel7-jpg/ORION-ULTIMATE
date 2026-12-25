@@ -19,6 +19,23 @@ data class OrionMissionTaskCheckpoint(
     val retryable: Boolean = false
 )
 
+data class OrionMissionDecisionCheckpoint(
+    val sequence: Int,
+    val decisionId: String,
+    val summary: String,
+    val taskIds: List<String>,
+    val createdAtEpochMillis: Long
+) {
+    init {
+        require(sequence > 0) { "Decision sequence must be positive" }
+        require(decisionId.isNotBlank()) { "Decision ID must not be blank" }
+        require(summary.isNotBlank()) { "Decision summary must not be blank" }
+        require(taskIds.isNotEmpty()) { "A CORE decision must authorize at least one task" }
+        require(taskIds.all { it.isNotBlank() }) { "Decision task IDs must not be blank" }
+        require(taskIds.size == taskIds.toSet().size) { "Decision task IDs must be unique" }
+    }
+}
+
 data class OrionMissionCheckpoint(
     val missionId: String,
     val objective: String,
@@ -26,8 +43,67 @@ data class OrionMissionCheckpoint(
     val tasks: List<OrionMissionTaskCheckpoint>,
     val createdAtEpochMillis: Long,
     val updatedAtEpochMillis: Long,
-    val lastErrorCode: String? = null
-)
+    val lastErrorCode: String? = null,
+    val decisions: List<OrionMissionDecisionCheckpoint> = emptyList()
+) {
+    /** Atomically projects a CORE authorization and its newly authorized tasks into a new snapshot. */
+    fun withCoreDecision(
+        decision: OrionMissionDecisionCheckpoint,
+        newTasks: List<OrionMissionTaskCheckpoint>,
+        updatedAtEpochMillis: Long
+    ): OrionMissionCheckpoint {
+        require(newTasks.isNotEmpty()) { "A CORE decision must add at least one task" }
+        require(decision.sequence == decisions.size + 1) { "Decision sequence must be contiguous" }
+        require(decisions.none { it.decisionId == decision.decisionId }) { "Decision ID already exists" }
+        require(updatedAtEpochMillis >= this.updatedAtEpochMillis) { "Checkpoint timestamp cannot move backwards" }
+        require(decision.createdAtEpochMillis <= updatedAtEpochMillis) {
+            "Decision timestamp cannot exceed checkpoint timestamp"
+        }
+
+        val existingIds = tasks.map { it.taskId }
+        require(existingIds.all { it.isNotBlank() } && existingIds.size == existingIds.toSet().size) {
+            "Existing task IDs must be nonblank and unique"
+        }
+        val newIds = newTasks.map { it.taskId }
+        require(newIds.all { it.isNotBlank() } && newIds.size == newIds.toSet().size) {
+            "New task IDs must be nonblank and unique"
+        }
+        require(newIds.none { it in existingIds }) { "New task ID already exists" }
+        require(decision.taskIds.size == newIds.size && decision.taskIds.toSet() == newIds.toSet()) {
+            "CORE decision must reference exactly the tasks it authorizes"
+        }
+
+        val combinedTasks = tasks + newTasks
+        val taskById = combinedTasks.associateBy { it.taskId }
+        require(taskById.size == combinedTasks.size) { "Task IDs must be unique" }
+        require(combinedTasks.all { task -> task.dependsOn.all { it in taskById } }) {
+            "Task dependency references an unknown task"
+        }
+
+        val visiting = mutableSetOf<String>()
+        val visited = mutableSetOf<String>()
+        fun visit(taskId: String): Boolean {
+            if (taskId in visiting) return false
+            if (taskId in visited) return true
+            visiting += taskId
+            for (dependency in taskById.getValue(taskId).dependsOn) {
+                if (!visit(dependency)) return false
+            }
+            visiting -= taskId
+            visited += taskId
+            return true
+        }
+        for (taskId in taskById.keys) {
+            require(visit(taskId)) { "Task dependency graph contains a cycle" }
+        }
+
+        return copy(
+            tasks = combinedTasks,
+            updatedAtEpochMillis = updatedAtEpochMillis,
+            decisions = decisions + decision
+        )
+    }
+}
 
 /** Storage port. Implementations must persist atomically and reject malformed/oversized records. */
 interface OrionMissionJournal {
