@@ -160,13 +160,51 @@ class OrionServerCore:
             return {"configured": bool(getattr(self.model, "available", False)),
                     "healthy": False, "status": "unavailable"}
 
-    def execute(self, text: str) -> dict:
+    @staticmethod
+    def _language_prompt(text: str, context) -> str:
+        if context is None:
+            return text
+        if not isinstance(context, dict) or set(context) - {"conversation", "memories", "knowledge"}:
+            raise ValueError("Contexte CORE invalide.")
+        parts = ["Tu es le moteur linguistique subordonné d'ORION. Réponds en français par défaut."]
+        limits = {"conversation": (6, 650), "memories": (3, 350), "knowledge": (4, 450)}
+        for name, (max_items, max_content) in limits.items():
+            items = context.get(name, [])
+            if not isinstance(items, list) or len(items) > max_items:
+                raise ValueError("Contexte CORE hors limites.")
+            for item in items:
+                if not isinstance(item, dict):
+                    raise ValueError("Élément de contexte invalide.")
+                if name == "conversation":
+                    if set(item) != {"role", "content"} or item["role"] not in {"USER", "ASSISTANT", "ORION"}:
+                        raise ValueError("Élément conversationnel invalide.")
+                    content = item["content"]
+                    if not isinstance(content, str) or len(content) > max_content:
+                        raise ValueError("Message conversationnel hors limites.")
+                    parts.append(f"[{item['role']}] {content}")
+                else:
+                    if set(item) != {"title", "content"}:
+                        raise ValueError("Élément de connaissance invalide.")
+                    title, value = item["title"], item["content"]
+                    if (not isinstance(title, str) or len(title) > 120
+                        or not isinstance(value, str) or len(value) > max_content):
+                        raise ValueError("Élément de connaissance hors limites.")
+                    label = "MÉMOIRE LOCALE" if name == "memories" else "CONNAISSANCE LOCALE"
+                    parts.append(f"[{label}] {title}: {value}")
+        parts.append("[DEMANDE UTILISATEUR] " + text)
+        prompt = "\\n".join(parts)
+        if len(prompt) > 12000:
+            raise ValueError("Contexte linguistique trop volumineux.")
+        return prompt
+
+    def execute(self, text: str, context=None) -> dict:
         if not isinstance(text, str) or not text.strip() or len(text) > 12000:
             raise ValueError("Le champ input doit contenir de 1 à 12000 caractères.")
         route = self.classify(text)
         handler = self._routes[route]
+        handler_input = self._language_prompt(text, context) if route == "language.generate" else text
         with self.coordinator.slot(route, priority=0 if route == "calculator.simple" else 1):
-            return handler(text)
+            return handler(handler_input)
 
     def close(self) -> None:
         close = getattr(self.model, "close", None)
