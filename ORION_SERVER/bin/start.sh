@@ -10,6 +10,17 @@ PID_FILE="$RUN_DIR/server.pid"
 LOG_FILE="$LOG_DIR/server.log"
 PYTHON="${PYTHON:-python3}"
 
+acquire_wake_lock() {
+  if command -v termux-wake-lock >/dev/null 2>&1; then
+    termux-wake-lock >/dev/null 2>&1 || true
+  fi
+}
+release_wake_lock() {
+  if command -v termux-wake-unlock >/dev/null 2>&1; then
+    termux-wake-unlock >/dev/null 2>&1 || true
+  fi
+}
+
 if [[ -L "$SERVER_HOME" || -L "$CURRENT_DIR" || -L "$APP_DIR" || -L "$RUN_DIR" || -L "$LOG_DIR" || -L "$PID_FILE" ]]; then
   echo "Chemin ORION SERVER symbolique refusé." >&2
   exit 73
@@ -34,6 +45,7 @@ if [[ -e "$PID_FILE" ]]; then
   elif [[ "$PID" =~ ^[0-9]+$ && -r "/proc/$PID/cmdline" ]]; then
     CMDLINE="$(tr '\0' ' ' < "/proc/$PID/cmdline" 2>/dev/null || true)"
     if [[ "$CMDLINE" == *"$APP_DIR/run_server.py"* ]]; then
+      acquire_wake_lock
       echo "ORION SERVER est déjà démarré (PID $PID)."
       exit 0
     fi
@@ -76,6 +88,7 @@ nohup env \
   "$PYTHON" "$APP_DIR/run_server.py" \
   >> "$LOG_FILE" 2>&1 < /dev/null &
 PID=$!
+acquire_wake_lock
 
 TEMP_PID="$PID_FILE.tmp.$$"
 printf '%s\n' "$PID" > "$TEMP_PID"
@@ -114,6 +127,7 @@ then
   CMDLINE="$(tr '\\0' ' ' < "/proc/$PID/cmdline" 2>/dev/null || true)"
   if [[ "$CMDLINE" != *"$APP_DIR/run_server.py"* ]]; then
     echo "Le PID lancé ne correspond pas au serveur attendu." >&2
+    release_wake_lock
     exit 75
   fi
   echo "ORION SERVER prêt sur http://127.0.0.1:$PORT (PID $PID)."
@@ -121,5 +135,6 @@ then
   exit 0
 fi
 
+if ! kill -0 "$PID" 2>/dev/null; then release_wake_lock; fi
 echo "ORION SERVER n'a pas confirmé son état de santé. Journaux : $LOG_FILE" >&2
 exit 1
