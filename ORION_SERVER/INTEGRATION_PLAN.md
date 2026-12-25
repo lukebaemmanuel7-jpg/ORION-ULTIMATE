@@ -14,6 +14,7 @@
 - [x] Create loopback-first HTTP API, token authentication, bounded JSON input and health/status/capability endpoints.
 - [x] Externalize home/data/model/cache/log paths and host/port/profile configuration.
 - [x] Add local-only optional model gateway.
+- [x] Add explicit lazy adaptive Qwen adapter that reuses the preserved single-model memory-aware manager; no model is started during server composition.
 - [x] Add versioned client handshake for Android APK, web and Termux-local clients.
 - [x] Add read-only resource telemetry and execution profile reporting.
 - [ ] Re-run the CI matrix for the candidate and validate clean Termux/Linux PC install, start, stop and recovery.
