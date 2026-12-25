@@ -41,7 +41,7 @@ class OrionServerModelGatewayTest {
     fun onlyAnExtractedDocumentResultIsAcceptedFromServer() {
         assertEquals(
             "Texte extrait",
-            OrionServerModelGateway.parseDocumentFields(
+            OrionServerModelGateway().parseDocumentFields(
                 "COMPLETED", "documents.parse", "extracted", "Texte extrait"
             )
         )
