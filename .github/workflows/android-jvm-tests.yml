@@ -93,11 +93,11 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          gradle \\
-            :android-app:app:processDebugResources \\
-            :android-app:app:compileDebugKotlin \\
-            :android-app:app:externalNativeBuildDebug \\
-            --no-daemon --no-parallel --max-workers=1 --console=plain --stacktrace --info \\
+          gradle \
+            :android-app:app:processDebugResources \
+            :android-app:app:compileDebugKotlin \
+            :android-app:app:externalNativeBuildDebug \
+            --no-daemon --no-parallel --max-workers=1 --console=plain --stacktrace --info \
             2>&1 | tee /tmp/orion-android-platform-build.log
 
       - name: Upload Android platform diagnostics and native libraries
