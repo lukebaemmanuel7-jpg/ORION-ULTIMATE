@@ -258,10 +258,10 @@ class ApiTests(unittest.TestCase):
 
     def test_document_parse_rejects_oversized_body(self):
         headers = (
-            b"POST /v1/documents/parse HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\n"
-            + f"Authorization: Bearer {self.token}\\r\\n".encode()
-            + f"Content-Length: {MAX_DOCUMENT_BODY + 1}\\r\\n".encode()
-            + b"Content-Type: application/json\\r\\nConnection: close\\r\\n\\r\\n"
+            b"POST /v1/documents/parse HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            + f"Authorization: Bearer {self.token}\r\n".encode()
+            + f"Content-Length: {MAX_DOCUMENT_BODY + 1}\r\n".encode()
+            + b"Content-Type: application/json\r\nConnection: close\r\n\r\n"
         )
         status, payload, _ = self.raw_request(headers + b"x")
         self.assertEqual(status, 413)
