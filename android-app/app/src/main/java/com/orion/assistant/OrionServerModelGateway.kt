@@ -47,6 +47,8 @@ class OrionServerModelGateway(
             "/v1/handshake", token, mapOf("X-ORION-Client" to "android-apk")
         ) ?: return null
         if (handshake.optString("protocol") != "orion.server.v1") return null
+        val clients = handshake.optJSONArray("supported_clients") ?: return null
+        if ((0 until clients.length()).none { clients.optString(it) == "android-apk" }) return null
         val response = postJson(
             "/v1/tasks", token, JSONObject().put("input", buildInput(request))
         ) ?: return null
