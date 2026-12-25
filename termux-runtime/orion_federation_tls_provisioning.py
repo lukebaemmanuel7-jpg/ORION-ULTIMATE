@@ -9,7 +9,6 @@ import hashlib
 import os
 import ssl
 import stat
-import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import ipaddress
@@ -57,9 +56,17 @@ def _safe_directory(data_root: str | os.PathLike[str]) -> Path:
     return security
 
 
-def _write_temp(directory: Path, payload: bytes, mode: int) -> Path:
-    fd, name = tempfile.mkstemp(prefix=".orion-tls-", dir=directory)
-    path = Path(name)
+def _write_exclusive(path: Path, payload: bytes, mode: int) -> None:
+    """Publish one file without replacement using an exclusive create.
+
+    O_EXCL makes final-path creation atomic and refuses existing files or
+    symlinks. This avoids relying on hard-link support absent from some
+    Android/Termux Python builds.
+    """
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    flags |= getattr(os, "O_CLOEXEC", 0)
+    flags |= getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags, mode)
     try:
         os.fchmod(fd, mode)
         with os.fdopen(fd, "wb", closefd=True) as stream:
@@ -73,7 +80,6 @@ def _write_temp(directory: Path, payload: bytes, mode: int) -> Path:
             pass
         path.unlink(missing_ok=True)
         raise
-    return path
 
 
 def provision_local_tls_identity(
@@ -123,15 +129,13 @@ def provision_local_tls_identity(
         serialization.NoEncryption(),
     )
     cert_bytes = certificate.public_bytes(serialization.Encoding.PEM)
-    temp_key = _write_temp(directory, key_bytes, 0o600)
-    temp_cert = _write_temp(directory, cert_bytes, 0o644)
     key_created = False
     cert_created = False
     try:
-        # Hard-link publication is atomic and refuses to replace any existing path.
-        os.link(temp_key, key_path, follow_symlinks=False)
+        # O_CREAT|O_EXCL atomically creates final paths without replacing anything.
+        _write_exclusive(key_path, key_bytes, 0o600)
         key_created = True
-        os.link(temp_cert, cert_path, follow_symlinks=False)
+        _write_exclusive(cert_path, cert_bytes, 0o644)
         cert_created = True
         directory_fd = os.open(directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
         try:
@@ -144,9 +148,6 @@ def provision_local_tls_identity(
         if key_created:
             key_path.unlink(missing_ok=True)
         raise
-    finally:
-        temp_key.unlink(missing_ok=True)
-        temp_cert.unlink(missing_ok=True)
 
     fingerprint = hashlib.sha256(certificate.public_bytes(serialization.Encoding.DER)).hexdigest()
     return {
