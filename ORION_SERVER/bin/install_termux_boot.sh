@@ -53,7 +53,7 @@ RUN_DIR="$SERVER_HOME/run"
 LOG_DIR="$SERVER_HOME/logs"
 BOOT_LOG="$LOG_DIR/boot.log"
 STOP_MARKER="$RUN_DIR/boot.disabled"
-if [[ -L "$RUN_DIR" || -L "$LOG_DIR" || -L "$BOOT_LOG" || -L "$STOP_MARKER" ]]; then
+if [[ -L "$SERVER_HOME" || -L "$CURRENT_DIR" || -L "$BIN_DIR" || -L "$START_SCRIPT" || -L "$RUN_DIR" || -L "$LOG_DIR" || -L "$BOOT_LOG" || -L "$STOP_MARKER" ]]; then
   exit 73
 fi
 mkdir -p "$RUN_DIR" "$LOG_DIR"
