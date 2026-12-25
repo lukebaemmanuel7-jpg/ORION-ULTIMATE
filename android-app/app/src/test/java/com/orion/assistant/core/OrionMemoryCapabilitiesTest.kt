@@ -77,6 +77,82 @@ class OrionMemoryCapabilitiesTest {
     }
 
     @Test
+    fun disabledPersonalMemoryHidesPersonalRecordsButKeepsKnowledgeSearchable() {
+        val universalRepository = InMemoryUniversalMemoryRepository()
+        val seedCoordinator = UniversalMemoryCoordinator(universalRepository) { true }
+        val personal = seedCoordinator.remember(
+            MemoryWriteRequest(
+                domain = MemoryDomain.PERSONAL,
+                category = "private",
+                subject = "Secret personnel",
+                content = "horaire confidentiel",
+                explicitlyRequested = true,
+                nowEpochMillis = 1L
+            )
+        )
+        assertTrue(personal is MemoryWriteResult.Stored)
+        val knowledge = seedCoordinator.remember(
+            MemoryWriteRequest(
+                domain = MemoryDomain.KNOWLEDGE,
+                category = "reference",
+                subject = "Guide public",
+                content = "horaire public",
+                nowEpochMillis = 2L
+            )
+        )
+        assertTrue(knowledge is MemoryWriteResult.Stored)
+
+        val store = MemoryStore()
+        val registry = OrionCapabilityRegistry(
+            auditSink = OrionCapabilityAuditSink { true },
+            permissionChecker = OrionCapabilityPermissionChecker { true },
+            confirmationVerifier = OrionActionConfirmationAuthority()
+        )
+        val result = OrionMemoryCapabilities.register(
+            registry,
+            store,
+            store,
+            universalCoordinator = UniversalMemoryCoordinator(universalRepository) { false },
+            personalMemoryEnabled = { false }
+        )
+        assertTrue(result.first)
+
+        val privateSearch = registry.execute(
+            OrionCapabilityRequest(
+                OrionMemoryCapabilities.SEARCH_ID,
+                mapOf("query" to "confidentiel")
+            )
+        )
+        assertEquals(OrionCapabilityStatus.SUCCESS, privateSearch.status)
+        assertEquals("0", privateSearch.data["count"])
+
+        val knowledgeSearch = registry.execute(
+            OrionCapabilityRequest(
+                OrionMemoryCapabilities.SEARCH_ID,
+                mapOf("query" to "public")
+            )
+        )
+        assertEquals(OrionCapabilityStatus.SUCCESS, knowledgeSearch.status)
+        assertEquals("1", knowledgeSearch.data["count"])
+        assertTrue(knowledgeSearch.data["item_0_title"].orEmpty().contains("Guide public"))
+    }
+
+    @Test
+    fun disabledPersonalMemoryFailsClosedForUnscopedLegacySearch() {
+        val store = MemoryStore().apply {
+            hits += OrionKnowledgeItem("Secret personnel", "horaire confidentiel", "legacy://private")
+        }
+        val result = registry(store, personalMemoryEnabled = { false }).execute(
+            OrionCapabilityRequest(
+                OrionMemoryCapabilities.SEARCH_ID,
+                mapOf("query" to "confidentiel")
+            )
+        )
+        assertEquals(OrionCapabilityStatus.SUCCESS, result.status)
+        assertEquals("0", result.data["count"])
+    }
+
+    @Test
     fun memoryWriteRequiresConfirmationAndReportsNewFact() {
         val store = MemoryStore()
         val authority = OrionActionConfirmationAuthority()
