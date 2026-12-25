@@ -486,7 +486,7 @@ Les tests doivent vérifier les refus autant que les succès. Un refus correct e
 | Lot | Livrable | Condition de clôture |
 |---|---|---|
 | 1 — Référentiel canonique | Inventaire des sources, versions et contradictions | Toutes les sources maîtresses identifiées et les divergences consignées |
-| 2 — Traçabilité exhaustive | Matrice provisoire 64→32 créée ; revue et liens code/preuves à compléter | Chaque ligne est revue, justifiée, reliée aux modules et possède un statut d'audit fondé sur des preuves |
+| 2 — Traçabilité exhaustive | Matrice et contrats JSON 64→32 créés ; revue métier et liens code/preuves à compléter | Chaque ligne est revue, justifiée, reliée aux modules et possède un statut d'audit fondé sur des preuves |
 | 3 — Contrats techniques | Interfaces, données, permissions, dépendances, ressources, erreurs | Tous les domaines/capacités ont le contrat standard rempli |
 | 4 — Parité plateforme | Matrice initiale 32 domaines × 4 environnements créée ; audit fin et preuves par capacité à compléter | Chaque capacité indique où elle doit fonctionner, son repli, ses permissions et les preuves par environnement |
 | 5 — Validation papier | Scénarios nominaux et contrôles négatifs initiaux pour 32 domaines et 64 capacités ; liens vers tests et revue encore requis | Aucun domaine/capacité sans scénario, contrôle négatif, test automatisé associé ou lacune explicitement suivie |
@@ -527,6 +527,7 @@ Le dossier ne pourra être déclaré complet que si :
 
 - Dossier maître : 32 lignes de domaines retrouvées et vérifiées dans le tableau d'inventaire.
 - Matrice de traçabilité : 64 lignes historiques présentes (50 P1 + 14 P2), toutes conservées au statut source `audit_pending`.
+- Contrats JSON : 64 entrées uniques, 50 P1 + 14 P2, 64/64 rattachées provisoirement à au moins un domaine, sans identifiant de domaine hors plage 01–32 ; les contrats restent proposés et non validés.
 - Couverture plateforme : 32 lignes, une par domaine, sur Android APK, Termux/serveur, Linux PC et Web/PWA.
 - Scénarios d'acceptation : 32 scénarios de domaines et 64 scénarios de capacités, avec contrôles négatifs proposés ; aucun test n'est déclaré exécuté par ces documents.
 - Catalogue source : les 32 identifiants `main-domain-01` à `main-domain-32` sont uniques ; répartition vérifiée de quatre domaines par famille ; les 11 champs de contrat (nom, mission, responsabilités, capacités, entrées, sorties, dépendances, permissions, actions interdites, activation, politique mémoire) sont présents pour chaque domaine. Les contrats runtime demeurent `ROUTE_PREPARED` et `PENDING_USER_REVIEW`.
@@ -545,6 +546,7 @@ Ces vérifications sont des contrôles de structure documentaire et des lectures
 - `ORION_SERVER/CAPABILITY_INTEGRATION_MATRIX.md`, `ARCHITECTURE.md`, `CORE_DECISION.md`, `DEPENDENCIES.md`, `INTEGRATION_PLAN.md`, `INTEGRATION_RISKS.md`, `MODULE_MAP.md`, `PORTABILITY.md`, `SECURITY.md`, `VALIDATION.md`, `SOURCE_INDEX.md` — candidat serveur PR #86.
 - `ORION_SERVER/audits/ORION_V10_MEMORY_CONSOLIDATION_AUDIT_2026-12-25.md` et `ORION_V10_MEMORY_INTEGRATION_CONTRACT_2026-12-25.md` — branches d'audit mémoire.
 - `ORION_SERVER/audits/ORION_V10_CAPABILITY_TRACEABILITY_64_TO_32_2026-12-25.md` — proposition de rattachement des 64 capacités historiques aux 32 domaines.
+- `ORION_SERVER/audits/ORION_V10_CAPABILITY_CONTRACTS_64_2026-12-25.json` — contrats structurés proposés pour les 64 capacités (entrées/sorties, dépendances, permissions, tests et statut non vérifié).
 - `ORION_SERVER/audits/ORION_V10_PLATFORM_COVERAGE_MATRIX_2026-12-25.md` — couverture documentaire initiale des 32 domaines sur APK, Termux, Linux PC et Web/PWA.
 - `ORION_SERVER/audits/ORION_V10_ACCEPTANCE_SCENARIOS_32_64_2026-12-25.md` — scénarios nominaux et contrôles négatifs proposés pour les 32 domaines et 64 capacités.
 
