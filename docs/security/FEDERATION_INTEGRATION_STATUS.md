@@ -464,3 +464,18 @@ Un jeu de tests unitaires d'intégration TLS local a été ajouté pour le trans
 
 
 **Complément d'intégration CORE :** le runtime expose maintenant trois opérations séparées : création, démarrage explicite et arrêt du listener. La reconfiguration de la politique arrête d'abord tout listener existant; la fermeture du runtime arrête également le serveur. Une opération dédiée configure le handler à partir du manifeste persistant vérifié et lie le même objet OrionBridgeAuthenticator à la fabrique HTTPS. Les appels directs au handler restent refusés par défaut; seul le transport, après validation du bearer, utilise l'entrée interne authentifiée. Cela ne constitue pas une activation automatique au démarrage ni un écran de provisionnement.
+
+
+### Ancrage TLS et secret bridge côté Android — 25 décembre 2026
+
+Android dispose maintenant de AndroidTermuxBridgeTlsTrust :
+
+- le jeton bridge et l'empreinte SHA-256 du certificat TLS serveur sont stockés ensemble dans le fichier de préférences chiffré AES-256-GCM par Android Keystore;
+- les deux valeurs sont écrites/supprimées dans une seule mise à jour atomique du fichier chiffré;
+- le gestionnaire de confiance n'accepte que le certificat feuille dont l'empreinte correspond exactement à celle provisionnée, vérifie sa période de validité et laisse la vérification de nom d'hôte HTTPS active;
+- aucune confiance TOFU, aucun certificat découvert sur le réseau, aucun jeton ou pin par défaut;
+- la fabrique OrionApplication ne construit le coordinateur de révocation qu'après provisionnement explicite des deux valeurs.
+
+Des tests JVM couvrent le refus d'un jeton invalide, d'une empreinte invalide et l'absence de configuration. Ils ont été ajoutés mais pas exécutés.
+
+**Manque restant :** aucun écran ou protocole d'appairage ne collecte encore le jeton et l'empreinte depuis un canal indépendant et authentifié. La méthode de provisionnement est une API interne de préparation, pas une procédure d'appairage utilisable. Le certificat Termux et son contexte TLS restent à provisionner; aucun test Android instrumenté ni échange réel n'a été effectué.
