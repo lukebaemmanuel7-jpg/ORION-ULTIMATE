@@ -130,7 +130,6 @@ describe('Architecture canonique ORION — 10 domaines, 12 groupes, 6 espaces m�
     expect(mgr.searchSpace('private_vault', 'Clé', 'external_search')).toEqual([]);
     expect(mgr.searchSpace('private_vault', 'Clé', 'user')).toEqual([]);
     expect(mgr.canAccess('system', { operation: 'write', caller: 'user' }).allowed).toBe(false);
-    expect(mgr.canAccess('system', { operation: 'write', caller: 'user' }).allowed).toBe(false);
   });
 });
 
@@ -454,7 +453,7 @@ describe('Routage naturel étendu, 10 règles CORE et sauvegarde chiffrée des 6
     });
   });
 
-  it('sauvegarde et restaure experiential et private_vault dans ORIONBK1 sans exposer de clair', async () => {
+  it('chiffre les archives ORIONBK1 et laisse le coffre privé verrouillé sans backend', async () => {
     const { core } = createCoreHarness();
     const mgr = core.getMemorySpacesManager();
     mgr.record('experiential', {
@@ -462,12 +461,12 @@ describe('Routage naturel étendu, 10 règles CORE et sauvegarde chiffrée des 6
       content: 'Toujours vérifier python3 avant installation.',
       source: 'user',
     });
-    // The live manager must not stage private-vault plaintext without its durable encrypted backend.
+    // Le gestionnaire actif ne doit pas conserver de clair du coffre sans backend durable chiffré.
     expect(mgr.setVaultUnlocked(true, true).allowed).toBe(false);
     expect(mgr.isVaultUnlocked()).toBe(false);
     expect(mgr.snapshotVaultForEncryptedBackup()).toEqual([]);
 
-    // ORIONBK1 archive-format coverage uses a fixture; import returns staged data and does not unlock the vault.
+    // Le test du format ORIONBK1 utilise une fixture ; l’import prépare les données sans déverrouiller le coffre.
     const privateVault = [{
       id: 'private-vault-backup-1',
       space: 'private_vault' as const,
