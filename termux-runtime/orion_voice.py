@@ -99,6 +99,11 @@ class VoicePrivacyPolicy:
         return description
 
     def confirm_action(self, spoken_confirmation: str) -> tuple[str, str] | None:
+        # A voice confirmation is meaningful only while microphone use is
+        # explicitly enabled; disabling it also invalidates pending actions.
+        if not self.microphone_enabled:
+            self.pending_action = None
+            return None
         pending = self.pending_action
         if pending is None:
             return None
