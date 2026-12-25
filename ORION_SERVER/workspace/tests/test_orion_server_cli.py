@@ -17,6 +17,8 @@ class OrionServerCliTests(unittest.TestCase):
             normalize_base_url("http://192.168.1.10:8004")
         with self.assertRaises(ValueError):
             normalize_base_url("https://127.0.0.1:8004")
+        with self.assertRaises(ValueError):
+            normalize_base_url("http://localhost:8004")
 
     def test_token_file_must_be_private_and_regular(self):
         with tempfile.TemporaryDirectory() as directory:
