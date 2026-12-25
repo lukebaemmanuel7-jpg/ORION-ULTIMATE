@@ -26,7 +26,7 @@ This matrix separates preserved source code from a capability that is actually c
 | Voice | Not connected | Microphone remains disabled until explicit activation and platform adapter integration |
 | Federation and device sync | Not connected | Existing source protocols require encrypted transport, trust registry, replay protection and revocation integration |
 | Vision/OCR | Not connected | Optional host adapters and permission boundaries not wired |
-| Android UI automation | Not connected | Accessibility service, visible user permission and action confirmation are still required |
+| Android UI automation (server) | Not a server-side capability | APK-local Accessibility adapter is present in PR #85 for screen read, click, focused-field text entry, scroll, back and app launch; device validation and confirmation-flow tests remain. The server does not expose remote UI-control endpoints |
 | Social app integrations | Not connected | Official APIs/OS-mediated intents only; each platform's permissions and policies apply |
 
 ## APK parity
