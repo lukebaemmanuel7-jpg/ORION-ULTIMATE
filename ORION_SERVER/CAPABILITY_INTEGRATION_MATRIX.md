@@ -44,11 +44,11 @@ The Android client PR is a gateway candidate, not proof of standalone parity. Th
 | Encrypted memory and knowledge | Keystore-backed repositories and CORE capabilities are registered | Full encrypted retrieval/indexing and consent flows need cross-client parity tests |
 | Search and Seshat | Local provider registry and knowledge acquisition specialist wired | Provider coverage, source freshness and offline behavior need broader tests |
 | Tasks and agents | Task manager, encrypted task journal, agent runtime and specialist set are composed | End-to-end tool authorization, cancellation and crash recovery remain |
-| Skills/capabilities | CORE capability registry, per-call permission checks and one-time destructive confirmations exist | Android UI/system actions still have no accessibility adapter |
+| Skills/capabilities | CORE capability registry, per-call permission checks and one-time destructive confirmations exist | APK-local Accessibility handlers are now registered in PR #85; device-level confirmation and permission behavior still require validation |
 | Documents | APK has local Office/PDF/image/text parsing and OCR paths | Server handoff is now being added in PR #85; format parity and hostile-file tests remain |
 | Statistics/science | Statistics capability and THOTH specialist/solver exist | Not every numerical/scientific engine is exposed as a CORE capability or parity-tested |
 | Voice | SpeechRecognizer and text-to-speech components exist | Explicit activation, background behavior and action-confirmation coverage remain |
-| Android automation | Existing routines cover ORION-owned navigation, notes, watchlist refresh and diagnostics | No general screen tree reading, accessibility clicks or cross-app UI control yet |
+| Android automation | Existing routines plus an opt-in Accessibility service in PR #85 for bounded screen reading, unique-label click, focused-field text entry, scroll, back and app launch | No device validation yet; no dedicated social-account connectors or unrestricted cross-app workflow. Each action remains bounded and confirmation-gated where state-changing |
 | Kiwix/offline ZIM | Not found in the active Android app composition | Android library/search/reader and safe sharing with Termux remain |
 | Social applications | No dedicated WhatsApp/Facebook/Messenger/Telegram/Instagram connector found | Official API eligibility, user consent and platform restrictions must be evaluated individually |
 
