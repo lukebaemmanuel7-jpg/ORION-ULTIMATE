@@ -191,6 +191,9 @@ Un statut ne peut être sauté sans preuve explicite. Les tests simplement prés
 - La version produit ORION V2 est considérée comme stable sur Termux selon la confirmation explicite de l'utilisateur ; le SHA exact du snapshot Termux doit encore être rapproché du dépôt avant toute étiquette immuable.
 - ORION SERVER V2 est un jalon technique distinct du produit Android/Web ; son état ne remplace ni ne redéfinit le statut produit V2.
 - V3 est le prochain jalon produit à développer. Les incréments V4 à V10 peuvent être codés à l'avance sur la branche fonctionnelle, mais restent non validés tant que leurs tests et validations propres ne sont pas réalisés.
+- Développement anticipé déjà commencé sur V3 : l’accès à la mémoire personnelle exige désormais un opt-in explicite ; l’historique conversationnel et les écritures personnelles Python exigent le chiffrement authentifié ; le coffre privé TypeScript reste volontairement indisponible tant qu’un backend durable chiffré n’est pas raccordé. Commits de travail : `264adb20`, `3d6a0ee6`, `19f1da9d`, `6584ed80`.
+- Développement anticipé déjà commencé sur V4 : normalisation accentuée du classement français, canonicalisation des sources, suppression des paramètres de suivi, rejet des URL avec identifiants intégrés et exclusion des résultats sans correspondance. Commit : `ee5ceec1`.
+- Tests Vitest/Python correspondants ajoutés ou adaptés (`b24075bc`, `eee2ed0c`, `5596fdbd`, `5c8454e8`) ; leur exécution reste à faire. Ces commits ne constituent pas une validation de version.
 
 ## 8. Source de vérité unique
 
