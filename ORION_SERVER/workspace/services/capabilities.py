@@ -63,7 +63,8 @@ class CapabilityRegistry:
             return None
         from orion_web_research import plan_query
         try:
-            return plan_query(raw)
+            query = plan_query(raw)
+            return query if query is not None else ""
         except ValueError:
             return ""
 
