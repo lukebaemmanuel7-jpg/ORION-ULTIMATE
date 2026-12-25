@@ -117,9 +117,11 @@ class TermuxAutomationStore:
             raise ValueError("Only read-only status skills may be scheduled")
         if not isinstance(interval_minutes, int) or not self.MIN_INTERVAL <= interval_minutes <= self.MAX_INTERVAL:
             raise ValueError("Interval must be between 15 minutes and one year")
-        now = int(time.time() * 1000) if now_ms is None else int(now_ms)
-        if now <= 0:
+        if now_ms is not None and (
+            isinstance(now_ms, bool) or not isinstance(now_ms, int) or now_ms <= 0
+        ):
             raise ValueError("Invalid creation time")
+        now = int(time.time() * 1000) if now_ms is None else now_ms
         rule_id = os.urandom(16).hex()
         with self._lock, self._database() as db:
             count = db.execute("SELECT COUNT(*) FROM routines").fetchone()[0]
@@ -191,8 +193,12 @@ class TermuxAutomationStore:
         now_ms: int | None = None,
         limit: int = 8,
     ) -> tuple[AutomationRun, ...]:
-        now = int(time.time() * 1000) if now_ms is None else int(now_ms)
-        if limit < 1 or limit > 8:
+        if now_ms is not None and (
+            isinstance(now_ms, bool) or not isinstance(now_ms, int) or now_ms <= 0
+        ):
+            raise ValueError("Invalid run timestamp")
+        now = int(time.time() * 1000) if now_ms is None else now_ms
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1 or limit > 8:
             raise ValueError("Run limit must be between 1 and 8")
         claimed: list[AutomationRule] = []
         # Claim due rules transactionally before execution: process crashes cannot replay a run.
