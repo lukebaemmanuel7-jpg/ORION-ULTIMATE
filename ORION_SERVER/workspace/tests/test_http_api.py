@@ -22,6 +22,16 @@ class FakeCapabilities:
         ]
 
 
+class FakeBridgeAuthenticator:
+    def authenticate_token(self, supplied):
+        return supplied == "bridge-token"
+
+    def challenge(self, nonce):
+        if not nonce:
+            raise ValueError("nonce required")
+        return {"protocol": "ORION-BRIDGE-IDENTITY-V1", "nonce": nonce, "runtime_id": "a" * 32}
+
+
 class FakeModel:
     available = False
 
@@ -34,7 +44,10 @@ class ApiTests(unittest.TestCase):
     def setUpClass(cls):
         cls.token = "test-token-that-is-long-enough-for-tests"
         cls.core = OrionServerCore(FakeCapabilities(), FakeModel())
-        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(cls.core, cls.token))
+        cls.bridge = FakeBridgeAuthenticator()
+        cls.server = ThreadingHTTPServer(
+            ("127.0.0.1", 0), make_handler(cls.core, cls.token, cls.bridge)
+        )
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
         cls.port = cls.server.server_address[1]
@@ -117,6 +130,23 @@ class ApiTests(unittest.TestCase):
         self.assertIn("web", payload["supported_clients"])
         self.assertEqual(payload["authentication"], "bearer")
         self.assertIn("tasks", payload["endpoints"])
+
+    def test_bridge_pairing_token_authenticates_private_server_api(self):
+        status, payload = self.request("GET", "/v1/handshake", token="bridge-token")
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["protocol"], "orion.server.v1")
+
+    def test_bridge_identity_challenge_is_available_without_disclosing_token(self):
+        status, payload = self.request("GET", "/v1/auth/challenge?nonce=client_nonce_1234567890")
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["protocol"], "ORION-BRIDGE-IDENTITY-V1")
+        self.assertEqual(payload["nonce"], "client_nonce_1234567890")
+        self.assertNotIn("token", payload)
+
+    def test_bridge_identity_challenge_rejects_missing_nonce(self):
+        status, payload = self.request("GET", "/v1/auth/challenge")
+        self.assertEqual(status, 400)
+        self.assertEqual(payload, {"error": "INVALID_CHALLENGE"})
 
     def test_handshake_rejects_unknown_client_identifier(self):
         status, payload = self.request(
