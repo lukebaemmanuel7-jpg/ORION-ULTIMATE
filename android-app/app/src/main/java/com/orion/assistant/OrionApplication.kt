@@ -28,6 +28,8 @@ class OrionApplication : Application() {
         private set
     lateinit var federationIdentityService: com.orion.assistant.core.AndroidOrionFederationIdentityService
         private set
+    lateinit var federationBridgeTrust: AndroidTermuxBridgeTlsTrust
+        private set
     lateinit var githubApprovals: AndroidHumanGitHubApprovalStore
         private set
     lateinit var githubAudit: AndroidFileGitHubAuditSink
@@ -46,16 +48,18 @@ class OrionApplication : Application() {
      * Human approval capabilities remain process-local and are not backed up.
      */
     fun createFederationRevocationDeliveryCoordinator(
-        allowedEndpointHost: String,
-        sslSocketFactory: javax.net.ssl.SSLSocketFactory,
-        bridgeTokenProvider: () -> String
-    ): AndroidOrionFederationRevocationDeliveryCoordinator =
-        AndroidOrionFederationRevocationDeliveryCoordinator(
+        allowedEndpointHost: String
+    ): AndroidOrionFederationRevocationDeliveryCoordinator {
+        check(federationBridgeTrust.isProvisioned()) {
+            "Le pont Termux et son certificat TLS doivent être appairés explicitement."
+        }
+        return AndroidOrionFederationRevocationDeliveryCoordinator(
             identities = federationIdentityService,
             allowedEndpointHost = allowedEndpointHost,
-            sslSocketFactory = sslSocketFactory,
-            bridgeTokenProvider = bridgeTokenProvider
+            sslSocketFactory = federationBridgeTrust.sslSocketFactory(),
+            bridgeTokenProvider = federationBridgeTrust.bridgeTokenProvider()
         )
+    }
 
     /** Idempotent searchable projection; the encrypted task journal remains authoritative. */
     fun rememberCompletedTask(task: com.orion.assistant.core.OrionPersistedAgentTask): Boolean {
@@ -68,6 +72,7 @@ class OrionApplication : Application() {
         val securePrefs = AndroidEncryptedOrionPreferences(
             java.io.File(filesDir, "data/preferences/settings.enc")
         )
+        federationBridgeTrust = AndroidTermuxBridgeTlsTrust(securePrefs)
         val dataDirectory = java.io.File(filesDir, "data")
         structuredMemoryRepository = AndroidEncryptedOrionMemoryRepository(
             encryptedJournal = java.io.File(dataDirectory, "memory/facts.enc"),
