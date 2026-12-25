@@ -105,9 +105,10 @@ class ApiTests(unittest.TestCase):
             + body
         )
 
-    def request_raw(self, method, path):
+    def request_raw(self, method, path, token=None):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=2)
-        conn.request(method, path)
+        headers = {"Authorization": "Bearer " + token} if token else {}
+        conn.request(method, path, headers=headers)
         response = conn.getresponse()
         result = (response.status, dict(response.getheaders()), response.read())
         conn.close()
@@ -127,7 +128,7 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertIn(expected, body.decode("utf-8"))
             self.assertEqual(headers["X-Frame-Options"], "DENY")
-        status, _, _ = self.request_raw("GET", "/../secrets/api.token")
+        status, _, _ = self.request_raw("GET", "/../secrets/api.token", self.token)
         self.assertEqual(status, 404)
 
     def test_health_is_local_liveness(self):
