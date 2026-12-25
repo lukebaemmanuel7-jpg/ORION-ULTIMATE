@@ -3,6 +3,8 @@ import { OrionKnowledgeItem, OrionSearchProvider } from './types';
 function tokenize(value: string): Set<string> {
   return new Set(
     value
+      .normalize('NFD')
+      .replace(/\p{Mn}+/gu, '')
       .toLowerCase()
       .split(/[^\p{L}\p{N}]+/u)
       .filter((t) => t.length >= 2)
@@ -14,8 +16,18 @@ function normalizedWebSource(raw?: string | null): string | null {
   if (!value) return null;
   try {
     const url = new URL(value);
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    if (
+      (url.protocol !== 'http:' && url.protocol !== 'https:') ||
+      !url.hostname ||
+      url.username ||
+      url.password
+    ) return null;
     url.hash = '';
+    for (const key of Array.from(url.searchParams.keys())) {
+      if (/^(utm_.+|fbclid|gclid|mc_cid|mc_eid|ref|source)$/i.test(key)) {
+        url.searchParams.delete(key);
+      }
+    }
     if (
       (url.protocol === 'http:' && url.port === '80') ||
       (url.protocol === 'https:' && url.port === '443')
@@ -200,7 +212,7 @@ export class OrionUnifiedSearchEngine implements OrionSearchProvider {
         if (titleTerms.has(term)) score += 4;
         if (bodyTerms.has(term)) score += 1;
       }
-      scored.push({ score, item });
+      if (score > 0) scored.push({ score, item });
     }
 
     return scored
