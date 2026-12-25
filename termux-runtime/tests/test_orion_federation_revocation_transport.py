@@ -1,12 +1,11 @@
 import http.client
 import ipaddress
+from datetime import datetime, timedelta, timezone
 import os
 import ssl
 import tempfile
 import unittest
 from pathlib import Path
-from urllib.error import HTTPError
-from urllib.request import Request, urlopen
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -27,15 +26,15 @@ def _certificate(directory: Path):
     subject = issuer = x509.Name([
         x509.NameAttribute(NameOID.COMMON_NAME, "127.0.0.1"),
     ])
-    now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc)
+    now = datetime.now(timezone.utc)
     cert = (
         x509.CertificateBuilder()
         .subject_name(subject)
         .issuer_name(issuer)
         .public_key(key.public_key())
         .serial_number(x509.random_serial_number())
-        .not_valid_before(now - __import__("datetime").timedelta(minutes=1))
-        .not_valid_after(now + __import__("datetime").timedelta(days=1))
+        .not_valid_before(now - timedelta(minutes=1))
+        .not_valid_after(now + timedelta(days=1))
         .add_extension(x509.SubjectAlternativeName([
             x509.IPAddress(ipaddress.ip_address("127.0.0.1")),
         ]), critical=False)
@@ -119,6 +118,23 @@ class FederationRevocationHttpsTransportTests(unittest.TestCase):
     def test_wrong_content_type_is_rejected(self):
         status, _, _ = self._post(content_type="application/json")
         self.assertEqual(status, 415)
+        self.assertEqual(self.calls, [])
+
+    def test_oversized_content_length_is_rejected_before_handler(self):
+        connection = http.client.HTTPSConnection(
+            self.host, self.port, context=self.client_context, timeout=3
+        )
+        try:
+            connection.putrequest("POST", REVOCATION_PATH)
+            connection.putheader("Authorization", "Bearer " + "A" * 43)
+            connection.putheader("Content-Type", REQUEST_CONTENT_TYPE)
+            connection.putheader("Content-Length", str(16 * 1024 + 1))
+            connection.endheaders()
+            response = connection.getresponse()
+            self.assertEqual(response.status, 413)
+            response.read()
+        finally:
+            connection.close()
         self.assertEqual(self.calls, [])
 
     def test_non_loopback_listener_is_rejected(self):
