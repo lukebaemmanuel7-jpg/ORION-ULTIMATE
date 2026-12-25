@@ -88,6 +88,16 @@ class OrionMemoryServiceTests(unittest.TestCase):
         auto = self.service(knowledge_auto_save_enabled=True)
         self.assertTrue(auto.remember_calculation("2+2", "4"))
 
+
+    def test_backup_and_restore_require_explicit_user_action(self):
+        service = self.service()
+        with self.assertRaises(RuntimeError):
+            service.backup_memory()
+        backup = service.backup_memory(explicitly_requested=True)
+        self.assertIsInstance(backup, dict)
+        with self.assertRaises(RuntimeError):
+            service.restore_memory_backup(self.root / "backups", explicitly_requested=False)
+
     def test_plaintext_repository_fallback_is_disabled_without_cipher(self):
         service = OrionMemoryService(self.root / "no-cipher")
         self.assertFalse(service.remember_explicit_personal("Fact", explicitly_requested=True))

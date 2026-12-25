@@ -242,15 +242,21 @@ class OrionMemoryService:
         ranked.sort(key=lambda row: (-row[0], -row[1], -row[2], row[3].id))
         return [row[3] for row in ranked[:limit]]
 
-    def backup_memory(self) -> dict:
-        if not self._storage_ready():
-            raise RuntimeError("Chiffrement et intégrité mémoire vérifiés requis avant sauvegarde.")
+    def backup_memory(self, *, explicitly_requested: bool = False) -> dict:
+        if not explicitly_requested or not self._storage_ready():
+            raise RuntimeError("Demande explicite, chiffrement et intégrité mémoire vérifiés requis avant sauvegarde.")
         return self.memory_cipher.create_backup(self._repository)
 
-    def restore_memory_backup(self, backup_directory: str | Path) -> dict:
+    def restore_memory_backup(
+        self, backup_directory: str | Path, *, explicitly_requested: bool = False
+    ) -> dict:
+        if (not explicitly_requested or self.memory_cipher is None or self._repository is None or
+                not self.memory_cipher.unlocked):
+            raise RuntimeError("Demande explicite et coffre déverrouillé requis avant restauration.")
+        result = self.memory_cipher.restore_backup(self._repository, backup_directory)
         if not self._storage_ready():
-            raise RuntimeError("Chiffrement et intégrité mémoire vérifiés requis avant restauration.")
-        return self.memory_cipher.restore_backup(self._repository, backup_directory)
+            raise RuntimeError("La restauration n'a pas passé la vérification d'intégrité chiffrée.")
+        return result
 
     def integrity_report(self) -> dict:
         if self.memory_cipher is None or self._repository is None:
