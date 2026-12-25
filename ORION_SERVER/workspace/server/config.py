@@ -30,7 +30,7 @@ class ServerConfig:
         if host not in {"127.0.0.1", "localhost", "::1"}:
             raise ValueError("Le serveur reste limité à loopback dans cette version.")
         try:
-            port = int(os.environ.get("ORION_PORT", "8002"))
+            port = int(os.environ.get("ORION_PORT", "8004"))
         except ValueError:
             raise ValueError("ORION_PORT invalide.") from None
         if not 1 <= port <= 65535:
