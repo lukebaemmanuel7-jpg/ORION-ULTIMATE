@@ -58,7 +58,7 @@ class OrionServerModelGatewayTest {
         )
         assertEquals(
             null,
-            OrionServerModelGateway.parseDocumentFields(
+            OrionServerModelGateway().parseDocumentFields(
                 "COMPLETED", "calculator.simple", "extracted", "not a document"
             )
         )
