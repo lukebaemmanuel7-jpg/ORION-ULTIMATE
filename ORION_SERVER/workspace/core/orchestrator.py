@@ -109,6 +109,12 @@ class OrionServerCore:
         query = self.capabilities.plan_web_research(text)
         if query is None:
             raise ValueError("Requête de recherche Web invalide.")
+        if not query.strip():
+            return {
+                "status": "CAPABILITY_UNAVAILABLE", "capability": "web.research",
+                "message": "Précise le sujet à rechercher sur le Web.",
+                "orchestration_owner": "CORE",
+            }
         response = self.capabilities.web_research(query)
         evidence = response.evidence
         if is_dataclass(evidence):
