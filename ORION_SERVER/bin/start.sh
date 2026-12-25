@@ -96,7 +96,7 @@ nohup env \
 PID=$!
 
 TEMP_PID="$(mktemp "$RUN_DIR/.server.pid.XXXXXX")"
-printf '%s\\n' "$PID" > "$TEMP_PID"
+printf '%s\n' "$PID" > "$TEMP_PID"
 chmod 600 "$TEMP_PID"
 mv -f -- "$TEMP_PID" "$PID_FILE"
 acquire_wake_lock
