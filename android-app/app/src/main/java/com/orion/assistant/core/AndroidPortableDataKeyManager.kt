@@ -458,34 +458,14 @@ class AndroidPortableDataKeyManager(context: Context) {
         }
 
     /**
-     * Revocation is intentionally blocked for the active key. The caller must
-     * explicitly attest that every payload encrypted with this version has been
-     * re-encrypted and independently verified before removing its only decryptor.
+     * Key retirement is disabled until the active Android repository exposes a
+     * verified, transaction-safe index of every payload referencing each key
+     * version. Never delete an old decryptor based on a caller assertion alone.
      */
-    /**
-     * Revocation is coupled to a full integrity scan of the current encrypted
-     * Android memory store. The repository excludes concurrent writes/deletes
-     * while checking key_version references and invoking the alias deletion.
-     * Portable ZIPs use independent passphrases and do not reference Keystore keys.
-     */
-    fun revokeEncryptionKey(
-        version: Int,
-        repository: AndroidEncryptedUniversalMemoryRepository,
-        explicitlyApproveRevocation: Boolean
-    ): Boolean {
+    fun revokeEncryptionKey(version: Int, explicitlyApproveRevocation: Boolean): Boolean {
         if (version !in 1..MAX_KEY_VERSION || !explicitlyApproveRevocation ||
             version == activeEncryptionVersion) return false
-        return runCatching {
-            repository.revokeKeyIfUnused(version) {
-                synchronized(LOCK) {
-                    if (version == activeEncryptionVersion) return@synchronized false
-                    val alias = encryptionAlias(version)
-                    if (!keyStore.containsAlias(alias)) return@synchronized false
-                    keyStore.deleteEntry(alias)
-                    true
-                }
-            }
-        }.getOrDefault(false)
+        return false
     }
 
     /**
