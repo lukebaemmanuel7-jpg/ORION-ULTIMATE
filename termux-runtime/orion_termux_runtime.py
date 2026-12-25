@@ -436,11 +436,11 @@ class OrionTermuxRuntime:
         publish=True,
     ):
         """Build an explicitly provisioned revocation handler.
-        self._federation_bridge_authenticator = None
 
         Trust roots and signing capabilities are injected by the deployment;
         this method never promotes an ordinary sync peer to an administrator.
         """
+        self._federation_bridge_authenticator = None
         from orion_federation_revocation_https_handler import OrionFederationRevocationHttpsHandler
         handler = OrionFederationRevocationHttpsHandler(
             registry=registry,
