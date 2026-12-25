@@ -66,15 +66,25 @@ class CapabilityRegistry:
 
     def describe(self, model_available: bool) -> list[dict]:
         capabilities = [
+            {"id": "server.api", "status": "ready", "protocol": "orion.server.v1", "side_effects": False},
+            {"id": "resource.monitor", "status": "ready", "sampling": "read_only", "side_effects": False},
             {"id": "calculator.simple", "status": "ready", "source": "preserved-termux-module", "side_effects": False},
             {"id": "knowledge.library", "status": "ready", "source": "preserved-termux-module", "side_effects": False},
             {"id": "language.local_model", "status": "configured" if model_available else "not_configured",
              "source": "localhost-adapter", "side_effects": False},
-            {"id": "memory", "status": "disabled", "reason": "Activation explicite et intégration chiffrée requises."},
-            {"id": "web_research", "status": "ready", "source": "preserved-bounded-search-adapter", "network_dependent": True, "side_effects": False},
-            {"id": "documents", "status": "not_connected", "reason": "Adaptateur documentaire à intégrer et tester."},
-            {"id": "agents", "status": "not_connected", "reason": "Exécuteur et politique d'autorisation à fournir."},
-            {"id": "sync", "status": "disabled", "reason": "Synchronisation distante non activée."},
+            {"id": "web_research", "status": "ready", "source": "preserved-bounded-search-adapter",
+             "network_dependent": True, "page_fetch": False, "side_effects": False},
+            {"id": "web.page_fetch", "status": "not_connected", "reason": "Récupération et extraction de pages non intégrées."},
+            {"id": "memory.private_vault", "status": "disabled", "reason": "Consentement explicite, coffre chiffré durable et gestion de clés requis."},
+            {"id": "memory.conversations", "status": "disabled", "reason": "Persistance conversationnelle chiffrée non raccordée."},
+            {"id": "documents.parse", "status": "source_found_not_wired", "reason": "Parseurs présents dans les sources conservées; adaptateur CORE et tests serveur requis."},
+            {"id": "documents.export", "status": "source_found_not_wired", "reason": "Export documentaire non raccordé au serveur."},
+            {"id": "knowledge.kiwix_search", "status": "source_found_not_wired", "reason": "Catalogue Kiwix existant; recherche locale ZIM et lecteur non raccordés."},
+            {"id": "agents.execute", "status": "not_connected", "reason": "Exécuteur d'agents et politique d'autorisation à intégrer."},
+            {"id": "automation.termux", "status": "not_connected", "reason": "Aucune commande système ou automatisation n'est exposée par l'API."},
+            {"id": "voice.input", "status": "disabled", "reason": "Activation vocale explicite et adaptateur Android/Termux requis."},
+            {"id": "federation.sync", "status": "disabled", "reason": "Synchronisation distante et appairage E2E non activés."},
+            {"id": "federation.revocation", "status": "disabled", "reason": "Activation administrative et registre persistant vérifié non finalisés."},
         ]
         if self.data_layout is not None:
             capabilities.append(self.data_layout.status())
