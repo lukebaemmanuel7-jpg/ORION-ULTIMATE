@@ -3972,8 +3972,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } else {
                 mapOf("expected_package" to packageName)
             }
-            val result = executeAutomationCapability(capabilityId, arguments)
-            finishAssistantTurn(capabilityResultMessage(result), conversationId = conversationId, speakResponse = speakResponse)
+            val summary = if (scrollDirection != null) {
+                if (scrollDirection == "forward") "ORION va faire défiler l'application vers le bas."
+                else "ORION va faire défiler l'application vers le haut."
+            } else {
+                "ORION va effectuer une action de retour dans l'application active."
+            }
+            confirmAutomationCapability(capabilityId, arguments, summary) { result ->
+                finishAssistantTurn(capabilityResultMessage(result), conversationId = conversationId, speakResponse = speakResponse)
+            }
             return true
         }
         return false
