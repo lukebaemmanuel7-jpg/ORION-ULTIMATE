@@ -272,6 +272,19 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(status, 413)
         self.assertEqual(payload, {"error": "REQUEST_TOO_LARGE"})
 
+
+    def test_expect_continue_is_rejected_before_request_body_upload(self):
+        raw = (
+            b"POST /v1/documents/parse HTTP/1.1\\r\\n"
+            b"Host: 127.0.0.1\\r\\n"
+            b"Expect: 100-continue\\r\\n"
+            b"Content-Length: 1000\\r\\n"
+            b"Content-Type: application/json\\r\\n"
+            b"Connection: close\\r\\n\\r\\n"
+        )
+        status, _, _ = self.raw_request(raw)
+        self.assertEqual(status, 417)
+
     def test_unsupported_methods_return_json_405_and_allow_header(self):
         for method in ("PUT", "PATCH", "DELETE", "OPTIONS"):
             status, payload = self.request(method, "/v1/status", token=self.token)
