@@ -7,14 +7,16 @@ from api.auth import valid_bearer
 from core.coordinator import QueueFull
 
 MAX_BODY = 16 * 1024
+API_PROTOCOL = "orion.server.v1"
+SUPPORTED_CLIENTS = ("android-apk", "web", "termux-local")
+
 
 def make_handler(core, token):
     class Handler(BaseHTTPRequestHandler):
-        server_version = "ORION-Server/0.2.0"
+        server_version = "ORION-Server/0.3.0"
         sys_version = ""
 
         def log_message(self, fmt, *args):
-            # Do not log request bodies, authorization headers, or personal prompts.
             return
 
         def _send(self, status, payload):
@@ -41,10 +43,36 @@ def make_handler(core, token):
                 return self._send(200, {"status": "ok", "service": "ORION SERVER"})
             if not self._authorized():
                 return
+            if path == "/v1/handshake":
+                client = self.headers.get("X-ORION-Client", "").strip().lower()
+                if client and client not in SUPPORTED_CLIENTS:
+                    return self._send(400, {"error": "UNSUPPORTED_CLIENT"})
+                return self._send(200, {
+                    "protocol": API_PROTOCOL,
+                    "server": "ORION SERVER",
+                    "version": "0.3.0",
+                    "client": client or None,
+                    "supported_clients": list(SUPPORTED_CLIENTS),
+                    "endpoints": {
+                        "health": "GET /health",
+                        "handshake": "GET /v1/handshake",
+                        "status": "GET /v1/status",
+                        "resources": "GET /v1/resources",
+                        "capabilities": "GET /v1/capabilities",
+                        "tasks": "POST /v1/tasks",
+                    },
+                    "authentication": "bearer",
+                })
             if path == "/v1/status":
                 return self._send(200, core.status())
+            if path == "/v1/resources":
+                return self._send(200, {"resources": core.resource_snapshot()})
             if path == "/v1/capabilities":
-                return self._send(200, {"capabilities": core.capabilities.describe(core.model.available)})
+                return self._send(200, {
+                    "protocol": API_PROTOCOL,
+                    "execution_profile": core.resource_snapshot().get("execution_profile", "unknown"),
+                    "capabilities": core.capabilities.describe(core.model.available),
+                })
             self._send(404, {"error": "NOT_FOUND"})
 
         def do_PUT(self):
