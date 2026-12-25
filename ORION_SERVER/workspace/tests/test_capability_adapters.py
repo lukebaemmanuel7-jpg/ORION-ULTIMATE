@@ -39,12 +39,16 @@ class PreservedCapabilityIntegrationTests(unittest.TestCase):
             provider = Provider()
             registry = CapabilityRegistry(runtime, Path(data), web_research_provider=provider)
             core = OrionServerCore(registry, FakeModel())
-            result = core.execute("cherche sur le web : 5G en Afrique")
+            result = core.execute(
+                "cherche sur le web : 5G en Afrique",
+                context={"memories": [{"title": "secret", "content": "private local context"}]},
+            )
         self.assertEqual(result["status"], "COMPLETED")
         self.assertEqual(result["capability"], "web.research")
         self.assertEqual(result["result"]["query"], "5G en Afrique")
         self.assertEqual(result["result"]["results"][0]["canonical_url"], "https://example.org/5g")
         self.assertEqual(provider.limit, 5)
+        self.assertNotIn("private local context", provider.query)
 
     def test_empty_explicit_web_search_does_not_fall_through_to_language_model(self):
         root = Path(__file__).resolve().parents[2]
