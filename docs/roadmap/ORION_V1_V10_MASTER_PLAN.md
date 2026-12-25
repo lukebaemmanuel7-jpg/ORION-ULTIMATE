@@ -553,6 +553,16 @@ Le composant ORION SERVER conserve son chantier et sa branche de développement 
 - V3 reste le prochain jalon produit à stabiliser ; le développement anticipé V3–V10 est autorisé.
 - Aucune version V3 à V10 n'est déclarée STABLE ou FROZEN avant ses contrôles et validations réels.
 
+### 9.6 Correctifs transversaux ajoutés après l'audit — 2026-12-25
+
+- **V3 / mémoire Android et universelle :** la recherche applique maintenant le réglage de mémoire personnelle en lecture, et non plus seulement en écriture. Le coordinateur universel retire systématiquement le domaine PERSONAL quand le consentement est désactivé. Le dépôt historique non partitionné échoue fermé (aucun résultat) lorsque ce réglage est désactivé, car il ne peut pas distinguer les domaines. Des tests couvrent les recherches privées, les connaissances publiques et le repli historique. **Exécution Kotlin/JVM non encore effectuée.**
+- **V7 / documents :** le parcours XML DOCX profondément imbriqué est itératif afin d'éviter une récursion incontrôlée. Un test de structure profondément imbriquée est ajouté. **Exécution Kotlin/JVM non encore effectuée.**
+- **V8 / voix :** la valeur d'autorisation du microphone doit être un booléen strict; les valeurs coercibles (texte, nombres) ne valent pas consentement. Un test dédié est ajouté. **Exécution Python non encore effectuée.**
+- **V9 / fédération :** les horodatages d'invitation sont validés comme nombres entiers réels; les chaînes et booléens ne sont pas convertis implicitement. Des tests couvrent les valeurs coercibles et le chemin valide. **Exécution Python non encore effectuée.**
+- **V5 / calculs et statistiques :** la documentation ne revendique plus un algorithme Welford absent du code; les agrégations présentes utilisent `BigDecimal`/`DECIMAL128`.
+- **V10 / HTTPS de révocation :** les tests de cycle de vie, de bind loopback, de revalidation de politique et de publication d'endpoint restent écrits mais non exécutés. L'appairage et le transport ne sont pas déclarés opérationnels.
+- **Règle de preuve :** les résultats V3 TypeScript/Python précédemment consignés ne couvrent pas les correctifs Kotlin, Python voix/fédération ou les tests DOCX ajoutés dans cette section. Aucun de ces tests ne doit être annoncé comme réussi avant exécution sur le commit correspondant.
+
 ### 9.5 Avancement vérifié de la préparation V3–V10 — 2026-12-25
 - **V3 :** protections de consentement mémoire et fermeture sûre de l'espace privé renforcées ; backend durable chiffré complet non démontré.
 - **V4 :** normalisation des accents, canonicalisation des URL et filtrage des résultats non pertinents renforcés.
