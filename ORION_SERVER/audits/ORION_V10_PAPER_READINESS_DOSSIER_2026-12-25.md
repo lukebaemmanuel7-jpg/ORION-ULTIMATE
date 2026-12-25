@@ -519,7 +519,7 @@ Le dossier ne pourra être déclaré complet que si :
 - aucun service non implémenté n'est présenté comme existant ;
 - le périmètre est gelé avec une liste explicite des exclusions.
 
-**Conclusion actuelle :** le socle documentaire est substantiel, mais le résultat 100 % sur papier n'est pas encore atteint. Les écarts majeurs sont la validation de la matrice provisoire 64↔32 et ses liens code/preuves, la revue utilisateur des 32 missions et des regroupements, le remplissage détaillé des contrats par capacité, la parité plateforme et l'arbitrage des contrats mémoire/DATA. Quatre livrables documentaires sont maintenant regroupés dans cette branche : dossier maître, matrice 64→32, couverture 32 domaines × 4 environnements et scénarios d'acceptation 32+64. Le présent document constitue la base de consolidation et non une déclaration de clôture.
+**Conclusion actuelle :** le résultat 100 % sur papier n'est pas encore atteint. Le premier lot de contrats détaillés, la couverture par plateforme, les scénarios et la matrice de preuves sont désormais créés. Restent la revue métier/utilisateur des rattachements 64→32 et des missions, la preuve de correspondance entre capacités historiques et handlers, les contrats mémoire/DATA, les décisions de parité et les tests d'intégration à spécifier. Six livrables sont regroupés dans cette branche : dossier maître, matrice 64→32, contrats JSON des 64 capacités, couverture 32 domaines × 4 environnements, scénarios d'acceptation 32+64 et matrice des sources/tests. Le présent document constitue une base d'audit évolutive, pas une déclaration de clôture.
 
 ---
 
@@ -527,11 +527,15 @@ Le dossier ne pourra être déclaré complet que si :
 
 - Dossier maître : 32 lignes de domaines retrouvées et vérifiées dans le tableau d'inventaire.
 - Matrice de traçabilité : 64 lignes historiques présentes (50 P1 + 14 P2), toutes conservées au statut source `audit_pending`.
+- Registre historique d'origine : les 64 entrées ont initialement des tableaux `evidence` et `tests` vides. Le JSON de contrats leur ajoute des chemins candidats de modules et de tests, mais les marque explicitement comme références de recherche et non comme preuves directes ; aucun des 64 IDs n'a encore de test historique dédié identifié.
 - Contrats JSON : 64 entrées uniques, 50 P1 + 14 P2, 64/64 rattachées provisoirement à au moins un domaine, sans identifiant de domaine hors plage 01–32 ; les contrats restent proposés et non validés.
 - Couverture plateforme : 32 lignes, une par domaine, sur Android APK, Termux/serveur, Linux PC et Web/PWA.
 - Scénarios d'acceptation : 32 scénarios de domaines et 64 scénarios de capacités, avec contrôles négatifs proposés ; aucun test n'est déclaré exécuté par ces documents.
 - Catalogue source : les 32 identifiants `main-domain-01` à `main-domain-32` sont uniques ; répartition vérifiée de quatre domaines par famille ; les 11 champs de contrat (nom, mission, responsabilités, capacités, entrées, sorties, dépendances, permissions, actions interdites, activation, politique mémoire) sont présents pour chaque domaine. Les contrats runtime demeurent `ROUTE_PREPARED` et `PENDING_USER_REVIEW`.
 - Référentiels transversaux : 12 groupes A/B/C, 10 identifiants spécialisés, 11 rôles, 6 espaces mémoire et 12 connexions sont présents dans les sources inspectées. La définition des registres n'établit pas à elle seule leur raccordement opérationnel.
+- Domaine runtime : `OrionCore.ts` importe et assemble les factories de handlers pour les 32 domaines ; 17 fichiers de handlers et 17 suites de tests associées ont été retrouvés, avec 77 déclarations `it(...)`. Ces suites testent les handlers isolément. Aucun test inspecté n'appelle `executeMainDomainCapability()` ni `getMainDomainExecutorCoverage()` ; la chaîne CORE → autorisation → exécuteur → handler → audit reste à couvrir en E2E.
+- Adaptateurs hôte : l'état de préparation est explicitement dépendant d'adaptateurs injectés pour les domaines 07, 15, 18, 19, 20, 26, 27 et 32. Les domaines concernés ne doivent pas être annoncés prêts sans leur adaptateur.
+- Distinction des registres : `OrionMainDomainRegistry.getSnapshot()` retourne `executableDomains: 0` et `NOT_VALIDATED` pour son registre de fiches historiques. Le helper générique `getOrionMainDomainExecutorCoverage()` retourne des compteurs statiques nuls ; l'instance `OrionCore` calcule séparément les compteurs dynamiques de handlers. Ne pas confondre ces indicateurs.
 - État PR #86 : workflow serveur de la tête actuelle terminé avec succès ; l'installation physique reste à valider.
 - État PR #85 : aucun workflow n'a été retrouvé pour la tête actuelle au moment de la consultation ; un ancien succès sur un commit antérieur ne valide pas cette tête.
 
@@ -566,5 +570,6 @@ Chaque risque doit être associé à un propriétaire, une étape d'intégration
 - `ORION_SERVER/audits/ORION_V10_CAPABILITY_CONTRACTS_64_2026-12-25.json` — contrats structurés proposés pour les 64 capacités (entrées/sorties, dépendances, permissions, tests et statut non vérifié).
 - `ORION_SERVER/audits/ORION_V10_PLATFORM_COVERAGE_MATRIX_2026-12-25.md` — couverture documentaire initiale des 32 domaines sur APK, Termux, Linux PC et Web/PWA.
 - `ORION_SERVER/audits/ORION_V10_ACCEPTANCE_SCENARIOS_32_64_2026-12-25.md` — scénarios nominaux et contrôles négatifs proposés pour les 32 domaines et 64 capacités.
+- `ORION_SERVER/audits/ORION_V10_SOURCE_EVIDENCE_MATRIX_32_64_2026-12-25.md` — correspondance des 32 domaines aux fichiers handlers/tests et état de la preuve pour les 64 capacités.
 
 **Limite de preuve :** ce dossier consolide les sources documentaires et les inspections statiques référencées. Il ne prétend pas avoir exécuté les tests de tous ces modules ni validé l'appareil ou le PC.
