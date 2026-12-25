@@ -14,7 +14,7 @@ from core.coordinator import QueueFull
 MAX_BODY = 16 * 1024
 MAX_DOCUMENT_BYTES = 12 * 1024 * 1024
 MAX_DOCUMENT_BODY = 17 * 1024 * 1024
-MAX_REQUEST_WORKERS = 8
+MAX_REQUEST_WORKERS = 4
 API_PROTOCOL = "orion.server.v1"
 SUPPORTED_CLIENTS = ("android-apk", "web", "termux-local")
 WEB_ROOT = Path(__file__).resolve().parents[1] / "web"
