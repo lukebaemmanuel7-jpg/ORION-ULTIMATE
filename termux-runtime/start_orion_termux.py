@@ -58,6 +58,10 @@ def main() -> int:
     )
     parser.add_argument("--show-bridge-pairing", action="store_true",
                         help="Afficher explicitement le jeton privé pour appairer l'application Android")
+    parser.add_argument("--provision-federation-tls", action="store_true",
+                        help="Créer explicitement le certificat TLS local loopback de la fédération (sans démarrer de serveur)")
+    parser.add_argument("--show-federation-tls-pairing", action="store_true",
+                        help="Afficher explicitement le jeton bridge et l'empreinte publique TLS pour un transfert manuel vers Android")
     parser.add_argument("--rotate-bridge-pairing", action="store_true",
                         help="Remplacer le jeton privé du bridge et du moteur Qwen")
     parser.add_argument(
@@ -198,6 +202,39 @@ def main() -> int:
               base64.b64encode(identity.key_agreement_public_key).decode("ascii"))
         print("Garde : logiciel Termux, non matériel ; une extraction complète du HOME peut compromettre les clés.")
         print("Cette opération ne paire aucun appareil et n'active aucun serveur réseau.")
+        return 0
+
+    if args.provision_federation_tls:
+        from orion_federation_tls_provisioning import provision_local_tls_identity
+        try:
+            identity = provision_local_tls_identity(args.data)
+        except FileExistsError as exc:
+            print(f"Identité TLS déjà présente : {exc}", file=sys.stderr)
+            return 2
+        except Exception as exc:
+            print(f"Provisionnement TLS refusé : {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 2
+        print("Certificat TLS local créé (aucun serveur démarré).")
+        print("Empreinte SHA-256 publique :", identity["certificate_sha256"])
+        print("Expiration UTC :", identity["valid_until_utc"])
+        print("Certificat :", identity["certificate_path"])
+        return 0
+
+    if args.show_federation_tls_pairing:
+        from orion_bridge_auth import OrionBridgeAuthenticator
+        from orion_federation_tls_provisioning import read_local_tls_identity_summary
+        try:
+            authenticator = OrionBridgeAuthenticator(args.data)
+            identity = read_local_tls_identity_summary(args.data)
+        except Exception as exc:
+            print(f"Matériel d'appairage TLS indisponible : {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 2
+        print("TRANSFERT MANUEL VERS ORION ANDROID — canal local Termux")
+        print("Identifiant runtime :", authenticator.runtime_id)
+        print("JETON BRIDGE PRIVÉ (secret, ne pas partager) :", authenticator.pairing_token)
+        print("EMPREINTE SHA-256 DU CERTIFICAT TLS :", identity["certificate_sha256"])
+        print("Expiration du certificat UTC :", identity["valid_until_utc"])
+        print("Ne transmettez jamais ces valeurs par un canal réseau non authentifié.")
         return 0
 
     if args.show_bridge_pairing or args.rotate_bridge_pairing:
