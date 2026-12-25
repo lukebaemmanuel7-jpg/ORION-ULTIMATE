@@ -495,3 +495,26 @@ Le module `termux-runtime/orion_federation_tls_provisioning.py` ajoute une primi
 Cinq tests couvrent les SAN, les usages du certificat, les permissions, le chargement du contexte TLS, le refus d'écrasement et les liens symboliques. **Ils sont écrits mais non exécutés.**
 
 **Limites inchangées :** ce module n'est pas encore appelé par le launcher ou le runtime; il ne démarre pas le serveur, n'active pas le handler, ne transmet pas la clé privée, ne configure pas Android et ne fournit pas de canal hors bande pour authentifier l'empreinte. Il s'agit d'une primitive de provisioning, pas d'un parcours d'appairage opérationnel.
+
+
+### Durcissement du stockage TLS et raccordement à la fabrique CORE — 25 décembre 2026
+
+Le provisionneur local a été durci avant son raccordement :
+- il refuse les racines et répertoires TLS qui ne sont pas des répertoires réels appartenant à l'utilisateur courant;
+- la chaîne de répertoires existante doit rester privée (mode 0700); le provisionneur ne corrige plus silencieusement les permissions d'un dossier préexistant;
+- le chargement refuse les liens symboliques, les fichiers non réguliers, les fichiers appartenant à un autre utilisateur, les clés dont le mode n'est pas exactement 0600 et les certificats modifiables par groupe/autrui;
+- l'écriture atomique nettoie les deux fichiers publiés si la publication ou la synchronisation du répertoire échoue;
+- la date d'expiration est formatée de façon compatible avec les versions de cryptography qui exposent la date X.509 historique.
+
+Le runtime CORE expose maintenant la route explicite
+`federation.revocation.https.server.create_provisioned`. Elle :
+1. exige un handler actif, une version de manifeste persistante vérifiée et son empreinte SHA-256, ainsi que le même `OrionBridgeAuthenticator` déjà lié à l'activation CORE;
+2. vérifie ces prérequis avant même de charger le certificat;
+3. charge le contexte TLS provisionné sous `data/security/federation`;
+4. crée le serveur HTTPS loopback sans le démarrer.
+
+La fabrique existante utilisant un contexte TLS fourni par l'hôte applique désormais les mêmes prérequis de politique persistante vérifiée. Le démarrage reste une opération CORE distincte et explicite. Aucun certificat n'est créé automatiquement, aucun secret n'est transmis à Android et aucune confiance distante n'est établie par cette route.
+
+Quatre tests supplémentaires couvrent les permissions de la racine et des répertoires intermédiaires, le dossier TLS trop ouvert et le certificat symbolique. Deux tests runtime couvrent le refus avant chargement du contexte TLS et la création sans démarrage du listener. **Les neuf tests de provisionnement et les tests runtime restent écrits mais non exécutés.** Aucun build, test Termux, test Android ou E2E n'a été exécuté dans cette passe.
+
+**Limites restantes :** le manifeste d'autorité et sa racine doivent toujours être provisionnés et vérifiés séparément; l'activation persistante au démarrage n'est pas automatique; la confiance TLS et le jeton bridge doivent être transmis à Android par un canal indépendant et authentifié; aucun écran humain ne déclenche encore le parcours complet. Aucun envoi de révocation réel n'est autorisé.
