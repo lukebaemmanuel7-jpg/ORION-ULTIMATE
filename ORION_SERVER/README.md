@@ -5,7 +5,9 @@
 - Executable portable workspace with one canonical server CORE.
 - Scheduler: one active top-level request plus at most one waiting; further requests receive HTTP 429.
 - Authenticated, loopback-only API with bounded JSON input, request-framing checks and non-disclosing errors.
-- Versioned `orion.server.v1` handshake shared by Android APK, web and Termux-local clients.
+- Versioned `orion.server.v1` handshake shared by Android APK, built-in local web console and Termux terminal client.
+- Existing Termux bridge HMAC identity and bearer pairing reused by the API; no second APK password or guessed runtime identity.
+- Responsive same-origin web console and bounded terminal client; both call the same authenticated CORE API.
 - Read-only host resource profile (memory, CPU, disk and load) exposed to clients and CORE status.
 - Connected capabilities: deterministic calculator and knowledge-library status; optional localhost-only Qwen gateway, including an explicit lazy mode that reuses ORION's existing single-model adaptive Qwen manager.
 - V2 DATA FABRIC foundation: configurable persistent root, schema v1 manifest, separated data areas, atomic manifest creation, restrictive permissions, symlink checks and process locking. Existing content is preserved; unsupported schema migrations fail closed.
@@ -27,7 +29,7 @@
 ## Start the development server
 `PYTHONPATH=ORION_SERVER/workspace python ORION_SERVER/workspace/run_server.py`
 
-Default binding is 127.0.0.1:8004. API token is stored locally at `ORION_HOME/secrets/api.token`; it is never printed or committed.
+Default binding is 127.0.0.1:8004. Open the local web console at `http://127.0.0.1:8004`; the Termux CLI is `ORION_SERVER/workspace/orion_server_cli.py`. API token is stored locally at `ORION_HOME/secrets/api.token`; it is never printed or committed.
 
 ## Important limitation
 This remains an evolving server foundation, not a completed ORION release. Research, encrypted memory, durable conversations, document workflows, Kiwix acquisition, agents, sync, full web client and APK wiring, deployment automation and clean-install validation remain pending. Wheel packaging and PC/Termux deployment are not yet release-ready.
