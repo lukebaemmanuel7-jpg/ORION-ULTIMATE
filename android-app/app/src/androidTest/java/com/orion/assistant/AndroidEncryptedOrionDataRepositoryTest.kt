@@ -307,7 +307,7 @@ class AndroidEncryptedOrionDataRepositoryTest {
             val afterDeletion = AndroidEncryptedOrionDataRepository(knowledge, history, conversationMemoryEnabled = true)
             assertFalse(afterDeletion.listConversationIds().contains("session_alpha"))
             assertEquals(listOf("MOI: sujet beta"), afterDeletion.loadConversationHistory("session_beta"))
-            assertFalse(afterDeletion.saveConversationHistory("../escape", listOf("invalid id")))
+            assertFalse(afterDeletion.saveConversationHistory("../escape", listOf("invalid id"), explicitlyApproved = true))
         } finally {
             root.deleteRecursively()
         }
