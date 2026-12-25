@@ -4,7 +4,8 @@ set -euo pipefail
 SERVER_HOME="\${ORION_SERVER_HOME:-$HOME/.orion-server}"
 CURRENT_DIR="$SERVER_HOME/current"
 START_SCRIPT="$CURRENT_DIR/bin/start.sh"
-BOOT_DIR="$HOME/.termux/boot"
+TERMUX_CONFIG_DIR="$HOME/.termux"
+BOOT_DIR="$TERMUX_CONFIG_DIR/boot"
 TARGET="$BOOT_DIR/ORION-server"
 MARKER="# ORION-TERMUX-BOOT v1"
 
@@ -12,7 +13,7 @@ if [[ -z "\${PREFIX:-}" || "$PREFIX" != */com.termux/files/usr ]]; then
   echo "Ce programme doit être exécuté depuis Termux." >&2
   exit 64
 fi
-if [[ "$SERVER_HOME" == "/" || -L "$SERVER_HOME" || -L "$CURRENT_DIR" || -L "$BOOT_DIR" || -L "$TARGET" ]]; then
+if [[ "$SERVER_HOME" == "/" || -L "$SERVER_HOME" || -L "$CURRENT_DIR" || -L "$TERMUX_CONFIG_DIR" || -L "$BOOT_DIR" || -L "$TARGET" ]]; then
   echo "Chemin Termux Boot symbolique ou invalide refusé." >&2
   exit 73
 fi
@@ -27,7 +28,7 @@ if [[ -e "$TARGET" ]] && ! grep -Fqx "$MARKER" "$TARGET" 2>/dev/null; then
   exit 75
 fi
 
-TEMP="$TARGET.tmp.$$"
+TEMP="$(mktemp "$BOOT_DIR/.ORION-server.XXXXXX")"
 cleanup() { rm -f -- "$TEMP"; }
 trap cleanup EXIT
 {
