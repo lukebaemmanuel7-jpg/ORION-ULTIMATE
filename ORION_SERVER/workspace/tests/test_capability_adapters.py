@@ -1,4 +1,4 @@
-import tempfile, unittest
+import sys, tempfile, unittest
 from pathlib import Path
 from services.capabilities import CapabilityRegistry
 from core.orchestrator import OrionServerCore
@@ -87,6 +87,22 @@ class PreservedCapabilityIntegrationTests(unittest.TestCase):
         self.assertFalse(result["persisted"])
         self.assertTrue(result["chunks"])
         self.assertEqual(result["text"], "Bonjour, le réseau fonctionne.")
+
+
+    def test_trusted_source_runtime_is_pinned_ahead_of_working_directory(self):
+        root = Path(__file__).resolve().parents[2]
+        runtime = (root / "source" / "termux-runtime").resolve()
+        with tempfile.TemporaryDirectory() as shadow:
+            shadow_path = Path(shadow)
+            (shadow_path / "orion_calculator.py").write_text("raise RuntimeError('shadowed')", encoding="utf-8")
+            sys.path.insert(0, shadow)
+            try:
+                with tempfile.TemporaryDirectory() as data:
+                    CapabilityRegistry(runtime, Path(data))
+                    self.assertEqual(Path(sys.path[0]).resolve(), runtime)
+            finally:
+                if shadow in sys.path:
+                    sys.path.remove(shadow)
 
     def test_existing_knowledge_library_status_adapter(self):
         root = Path(__file__).resolve().parents[2]
