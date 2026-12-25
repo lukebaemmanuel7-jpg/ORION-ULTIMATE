@@ -133,8 +133,11 @@ export function validateOrionMainDomainDefinition(
     }
   }
 
-  if (typeof value.officialName === 'string' && value.officialName.trim() &&
-      existing.some((item) => item.officialName.trim().toLocaleLowerCase() === value.officialName.trim().toLocaleLowerCase())) {
+  const normalizedOfficialName = typeof value.officialName === 'string'
+    ? value.officialName.trim().toLocaleLowerCase()
+    : '';
+  if (normalizedOfficialName &&
+      existing.some((item) => item.officialName.trim().toLocaleLowerCase() === normalizedOfficialName)) {
     errors.push('DUPLICATE_OFFICIAL_DOMAIN_NAME');
   }
   if (typeof id === 'string' && existing.some((item) => item.id === id)) {
