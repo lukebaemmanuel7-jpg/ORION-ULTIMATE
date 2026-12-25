@@ -1023,6 +1023,7 @@ export class OrionCore {
         id,
         ordinal,
         officialName: definition?.officialName ?? null,
+        status: definition ? 'SPECIFICATION_RECOVERED' as const : 'SPECIFICATION_MISSING' as const,
         definitionStatus: definition ? 'SPECIFICATION_RECOVERED' as const : 'SPECIFICATION_MISSING' as const,
         definition,
       };
