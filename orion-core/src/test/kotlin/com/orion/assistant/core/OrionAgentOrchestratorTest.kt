@@ -103,7 +103,6 @@ class OrionAgentOrchestratorTest {
 
         val first = store.claimNext(1_800_000_000_010L)!!
         assertTrue(store.complete(first.id, "first result"))
-        store.claimNext(1_800_000_000_020L)
         assertEquals(OrionAgentTaskStatus.WAITING_CHILDREN, store.tasks[parent.id]?.status)
 
         val second = store.claimNext(1_800_000_000_030L)!!
