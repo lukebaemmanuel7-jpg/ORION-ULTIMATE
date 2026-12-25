@@ -177,6 +177,32 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(payload["nonce"], "client_nonce_1234567890")
         self.assertNotIn("token", payload)
 
+
+    def test_bridge_challenge_rejects_duplicate_or_extra_query_parameters(self):
+        status, payload = self.request(
+            "GET", "/v1/auth/challenge?nonce=client_nonce_1234567890&nonce=client_nonce_0987654321"
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(payload, {"error": "INVALID_CHALLENGE"})
+        status, payload = self.request(
+            "GET", "/v1/auth/challenge?nonce=client_nonce_1234567890&other=value"
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(payload, {"error": "INVALID_CHALLENGE"})
+
+    def test_content_length_with_excessive_digits_is_rejected_before_integer_conversion(self):
+        raw = (
+            b"POST /v1/tasks HTTP/1.1\r\n"
+            b"Host: 127.0.0.1\r\n"
+            b"Authorization: Bearer " + self.token.encode() + b"\r\n"
+            b"Content-Length: 99999999999\r\n"
+            b"Content-Type: application/json\r\n"
+            b"Connection: close\r\n\r\n"
+        )
+        status, payload, _ = self.raw_request(raw)
+        self.assertEqual(status, 400)
+        self.assertEqual(payload, {"error": "INVALID_CONTENT_LENGTH"})
+
     def test_bridge_identity_challenge_rejects_missing_nonce(self):
         status, payload = self.request("GET", "/v1/auth/challenge")
         self.assertEqual(status, 400)
