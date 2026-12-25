@@ -29,6 +29,24 @@ describe('main domain 17 — software engineering', () => {
     }));
   });
 
+  it('rejects software context above the configured size limit', async () => {
+    await expect(handlers['main-domain-17:Programmation'](
+      { source: 'x'.repeat(20_001) }, context, domain,
+    )).rejects.toThrow('SOFTWARE_CONTEXT_TOO_LONG');
+  });
+
+  it('does not call the language engine when the request is already aborted', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const before = modelGateway.generate.mock.calls.length;
+    await expect(handlers['main-domain-17:Programmation'](
+      { source: 'const value = 1;' },
+      { ...context, signal: controller.signal },
+      domain,
+    )).rejects.toThrow('ABORTED');
+    expect(modelGateway.generate).toHaveBeenCalledTimes(before);
+  });
+
   it('rejects missing software context', async () => {
     await expect(handlers['main-domain-17:Programmation'](
       {}, context, domain,
