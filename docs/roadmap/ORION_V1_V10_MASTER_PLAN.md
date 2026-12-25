@@ -565,3 +565,10 @@ Le composant ORION SERVER conserve son chantier et sa branche de développement 
 - **Correction de méthode :** ne pas mélanger des commits d'une branche divergente avec le code de `orion-ultimate-remix1`. Toute revue future doit partir du ref cible et vérifier les chemins réellement présents avant d'en tirer des conclusions.
 - **Validation globale :** les modifications et tests V3–V10 cités sont présents dans GitHub ; cette passe n'a exécuté ni tests locaux, ni build, ni Termux, ni Android. Aucune GitHub Action n'a été lancée et aucun APK n'a été compilé.
 - **Priorité suivante :** auditer le raccordement effectif du handler fédéré au démarrage et les conditions de publication, puis poursuivre l'intégration V6. Exécuter les tests uniquement dans le flux contrôlé du projet.
+
+
+#### V10 — transport HTTPS local de révocation (code ajouté, validation en attente)
+
+Un serveur HTTPS dédié est maintenant présent dans termux-runtime/orion_federation_revocation_transport.py. Il est limité à loopback, impose TLS 1.2 minimum, vérifie le jeton bridge avant d'appeler le handler, applique un cadrage HTTP strict et borné, et ne démarre qu'après un appel explicite à start(). Le runtime CORE fournit une fabrique qui exige une politique de révocation déjà activée et un OrionBridgeAuthenticator; elle ne démarre pas le serveur.
+
+Le certificat/clé TLS, la confiance TLS Android, le provisionnement du jeton côté Android, l'activation vérifiée de la politique au démarrage Termux et l'interface humaine restent à réaliser. Le serveur ne doit pas être considéré comme déployable ni activé en production. Les tests de transport TLS ont été ajoutés mais n'ont pas été exécutés; aucune validation Android/Termux E2E n'a eu lieu.
