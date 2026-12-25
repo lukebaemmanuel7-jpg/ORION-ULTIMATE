@@ -796,7 +796,7 @@ export const App: React.FC = () => {
         anchor.remove();
         globalThis.setTimeout(() => URL.revokeObjectURL(url), 1000);
         setHasExportedBackup(true);
-        notify('Sauvegarde ORION DATA chiffrée créée et téléchargée.');
+        notify('Sauvegarde ORION DATA chiffrée créée et téléchargée. Attention : le coffre privé est exclu, aucun backend durable chiffré n’est raccordé.');
       } catch (err) {
         notify(err instanceof Error ? err.message : 'Échec de la sauvegarde.');
       }
@@ -846,8 +846,12 @@ export const App: React.FC = () => {
           engine.core.getMemorySpacesManager().restoreExperiential(result.payload.experiential);
           saveExperientialRecords(engine.core.getMemorySpacesManager().snapshotExperiential());
         }
-        if (result.payload.privateVault) {
-          engine.core.getMemorySpacesManager().restoreVaultFromEncryptedBackup(result.payload.privateVault);
+        let privateVaultWarning = '';
+        if (result.payload.privateVault && result.payload.privateVault.length > 0) {
+          const vaultRestore = engine.core.getMemorySpacesManager().restoreVaultFromEncryptedBackup(result.payload.privateVault);
+          if (!vaultRestore.allowed) {
+            privateVaultWarning = ' Le coffre privé n’a pas été restauré : ' + (vaultRestore.reason ?? 'backend durable chiffré indisponible.');
+          }
         }
         bumpCoreUi();
 
@@ -871,7 +875,7 @@ export const App: React.FC = () => {
           }
         }
 
-        notify(`Restauration terminée : ${result.importedFiles} fichier(s) importé(s).`);
+        notify(`Import terminé : ${result.importedFiles} fichier(s) traité(s).${privateVaultWarning}`);
       } catch (err) {
         notify(err instanceof Error ? err.message : 'Échec de la restauration.');
       }
@@ -1274,8 +1278,12 @@ export const App: React.FC = () => {
                 bumpCoreUi();
               }}
               onToggleVaultLock={(unlocked) => {
-                engine.core.getMemorySpacesManager().setVaultUnlocked(unlocked, true);
-                notify(unlocked ? 'Coffre privé déverrouillé pour cette session.' : 'Coffre privé verrouillé.');
+                const result = engine.core.getMemorySpacesManager().setVaultUnlocked(unlocked, true);
+                if (!result.allowed) {
+                  notify(result.reason ?? 'Coffre privé indisponible.');
+                  return;
+                }
+                notify('Coffre privé verrouillé.');
                 bumpCoreUi();
               }}
               onAddMemory={(subject, predicate, value, content, scope) => {
