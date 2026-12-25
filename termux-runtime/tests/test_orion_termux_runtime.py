@@ -1206,15 +1206,51 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 runtime._federation_authority_manifest_version = 1
                 runtime._federation_authority_manifest_sha256 = "a" * 64
                 provision_local_tls_identity(root)
-                server = runtime.create_federation_revocation_https_server_from_provisioned_identity(
-                    bridge_authenticator=bridge, port=0
-                )
+                with patch(
+                    "orion_federation_startup.federation_startup_snapshot",
+                    return_value={"state": "ACTIVE_POLICY_VERIFIED"},
+                ):
+                    server = runtime.create_federation_revocation_https_server_from_provisioned_identity(
+                        bridge_authenticator=bridge, port=0
+                    )
                 self.assertIs(server, runtime._federation_revocation_https_server)
                 self.assertIsNone(server.address)
                 self.assertIn(
                     "federation.revocation.https.server.create_provisioned",
                     runtime.core.status()["routes"],
                 )
+            finally:
+                runtime.close()
+
+
+    def test_provisioned_federation_tls_factory_rejects_changed_persisted_policy(self):
+        from orion_bridge_auth import OrionBridgeAuthenticator
+
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})(),
+            )
+            try:
+                bridge = OrionBridgeAuthenticator(root)
+                runtime._federation_bridge_authenticator = bridge
+                runtime.federation_revocation_handler = type(
+                    "Handler", (), {"_handle_authenticated": lambda _self, raw: None}
+                )()
+                runtime._federation_authority_manifest_version = 1
+                runtime._federation_authority_manifest_sha256 = "a" * 64
+                with patch(
+                    "orion_federation_startup.federation_startup_snapshot",
+                    return_value={"state": "MANIFEST_CHANGED_SINCE_VERIFICATION"},
+                ), patch(
+                    "orion_federation_tls_provisioning.load_local_tls_server_context"
+                ) as load_context:
+                    with self.assertRaises(PermissionError):
+                        runtime.create_federation_revocation_https_server_from_provisioned_identity(
+                            bridge_authenticator=bridge
+                        )
+                    load_context.assert_not_called()
+                self.assertIsNone(runtime._federation_revocation_https_server)
             finally:
                 runtime.close()
 
