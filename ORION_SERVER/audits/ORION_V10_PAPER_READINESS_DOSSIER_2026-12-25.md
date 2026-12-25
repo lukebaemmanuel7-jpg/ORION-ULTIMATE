@@ -521,7 +521,7 @@ Le dossier ne pourra être déclaré complet que si :
 - aucun service non implémenté n'est présenté comme existant ;
 - le périmètre est gelé avec une liste explicite des exclusions.
 
-**Conclusion actuelle :** le résultat 100 % sur papier n'est pas encore atteint. Le premier lot de contrats détaillés, la couverture par plateforme, les scénarios et la matrice de preuves sont désormais créés. Restent la revue métier/utilisateur des rattachements 64→32 et des missions, la preuve de correspondance directe entre capacités historiques et handlers, les contrats mémoire/DATA, les décisions de parité et les tests d'intégration à spécifier. Sept livrables sont regroupés dans cette branche : dossier maître, matrice 64→32, contrats JSON détaillés des 64 capacités, contrats JSON des 32 domaines, couverture 32 domaines × 4 environnements, scénarios d'acceptation 32+64 et matrice des sources/tests. Le présent document constitue une base d'audit évolutive, pas une déclaration de clôture.
+**Conclusion actuelle :** le résultat 100 % sur papier n'est pas encore atteint. Le premier lot de contrats détaillés, la couverture par plateforme, les scénarios et la matrice de preuves sont désormais créés. Restent la revue métier/utilisateur des rattachements 64→32 et des missions, la preuve de correspondance directe entre capacités historiques et handlers, les contrats mémoire/DATA, les décisions de parité et les tests d'intégration à spécifier. Huit livrables sont regroupés dans cette branche : dossier maître, matrice 64→32, contrats JSON détaillés des 64 capacités, contrats JSON des 32 domaines, couverture 32 domaines × 4 environnements, scénarios d'acceptation 32+64, matrice des sources/tests et registre de 17 décisions de périmètre/architecture. Le présent document constitue une base d'audit évolutive, pas une déclaration de clôture.
 
 ---
 
@@ -534,6 +534,7 @@ Le dossier ne pourra être déclaré complet que si :
 - Contrats JSON 32 : 32 entrées uniques ; les 11 champs du catalogue sont présents dans chaque fiche ; couverture plateforme présente dans 32/32 ; 32/32 ont une factory et une suite de tests isolés associées ; 77 déclarations de tests au total ; 8 domaines nécessitent des adaptateurs hôte ; 0 domaine E2E CORE testé identifié.
 - Couverture plateforme : 32 lignes, une par domaine, sur Android APK, Termux/serveur, Linux PC et Web/PWA ; les 64 contrats héritent de la couverture des domaines proposés, explicitement marquée provisoire.
 - Provenance code/tests : 45 chemins uniques de sources et de tests candidats vérifiés présents sur les révisions épinglées ; aucun chemin candidat absent. Les fichiers candidats ne sont pas des preuves que chaque capacité historique est directement testée.
+- Décisions : 17 arbitrages structurés dans `ORION_V10_DECISION_REGISTER_2026-12-25.md`, avec propositions recommandées, responsables et état d'approbation ; aucun arbitrage utilisateur n'est présumé.
 - Contrat d'exécution : enveloppe CORE existante documentée et champs manquants explicités (request ID, portée mémoire, grant, deadline, budget, idempotence, sortie versionnée).
 - Ressources : seuils Qwen Termux, profils hôte serveur et politique de sélection Android recensés ; sonde Android réelle non raccordée et stabilité physique non prouvée.
 - Mémoire V3 : risque de lecture des enregistrements legacy en clair avant migration complète documenté ; activation mémoire serveur interdite tant que le verrou fail-closed n'est pas traité.
@@ -688,6 +689,7 @@ Les valeurs et politiques ci-dessus sont des références existantes, pas une pr
 - `ORION_SERVER/audits/ORION_V10_PLATFORM_COVERAGE_MATRIX_2026-12-25.md` — couverture documentaire initiale des 32 domaines sur APK, Termux, Linux PC et Web/PWA.
 - `ORION_SERVER/audits/ORION_V10_ACCEPTANCE_SCENARIOS_32_64_2026-12-25.md` — scénarios nominaux et contrôles négatifs proposés pour les 32 domaines et 64 capacités.
 - `ORION_SERVER/audits/ORION_V10_SOURCE_EVIDENCE_MATRIX_32_64_2026-12-25.md` — correspondance des 32 domaines aux fichiers handlers/tests et état de la preuve pour les 64 capacités.
+- `ORION_SERVER/audits/ORION_V10_DECISION_REGISTER_2026-12-25.md` — registre de 17 arbitrages d'architecture, de confidentialité, de plateformes et de périmètre.
 - `ORION_SERVER/source/termux-runtime/orion_adaptive_qwen.py` et tests, `ORION_SERVER/workspace/adapters/resource_monitor.py` et tests, `android-app/.../OrionRuntimeProfile.kt`, `OrionModelSelectionPolicyTest.kt`, `NativeLlamaEngine.kt`, `TermuxQwenModelGateway.kt` — ressources et sélection des modèles sur le candidat serveur.
 
 **Limite de preuve :** ce dossier consolide les sources documentaires et les inspections statiques référencées. Il ne prétend pas avoir exécuté les tests de tous ces modules ni validé l'appareil ou le PC.
