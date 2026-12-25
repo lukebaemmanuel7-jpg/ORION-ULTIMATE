@@ -479,3 +479,19 @@ Android dispose maintenant de AndroidTermuxBridgeTlsTrust :
 Des tests JVM couvrent le refus d'un jeton invalide, d'une empreinte invalide et l'absence de configuration. Ils ont été ajoutés mais pas exécutés.
 
 **Manque restant :** aucun écran ou protocole d'appairage ne collecte encore le jeton et l'empreinte depuis un canal indépendant et authentifié. La méthode de provisionnement est une API interne de préparation, pas une procédure d'appairage utilisable. Le certificat Termux et son contexte TLS restent à provisionner; aucun test Android instrumenté ni échange réel n'a été effectué.
+
+
+## Provisionnement explicite du certificat TLS localhost — 25 décembre 2026
+
+Le module `termux-runtime/orion_federation_tls_provisioning.py` ajoute une primitive de provisionnement locale, sans activation automatique :
+
+- clé EC P-256 et certificat auto-signé limité aux SAN `localhost`, `127.0.0.1` et `::1`;
+- certificat serveur avec usage étendu `serverAuth`, validité de 90 jours et TLS 1.2 minimum au chargement;
+- clé privée créée en mode 0600 dans `data/security/federation`, certificat public en mode 0644;
+- publication atomique sans écrasement; une identité existante provoque un refus, aucune rotation implicite;
+- refus des composants de chemin symboliques; chargement refusé si la clé privée est trop accessible;
+- retour de l'empreinte SHA-256 publique pour une future procédure d'appairage authentifiée.
+
+Cinq tests couvrent les SAN, les usages du certificat, les permissions, le chargement du contexte TLS, le refus d'écrasement et les liens symboliques. **Ils sont écrits mais non exécutés.**
+
+**Limites inchangées :** ce module n'est pas encore appelé par le launcher ou le runtime; il ne démarre pas le serveur, n'active pas le handler, ne transmet pas la clé privée, ne configure pas Android et ne fournit pas de canal hors bande pour authentifier l'empreinte. Il s'agit d'une primitive de provisioning, pas d'un parcours d'appairage opérationnel.
