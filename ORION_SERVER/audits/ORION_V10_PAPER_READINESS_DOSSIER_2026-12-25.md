@@ -585,11 +585,12 @@ Ne pas activer le service mémoire dans le serveur tant que ce verrou, le contra
 
 ## Sources de référence examinées
 
-- `src/core/OrionMainDomainCatalog.ts` — branche `feat/orion-32-main-domains-v1-20261222`.
-- `docs/coordination/ORION_CAPABILITY_REGISTER_64.json` — même branche.
-- `src/core/OrionArchitectureRegistry.ts`, `OrionArchitectureContracts.ts`, `OrionArchitectureRuntime.ts`, `OrionSpecializedDomains.ts`, `OrionTransversalGroups.ts`, `OrionMemorySpaces.ts` — branche `feat/orion-architecture-contracts-20261222`.
+- `src/core/OrionMainDomainCatalog.ts` — branche `feat/orion-32-main-domains-v1-20261222`, commit `b6720687435b3bc8471b10eacf4c411b523748f0`.
+- `docs/coordination/ORION_CAPABILITY_REGISTER_64.json` — même branche ; source `evidence` et `tests` initialement vides.
+- `src/core/OrionArchitectureRegistry.ts`, `OrionArchitectureContracts.ts`, `OrionArchitectureRuntime.ts`, `OrionSpecializedDomains.ts`, `OrionTransversalGroups.ts`, `OrionMemorySpaces.ts`, `OrionCore.ts`, `OrionMasterAgent.ts` et les 17 factories/tests de domaines — branche `feat/orion-architecture-contracts-20261222`, commit `c39aea36f396a5500493dc8eb5836334673f94c5`.
 - `docs/architecture/ORION_MASTER_ARCHITECTURE_IMPLEMENTATION.md`, `ORION_DOMAIN_RUNTIME_ADAPTERS.md`, `ORION_RUNTIME_ARCHITECTURE_CONSOLIDATION.md` — branche d'architecture.
 - `ORION_SERVER/CAPABILITY_INTEGRATION_MATRIX.md`, `ARCHITECTURE.md`, `CORE_DECISION.md`, `DEPENDENCIES.md`, `INTEGRATION_PLAN.md`, `INTEGRATION_RISKS.md`, `MODULE_MAP.md`, `PORTABILITY.md`, `SECURITY.md`, `VALIDATION.md`, `SOURCE_INDEX.md` — candidat serveur PR #86.
+- `termux-runtime/orion_memory_service.py`, `orion_memory_crypto.py` et tests — branche `fix/v3-memory-contract-20261225`, commit `db6ec28fed36dbd661c44f57f1667baf1ef69bcf`.
 - `ORION_SERVER/audits/ORION_V10_MEMORY_CONSOLIDATION_AUDIT_2026-12-25.md` et `ORION_V10_MEMORY_INTEGRATION_CONTRACT_2026-12-25.md` — branches d'audit mémoire.
 - `ORION_SERVER/audits/ORION_V10_CAPABILITY_TRACEABILITY_64_TO_32_2026-12-25.md` — proposition de rattachement des 64 capacités historiques aux 32 domaines.
 - `ORION_SERVER/audits/ORION_V10_CAPABILITY_CONTRACTS_64_2026-12-25.json` — contrats structurés proposés pour les 64 capacités (entrées/sorties, dépendances, permissions, références candidates et statut non vérifié).
