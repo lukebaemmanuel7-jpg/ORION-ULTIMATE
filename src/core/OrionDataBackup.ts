@@ -209,6 +209,142 @@ export async function exportEncryptedDataArchive(
 }
 
 /**
+ * Validate ZIP metadata directly from the authenticated plaintext before JSZip parses
+ * entries or allocates decompressed buffers. This deliberately supports classic,
+ * single-disk ZIP only; ZIP64 and ambiguous layouts are rejected.
+ */
+function preflightZipArchive(bytes: Uint8Array): void {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const minEocd = Math.max(0, bytes.byteLength - 22 - 0xffff);
+  let eocd = -1;
+  for (let offset = bytes.byteLength - 22; offset >= minEocd; offset--) {
+    if (view.getUint32(offset, true) === 0x06054b50) {
+      const commentLength = view.getUint16(offset + 20, true);
+      if (offset + 22 + commentLength === bytes.byteLength) {
+        eocd = offset;
+        break;
+      }
+    }
+  }
+  if (eocd < 0) throw new Error('Structure ZIP invalide : fin centrale introuvable.');
+
+  const diskNumber = view.getUint16(eocd + 4, true);
+  const centralDisk = view.getUint16(eocd + 6, true);
+  const entriesOnDisk = view.getUint16(eocd + 8, true);
+  const totalEntries = view.getUint16(eocd + 10, true);
+  const centralSize = view.getUint32(eocd + 12, true);
+  const centralOffset = view.getUint32(eocd + 16, true);
+  if (
+    diskNumber !== 0 || centralDisk !== 0 || entriesOnDisk !== totalEntries ||
+    totalEntries === 0xffff || centralSize === 0xffffffff ||
+    centralOffset === 0xffffffff || centralOffset + centralSize !== eocd
+  ) {
+    throw new Error('Archive ZIP multi-disque, ZIP64 ou structure incohérente non prise en charge.');
+  }
+  if (totalEntries === 0 || totalEntries > 4096) {
+    throw new Error('La sauvegarde contient un nombre de fichiers invalide ou excessif.');
+  }
+
+  const allowedFiles = new Set([
+    'data/memory/facts.json',
+    'data/knowledge/knowledge.json',
+    'data/conversations/history.json',
+    'data/tasks/tasks.json',
+    'data/memory/experiential.json',
+    'data/memory/private_vault.json',
+    'data/preferences/settings.json',
+  ]);
+  const allowedDirectories = new Set([
+    'data/',
+    'data/memory/',
+    'data/knowledge/',
+    'data/conversations/',
+    'data/tasks/',
+    'data/preferences/',
+  ]);
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const seen = new Set<string>();
+  let expandedBytes = 0;
+  let cursor = centralOffset;
+
+  for (let index = 0; index < totalEntries; index++) {
+    if (cursor + 46 > eocd || view.getUint32(cursor, true) !== 0x02014b50) {
+      throw new Error('Structure ZIP invalide : entrée centrale tronquée.');
+    }
+    const madeBy = view.getUint8(cursor + 5);
+    const flags = view.getUint16(cursor + 8, true);
+    const method = view.getUint16(cursor + 10, true);
+    const compressedSize = view.getUint32(cursor + 20, true);
+    const uncompressedSize = view.getUint32(cursor + 24, true);
+    const nameLength = view.getUint16(cursor + 28, true);
+    const extraLength = view.getUint16(cursor + 30, true);
+    const commentLength = view.getUint16(cursor + 32, true);
+    const diskStart = view.getUint16(cursor + 34, true);
+    const externalAttributes = view.getUint32(cursor + 38, true);
+    const localOffset = view.getUint32(cursor + 42, true);
+    const recordEnd = cursor + 46 + nameLength + extraLength + commentLength;
+    if (
+      recordEnd > eocd || diskStart !== 0 ||
+      compressedSize === 0xffffffff || uncompressedSize === 0xffffffff ||
+      localOffset === 0xffffffff || (flags & 0x0001) !== 0 ||
+      (method !== 0 && method !== 8)
+    ) {
+      throw new Error('Métadonnées ZIP invalides ou non prises en charge.');
+    }
+
+    let name: string;
+    try {
+      name = decoder.decode(bytes.subarray(cursor + 46, cursor + 46 + nameLength));
+    } catch {
+      throw new Error('Nom de fichier ZIP non UTF-8.');
+    }
+    if (!name || name.startsWith('/') || name.includes('\\') || name.split('/').includes('..') || seen.has(name)) {
+      throw new Error(`Chemin ZIP invalide ou dupliqué : ${name}`);
+    }
+    seen.add(name);
+    const isDirectory = name.endsWith('/');
+    if (isDirectory) {
+      if (!allowedDirectories.has(name) || uncompressedSize !== 0) {
+        throw new Error(`Répertoire ZIP non autorisé : ${name}`);
+      }
+    } else {
+      if (!allowedFiles.has(name)) {
+        throw new Error(`Entrée non autorisée dans la sauvegarde ORION : ${name}`);
+      }
+      const unixMode = madeBy === 3 ? (externalAttributes >>> 16) & 0xffff : 0;
+      if ((unixMode & 0o170000) === 0o120000) {
+        throw new Error(`Lien symbolique interdit dans la sauvegarde : ${name}`);
+      }
+      expandedBytes += uncompressedSize;
+      if (!Number.isSafeInteger(expandedBytes) || expandedBytes > MAX_PLAINTEXT_BYTES) {
+        throw new Error('La sauvegarde décompressée dépasse la taille maximale autorisée.');
+      }
+    }
+
+    if (localOffset + 30 > centralOffset || view.getUint32(localOffset, true) !== 0x04034b50) {
+      throw new Error('En-tête local ZIP invalide.');
+    }
+    const localNameLength = view.getUint16(localOffset + 26, true);
+    const localExtraLength = view.getUint16(localOffset + 28, true);
+    const localNameStart = localOffset + 30;
+    const localDataStart = localNameStart + localNameLength + localExtraLength;
+    const centralName = bytes.subarray(cursor + 46, cursor + 46 + nameLength);
+    const localName = bytes.subarray(localNameStart, localNameStart + localNameLength);
+    if (
+      localDataStart > centralOffset || localDataStart + compressedSize > centralOffset ||
+      localNameLength !== nameLength ||
+      localName.some((value, i) => value !== centralName[i])
+    ) {
+      throw new Error('En-tête local et répertoire central ZIP incohérents.');
+    }
+    cursor = recordEnd;
+  }
+  if (cursor !== centralOffset + centralSize) {
+    throw new Error('Taille du répertoire central ZIP incohérente.');
+  }
+}
+
+/**
  * Decrypts and validates an .orionbackup archive, applying the selected conflict policy.
  */
 export async function importEncryptedDataArchive(
@@ -218,6 +354,7 @@ export async function importEncryptedDataArchive(
   conflictPolicy: BackupConflictPolicy = 'REJECT_EXISTING'
 ): Promise<{ importedFiles: number; payload: OrionBackupPayload }> {
   const zipBytes = await decryptOrionBackup(envelope, passphrase);
+  preflightZipArchive(zipBytes);
   const zip = await JSZip.loadAsync(zipBytes);
 
   const fileKeys = Object.keys(zip.files).filter((name) => !zip.files[name].dir);
