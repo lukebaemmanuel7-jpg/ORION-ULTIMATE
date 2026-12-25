@@ -228,19 +228,41 @@ export async function importEncryptedDataArchive(
     throw new Error('La sauvegarde contient trop de fichiers.');
   }
 
+  const allowedFiles = new Set([
+    'data/memory/facts.json',
+    'data/knowledge/knowledge.json',
+    'data/conversations/history.json',
+    'data/tasks/tasks.json',
+    'data/memory/experiential.json',
+    'data/memory/private_vault.json',
+    'data/preferences/settings.json',
+  ]);
+  let declaredExpandedBytes = 0;
+
   for (const name of fileKeys) {
     const entry = zip.files[name];
     const unixMode = typeof entry.unixPermissions === 'number' ? entry.unixPermissions : 0;
     const isSymlink = (unixMode & 0o170000) === 0o120000;
+    if (isSymlink || !allowedFiles.has(name)) {
+      throw new Error(`Entrée non autorisée dans la sauvegarde ORION : ${name}`);
+    }
+
+    // JSZip exposes the central-directory size on its compressed object.
+    // Check it before calling async(), which would allocate the expanded entry.
+    const compressedData = (entry as unknown as {
+      _data?: { uncompressedSize?: unknown };
+    })._data;
+    const declaredSize = compressedData?.uncompressedSize;
     if (
-      isSymlink ||
-      !name.startsWith('data/') ||
-      name.includes('..') ||
-      name.includes('\\') ||
-      name.includes('//') ||
-      /[\u0000-\u001f\u007f]/.test(name)
+      typeof declaredSize !== 'number' ||
+      !Number.isSafeInteger(declaredSize) ||
+      declaredSize < 0
     ) {
-      throw new Error(`Chemin d'entrée invalide dans la sauvegarde : ${name}`);
+      throw new Error(`Taille déclarée invalide dans la sauvegarde : ${name}`);
+    }
+    declaredExpandedBytes += declaredSize;
+    if (declaredExpandedBytes > MAX_PLAINTEXT_BYTES) {
+      throw new Error('La sauvegarde décompressée dépasse la taille maximale autorisée.');
     }
   }
 
@@ -269,12 +291,28 @@ export async function importEncryptedDataArchive(
 
   let totalExpandedBytes = 0;
   const readEntrySafely = async (entry: JSZip.JSZipObject): Promise<string> => {
-    const raw = await entry.async('uint8array');
-    totalExpandedBytes += raw.byteLength;
-    if (totalExpandedBytes > MAX_PLAINTEXT_BYTES) {
+    const declaredSize = (entry as unknown as {
+      _data?: { uncompressedSize?: unknown };
+    })._data?.uncompressedSize;
+    if (
+      typeof declaredSize !== 'number' ||
+      !Number.isSafeInteger(declaredSize) ||
+      declaredSize < 0 ||
+      totalExpandedBytes + declaredSize > MAX_PLAINTEXT_BYTES
+    ) {
       throw new Error('La sauvegarde décompressée dépasse la taille maximale autorisée.');
     }
-    return new TextDecoder('utf-8', { fatal: false }).decode(raw);
+
+    const raw = await entry.async('uint8array');
+    if (raw.byteLength !== declaredSize) {
+      throw new Error('Taille décompressée incohérente dans la sauvegarde.');
+    }
+    totalExpandedBytes += raw.byteLength;
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(raw);
+    } catch {
+      throw new Error('Encodage UTF-8 invalide dans la sauvegarde.');
+    }
   };
 
   const VALID_PRIORITIES = new Set(['low', 'medium', 'high']);
