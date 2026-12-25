@@ -12,7 +12,7 @@ class AndroidTermuxBridgeTlsTrustTest {
         override fun getString(name: String, defaultValue: String?): String? =
             values[name] ?: defaultValue
         override fun putStrings(updates: Map<String, String>) { values.putAll(updates) }
-        override fun removeStrings(names: Set<String>) { names.forEach(values::remove) }
+        override fun removeStrings(names: Set<String>) { names.forEach { values.remove(it) } }
     }
 
     private fun store() = AndroidTermuxBridgeTlsTrust(MemoryPreferences())
