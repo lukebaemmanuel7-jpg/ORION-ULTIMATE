@@ -345,3 +345,13 @@ Cette section prévaut sur les listes historiques plus anciennes lorsqu'elles se
 Un prototype TypeScript de fédération trouvé dans le commit `1baa96d317f1f8ffbb1b08a281405ad18999cb63` appartient à une ligne divergente et n'est pas le code de fédération présent sur la branche cible auditée ici. Ses défauts ne sont donc pas attribués à l'implémentation Android/Termux de cette branche.
 
 **Statut global :** implémentation substantielle présente, démarrage conditionnel et fail-closed; provisioning et validation sur appareils encore requis. Aucun test, build, déploiement ou activation n'est attesté par cet audit.
+
+
+### Correctif de frontière de persistance de la racine — 25 décembre 2026
+
+L'audit a relevé que `persist_root_key_once` dépendait auparavant de l'appelant pour avoir déjà validé le type de clé et la correspondance empreinte/clé. Un appel direct avec une empreinte erronée pouvait donc occuper le slot write-once avec une valeur qui échouerait ensuite à la vérification normale. La fonction vérifie maintenant elle-même, avant toute création de fichier, que :
+- le PEM est une clé publique SubjectPublicKeyInfo canonique;
+- la courbe est P-256;
+- l'empreinte SHA-256 du DER correspond exactement à l'empreinte indépendante fournie.
+
+Deux tests couvrent l'empreinte incorrecte et la clé non-P-256, avec vérification que le slot write-once reste libre après refus. **Tests ajoutés, non exécutés.**
