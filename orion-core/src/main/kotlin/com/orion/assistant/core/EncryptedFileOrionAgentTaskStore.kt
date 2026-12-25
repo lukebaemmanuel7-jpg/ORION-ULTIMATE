@@ -438,6 +438,7 @@ class EncryptedFileOrionAgentTaskStore(
                     val reconciled = when {
                         failed.isNotEmpty() -> parent.copy(
                             status = OrionAgentTaskStatus.FAILED,
+                            output = null,
                             errorCode = "child_task_failed",
                             updatedAtEpochMillis = nowEpochMillis
                         )
