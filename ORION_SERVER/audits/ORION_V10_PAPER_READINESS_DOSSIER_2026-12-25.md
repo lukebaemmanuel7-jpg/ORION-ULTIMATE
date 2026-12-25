@@ -496,7 +496,7 @@ Les tests doivent vérifier les refus autant que les succès. Un refus correct e
 
 1. Confirmer que les 32 domaines V1 conçus le 22/12 constituent bien le catalogue officiel V10 ou corriger leurs intitulés/missions.
 2. Valider le mapping des 11 regroupements aux domaines ; il est dérivé et non confirmé.
-3. Produire le mapping justifié des 64 capacités historiques vers les 32 domaines ; le registre actuel ne le fournit pas.
+3. Revoir et valider le mapping provisoire des 64 capacités historiques vers les 32 domaines. Le registre source ne fournit aucun mapping ; la proposition actuelle relie les 64 capacités à 11 domaines. Les 21 autres domaines relèvent du périmètre produit V10 et ne sont pas représentés dans ce registre historique.
 4. Décider le contrat DATA unique entre `DataLayout` serveur et `PortableMemoryRepository` sans déplacement ou écrasement implicite.
 5. Valider le cycle de vie des clés pour Termux, Android Keystore et PC ; distinguer matériel sécurisé, trousseau logiciel et phrase secrète.
 6. Définir le niveau de parité exigé entre APK autonome, Termux et PC pour chaque capacité.
@@ -519,7 +519,7 @@ Le dossier ne pourra être déclaré complet que si :
 - aucun service non implémenté n'est présenté comme existant ;
 - le périmètre est gelé avec une liste explicite des exclusions.
 
-**Conclusion actuelle :** le résultat 100 % sur papier n'est pas encore atteint. Le premier lot de contrats détaillés, la couverture par plateforme, les scénarios et la matrice de preuves sont désormais créés. Restent la revue métier/utilisateur des rattachements 64→32 et des missions, la preuve de correspondance entre capacités historiques et handlers, les contrats mémoire/DATA, les décisions de parité et les tests d'intégration à spécifier. Sept livrables sont regroupés dans cette branche : dossier maître, matrice 64→32, contrats JSON détaillés des 64 capacités, contrats JSON des 32 domaines, couverture 32 domaines × 4 environnements, scénarios d'acceptation 32+64 et matrice des sources/tests. Le présent document constitue une base d'audit évolutive, pas une déclaration de clôture.
+**Conclusion actuelle :** le résultat 100 % sur papier n'est pas encore atteint. Le premier lot de contrats détaillés, la couverture par plateforme, les scénarios et la matrice de preuves sont désormais créés. Restent la revue métier/utilisateur des rattachements 64→32 et des missions, la preuve de correspondance directe entre capacités historiques et handlers, les contrats mémoire/DATA, les décisions de parité et les tests d'intégration à spécifier. Sept livrables sont regroupés dans cette branche : dossier maître, matrice 64→32, contrats JSON détaillés des 64 capacités, contrats JSON des 32 domaines, couverture 32 domaines × 4 environnements, scénarios d'acceptation 32+64 et matrice des sources/tests. Le présent document constitue une base d'audit évolutive, pas une déclaration de clôture.
 
 ---
 
@@ -528,7 +528,7 @@ Le dossier ne pourra être déclaré complet que si :
 - Dossier maître : 32 lignes de domaines retrouvées et vérifiées dans le tableau d'inventaire.
 - Matrice de traçabilité : 64 lignes historiques présentes (50 P1 + 14 P2), toutes conservées au statut source `audit_pending`.
 - Registre historique d'origine : les 64 entrées ont initialement des tableaux `evidence` et `tests` vides. Le JSON de contrats leur ajoute des chemins candidats de modules et de tests, mais les marque explicitement comme références de recherche et non comme preuves directes ; aucun des 64 IDs n'a encore de test historique dédié identifié.
-- Contrats JSON 64 : 64 entrées uniques, 50 P1 + 14 P2, 64/64 rattachées provisoirement à au moins un domaine, avec entrées, sorties, garde-fous et vérification spécifiques rédigés ; références candidates séparées des preuves directes ; 0 test individuel historique identifié ; les 64 contrats restent en revue.
+- Contrats JSON 64 : 64 entrées uniques, 50 P1 + 14 P2, 64/64 rattachées provisoirement à au moins un domaine, avec entrées, sorties, garde-fous, vérification et politiques héritées des domaines proposés ; la proposition ne couvre que 11 des 32 domaines (les 21 autres ne sont pas représentés dans le registre historique 64) ; références candidates séparées des preuves directes ; 0 test individuel historique identifié ; les 64 contrats restent en revue.
 - Contrats JSON 32 : 32 entrées uniques ; les 11 champs du catalogue sont présents dans chaque fiche ; 32/32 ont une factory et une suite de tests isolés associées ; 77 déclarations de tests au total ; 8 domaines nécessitent des adaptateurs hôte ; 0 domaine E2E CORE testé identifié.
 - Couverture plateforme : 32 lignes, une par domaine, sur Android APK, Termux/serveur, Linux PC et Web/PWA.
 - Provenance code/tests : 45 chemins uniques de sources et de tests candidats vérifiés présents sur les révisions épinglées ; aucun chemin candidat absent. Les fichiers candidats ne sont pas des preuves que chaque capacité historique est directement testée.
