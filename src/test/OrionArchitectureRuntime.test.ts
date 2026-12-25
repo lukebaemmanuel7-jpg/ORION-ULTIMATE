@@ -79,6 +79,27 @@ describe('ORION runtime architecture consolidation', () => {
     expect(manager.setVaultUnlocked(true, true).allowed).toBe(true);
     expect(manager.snapshotVaultForEncryptedBackup()).toHaveLength(1);
   });
+
+  it('returns detached memory records and policies instead of mutable internal references', () => {
+    const manager = new OrionMemorySpacesManager();
+    expect(manager.setVaultUnlocked(true, true).allowed).toBe(true);
+    const saved = manager.record('private_vault', {
+      title: 'Secret',
+      content: 'Original content',
+      source: 'test',
+    });
+    expect(saved.ok).toBe(true);
+    saved.record!.content = 'Tampered returned object';
+    const listed = manager.listRecords('private_vault', 'user');
+    listed[0].content = 'Tampered listed object';
+    const snapshot = manager.snapshotVaultForEncryptedBackup();
+    snapshot[0].content = 'Tampered snapshot object';
+    const policies = manager.listPolicies();
+    policies.find((policy) => policy.id === 'personal')!.label = 'Tampered policy';
+    expect(manager.listRecords('private_vault', 'user')[0].content).toBe('Original content');
+    expect(manager.snapshotVaultForEncryptedBackup()[0].content).toBe('Original content');
+    expect(manager.listPolicies().find((policy) => policy.id === 'personal')?.label).toBe('Mémoire personnelle');
+  });
   it('distinguishes the Termux bridge from the external llama.cpp server', () => {
     expect(ORION_QWEN_LLAMA_RUNTIME_CONTRACT.bridgeEndpoint).toBe('http://127.0.0.1:8080');
     expect(ORION_QWEN_LLAMA_RUNTIME_CONTRACT.llamaServerEndpoint).toBe('http://127.0.0.1:8081');

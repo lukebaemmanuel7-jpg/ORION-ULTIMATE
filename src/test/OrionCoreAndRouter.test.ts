@@ -191,7 +191,7 @@ describe('OrionCore', () => {
   });
 
 
-  it('fails closed when personal-memory consent is absent and ignores unscoped legacy memory adapters', async () => {
+  it('fails closed when personal-memory consent is absent and exposes no manager mutators', async () => {
     const personalMemory = new OrionIntelligentMemory();
     personalMemory.remember({ subject: 'Préférence', predicate: 'langue', value: 'français', content: 'La langue préférée est le français.', source: 'test:user', scope: 'personal' });
     const captured: { request?: { memories?: OrionKnowledgeItem[] } } = {};
@@ -204,6 +204,17 @@ describe('OrionCore', () => {
     expect(core.getMemoryFacts()).toEqual([]);
     expect(core.searchMemorySpace('personal', '', 'core', { personalMemoryEnabled: true })).toEqual([]);
     expect('searchSpace' in core.getMemorySpacesManager()).toBe(false);
+    await core.respond('Explique le fonctionnement de CORE.', []);
+    expect(captured.request?.memories).toEqual([]);
+  });
+
+  it('does not fall back to an unscoped legacy memory adapter when the governed backend is absent', async () => {
+    const captured: { request?: { memories?: OrionKnowledgeItem[] } } = {};
+    const { core } = makeCore({
+      answer: 'Réponse sans mémoire non gouvernée.',
+      memories: [{ id: 'legacy-memory', title: 'Legacy', content: 'Unscoped', source: 'legacy' }],
+      captureRequest: (request) => { captured.request = request as { memories?: OrionKnowledgeItem[] }; },
+    });
     await core.respond('Explique le fonctionnement de CORE.', []);
     expect(captured.request?.memories).toEqual([]);
   });

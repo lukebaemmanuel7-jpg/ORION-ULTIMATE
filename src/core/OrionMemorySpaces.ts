@@ -135,7 +135,7 @@ export class OrionMemorySpacesManager {
   }
 
   listPolicies(): OrionMemorySpacePolicy[] {
-    return Object.values(MEMORY_SPACE_POLICIES);
+    return Object.values(MEMORY_SPACE_POLICIES).map((policy) => ({ ...policy }));
   }
 
   bindBackend(space: Exclude<OrionMemorySpaceId, 'experiential' | 'private_vault'>, owner: string, backend: OrionMemorySpaceBackend): void {
@@ -272,7 +272,7 @@ export class OrionMemorySpacesManager {
     const bucket = this.records.get(space) ?? [];
     bucket.unshift(created);
     this.records.set(space, bucket.slice(0, 100));
-    return { ok: true, record: created };
+    return { ok: true, record: { ...created } };
   }
 
   filterByEpistemicStatus(
@@ -323,7 +323,7 @@ export class OrionMemorySpacesManager {
   ): OrionMemorySpaceRecord[] {
     const check = this.canAccess(space, { operation: 'read', caller });
     if (!check.allowed) return [];
-    return [...(this.records.get(space) ?? [])];
+    return (this.records.get(space) ?? []).map((record) => ({ ...record }));
   }
 
   removeRecord(
@@ -341,7 +341,7 @@ export class OrionMemorySpacesManager {
   }
 
   snapshotExperiential(): OrionMemorySpaceRecord[] {
-    return [...(this.records.get('experiential') ?? [])];
+    return (this.records.get('experiential') ?? []).map((record) => ({ ...record }));
   }
 
   restoreExperiential(items: OrionMemorySpaceRecord[]): void {
@@ -379,7 +379,7 @@ export class OrionMemorySpacesManager {
 
   snapshotVaultForEncryptedBackup(): OrionMemorySpaceRecord[] {
     if (!this.vaultUnlocked) return [];
-    return [...(this.records.get('private_vault') ?? [])];
+    return (this.records.get('private_vault') ?? []).map((record) => ({ ...record }));
   }
 
   restoreVaultFromEncryptedBackup(items: OrionMemorySpaceRecord[]): boolean {
