@@ -49,9 +49,34 @@ trap cleanup EXIT
   printf 'SERVER_HOME=%q\n' "$SERVER_HOME"
   cat <<'BOOT'
 START_SCRIPT="$SERVER_HOME/current/bin/start.sh"
-if [[ -x "$START_SCRIPT" ]]; then
-  "$START_SCRIPT" >> "$SERVER_HOME/logs/boot.log" 2>&1
+RUN_DIR="$SERVER_HOME/run"
+LOG_DIR="$SERVER_HOME/logs"
+BOOT_LOG="$LOG_DIR/boot.log"
+STOP_MARKER="$RUN_DIR/boot.disabled"
+if [[ -L "$RUN_DIR" || -L "$LOG_DIR" || -L "$BOOT_LOG" || -L "$STOP_MARKER" ]]; then
+  exit 73
 fi
+mkdir -p "$RUN_DIR" "$LOG_DIR"
+chmod 700 "$RUN_DIR" "$LOG_DIR"
+if [[ -e "$BOOT_LOG" && ! -f "$BOOT_LOG" ]]; then exit 73; fi
+if [[ -e "$STOP_MARKER" ]]; then
+  [[ -f "$STOP_MARKER" ]] || exit 73
+  exit 0
+fi
+BACKOFF=10
+while [[ ! -e "$STOP_MARKER" ]]; do
+  if [[ -L "$STOP_MARKER" || ( -e "$STOP_MARKER" && ! -f "$STOP_MARKER" ) ]]; then
+    exit 73
+  fi
+  if [[ ! -f "$START_SCRIPT" || ! -x "$START_SCRIPT" ]]; then exit 78; fi
+  if "$START_SCRIPT" >> "$BOOT_LOG" 2>&1; then
+    BACKOFF=30
+    sleep "$BACKOFF"
+  else
+    sleep "$BACKOFF"
+    if (( BACKOFF < 300 )); then BACKOFF=$((BACKOFF * 2)); fi
+  fi
+done
 BOOT
 } > "$TEMP"
 chmod 700 "$TEMP"
