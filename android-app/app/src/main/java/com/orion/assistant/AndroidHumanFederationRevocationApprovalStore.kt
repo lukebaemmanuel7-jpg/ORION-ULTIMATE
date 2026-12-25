@@ -83,6 +83,9 @@ class AndroidHumanFederationRevocationApprovalStore {
     ): String {
         val now = SystemClock.elapsedRealtime()
         approvals.entries.removeAll { it.value.expiresAtElapsedRealtimeMs < now }
+        check(approvals.size < MAX_PENDING_APPROVALS) {
+            "too_many_pending_federation_approvals"
+        }
         val token = ByteArray(24).also(SecureRandom()::nextBytes)
             .let { Base64.encodeToString(it, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING) }
         approvals[token] = ApprovalRecord(
@@ -113,6 +116,7 @@ class AndroidHumanFederationRevocationApprovalStore {
 
     private companion object {
         const val APPROVAL_TTL_MS = 2 * 60 * 1000L
+        const val MAX_PENDING_APPROVALS = 16
         val EVENT_ID_PATTERN = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
         val APPROVAL_ID_PATTERN = Regex("[A-Za-z0-9_-]{32}")
     }
