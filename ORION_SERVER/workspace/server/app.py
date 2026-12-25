@@ -2,6 +2,7 @@
 from __future__ import annotations
 from pathlib import Path
 from adapters.model_gateway import LocalModelGateway
+from adapters.resource_monitor import HostResourceMonitor
 from api.auth import load_or_create_token
 from api.http import serve
 from core.orchestrator import OrionServerCore
@@ -18,7 +19,8 @@ def build(config: ServerConfig):
     source_runtime = Path(__file__).resolve().parents[2] / "source" / "termux-runtime"
     capabilities = CapabilityRegistry(source_runtime, config.data_dir, data_layout=data_layout)
     model = LocalModelGateway(config.model_url)
-    core = OrionServerCore(capabilities, model)
+    resources = HostResourceMonitor(config.data_dir)
+    core = OrionServerCore(capabilities, model, resources=resources)
     return core, token
 
 
