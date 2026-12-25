@@ -14,7 +14,10 @@ class VoiceAdapterTests(unittest.TestCase):
             adapter.listen_once()
 
     def test_microphone_consent_rejects_coerced_values(self):
-        adapter = self.adapter()
+        adapter = TermuxVoiceAdapter(
+            command_runner=lambda *a, **k: self.fail("must not invoke microphone"),
+            executable_finder=lambda _name: "/usr/bin/termux-speech-to-text",
+        )
         for invalid in ("false", "true", 0, 1, None):
             with self.subTest(value=invalid):
                 with self.assertRaises(TypeError):
