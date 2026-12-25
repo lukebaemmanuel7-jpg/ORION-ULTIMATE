@@ -121,6 +121,34 @@ class OrionMemoryServiceTests(unittest.TestCase):
         )
         self.assertEqual([], results)
 
+    def test_conversation_knowledge_note_requires_encrypted_personal_opt_in(self):
+        plaintext = OrionMemoryService(self.root, personal_memory_enabled=True)
+        self.assertFalse(plaintext.remember_knowledge_note(
+            "Préférence", "Répondre en français", source="conversation:user",
+            explicitly_approved=True,
+        ))
+        service = self.secure_service()
+        self.assertFalse(service.remember_knowledge_note(
+            "Préférence", "Répondre en français", source="conversation:user",
+            explicitly_approved=False,
+        ))
+        self.assertTrue(service.remember_knowledge_note(
+            "Préférence", "Répondre en français", source="conversation:user",
+            explicitly_approved=True,
+        ))
+        self.assertEqual(1, service.count("KNOWLEDGE"))
+
+    def test_calculation_memory_requires_explicit_selection_and_encryption(self):
+        service = self.secure_service()
+        self.assertFalse(service.remember_calculation("2 + 2", "4"))
+        self.assertTrue(service.remember_calculation(
+            "2 + 2", "4", explicitly_selected=True
+        ))
+        plaintext = OrionMemoryService(self.root / "plain-calculations", personal_memory_enabled=True)
+        self.assertFalse(plaintext.remember_calculation(
+            "2 + 2", "4", explicitly_selected=True
+        ))
+
     def test_web_knowledge_requires_selection_or_explicit_auto_save_and_keeps_provenance(self):
         import hashlib
         from types import SimpleNamespace
@@ -162,16 +190,24 @@ class OrionMemoryServiceTests(unittest.TestCase):
         import sys
         sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
         from orion_documents import DocumentProcessor
-        service = OrionMemoryService(self.root)
+        plaintext = OrionMemoryService(self.root, personal_memory_enabled=True)
         document = DocumentProcessor().process("notes.txt", b"Document content and information.")
         chunk = document.chunks[0]
-        self.assertFalse(service.remember_document_chunk("notes.txt", document.language.value, chunk,
-                                                          explicitly_selected=False))
-        self.assertTrue(service.remember_document_chunk("notes.txt", document.language.value, chunk,
-                                                         explicitly_selected=True))
+        self.assertFalse(plaintext.remember_document_chunk(
+            "notes.txt", document.language.value, chunk, explicitly_selected=True
+        ))
+
+        service = self.secure_service()
+        self.assertFalse(service.remember_document_chunk(
+            "notes.txt", document.language.value, chunk, explicitly_selected=False
+        ))
+        self.assertTrue(service.remember_document_chunk(
+            "notes.txt", document.language.value, chunk, explicitly_selected=True
+        ))
         self.assertEqual(1, service.count("DOCUMENT"))
-        self.assertTrue(service.remember_document_chunk(r"C:\\temp\\résumé.txt", document.language.value, chunk,
-                                                         explicitly_selected=True))
+        self.assertTrue(service.remember_document_chunk(
+            r"C:\\temp\\résumé.txt", document.language.value, chunk, explicitly_selected=True
+        ))
         self.assertEqual(2, service.count("DOCUMENT"))
         tampered = type(chunk)(chunk.id, chunk.index, "tampered", chunk.fingerprint)
         self.assertFalse(service.remember_document_chunk("notes.txt", document.language.value, tampered,
