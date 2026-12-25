@@ -9,7 +9,8 @@ class OrionBridgeAuthenticatorTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
-        self.auth = OrionBridgeAuthenticator(self.root)
+        self.secrets = self.root / "secrets"
+        self.auth = OrionBridgeAuthenticator(self.secrets)
 
     def tearDown(self):
         self.temp.cleanup()
@@ -18,9 +19,9 @@ class OrionBridgeAuthenticatorTests(unittest.TestCase):
         token = self.auth.pairing_token
         self.assertTrue(self.auth.authenticate_token(token))
         self.assertFalse(self.auth.authenticate_token("wrong-token"))
-        self.assertEqual(0o700, (self.root / "data" / "security").stat().st_mode & 0o777)
+        self.assertEqual(0o700, self.secrets.stat().st_mode & 0o777)
         self.assertEqual(0o600, self.auth.path.stat().st_mode & 0o777)
-        reopened = OrionBridgeAuthenticator(self.root)
+        reopened = OrionBridgeAuthenticator(self.secrets)
         self.assertEqual(self.auth.runtime_id, reopened.runtime_id)
         self.assertTrue(reopened.authenticate_token(token))
 
@@ -65,7 +66,7 @@ class OrionBridgeAuthenticatorTests(unittest.TestCase):
         self.assertNotEqual(previous, rotated)
         self.assertFalse(self.auth.authenticate_token(previous))
         self.assertTrue(self.auth.authenticate_token(rotated))
-        self.assertEqual(runtime_id, OrionBridgeAuthenticator(self.root).runtime_id)
+        self.assertEqual(runtime_id, OrionBridgeAuthenticator(self.secrets).runtime_id)
 
     def test_symlinked_bridge_auth_file_is_rejected(self):
         target = self.root / "external-auth.json"
@@ -73,22 +74,21 @@ class OrionBridgeAuthenticatorTests(unittest.TestCase):
         self.auth.path.unlink()
         self.auth.path.symlink_to(target)
         with self.assertRaises(ValueError):
-            OrionBridgeAuthenticator(self.root)
+            OrionBridgeAuthenticator(self.secrets)
 
     def test_symlinked_security_directory_is_rejected(self):
-        security = self.root / "data" / "security"
-        (security / "bridge-auth.json").unlink()
-        security.rmdir()
-        outside = self.root / "outside-security"
+        self.auth.path.unlink()
+        self.secrets.rmdir()
+        outside = self.root / "outside-secrets"
         outside.mkdir()
-        security.symlink_to(outside, target_is_directory=True)
+        self.secrets.symlink_to(outside, target_is_directory=True)
         with self.assertRaises(ValueError):
-            OrionBridgeAuthenticator(self.root)
+            OrionBridgeAuthenticator(self.secrets)
 
     def test_corrupted_bridge_metadata_fails_closed(self):
         self.auth.path.write_text('{"format":"ORION-TERMUX-BRIDGE-AUTH","version":1}', encoding="utf-8")
         with self.assertRaises((ValueError, KeyError)):
-            OrionBridgeAuthenticator(self.root)
+            OrionBridgeAuthenticator(self.secrets)
 
     def test_noncanonical_token_is_rejected(self):
         self.assertFalse(self.auth.authenticate_token(self.auth.pairing_token + "!"))

@@ -25,7 +25,7 @@ class ServerConfigTests(unittest.TestCase):
         self.assertEqual(config.model_mode, "static")
         self.assertIsNone(config.model_url)
         self.assertEqual(config.port, 8004)
-        self.assertEqual(config.bridge_data_root, Path(directory) / "data")
+        self.assertEqual(config.bridge_secrets_dir, Path(directory) / "secrets")
 
     def test_explicit_qwen_api_key_file_is_external_configuration(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -37,15 +37,24 @@ class ServerConfigTests(unittest.TestCase):
                 config = ServerConfig.from_environment()
         self.assertEqual(config.model_api_key_file, Path(key_path))
 
-    def test_bridge_data_root_can_match_existing_termux_runtime_data(self):
+    def test_bridge_secrets_directory_can_be_shared_explicitly_outside_data(self):
         with tempfile.TemporaryDirectory() as directory:
-            bridge_root = str(Path(directory) / "shared-orion-data")
+            secrets_dir = str(Path(directory) / "shared-secrets")
             with patch.dict(os.environ, {
                 "ORION_HOME": directory,
-                "ORION_BRIDGE_DATA_ROOT": bridge_root,
+                "ORION_BRIDGE_SECRETS_DIR": secrets_dir,
             }, clear=True):
                 config = ServerConfig.from_environment()
-        self.assertEqual(config.bridge_data_root, Path(bridge_root))
+        self.assertEqual(config.bridge_secrets_dir, Path(secrets_dir))
+
+    def test_ambiguous_legacy_bridge_data_root_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {
+                "ORION_HOME": directory,
+                "ORION_BRIDGE_DATA_ROOT": str(Path(directory) / "data"),
+            }, clear=True):
+                with self.assertRaises(ValueError):
+                    ServerConfig.from_environment()
 
     def test_adaptive_model_mode_is_explicit(self):
         with tempfile.TemporaryDirectory() as directory:

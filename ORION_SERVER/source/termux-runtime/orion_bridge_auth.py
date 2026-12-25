@@ -20,19 +20,16 @@ class OrionBridgeAuthenticator:
     TOKEN_BYTES = 32
     MAX_CLOCK_SKEW_SECONDS = 60
 
-    def __init__(self, data_root: str | Path):
-        self.root = Path(data_root).expanduser().absolute()
-        self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if self.root.is_symlink() or not self.root.is_dir():
-            raise ValueError("Racine bridge non sûre.")
-        data_directory = self.root / "data"
-        if data_directory.exists() and data_directory.is_symlink():
-            raise ValueError("Répertoire data bridge symbolique refusé.")
-        data_directory.mkdir(mode=0o700, exist_ok=True)
-        self.security = data_directory / "security"
-        if self.security.exists() and self.security.is_symlink():
-            raise ValueError("Répertoire de sécurité bridge symbolique refusé.")
-        self.security.mkdir(mode=0o700, exist_ok=True)
+    def __init__(self, secrets_directory: str | Path):
+        requested = Path(secrets_directory).expanduser()
+        self.security = Path(os.path.abspath(requested))
+        if self.security.resolve(strict=False) != self.security:
+            raise ValueError("Répertoire secrets bridge avec parent symbolique refusé.")
+        if self.security.exists() and (self.security.is_symlink() or not self.security.is_dir()):
+            raise ValueError("Répertoire secrets bridge non sûr.")
+        self.security.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if self.security.is_symlink() or not self.security.is_dir():
+            raise ValueError("Répertoire secrets bridge non sûr.")
         os.chmod(self.security, 0o700)
         self.path = self.security / "bridge-auth.json"
         self._metadata = self._load_or_create()

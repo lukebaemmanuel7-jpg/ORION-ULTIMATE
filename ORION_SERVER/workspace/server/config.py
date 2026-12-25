@@ -22,7 +22,7 @@ class ServerConfig:
     profile: str
     model_url: str | None
     model_mode: str = "static"
-    bridge_data_root: Path | None = None
+    bridge_secrets_dir: Path | None = None
     model_api_key_file: Path | None = None
 
     @classmethod
@@ -40,6 +40,8 @@ class ServerConfig:
         profile = os.environ.get("ORION_PROFILE", "auto").strip().lower()
         if profile not in {"auto", "termux", "linux-pc"}:
             raise ValueError("ORION_PROFILE doit être auto, termux ou linux-pc.")
+        if os.environ.get("ORION_BRIDGE_DATA_ROOT"):
+            raise ValueError("ORION_BRIDGE_DATA_ROOT est ambigu ; utilisez ORION_BRIDGE_SECRETS_DIR hors du dossier DATA.")
         model_url = os.environ.get("ORION_MODEL_URL", "").strip() or None
         model_mode = os.environ.get("ORION_MODEL_MODE", "static").strip().lower()
         if model_mode not in {"static", "adaptive"}:
@@ -54,7 +56,7 @@ class ServerConfig:
             log_dir=_path_env("ORION_LOG_DIR", home / "logs"),
             host=host, port=port, profile=profile,
             model_url=model_url, model_mode=model_mode,
-            bridge_data_root=_path_env("ORION_BRIDGE_DATA_ROOT", _path_env("ORION_DATA_DIR", home / "data")),
+            bridge_secrets_dir=_path_env("ORION_BRIDGE_SECRETS_DIR", home / "secrets"),
             model_api_key_file=(
                 _path_env("ORION_QWEN_API_KEY_FILE", home / "secrets" / "qwen-api.token")
                 if os.environ.get("ORION_QWEN_API_KEY_FILE") else None
@@ -62,7 +64,10 @@ class ServerConfig:
         )
 
     def prepare(self) -> None:
-        for path in (self.home, self.data_dir, self.models_dir, self.cache_dir, self.log_dir):
+        paths = [self.home, self.data_dir, self.models_dir, self.cache_dir, self.log_dir]
+        if self.bridge_secrets_dir is not None:
+            paths.append(self.bridge_secrets_dir)
+        for path in paths:
             if path.exists() and path.is_symlink():
                 raise ValueError(f"Chemin ORION non sûr : {path}")
             path.mkdir(parents=True, exist_ok=True)
@@ -70,6 +75,8 @@ class ServerConfig:
             os.chmod(self.home, 0o700)
             os.chmod(self.data_dir, 0o700)
             os.chmod(self.log_dir, 0o700)
+            if self.bridge_secrets_dir is not None:
+                os.chmod(self.bridge_secrets_dir, 0o700)
         except OSError:
             if os.name != "nt":
                 raise
