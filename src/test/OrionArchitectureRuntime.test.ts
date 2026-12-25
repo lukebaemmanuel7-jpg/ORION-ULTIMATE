@@ -8,6 +8,7 @@ import {
   buildOrionSpecializedDomainRuntimeContracts,
   validateOrionRuntimeArchitecture,
 } from '../core/OrionArchitectureRuntime';
+import { verifyConnectionRegistry } from '../core/OrionArchitectureRegistry';
 import { OrionMemorySpacesManager } from '../core/OrionMemorySpaces';
 import { OrionSpecializedDomainEngine } from '../core/OrionSpecializedDomains';
 
@@ -66,18 +67,15 @@ describe('ORION runtime architecture consolidation', () => {
   });
 
 
-  it('keeps private-vault backup and restore unavailable while the vault is locked', () => {
+  it('keeps private-vault backup and restore disabled until authenticated encryption is verified', () => {
     const manager = new OrionMemorySpacesManager();
     const entry = { id: 'vault-1', space: 'private_vault' as const, title: 'Secret', content: 'Private record', source: 'test', createdAtMillis: 1 };
     expect(manager.snapshotVaultForEncryptedBackup()).toEqual([]);
     expect(manager.restoreVaultFromEncryptedBackup([entry])).toBe(false);
     expect(manager.setVaultUnlocked(true, true).allowed).toBe(true);
-    expect(manager.restoreVaultFromEncryptedBackup([entry])).toBe(true);
-    expect(manager.snapshotVaultForEncryptedBackup()).toHaveLength(1);
-    expect(manager.setVaultUnlocked(false, true).allowed).toBe(true);
+    expect(manager.restoreVaultFromEncryptedBackup([entry])).toBe(false);
     expect(manager.snapshotVaultForEncryptedBackup()).toEqual([]);
-    expect(manager.setVaultUnlocked(true, true).allowed).toBe(true);
-    expect(manager.snapshotVaultForEncryptedBackup()).toHaveLength(1);
+    expect(manager.setVaultUnlocked(false, true).allowed).toBe(true);
   });
 
   it('returns detached memory records and policies instead of mutable internal references', () => {
@@ -99,6 +97,23 @@ describe('ORION runtime architecture consolidation', () => {
     expect(manager.listRecords('private_vault', 'user')[0].content).toBe('Original content');
     expect(manager.snapshotVaultForEncryptedBackup()[0].content).toBe('Original content');
     expect(manager.listPolicies().find((policy) => policy.id === 'personal')?.label).toBe('Mémoire personnelle');
+  });
+
+  it('does not report the memory connection healthy before encryption, migration, and recovery are verified', () => {
+    const records = verifyConnectionRegistry({
+      bridgeReachable: false,
+      modelReachable: false,
+      externalSearchEnabled: false,
+      personalMemoryEnabled: false,
+      hasDomains: true,
+      hasGroups: true,
+      hasMemorySpaces: true,
+      hasBackupSupport: true,
+      hasUnifiedMemoryFacade: true,
+      hasMemoryAccessRouted: true,
+    });
+    expect(records.find((record) => record.id === 'memory-to-core')?.status).toBe('DEGRADE');
+    expect(records.find((record) => record.id === 'memory-to-core')?.detail).toContain('chiffrement au repos');
   });
   it('distinguishes the Termux bridge from the external llama.cpp server', () => {
     expect(ORION_QWEN_LLAMA_RUNTIME_CONTRACT.bridgeEndpoint).toBe('http://127.0.0.1:8080');

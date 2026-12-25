@@ -97,15 +97,15 @@ export const MEMORY_SPACE_POLICIES: Record<OrionMemorySpaceId, OrionMemorySpaceP
   },
   private_vault: {
     id: 'private_vault',
-    label: 'Coffre privé chiffré',
-    description: 'Éléments hautement sensibles exclus du routage IA et de la recherche externe.',
+    label: 'Coffre privé volatile',
+    description: 'Espace temporaire en mémoire vive ; chiffrement au repos et persistance durable non démontrés.',
     requiresUserConsent: true,
     requiresExplicitUnlock: true,
     autoInjectIntoLlm: false,
     allowExternalSearch: false,
     requiresProvenance: true,
-    retentionRule: 'Verrouillé par défaut ; jamais transmis à Qwen ni aux moteurs distants.',
-    backingStore: 'OrionMemorySpacesManager (vault isolé)',
+    retentionRule: 'Volatile ; aucune sauvegarde durable avant intégration et validation du chiffrement authentifié.',
+    backingStore: 'OrionMemorySpacesManager (mémoire vive uniquement)',
   },
 };
 
@@ -378,43 +378,13 @@ export class OrionMemorySpacesManager {
   }
 
   snapshotVaultForEncryptedBackup(): OrionMemorySpaceRecord[] {
-    if (!this.vaultUnlocked) return [];
-    return (this.records.get('private_vault') ?? []).map((record) => ({ ...record }));
+    // Fail closed until a verified authenticated-encryption adapter is bound.
+    return [];
   }
 
-  restoreVaultFromEncryptedBackup(items: OrionMemorySpaceRecord[]): boolean {
-    if (!this.vaultUnlocked) return false;
-    const valid = items
-      .filter(
-        (r) =>
-          r &&
-          typeof r.id === 'string' &&
-          typeof r.title === 'string' &&
-          r.title.trim() &&
-          typeof r.content === 'string' &&
-          r.content.trim()
-      )
-      .slice(0, 100)
-      .map((r) => ({
-        id: r.id,
-        space: 'private_vault' as const,
-        title: r.title.trim(),
-        content: r.content.trim(),
-        source: typeof r.source === 'string' && r.source.trim() ? r.source.trim() : 'backup:encrypted',
-        epistemicStatus:
-          r.epistemicStatus === 'verified_fact' ||
-          r.epistemicStatus === 'hypothesis' ||
-          r.epistemicStatus === 'uncertain'
-            ? r.epistemicStatus
-            : 'hypothesis',
-        userApproved: Boolean(r.userApproved),
-        createdAtMillis:
-          typeof r.createdAtMillis === 'number' && Number.isFinite(r.createdAtMillis)
-            ? r.createdAtMillis
-            : Date.now(),
-      }));
-    this.records.set('private_vault', valid);
-    return true;
+  restoreVaultFromEncryptedBackup(_items: OrionMemorySpaceRecord[]): boolean {
+    // Never import plaintext objects under the label of an encrypted backup.
+    return false;
   }
 
   getCounts(counts: {

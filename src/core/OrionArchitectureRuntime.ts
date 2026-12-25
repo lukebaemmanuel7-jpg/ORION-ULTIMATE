@@ -274,7 +274,7 @@ const MEMORY_RUNTIME_DETAILS: Readonly<Record<OrionMemorySpaceId, Omit<OrionMemo
     externalSearchAccess: 'DENIED',
     persistenceEvidence: 'NOT_PROVEN_HERE',
     harmonizationStatus: 'PARTIAL',
-    notes: 'Verrouillé par défaut et exclu du LLM/recherche externe; le chiffrement persistant du backend coffre doit être vérifié séparément.',
+    notes: 'Stockage volatil en mémoire vive, non chiffré au repos et non persistant ici ; export/restauration désactivés jusqu’à validation d’un adaptateur de chiffrement authentifié.',
   },
 };
 
@@ -306,7 +306,7 @@ export const ORION_CONNECTION_INTEGRATION_EXPECTATIONS: readonly OrionConnection
   { id: 'domains-to-tools', source: 'Domaines', destination: 'Outils et recherche', currentStatus: 'PARTIAL', verifiedScope: 'Outils déterministes, RAG local et recherche externe soumise à préférence.', missingWork: 'Contrats de capacités/outils par domaine et preuves de disponibilité réelles.' },
   { id: 'domains-to-engines', source: 'Domaines', destination: 'Thoth et Qwen', currentStatus: 'PARTIAL', verifiedScope: 'Thoth déterministe et passerelle modèle facultative.', missingWork: 'Politique moteur par domaine, capacité de repli et preuves par invocation.' },
   { id: 'engines-to-adapters', source: 'Moteurs', destination: 'Adaptateurs llama.cpp / Termux', currentStatus: 'PARTIAL', verifiedScope: 'Adaptateur HTTP loopback OpenAI-compatible vers le bridge local.', missingWork: 'Supervision du processus llama-server, sélection réelle du modèle et statut de disponibilité détaillé.' },
-  { id: 'memory-to-core', source: 'Six mémoires', destination: 'CORE', currentStatus: 'PARTIAL', verifiedScope: 'Six politiques et six backends/espaces reliés à la façade; CORE route déjà les lectures personnelle et opérationnelle par celle-ci.', missingWork: 'Migrer les chemins historiques restants vers la façade et prouver le chiffrement/persistance du coffre privé.' },
+  { id: 'memory-to-core', source: 'Six mémoires', destination: 'CORE', currentStatus: 'PARTIAL', verifiedScope: 'Six politiques et six espaces reliés à la façade; lectures/écritures personnelles et opérationnelles et spécialiste mémoire routés par CORE avec consentement explicite.', missingWork: 'Prouver la migration/intégrité mémoire V3, intégrer le chiffrement authentifié et la gestion des clés par plateforme, puis valider sauvegarde/restauration du coffre.' },
   { id: 'ui-to-core', source: 'Interface officielle', destination: 'CORE', currentStatus: 'CONNECTED', verifiedScope: 'App React construit le CORE; le tableau d’architecture expose les familles, domaines, groupes, mémoires, états de cycle de vie et observations de connexion.', missingWork: 'Approfondir la finition visuelle officielle, les interactions détaillées et les commandes d’administration autorisées.' },
   { id: 'security-to-operations', source: 'Sécurité', destination: 'Opérations protégées', currentStatus: 'PARTIAL', verifiedScope: 'Contrats de données, permissions, sauvegarde et règles de capteurs.', missingWork: 'Appliquer les décisions d’accès à tous les points d’entrée et actions externes.' },
   { id: 'resource-guard-to-components', source: 'Garde-fou ressources', destination: 'Composants', currentStatus: 'PARTIAL', verifiedScope: 'Évaluation ressources et suspension/réactivation de groupes non vitaux.', missingWork: 'Brancher le cycle de vie global sur tous les domaines, mémoires, adaptateurs et vues.' },

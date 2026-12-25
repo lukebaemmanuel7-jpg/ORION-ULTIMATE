@@ -526,6 +526,9 @@ export interface OrionConnectionProbe {
   executableMainDomains?: number;
   hasUnifiedMemoryFacade?: boolean;
   hasMemoryAccessRouted?: boolean;
+  hasPrivateVaultEncryption?: boolean;
+  hasMemoryMigrationIntegrity?: boolean;
+  hasVaultBackupRecovery?: boolean;
   hasArchitectureDashboard?: boolean;
   hasGlobalAccessEnforcement?: boolean;
   hasGlobalLifecycle?: boolean;
@@ -542,8 +545,14 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
   const domainStatus = mainDomainCatalogAvailable
     ? probe.hasDomains && mainDomainExecutorsComplete ? 'OK' : 'DEGRADE'
     : probe.hasDomains ? 'DEGRADE' : 'ABSENT';
+  const memorySecurityComplete =
+    probe.hasPrivateVaultEncryption === true &&
+    probe.hasMemoryMigrationIntegrity === true &&
+    probe.hasVaultBackupRecovery === true;
   const memoryStatus = probe.hasMemorySpaces
-    ? probe.hasUnifiedMemoryFacade === true && probe.hasMemoryAccessRouted === true ? 'OK' : 'DEGRADE'
+    ? probe.hasUnifiedMemoryFacade === true && probe.hasMemoryAccessRouted === true && memorySecurityComplete
+      ? 'OK'
+      : 'DEGRADE'
     : 'ABSENT';
   const modelStatus = probe.modelReachable
     ? 'OK'
@@ -721,10 +730,12 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
       status: memoryStatus,
       detail: probe.hasMemorySpaces
         ? probe.hasUnifiedMemoryFacade && probe.hasMemoryAccessRouted
-          ? `Six espaces mémoire et chemins de lecture raccordés à CORE ; mémoire personnelle ${probe.personalMemoryEnabled ? 'autorisée' : 'en pause'} ; coffre privé isolé.`
+          ? memorySecurityComplete
+            ? `Six espaces mémoire et chemins d'accès raccordés à CORE ; mémoire personnelle ${probe.personalMemoryEnabled ? 'autorisée' : 'en pause'} ; chiffrement, migration et récupération du coffre vérifiés.`
+            : `Accès mémoire routés par CORE ; mémoire personnelle ${probe.personalMemoryEnabled ? 'autorisée' : 'en pause'} ; coffre encore volatil, chiffrement au repos, intégrité de migration et récupération chiffrée non certifiés.`
           : probe.hasUnifiedMemoryFacade
-            ? `Les six backends sont reliés à la façade mémoire, mais tous les chemins d'accès ne l'utilisent pas encore ; mémoire personnelle ${probe.personalMemoryEnabled ? 'autorisée' : 'en pause'} ; coffre privé exclu du LLM et de la recherche externe.`
-            : `Six politiques mémoire présentes, mais les backends restent répartis entre plusieurs gestionnaires ; mémoire personnelle ${probe.personalMemoryEnabled ? 'autorisée' : 'en pause'} ; coffre privé exclu du LLM et de la recherche externe.`
+            ? `Façade mémoire présente, mais tous les chemins d'accès ne sont pas encore centralisés ; mémoire personnelle ${probe.personalMemoryEnabled ? 'autorisée' : 'en pause'} ; coffre exclu du LLM et de la recherche externe.`
+            : `Six politiques mémoire présentes, mais les backends restent répartis entre plusieurs gestionnaires ; mémoire personnelle ${probe.personalMemoryEnabled ? 'autorisée' : 'en pause'} ; coffre exclu du LLM et de la recherche externe.`
         : 'Gestionnaire mémoire absent.',
     }),
     connection({
