@@ -3,6 +3,9 @@ import ssl
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+
+import orion_federation_tls_provisioning as tls_provisioning
 
 from cryptography import x509
 from cryptography.x509.oid import ExtendedKeyUsageOID
@@ -109,6 +112,37 @@ class FederationTlsProvisioningTests(unittest.TestCase):
         os.chmod(key_path, 0o640)
         with self.assertRaises(PermissionError):
             load_local_tls_server_context(self.root)
+
+
+    def test_exclusive_publication_refuses_existing_destination_without_modifying_it(self):
+        source = self.root / "prepared.pem"
+        destination = self.root / "existing.pem"
+        self.root.mkdir(parents=True, exist_ok=True)
+        source.write_bytes(b"new secret")
+        destination.write_bytes(b"original")
+
+        with self.assertRaises(FileExistsError):
+            tls_provisioning._publish_exclusive(source, destination, 0o600)
+
+        self.assertEqual(destination.read_bytes(), b"original")
+        self.assertEqual(destination.stat().st_mode & 0o777, 0o644)
+
+    def test_failed_certificate_publication_rolls_back_private_key(self):
+        original_publish = tls_provisioning._publish_exclusive
+
+        def fail_certificate(source, destination, mode):
+            if destination.name == CERTIFICATE_RELATIVE_PATH.name:
+                raise OSError("simulated certificate publication failure")
+            return original_publish(source, destination, mode)
+
+        with patch.object(tls_provisioning, "_publish_exclusive", side_effect=fail_certificate):
+            with self.assertRaisesRegex(OSError, "simulated certificate publication failure"):
+                provision_local_tls_identity(self.root)
+
+        directory = self.root / "data" / "security" / "federation"
+        self.assertFalse((directory / PRIVATE_KEY_RELATIVE_PATH.name).exists())
+        self.assertFalse((directory / CERTIFICATE_RELATIVE_PATH.name).exists())
+        self.assertEqual(list(directory.iterdir()), [])
 
 
 if __name__ == "__main__":
