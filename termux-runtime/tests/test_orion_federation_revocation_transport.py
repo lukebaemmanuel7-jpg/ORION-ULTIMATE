@@ -181,5 +181,60 @@ class FederationRevocationHttpsTransportTests(unittest.TestCase):
         self.assertEqual(self.calls, [])
 
 
+    def test_endpoint_is_published_only_after_successful_loopback_bind(self):
+        server = OrionFederationRevocationHttpsServer(
+            "127.0.0.1", 0,
+            ssl_context=self.server._ssl_context,
+            handler=lambda _: RevocationHttpResponse(503, "application/octet-stream", b""),
+            authenticate_token=lambda _: False,
+        )
+        self.assertIsNone(server.address)
+        self.assertIsNone(server.endpoint)
+        host, port = server.start()
+        self.assertEqual(("127.0.0.1", port), server.address)
+        self.assertEqual(f"https://127.0.0.1:{port}{REVOCATION_PATH}", server.endpoint)
+        self.assertNotIn("Bearer", server.endpoint)
+        server.close()
+        self.assertIsNone(server.endpoint)
+
+    def test_port_conflict_fails_without_publishing_or_leaking_listener(self):
+        import socket
+
+        occupied = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        occupied.bind(("127.0.0.1", 0))
+        occupied.listen(1)
+        port = occupied.getsockname()[1]
+        server = OrionFederationRevocationHttpsServer(
+            "127.0.0.1", port,
+            ssl_context=self.server._ssl_context,
+            handler=lambda _: RevocationHttpResponse(503, "application/octet-stream", b""),
+            authenticate_token=lambda _: False,
+        )
+        try:
+            with self.assertRaises(OSError):
+                server.start()
+            self.assertIsNone(server.address)
+            self.assertIsNone(server.endpoint)
+        finally:
+            server.close()
+            occupied.close()
+
+    def test_start_is_explicit_and_second_start_is_rejected(self):
+        server = OrionFederationRevocationHttpsServer(
+            "127.0.0.1", 0,
+            ssl_context=self.server._ssl_context,
+            handler=lambda _: RevocationHttpResponse(503, "application/octet-stream", b""),
+            authenticate_token=lambda _: False,
+        )
+        try:
+            self.assertIsNone(server.address)
+            self.assertIsNone(server.endpoint)
+            server.start()
+            with self.assertRaises(RuntimeError):
+                server.start()
+        finally:
+            server.close()
+
+
 if __name__ == "__main__":
     unittest.main()
