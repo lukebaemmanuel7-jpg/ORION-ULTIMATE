@@ -21,7 +21,7 @@ def normalize_base_url(value: str) -> str:
         port = parsed.port
     except ValueError:
         raise ValueError("ORION_SERVER_URL invalide.") from None
-    if (parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}
+    if (parsed.scheme != "http" or parsed.hostname != "127.0.0.1"
         or parsed.username or parsed.password or parsed.query or parsed.fragment
         or parsed.path not in {"", "/"} or (port is not None and not 1 <= port <= 65535)):
         raise ValueError("Le client Termux reste limité à un serveur HTTP localhost.")
