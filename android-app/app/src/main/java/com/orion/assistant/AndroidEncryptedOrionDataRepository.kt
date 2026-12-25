@@ -21,7 +21,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 /**
  * Keystore-backed encryption for persistent knowledge and conversation history.
- * Legacy TSV files are migrated only after encrypted replacement is durable.
+ * Legacy TSV files remain untouched until an explicit migration and purge approval.
  */
 private object AndroidOrionDataRepositoryLock { val lock = Any() }
 
@@ -41,12 +41,12 @@ class AndroidEncryptedOrionDataRepository(
         set(value) { conversations[DEFAULT_CONVERSATION_ID] = value }
 
     init {
-        synchronized(lock) { loadFromDiskAndMigrate() }
+        synchronized(lock) { loadFromDisk() }
     }
 
     override fun search(query: String, limit: Int): List<OrionKnowledgeItem> =
         synchronized(lock) {
-            loadFromDiskAndMigrate()
+            loadFromDisk()
             if (limit <= 0 || query.isBlank()) return@synchronized emptyList()
             val terms = tokens(query).filterNot { it in STOP_WORDS }.toSet()
             if (terms.isEmpty()) return@synchronized emptyList()
@@ -69,7 +69,7 @@ class AndroidEncryptedOrionDataRepository(
         }
 
     override fun save(item: OrionKnowledgeItem): Boolean = synchronized(lock) {
-        loadFromDiskAndMigrate()
+        loadFromDisk()
         val title = item.title.trim()
         val content = item.content.trim()
         val source = item.source?.trim()?.takeIf { it.isNotEmpty() }
@@ -92,12 +92,12 @@ class AndroidEncryptedOrionDataRepository(
 
     fun listKnowledge(limit: Int = 100): List<OrionKnowledgeItem> =
         synchronized(lock) {
-            loadFromDiskAndMigrate()
+            loadFromDisk()
             if (limit <= 0) emptyList() else knowledge.takeLast(limit)
         }
 
     fun clearKnowledge(): Boolean = synchronized(lock) {
-        loadFromDiskAndMigrate()
+        loadFromDisk()
         val before = knowledge.toList()
         knowledge.clear()
         try {
@@ -117,7 +117,7 @@ class AndroidEncryptedOrionDataRepository(
 
     fun loadConversationHistory(conversationId: String, limit: Int = 200): List<String> =
         synchronized(lock) {
-            loadFromDiskAndMigrate()
+            loadFromDisk()
             requireValidConversationId(conversationId)
             if (limit <= 0) emptyList()
             else conversations[conversationId].orEmpty().takeLast(limit)
@@ -128,7 +128,7 @@ class AndroidEncryptedOrionDataRepository(
         entries: List<String>,
         limit: Int = 200
     ): Boolean = synchronized(lock) {
-        loadFromDiskAndMigrate()
+        loadFromDisk()
         if (!isValidConversationId(conversationId)) return@synchronized false
         if (limit !in 1..MAX_CONVERSATION_ENTRIES) return@synchronized false
         val normalizedEntries = entries.filter { it.isNotBlank() }
@@ -146,12 +146,12 @@ class AndroidEncryptedOrionDataRepository(
     }
 
     fun listConversationIds(): List<String> = synchronized(lock) {
-        loadFromDiskAndMigrate()
+        loadFromDisk()
         conversations.keys.toList()
     }
 
     fun deleteConversation(conversationId: String): Boolean = synchronized(lock) {
-        loadFromDiskAndMigrate()
+        loadFromDisk()
         requireValidConversationId(conversationId)
         if (conversationId !in conversations) return@synchronized false
         val before = conversations.mapValues { it.value.toMutableList() }
@@ -169,7 +169,7 @@ class AndroidEncryptedOrionDataRepository(
         saveConversationHistory(DEFAULT_CONVERSATION_ID, emptyList())
 
     fun clearAllConversationHistory(): Boolean = synchronized(lock) {
-        loadFromDiskAndMigrate()
+        loadFromDisk()
         val before = conversations.mapValues { it.value.toMutableList() }
         conversations.clear()
         try {
@@ -182,59 +182,119 @@ class AndroidEncryptedOrionDataRepository(
     }
 
     /** Reload after an authenticated DATA archive restore. */
-    fun reload() = synchronized(lock) { loadFromDiskAndMigrate() }
+    fun reload() = synchronized(lock) { loadFromDisk() }
 
-    private fun loadFromDiskAndMigrate() {
-        val encryptedKnowledge = if (knowledgeJournal.isFile) {
-            decodeKnowledge(decrypt(readJournalBytes(knowledgeJournal), KNOWLEDGE_AAD))
-        } else emptyList()
-        val legacyKnowledge = legacyKnowledgeJournal?.takeIf { it.isFile }?.let { file ->
-            decodeLegacyKnowledge(file.readLines(Charsets.UTF_8))
-        }.orEmpty()
-        knowledge = (encryptedKnowledge + legacyKnowledge)
-            .distinctBy { "${it.title.trim().lowercase()}|${it.content.trim().lowercase()}|${it.source.orEmpty().trim().lowercase()}" }
-            .toMutableList()
-        if (legacyKnowledgeJournal?.isFile == true) {
-            backupLegacyJournal(legacyKnowledgeJournal, KNOWLEDGE_AAD)
-            persistKnowledge()
-            val verifiedKnowledge = decodeKnowledge(
-                decrypt(readJournalBytes(knowledgeJournal), KNOWLEDGE_AAD)
-            )
-            check(verifiedKnowledge == knowledge) {
-                "Vérification après migration des connaissances échouée ; source conservée."
-            }
-            check(legacyKnowledgeJournal.delete()) {
-                "Connaissances chiffrées et vérifiées, mais l'ancien fichier en clair n'a pas pu être supprimé."
+    fun legacyMigrationStatus(): String = synchronized(lock) {
+        if (legacyFiles().isEmpty()) "NONE" else "LEGACY_PRESENT"
+    }
+
+    /**
+     * Read and encrypt legacy sources only after explicit approval.
+     * Original plaintext files remain untouched until a second explicit purge action.
+     */
+    fun migrateLegacyData(explicitlyApproved: Boolean): String {
+        if (!explicitlyApproved) return "APPROVAL_REQUIRED"
+        return synchronized(lock) {
+            loadFromDisk()
+            val legacyKnowledgeFile = legacyKnowledgeJournal?.takeIf { it.exists() }?.also(::ensureSafeFile)
+            val legacyHistoryFile = legacyHistoryJournal?.takeIf { it.exists() }?.also(::ensureSafeFile)
+            if (legacyKnowledgeFile == null && legacyHistoryFile == null) return@synchronized "NOT_REQUIRED"
+
+            val beforeKnowledge = knowledge.toList()
+            val beforeConversations = conversations.mapValues { it.value.toMutableList() }
+            try {
+                val legacyKnowledge = legacyKnowledgeFile?.let { file ->
+                    decodeLegacyKnowledge(file.readLines(Charsets.UTF_8))
+                }.orEmpty()
+                knowledge = (knowledge + legacyKnowledge)
+                    .distinctBy {
+                        "${it.title.trim().lowercase()}|${it.content.trim().lowercase()}|${it.source.orEmpty().trim().lowercase()}"
+                    }.toMutableList()
+
+                val legacyHistory = legacyHistoryFile?.let { file ->
+                    decodeLegacyHistory(file.readLines(Charsets.UTF_8))
+                }.orEmpty()
+                val currentHistory = conversations[DEFAULT_CONVERSATION_ID].orEmpty()
+                val alreadyIncluded = legacyHistory.isEmpty() ||
+                    currentHistory.takeLast(legacyHistory.size) == legacyHistory
+                val migratedDefaultHistory = (
+                    if (alreadyIncluded) currentHistory else currentHistory + legacyHistory
+                ).takeLast(MAX_CONVERSATION_ENTRIES).toMutableList()
+                if (legacyHistoryFile != null || migratedDefaultHistory.isNotEmpty()) {
+                    conversations[DEFAULT_CONVERSATION_ID] = migratedDefaultHistory
+                }
+
+                legacyKnowledgeFile?.let { backupLegacyJournal(it, KNOWLEDGE_AAD) }
+                legacyHistoryFile?.let { backupLegacyJournal(it, HISTORY_AAD) }
+                persistKnowledge()
+                persistHistory()
+
+                val verifiedKnowledge = decodeKnowledge(
+                    decrypt(readJournalBytes(knowledgeJournal), KNOWLEDGE_AAD)
+                )
+                val verifiedHistory = decodeHistory(
+                    decrypt(readJournalBytes(historyJournal), HISTORY_AAD)
+                )
+                check(verifiedKnowledge == knowledge) {
+                    "Vérification après migration des connaissances échouée ; source conservée."
+                }
+                check(verifiedHistory == history) {
+                    "Vérification après migration de l'historique échouée ; source conservée."
+                }
+                "VERIFIED_PENDING_PURGE"
+            } catch (failure: Exception) {
+                knowledge = beforeKnowledge.toMutableList()
+                conversations = LinkedHashMap(beforeConversations)
+                throw failure
             }
         }
+    }
+
+    /** Delete legacy plaintext only after a second explicit approval and backup verification. */
+    fun purgeLegacyPlaintextSources(explicitlyApproved: Boolean): Boolean {
+        if (!explicitlyApproved) return false
+        return synchronized(lock) {
+            val status = migrateLegacyData(explicitlyApproved = true)
+            if (status == "NOT_REQUIRED") return@synchronized true
+            if (status != "VERIFIED_PENDING_PURGE") return@synchronized false
+            val sources = legacyFiles()
+            sources.forEach { source ->
+                val aad = if (source == legacyKnowledgeJournal) KNOWLEDGE_AAD else HISTORY_AAD
+                val backup = File(source.parentFile, source.name + ".pre-encryption.bak.enc")
+                ensureSafeFile(backup)
+                check(backup.isFile && decrypt(backup.readBytes(), aad)
+                    .toByteArray(StandardCharsets.UTF_8).contentEquals(source.readBytes())) {
+                    "Sauvegarde chiffrée de migration absente ou incohérente : ${source.name}"
+                }
+            }
+            sources.all { !it.exists() || it.delete() }
+        }
+    }
+
+    private fun legacyFiles(): List<File> =
+        listOfNotNull(legacyKnowledgeJournal, legacyHistoryJournal)
+            .filter { it.exists() }
+            .onEach(::ensureSafeFile)
+
+    private fun ensureSafeFile(file: File) {
+        require(!Files.isSymbolicLink(file.toPath())) {
+            "Fichier DATA symbolique refusé : ${file.name}"
+        }
+        require(!file.exists() || file.isFile) {
+            "Type de fichier DATA invalide : ${file.name}"
+        }
+    }
+
+    private fun loadFromDisk() {
+        ensureSafeFile(knowledgeJournal)
+        ensureSafeFile(historyJournal)
+        knowledge = if (knowledgeJournal.isFile) {
+            decodeKnowledge(decrypt(readJournalBytes(knowledgeJournal), KNOWLEDGE_AAD))
+        } else mutableListOf()
 
         conversations.clear()
-        val encryptedHistory = if (historyJournal.isFile) {
+        if (historyJournal.isFile) {
             decodeHistory(decrypt(readJournalBytes(historyJournal), HISTORY_AAD))
-        } else emptyList()
-        val legacyHistory = legacyHistoryJournal?.takeIf { it.isFile }?.let { file ->
-            decodeLegacyHistory(file.readLines(Charsets.UTF_8))
-        }.orEmpty()
-        val alreadyIncluded = legacyHistory.isEmpty() ||
-            encryptedHistory.takeLast(legacyHistory.size) == legacyHistory
-        val migratedDefaultHistory = (if (alreadyIncluded) encryptedHistory else encryptedHistory + legacyHistory)
-            .takeLast(MAX_CONVERSATION_ENTRIES).toMutableList()
-        if (migratedDefaultHistory.isNotEmpty()) {
-            conversations[DEFAULT_CONVERSATION_ID] = migratedDefaultHistory
-        }
-        if (legacyHistoryJournal?.isFile == true) {
-            // Old flat history is migrated into the reserved default conversation.
-            backupLegacyJournal(legacyHistoryJournal, HISTORY_AAD)
-            persistHistory()
-            val verifiedHistory = decodeHistory(
-                decrypt(readJournalBytes(historyJournal), HISTORY_AAD)
-            )
-            check(verifiedHistory == history) {
-                "Vérification après migration de l'historique échouée ; source conservée."
-            }
-            check(legacyHistoryJournal.delete()) {
-                "Historique chiffré et vérifié, mais l'ancien fichier en clair n'a pas pu être supprimé."
-            }
         }
     }
 
