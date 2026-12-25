@@ -2,7 +2,7 @@
 from __future__ import annotations
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from api.auth import valid_bearer
 from core.coordinator import QueueFull
 
@@ -11,7 +11,7 @@ API_PROTOCOL = "orion.server.v1"
 SUPPORTED_CLIENTS = ("android-apk", "web", "termux-local")
 
 
-def make_handler(core, token):
+def make_handler(core, token, bridge_authenticator=None):
     class Handler(BaseHTTPRequestHandler):
         server_version = "ORION-Server/0.3.0"
         sys_version = ""
@@ -32,7 +32,11 @@ def make_handler(core, token):
             self.wfile.write(raw)
 
         def _authorized(self):
-            if valid_bearer(self.headers.get("Authorization"), token):
+            authorization = self.headers.get("Authorization", "")
+            supplied = authorization[7:].strip() if authorization.startswith("Bearer ") else None
+            if valid_bearer(authorization, token):
+                return True
+            if bridge_authenticator is not None and bridge_authenticator.authenticate_token(supplied):
                 return True
             self._send(401, {"error": "UNAUTHORIZED"})
             return False
@@ -41,6 +45,14 @@ def make_handler(core, token):
             path = urlsplit(self.path).path
             if path == "/health":
                 return self._send(200, {"status": "ok", "service": "ORION SERVER"})
+            if path in {"/v1/auth/challenge", "/api/auth/challenge"}:
+                if bridge_authenticator is None:
+                    return self._send(503, {"error": "BRIDGE_AUTH_UNAVAILABLE"})
+                nonce = parse_qs(urlsplit(self.path).query).get("nonce", [""])[0]
+                try:
+                    return self._send(200, bridge_authenticator.challenge(nonce))
+                except ValueError:
+                    return self._send(400, {"error": "INVALID_CHALLENGE"})
             if not self._authorized():
                 return
             if path == "/v1/handshake":
@@ -56,6 +68,7 @@ def make_handler(core, token):
                     "endpoints": {
                         "health": "GET /health",
                         "handshake": "GET /v1/handshake",
+                        "bridge_challenge": "GET /v1/auth/challenge?nonce=<client_nonce>",
                         "status": "GET /v1/status",
                         "resources": "GET /v1/resources",
                         "capabilities": "GET /v1/capabilities",
@@ -131,7 +144,10 @@ def make_handler(core, token):
 
 
 def serve(config, core, token):
-    server = ThreadingHTTPServer((config.host, config.port), make_handler(core, token))
+    server = ThreadingHTTPServer(
+        (config.host, config.port),
+        make_handler(core, token, getattr(core, "bridge_authenticator", None)),
+    )
     server.daemon_threads = True
     print(f"ORION SERVER prêt sur http://{config.host}:{server.server_address[1]}", flush=True)
     try:
