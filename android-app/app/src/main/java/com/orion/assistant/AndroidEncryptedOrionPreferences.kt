@@ -23,11 +23,11 @@ import javax.crypto.spec.GCMParameterSpec
  * Keystore key. The file is replaced atomically; malformed or unauthenticated
  * data fails closed instead of silently returning defaults.
  */
-class AndroidEncryptedOrionPreferences(private val file: File) {
+class AndroidEncryptedOrionPreferences(private val file: File) : OrionBridgeTrustPreferences {
     private val lock = GLOBAL_LOCK
     private val random = SecureRandom()
 
-    fun getString(name: String, defaultValue: String? = null): String? = synchronized(lock) {
+    override fun getString(name: String, defaultValue: String?): String? = synchronized(lock) {
         requireValidName(name)
         if (!file.isFile) return@synchronized defaultValue
         val values = decode(decrypt(readEnvelope()))
@@ -41,7 +41,7 @@ class AndroidEncryptedOrionPreferences(private val file: File) {
         persist(values)
     }
 
-    fun putStrings(updates: Map<String, String>) = synchronized(lock) {
+    override fun putStrings(updates: Map<String, String>) = synchronized(lock) {
         require(updates.isNotEmpty() && updates.size <= 16)
         updates.keys.forEach(::requireValidName)
         val values = if (file.isFile) decode(decrypt(readEnvelope())) else linkedMapOf()
@@ -70,7 +70,7 @@ class AndroidEncryptedOrionPreferences(private val file: File) {
         persist(values)
     }
 
-    fun removeStrings(names: Set<String>) = synchronized(lock) {
+    override fun removeStrings(names: Set<String>) = synchronized(lock) {
         require(names.isNotEmpty() && names.size <= 16)
         names.forEach(::requireValidName)
         if (!file.isFile) return@synchronized
