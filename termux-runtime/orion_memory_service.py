@@ -99,7 +99,8 @@ class OrionMemoryService:
     def remember_document_chunk(self, file_name: str, language: str, chunk, *,
                                 explicitly_selected: bool) -> bool:
         """Store one selected document chunk with a verifiable content fingerprint."""
-        if not explicitly_selected:
+        if (not explicitly_selected or not self.personal_memory_enabled or
+                self.memory_cipher is None):
             return False
         name = re.sub(r"[^\w. -]", "_", Path(str(file_name).replace(chr(92), "/")).name)[:120].strip()
         text = str(getattr(chunk, "text", "")).strip()
@@ -125,7 +126,8 @@ class OrionMemoryService:
                                 category: str = "conversation_knowledge",
                                 explicitly_approved: bool = False) -> bool:
         """Save a selected knowledge item, never an unreviewed raw conversation."""
-        if not explicitly_approved:
+        if (not explicitly_approved or not self.personal_memory_enabled or
+                self.memory_cipher is None):
             return False
         clean_title = str(title).strip()[:300]
         clean_content = str(content).strip()[:10_000]
@@ -140,8 +142,12 @@ class OrionMemoryService:
         )
         return self.repository.upsert(record)
 
-    def remember_calculation(self, expression: str, result: str, *, method: str = "local_deterministic") -> bool:
-        """Persist a deterministic calculation with its method and provenance."""
+    def remember_calculation(self, expression: str, result: str, *, method: str = "local_deterministic",
+                             explicitly_selected: bool = False) -> bool:
+        """Persist a calculation only after explicit selection and encrypted opt-in storage."""
+        if (not explicitly_selected or not self.personal_memory_enabled or
+                self.memory_cipher is None):
+            return False
         clean_expression = str(expression).strip()[:300]
         clean_result = str(result).strip()[:300]
         clean_method = re.sub(r"[^a-z0-9_.-]", "_", str(method).casefold())[:48]
