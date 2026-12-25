@@ -1202,6 +1202,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
+        if (handleAndroidAutomationCommand(trimmed, requestConversationId, speakResponse)) return
+
         val pendingView = addMessageView("ORION: Je consulte mes connaissances et prépare une réponse.")
         val knownSpeakerNames = OrionAgentPersonaCatalog.all().mapTo(mutableSetOf()) {
             it.displayName.lowercase()
@@ -3808,6 +3810,123 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // PARAMÈTRES
     // ------------------------------------------------
 
+    private fun handleAndroidAutomationCommand(
+        message: String,
+        conversationId: String,
+        speakResponse: Boolean
+    ): Boolean {
+        val normalized = message.trim().lowercase(Locale.ROOT)
+        val readRequests = setOf(
+            "lis l'écran", "lis mon écran", "lis l'ecran", "lis mon ecran",
+            "lis ce qui est affiché", "que vois-tu à l'écran", "que vois tu a l'ecran",
+            "qu'y a-t-il à l'écran", "qu'y a t il a l'ecran"
+        )
+        if (normalized in readRequests) {
+            val result = orionCore.executeCapability(
+                OrionCapabilityRequest(OrionAndroidAutomationCapabilities.READ_SCREEN_ID, emptyMap())
+            )
+            val output = if (result.success) {
+                val packageName = result.data["package"].orEmpty()
+                val visibleText = result.data["text"].orEmpty()
+                if (visibleText.isBlank()) {
+                    "La fenêtre active est accessible, mais aucun texte lisible n'a été exposé."
+                } else {
+                    "Contenu visible dans $packageName :\n$visibleText"
+                }
+            } else {
+                result.message + " Active le service dans Paramètres > Contrôle Android."
+            }
+            finishAssistantTurn(output, conversationId = conversationId, speakResponse = speakResponse)
+            return true
+        }
+
+        val launchMatch = Regex(
+            "^(?:ouvre|lance|démarre)\\s+(?:l'application\\s+)?(whatsapp|facebook|messenger|telegram|instagram)$",
+            RegexOption.IGNORE_CASE
+        ).find(message.trim())
+        if (launchMatch != null) {
+            val packageName = when (launchMatch.groupValues[1].lowercase(Locale.ROOT)) {
+                "whatsapp" -> "com.whatsapp"
+                "facebook" -> "com.facebook.katana"
+                "messenger" -> "com.facebook.orca"
+                "telegram" -> "org.telegram.messenger"
+                "instagram" -> "com.instagram.android"
+                else -> return false
+            }
+            confirmAutomationCapability(
+                OrionAndroidAutomationCapabilities.LAUNCH_APP_ID,
+                mapOf("package_name" to packageName),
+                "ORION va ouvrir ${launchMatch.groupValues[1]}. Confirme pour continuer."
+            ) { result ->
+                finishAssistantTurn(result.message, conversationId = conversationId, speakResponse = speakResponse)
+            }
+            return true
+        }
+
+        val clickMatch = Regex(
+            "^(?:clique|appuie)\\s+sur\\s+(.+)$",
+            RegexOption.IGNORE_CASE
+        ).find(message.trim())
+        if (clickMatch != null) {
+            val targetText = clickMatch.groupValues[1].trim().trim('«', '»', '"')
+            if (targetText.isBlank() || targetText.length > OrionAccessibilityService.MAX_TARGET_CHARS) {
+                finishAssistantTurn("Le libellé à cliquer est vide ou trop long.", conversationId = conversationId, speakResponse = speakResponse)
+                return true
+            }
+            val screen = orionCore.executeCapability(
+                OrionCapabilityRequest(OrionAndroidAutomationCapabilities.READ_SCREEN_ID, emptyMap())
+            )
+            if (!screen.success) {
+                finishAssistantTurn(
+                    screen.message + " Active le service dans Paramètres > Contrôle Android.",
+                    conversationId = conversationId,
+                    speakResponse = speakResponse
+                )
+                return true
+            }
+            val packageName = screen.data["package"].orEmpty()
+            confirmAutomationCapability(
+                OrionAndroidAutomationCapabilities.CLICK_ID,
+                mapOf("expected_package" to packageName, "target_text" to targetText),
+                "ORION va cliquer sur «${targetText}» dans $packageName. Vérifie que la fenêtre affichée est la bonne."
+            ) { result ->
+                finishAssistantTurn(result.message, conversationId = conversationId, speakResponse = speakResponse)
+            }
+            return true
+        }
+
+        val scrollDirection = when (normalized) {
+            "fais défiler vers le bas", "défile vers le bas", "scroll down" -> "forward"
+            "fais défiler vers le haut", "défile vers le haut", "scroll up" -> "backward"
+            else -> null
+        }
+        if (scrollDirection != null || normalized in setOf("retour", "reviens en arrière", "retourne en arrière", "go back")) {
+            val screen = orionCore.executeCapability(
+                OrionCapabilityRequest(OrionAndroidAutomationCapabilities.READ_SCREEN_ID, emptyMap())
+            )
+            if (!screen.success) {
+                finishAssistantTurn(
+                    screen.message + " Active le service dans Paramètres > Contrôle Android.",
+                    conversationId = conversationId,
+                    speakResponse = speakResponse
+                )
+                return true
+            }
+            val packageName = screen.data["package"].orEmpty()
+            val capabilityId = if (scrollDirection != null) OrionAndroidAutomationCapabilities.SCROLL_ID
+                else OrionAndroidAutomationCapabilities.BACK_ID
+            val arguments = if (scrollDirection != null) {
+                mapOf("expected_package" to packageName, "direction" to scrollDirection)
+            } else {
+                mapOf("expected_package" to packageName)
+            }
+            val result = executeAutomationCapability(capabilityId, arguments)
+            finishAssistantTurn(result.message, conversationId = conversationId, speakResponse = speakResponse)
+            return true
+        }
+        return false
+    }
+
     private fun showSettings() {
 
         page = "PARAMÈTRES"
@@ -3841,6 +3960,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (page == "PARAMÈTRES") showSettings()
                 }
                 .show()
+        }
+
+        addTitle("CONTRÔLE ANDROID")
+        val accessibilityEnabled = OrionAccessibilityService.isEnabled(this)
+        val accessibilityConnected = OrionAccessibilityService.isConnected()
+        addCard(
+            if (accessibilityEnabled && accessibilityConnected) "SERVICE D’ACCESSIBILITÉ — ACTIF"
+            else if (accessibilityEnabled) "SERVICE D’ACCESSIBILITÉ — CONNEXION EN ATTENTE"
+            else "AUTORISER LE CONTRÔLE ANDROID",
+            "Activation manuelle requise. ORION pourra lire ponctuellement la fenêtre active et effectuer les clics explicitement demandés. Les champs de mot de passe et les écrans système sensibles sont exclus; les clics demandent une confirmation."
+        ) {
+            startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
 
         addTitle("MOTEUR IA LOCAL — GGUF")
