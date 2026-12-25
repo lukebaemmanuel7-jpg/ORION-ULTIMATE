@@ -581,3 +581,14 @@ Complément Android : le secret bridge et le pin SHA-256 du certificat serveur s
 
 
 Complément V10 — provisioning TLS localhost : `termux-runtime/orion_federation_tls_provisioning.py` fournit désormais une primitive explicite pour créer une identité serveur P-256 auto-signée, limitée aux SAN localhost/127.0.0.1/::1, avec clé privée 0600, certificat public 0644, validité 90 jours et publication sans écrasement. Le chargement impose TLS 1.2 minimum. Cinq tests de provisioning sont ajoutés mais non exécutés. **Ce module n'est pas encore appelé par le launcher/runtime** : aucun certificat n'est généré dans les données Termux, aucun pin n'est échangé, aucun appairage Android n'est disponible et aucun listener n'est activé. L'état reste CODE PRÉSENT — INTÉGRATION ET VALIDATION À FAIRE.
+
+
+##### V10 — raccordement contrôlé du certificat TLS au CORE (25 décembre 2026)
+
+Le provisionneur TLS local a été durci : chaîne de répertoires privée et appartenant à l'utilisateur, refus des liens symboliques/fichiers non réguliers, clé exactement en mode 0600, aucune correction silencieuse des permissions préexistantes et nettoyage transactionnel si la publication échoue.
+
+Le runtime CORE dispose de la route `federation.revocation.https.server.create_provisioned`. Elle exige d'abord un handler actif associé à une version de manifeste persistant vérifiée et à son empreinte, ainsi que l'instance exacte d'`OrionBridgeAuthenticator` liée à l'activation. Elle charge ensuite le certificat existant et crée le serveur sans démarrer l'écoute. La fabrique TLS utilisant un contexte externe applique désormais la même barrière de politique vérifiée.
+
+Neuf tests de provisionnement et deux tests runtime correspondants sont présents, mais **non exécutés**. Aucun test, build, synchronisation Termux ou essai Android n'a été effectué dans cette passe. Le provisionnement ne génère pas automatiquement de certificat au démarrage et ne transmet aucune donnée de confiance à Android.
+
+**État :** primitive TLS raccordée à une fabrique CORE fail-closed; activation persistante au démarrage, appairage Android hors bande, interface humaine et validation E2E restent ouverts. Pas de statut déployable, STABLE ou FROZEN.
