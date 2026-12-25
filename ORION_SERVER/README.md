@@ -8,6 +8,7 @@
 - Versioned `orion.server.v1` handshake shared by Android APK, built-in local web console and Termux terminal client.
 - Existing Termux bridge HMAC identity and bearer pairing reused by the API; no second APK password or guessed runtime identity.
 - Responsive same-origin web console and bounded terminal client; both call the same authenticated CORE API.
+- Transactional Termux/Linux installer with atomic release publication, preserved backups, process-aware update refusal, and verified graceful start/stop launchers.
 - Read-only host resource profile (memory, CPU, disk and load) exposed to clients and CORE status.
 - Connected capabilities: deterministic calculator and knowledge-library status; optional localhost-only Qwen gateway, including an explicit lazy mode that reuses ORION's existing single-model adaptive Qwen manager.
 - V2 DATA FABRIC foundation: configurable persistent root, schema v1 manifest, separated data areas, atomic manifest creation, restrictive permissions, symlink checks and process locking. Existing content is preserved; unsupported schema migrations fail closed.
@@ -26,10 +27,12 @@
 - [Source inventory](SOURCE_INDEX.md)
 - [Executable workspace guide](workspace/README.md)
 
-## Start the development server
-`PYTHONPATH=ORION_SERVER/workspace python ORION_SERVER/workspace/run_server.py`
+## Install and start
+`bash ORION_SERVER/install_orion_server.sh`
+`$HOME/.orion-server/current/bin/start.sh`
+`$HOME/.orion-server/current/bin/stop.sh`
 
-Default binding is 127.0.0.1:8004. Open the local web console at `http://127.0.0.1:8004`; the Termux CLI is `ORION_SERVER/workspace/orion_server_cli.py`. API token is stored locally at `ORION_HOME/secrets/api.token`; it is never printed or committed.
+Default binding is 127.0.0.1:8004. Open the local web console at `http://127.0.0.1:8004`. API token is stored locally at `ORION_HOME/secrets/api.token`; it is never printed or committed. Set `ORION_BRIDGE_DATA_ROOT` to the exact Termux runtime data root before start so the APK reuses the existing bridge identity.
 
 ## Important limitation
-This remains an evolving server foundation, not a completed ORION release. Research, encrypted memory, durable conversations, document workflows, Kiwix acquisition, agents, sync, full web client and APK wiring, deployment automation and clean-install validation remain pending. Wheel packaging and PC/Termux deployment are not yet release-ready.
+This remains an evolving server foundation, not a completed ORION release. Research, encrypted memory, durable conversations, document workflows, Kiwix acquisition, agents and sync remain pending. The local web console and APK server gateway exist as separately validated candidates; the APK PR is not merged. Clean-install validation on Termux and PC, and full runtime integration, remain pending. Wheel packaging and PC/Termux deployment are not yet release-ready.
