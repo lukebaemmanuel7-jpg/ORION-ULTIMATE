@@ -8,6 +8,9 @@ import com.orion.assistant.core.OrionGitHubAuthorizationPolicy
 import com.orion.assistant.core.OrionGitHubToolGateway
 import com.orion.assistant.core.MemoryDomain
 import com.orion.assistant.core.MemorySearchRequest
+import com.orion.assistant.core.MemoryWriteRequest
+import com.orion.assistant.core.MemoryWriteResult
+import com.orion.assistant.core.UniversalMemoryCoordinator
 
 /**
  * Process-level composition root shared by the foreground UI and WorkManager.
@@ -22,6 +25,8 @@ class OrionApplication : Application() {
     lateinit var agentRuntime: AndroidOrionAgentRuntime
         private set
     lateinit var structuredMemoryRepository: AndroidEncryptedOrionMemoryRepository
+        private set
+    lateinit var memoryCoordinator: UniversalMemoryCoordinator
         private set
     lateinit var missionJournal: AndroidEncryptedOrionMissionJournal
         private set
@@ -48,10 +53,34 @@ class OrionApplication : Application() {
         return runCatching { structuredMemoryRepository.upsert(record) }.getOrDefault(false)
     }
 
-    fun setTaskMemoryEnabled(enabled: Boolean, explicitlyConfirmed: Boolean): Boolean {
+    private fun setMemorySetting(name: String, enabled: Boolean, explicitlyConfirmed: Boolean): Boolean {
         if (!explicitlyConfirmed) return false
-        return runCatching { securePrefs.putBoolean("task_memory_enabled", enabled); true }.getOrDefault(false)
+        return runCatching { securePrefs.putBoolean(name, enabled); true }.getOrDefault(false)
     }
+
+    fun setTaskMemoryEnabled(enabled: Boolean, explicitlyConfirmed: Boolean): Boolean =
+        setMemorySetting("task_memory_enabled", enabled, explicitlyConfirmed)
+
+    fun setPersonalMemoryEnabled(enabled: Boolean, explicitlyConfirmed: Boolean): Boolean =
+        setMemorySetting("personal_memory_enabled", enabled, explicitlyConfirmed)
+
+    fun setConversationMemoryEnabled(enabled: Boolean, explicitlyConfirmed: Boolean): Boolean =
+        setMemorySetting("conversation_memory_enabled", enabled, explicitlyConfirmed)
+
+    fun setKnowledgeAutoSaveEnabled(enabled: Boolean, explicitlyConfirmed: Boolean): Boolean =
+        setMemorySetting("knowledge_autosave_enabled", enabled, explicitlyConfirmed)
+
+    fun setDocumentAutoSaveEnabled(enabled: Boolean, explicitlyConfirmed: Boolean): Boolean =
+        setMemorySetting("document_autosave_enabled", enabled, explicitlyConfirmed)
+
+    fun rememberMemory(request: MemoryWriteRequest): MemoryWriteResult = memoryCoordinator.remember(request)
+
+    fun searchMemory(request: MemorySearchRequest) = memoryCoordinator.search(request)
+
+    fun countMemory(domain: MemoryDomain? = null): Long = memoryCoordinator.count(domain)
+
+    fun deleteMemoryDomain(domain: MemoryDomain, explicitlyConfirmed: Boolean): Int =
+        memoryCoordinator.deleteDomain(domain, explicitlyConfirmed)
 
     fun legacyMemoryMigrationStatus(): String = structuredMemoryRepository.legacyMigrationStatus()
 
@@ -71,6 +100,14 @@ class OrionApplication : Application() {
             encryptedJournal = java.io.File(dataDirectory, "memory/facts.enc"),
             legacyPlainJournal = java.io.File(dataDirectory, "memory/facts.tsv"),
             legacySimpleMemoryJournal = java.io.File(dataDirectory, "memory/memory.tsv")
+        )
+        memoryCoordinator = UniversalMemoryCoordinator(
+            repository = structuredMemoryRepository,
+            personalMemoryEnabled = { securePrefs.getBoolean("personal_memory_enabled", false) },
+            conversationMemoryEnabled = { securePrefs.getBoolean("conversation_memory_enabled", false) },
+            taskMemoryEnabled = { securePrefs.getBoolean("task_memory_enabled", false) },
+            knowledgeAutoSaveEnabled = { securePrefs.getBoolean("knowledge_autosave_enabled", false) },
+            documentAutoSaveEnabled = { securePrefs.getBoolean("document_autosave_enabled", false) }
         )
         missionJournal = AndroidEncryptedOrionMissionJournal(java.io.File(dataDirectory, "missions"))
         githubCredentials = AndroidKeystoreGitHubCredentialProvider(applicationContext)
