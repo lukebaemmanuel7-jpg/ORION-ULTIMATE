@@ -40,7 +40,7 @@ def _safe_directory(data_root: str | os.PathLike[str]) -> Path:
     root = root.resolve(strict=True)
     security = root / "data" / "security" / "federation"
     current = root
-    for index, part in enumerate(("data", "security", "federation")):
+    for part in ("data", "security", "federation"):
         current = current / part
         try:
             info = current.lstat()
@@ -51,7 +51,7 @@ def _safe_directory(data_root: str | os.PathLike[str]) -> Path:
             raise PermissionError("Un composant du dossier TLS est un lien symbolique ou n'est pas un répertoire.")
         if hasattr(os, "getuid") and info.st_uid != os.getuid():
             raise PermissionError("Chaque répertoire TLS doit appartenir à l'utilisateur courant.")
-        # Intermediate directories must not be writable by others; the leaf is private.
+        # Every directory in the trust path must remain private.
         if info.st_mode & 0o077:
             raise PermissionError("Permissions trop ouvertes sur un répertoire du chemin TLS.")
     return security
@@ -84,7 +84,7 @@ def provision_local_tls_identity(
     Existing files, including symlinks, are never overwritten. The private key
     is mode 0600; the public certificate is mode 0644. Return only public paths
     and the SHA-256 certificate pin needed for a separately authenticated
-    Android pairing ceremony.
+    Android pairing ceremony; never return key material.
     """
     directory = _safe_directory(data_root)
     cert_path = directory / CERTIFICATE_RELATIVE_PATH.name
