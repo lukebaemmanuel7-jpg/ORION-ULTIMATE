@@ -731,3 +731,11 @@ Le CORE serveur V2 classe actuellement un ensemble borné de routes : calculatri
 - `ORION_SERVER/source/termux-runtime/orion_adaptive_qwen.py` et tests, `ORION_SERVER/workspace/adapters/resource_monitor.py` et tests, `android-app/.../OrionRuntimeProfile.kt`, `OrionModelSelectionPolicyTest.kt`, `NativeLlamaEngine.kt`, `TermuxQwenModelGateway.kt` — ressources et sélection des modèles sur le candidat serveur.
 
 **Limite de preuve :** ce dossier consolide les sources documentaires et les inspections statiques référencées. Il ne prétend pas avoir exécuté les tests de tous ces modules ni validé l'appareil ou le PC.
+
+## 29. Référentiel complémentaire — 50 capacités cognitives
+
+La liste de 50 capacités de référence fournie le 26/12/2026 est conservée comme socle cognitif obligatoire, distinct des 32 domaines produit et des 64 capacités historiques. L'audit détaillé est publié dans :
+
+- `ORION_SERVER/audits/ORION_V10_CHATGPT_50_CAPABILITIES_AUDIT_2026-12-26.md`
+
+Le constat reste prudent : plusieurs handlers linguistiques et de raisonnement sont présents comme candidats partiels, mais aucune des 50 capacités n'est certifiée de bout en bout dans le périmètre de preuves inspecté. Les 50 exigences nécessitent des tests dédiés, des tests transversaux de contexte et un parcours CORE end-to-end. Les capacités de mémoire personnelle/conversationnelle restent bloquées jusqu'à validation du garde-fou de migration et d'intégrité. Aucun statut opérationnel global n'est attribué.
