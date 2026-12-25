@@ -2,14 +2,18 @@
 
 ## Current state
 - Preserved source mirror: 162 files, including 59 tests; exact Git blob SHA comparison against the approved source commit reports zero mismatches.
-- New executable workspace: portable server-side vertical slice in `workspace/`.
-- Canonical server CORE: `workspace/core/orchestrator.py`; legacy multi-lane CORE remains preserved but is not instantiated.
+- Executable portable workspace with one canonical server CORE.
 - Scheduler: one active top-level request plus at most one waiting; further requests receive HTTP 429.
-- API: loopback-only HTTP, token-protected task/status/capability routes and bounded JSON input. V2 hardens request framing, rejects unsupported mutation methods and avoids exposing exception types.
-- Connected capabilities: existing deterministic calculator and knowledge-library status; optional localhost-only Qwen gateway.
+- Authenticated, loopback-only API with bounded JSON input, request-framing checks and non-disclosing errors.
+- Versioned `orion.server.v1` handshake shared by Android APK, built-in local web console and Termux terminal client.
+- Existing Termux bridge HMAC identity and bearer pairing reused by the API; no second APK password or guessed runtime identity.
+- Responsive same-origin web console and bounded terminal client; both call the same authenticated CORE API.
+- Transactional Termux/Linux installer with atomic release publication, preserved backups, process-aware update refusal, and verified graceful start/stop launchers. Termux start/stop optionally acquire/release the Termux:API wake lock.
+- Read-only host resource profile (memory, CPU, disk and load) exposed to clients and CORE status.
+- Connected capabilities: deterministic calculator, knowledge-library status, bounded web search with evidence/freshness metadata, optional localhost-only Qwen gateway (including explicit lazy adaptive mode), and authenticated bounded in-memory document parsing through CORE.
+- Document parsing accepts up to 12 MiB via `POST /v1/documents/parse`; TXT, Markdown, CSV, JSON, HTML, DOCX and ODT are handled by preserved bounded parser code. PDF requires optional `pypdf`; OCR is disabled. Parsed content is returned to the caller and is not persisted.
 - V2 DATA FABRIC foundation: configurable persistent root, schema v1 manifest, separated data areas, atomic manifest creation, restrictive permissions, symlink checks and process locking. Existing content is preserved; unsupported schema migrations fail closed.
-- Memory, durable conversation history, encrypted vault operations and document workflows are not yet exposed through CORE. Their preserved implementations remain source components pending secure integration.
-- Initial V1 CI: 17 tests and bytecode compilation passed on Python 3.10, 3.11, 3.12 and 3.13 ([run #51622834072](https://github.com/lukebaemmanuel7-jpg/ORION-ULTIMATE/actions/runs/51622834072)). V2 branch validation is pending.
+- The new client handshake and resource profile are a foundation, not a claim that every domain service is integrated.
 
 ## Documents
 - [Architecture](ARCHITECTURE.md)
@@ -24,10 +28,12 @@
 - [Source inventory](SOURCE_INDEX.md)
 - [Executable workspace guide](workspace/README.md)
 
-## Start the development server
-`PYTHONPATH=ORION_SERVER/workspace python ORION_SERVER/workspace/run_server.py`
+## Install and start
+`bash ORION_SERVER/install_orion_server.sh`
+`$HOME/.orion-server/current/bin/start.sh`
+`$HOME/.orion-server/current/bin/stop.sh`
 
-Default binding is 127.0.0.1:8002. API token is stored locally at `ORION_HOME/secrets/api.token`; it is never printed or committed.
+Default binding is 127.0.0.1:8004. Open the local web console at `http://127.0.0.1:8004`. API token is stored locally at `ORION_HOME/secrets/api.token`; it is never printed or committed. Set `ORION_BRIDGE_DATA_ROOT` to the exact Termux runtime data root before start so the APK reuses the existing bridge identity.
 
-## Important limitation
-This is an evolving V2 development branch, not a completed ORION release. External research, encrypted memory integration, durable conversations, document workflows, Kiwix acquisition, agents, sync, web client, APK, deployment automation and clean-install validation remain pending. Wheel packaging and PC/Termux deployment are not yet release-ready.
+## Termux background startup\n- After installing the Termux:Boot app and opening it once, run `$HOME/.orion-server/current/bin/install_termux_boot.sh` from Termux. It installs only the ORION-managed boot hook and refuses to overwrite an unmanaged hook. The hook retries server startup after a process exit with bounded backoff; it does not guarantee recovery if Android kills Termux or the supervisor itself.\n- Start/stop use `termux-wake-lock` and `termux-wake-unlock` when Termux:API is available. Without Termux:API, the server can still start but does not hold a CPU wake lock. A manual `stop.sh` writes a private stop marker to disable automatic restart; a later manual `start.sh` clears it.\n- Exclude Termux and Termux:Boot from battery optimization where Android permits it. Background survival still needs real-device testing; Android may terminate processes under resource pressure.\n\n## Important limitation
+This remains an evolving server foundation, not a completed ORION release. Full-page web fetching/content extraction, encrypted memory, durable conversations, document export/indexing, Kiwix search/acquisition, scientific engines, agents, automation, voice and sync remain pending. Android attachment transport and on-device parity for document parsing remain pending. The local web console and APK server gateway exist as separately validated candidates; the APK PR is not merged. Clean-install validation on Termux and PC, and full runtime integration, remain pending. Wheel packaging and PC/Termux deployment are not yet release-ready.
