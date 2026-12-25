@@ -2,7 +2,7 @@ package com.orion.assistant
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.Context
+import android.os.SystemClock
 import android.util.Base64
 import com.orion.assistant.core.OrionFederatedDevice
 import org.json.JSONObject
@@ -12,11 +12,16 @@ import java.security.SecureRandom
 
 /**
  * One-shot human approval for one exact federation-revocation delivery.
- * The approval is bound to event ID, responder key material and endpoint;
- * it cannot be replayed for another event, peer, or destination.
+ * Approval capabilities are process-local and short-lived: they are never
+ * persisted to preferences, files, backups, or the encrypted event outbox.
  */
-class AndroidHumanFederationRevocationApprovalStore(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+class AndroidHumanFederationRevocationApprovalStore {
+    private data class ApprovalRecord(
+        val fingerprint: String,
+        val expiresAtElapsedRealtimeMs: Long
+    )
+
+    private val approvals = mutableMapOf<String, ApprovalRecord>()
 
     fun confirmAndIssue(
         activity: Activity,
@@ -26,9 +31,11 @@ class AndroidHumanFederationRevocationApprovalStore(context: Context) {
         onConfirmed: (String) -> Unit,
         onCancelled: () -> Unit = {}
     ) {
-        require(eventId.matches(EVENT_ID_PATTERN))
-        require(responder.isValid())
-        require(endpoint.isNotBlank() && endpoint.length <= 512)
+        if (!eventId.matches(EVENT_ID_PATTERN) || !responder.isValid() ||
+            endpoint.isBlank() || endpoint.length > 512) {
+            onCancelled()
+            return
+        }
         if (activity.isFinishing || activity.isDestroyed) {
             onCancelled()
             return
@@ -61,15 +68,11 @@ class AndroidHumanFederationRevocationApprovalStore(context: Context) {
         responder: OrionFederatedDevice,
         endpoint: String
     ): Boolean {
-        if (approvalId.isBlank() || approvalId.length > 128) return false
-        val raw = prefs.getString(approvalId, null) ?: return false
-        // Consume first, even when expired or mismatched, to prevent replay probing.
-        if (!prefs.edit().remove(approvalId).commit()) return false
-        return runCatching {
-            val record = JSONObject(raw)
-            record.optLong("expiresAt", 0L) >= System.currentTimeMillis() &&
-                record.optString("fingerprint") == fingerprint(eventId, responder, endpoint)
-        }.getOrDefault(false)
+        if (!approvalId.matches(APPROVAL_ID_PATTERN)) return false
+        // Remove before checking the binding or expiry: every attempt is one-shot.
+        val record = approvals.remove(approvalId) ?: return false
+        return record.expiresAtElapsedRealtimeMs >= SystemClock.elapsedRealtime() &&
+            record.fingerprint == fingerprint(eventId, responder, endpoint)
     }
 
     @Synchronized
@@ -78,14 +81,14 @@ class AndroidHumanFederationRevocationApprovalStore(context: Context) {
         responder: OrionFederatedDevice,
         endpoint: String
     ): String {
+        val now = SystemClock.elapsedRealtime()
+        approvals.entries.removeAll { it.value.expiresAtElapsedRealtimeMs < now }
         val token = ByteArray(24).also(SecureRandom()::nextBytes)
             .let { Base64.encodeToString(it, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING) }
-        val record = JSONObject()
-            .put("fingerprint", fingerprint(eventId, responder, endpoint))
-            .put("expiresAt", System.currentTimeMillis() + APPROVAL_TTL_MS)
-        check(prefs.edit().putString(token, record.toString()).commit()) {
-            "federation_approval_persistence_failed"
-        }
+        approvals[token] = ApprovalRecord(
+            fingerprint = fingerprint(eventId, responder, endpoint),
+            expiresAtElapsedRealtimeMs = now + APPROVAL_TTL_MS
+        )
         return token
     }
 
@@ -109,8 +112,8 @@ class AndroidHumanFederationRevocationApprovalStore(context: Context) {
     }
 
     private companion object {
-        const val PREFS = "orion_federation_human_approvals"
         const val APPROVAL_TTL_MS = 2 * 60 * 1000L
         val EVENT_ID_PATTERN = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+        val APPROVAL_ID_PATTERN = Regex("[A-Za-z0-9_-]{32}")
     }
 }
