@@ -91,6 +91,14 @@ def main() -> int:
     parser.add_argument("--control", choices=("status", "stop", "restart"),
                         help="Contrôler une session ORION déjà lancée depuis une autre session Termux")
     args = parser.parse_args()
+    pairing_actions = (
+        args.provision_federation_tls,
+        args.show_federation_tls_pairing,
+        args.show_bridge_pairing,
+        args.rotate_bridge_pairing,
+    )
+    if sum(bool(value) for value in pairing_actions) > 1:
+        parser.error("Choisis une seule opération d'appairage/provisionnement par invocation.")
 
     if args.federation_authority_status:
         from orion_federation_startup import federation_startup_snapshot
