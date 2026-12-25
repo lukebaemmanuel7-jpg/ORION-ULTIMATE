@@ -59,7 +59,7 @@ describe('OrionUnifiedSearchEngine', () => {
       id: 'fast',
       label: 'Fast',
       search: async () => [
-        { title: 'Fast hit', content: 'ok', source: 'https://example.com/fast' },
+        { title: 'Fast hit', content: 'test ok', source: 'https://example.com/fast' },
       ],
     };
 
