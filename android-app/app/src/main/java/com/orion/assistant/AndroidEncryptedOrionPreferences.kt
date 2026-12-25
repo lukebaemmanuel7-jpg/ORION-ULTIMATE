@@ -75,7 +75,7 @@ class AndroidEncryptedOrionPreferences(private val file: File) {
         names.forEach(::requireValidName)
         if (!file.isFile) return@synchronized
         val values = decode(decrypt(readEnvelope()))
-        names.forEach(values::remove)
+        names.forEach { values.remove(it) }
         persist(values)
     }
 
