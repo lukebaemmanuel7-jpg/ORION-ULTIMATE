@@ -48,7 +48,21 @@ class AdaptiveModelGateway:
             return {"configured": False, "closed": True}
         try:
             state = self._manager.status()
-            return {"configured": True, **state}
+            memory = state.get("memory")
+            safe_memory = None
+            if isinstance(memory, dict):
+                safe_memory = {
+                    key: memory[key] for key in ("total_mib", "available_mib")
+                    if isinstance(memory.get(key), int) and not isinstance(memory.get(key), bool)
+                }
+            return {
+                "configured": True,
+                "active_model": state.get("active_model"),
+                "healthy": state.get("healthy") is True,
+                "managed_by_this_process": state.get("managed_by_this_process") is True,
+                "memory": safe_memory,
+                "closed": state.get("closed") is True,
+            }
         except Exception:
             return {"configured": True, "healthy": False, "status": "unavailable"}
 
