@@ -20,6 +20,12 @@ if [[ ! -f "$APP_DIR/run_server.py" ]]; then
 fi
 mkdir -p "$RUN_DIR" "$LOG_DIR"
 chmod 700 "$RUN_DIR" "$LOG_DIR"
+LOCK_DIR="$RUN_DIR/control.lock"
+if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+  echo "Une opération ORION SERVER est déjà en cours." >&2
+  exit 75
+fi
+trap 'rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
 
 if [[ -e "$PID_FILE" ]]; then
   PID="$(cat "$PID_FILE" 2>/dev/null || true)"
@@ -70,13 +76,23 @@ for _ in range(40):
     try:
         with urlopen(url, timeout=0.5) as response:
             payload = json.loads(response.read(2048).decode("utf-8"))
-        if response.status == 200 and payload.get("service") == "ORION SERVER":
+        if (response.status == 200 and payload.get("service") == "ORION SERVER"
+            and response.headers.get("Server") == "ORION-Server/0.3.0"):
             raise SystemExit(0)
     except Exception:
         time.sleep(0.25)
 raise SystemExit(1)
 PY
 then
+  if ! kill -0 "$PID" 2>/dev/null || [[ ! -r "/proc/$PID/cmdline" ]]; then
+    echo "Le processus lancé n'est plus vérifiable; inspectez $LOG_FILE." >&2
+    exit 1
+  fi
+  CMDLINE="$(tr '\\0' ' ' < "/proc/$PID/cmdline" 2>/dev/null || true)"
+  if [[ "$CMDLINE" != *"$APP_DIR/run_server.py"* ]]; then
+    echo "Le PID lancé ne correspond pas au serveur attendu." >&2
+    exit 75
+  fi
   echo "ORION SERVER prêt sur http://127.0.0.1:$PORT (PID $PID)."
   echo "Console web : http://127.0.0.1:$PORT"
   exit 0
