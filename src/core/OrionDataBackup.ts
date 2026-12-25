@@ -306,7 +306,7 @@ function preflightZipArchive(bytes: Uint8Array): Map<string, number> {
     const isDirectory = name.endsWith('/');
     if (isDirectory) {
       if (!allowedDirectories.has(name) || uncompressedSize !== 0) {
-        throw new Error(`Répertoire ZIP non autorisé : ${name}`);
+        throw new Error(`Entrée non autorisée dans la sauvegarde ORION : ${name}`);
       }
     } else {
       if (!allowedFiles.has(name)) {
