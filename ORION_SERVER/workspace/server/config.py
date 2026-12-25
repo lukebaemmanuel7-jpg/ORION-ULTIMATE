@@ -4,9 +4,11 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+
 def _path_env(name: str, default: Path) -> Path:
     value = os.environ.get(name)
     return Path(value).expanduser().absolute() if value else default.expanduser().absolute()
+
 
 @dataclass(frozen=True)
 class ServerConfig:
@@ -19,6 +21,8 @@ class ServerConfig:
     port: int
     profile: str
     model_url: str | None
+    model_mode: str
+
     @classmethod
     def from_environment(cls) -> "ServerConfig":
         home = _path_env("ORION_HOME", Path.home() / ".orion-server")
@@ -35,14 +39,21 @@ class ServerConfig:
         if profile not in {"auto", "termux", "linux-pc"}:
             raise ValueError("ORION_PROFILE doit être auto, termux ou linux-pc.")
         model_url = os.environ.get("ORION_MODEL_URL", "").strip() or None
+        model_mode = os.environ.get("ORION_MODEL_MODE", "static").strip().lower()
+        if model_mode not in {"static", "adaptive"}:
+            raise ValueError("ORION_MODEL_MODE doit être static ou adaptive.")
+        if model_mode == "adaptive" and model_url:
+            raise ValueError("Choisissez soit ORION_MODEL_URL, soit ORION_MODEL_MODE=adaptive.")
         return cls(
             home=home,
             data_dir=_path_env("ORION_DATA_DIR", home / "data"),
             models_dir=_path_env("ORION_MODELS_DIR", home / "models"),
             cache_dir=_path_env("ORION_CACHE_DIR", home / "cache"),
             log_dir=_path_env("ORION_LOG_DIR", home / "logs"),
-            host=host, port=port, profile=profile, model_url=model_url,
+            host=host, port=port, profile=profile,
+            model_url=model_url, model_mode=model_mode,
         )
+
     def prepare(self) -> None:
         for path in (self.home, self.data_dir, self.models_dir, self.cache_dir, self.log_dir):
             if path.exists() and path.is_symlink():
