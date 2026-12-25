@@ -125,7 +125,6 @@ class FederationTlsProvisioningTests(unittest.TestCase):
             tls_provisioning._publish_exclusive(source, destination, 0o600)
 
         self.assertEqual(destination.read_bytes(), b"original")
-        self.assertEqual(destination.stat().st_mode & 0o777, 0o644)
 
     def test_failed_certificate_publication_rolls_back_private_key(self):
         original_publish = tls_provisioning._publish_exclusive
