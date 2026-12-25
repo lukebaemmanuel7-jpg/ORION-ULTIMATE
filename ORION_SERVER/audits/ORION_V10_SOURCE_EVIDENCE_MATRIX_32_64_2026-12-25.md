@@ -75,7 +75,7 @@ Ce test valide la cohérence du modèle d'architecture, pas l'exécution de chaq
 
 Le registre source `docs/coordination/ORION_CAPABILITY_REGISTER_64.json` contient 64 entrées, réparties en 39 `ORION_INTELLIGENCE`, 12 `ORION_CONTEXT`, 10 `ORION_CORE`, 1 `ORION_LEARNING` et 2 `ORION_TASK`. Toutes les listes source `evidence` et `tests` sont vides et tous les statuts restent `audit_pending`.
 
-Les références de module suivantes sont des pistes d'audit, pas des preuves individuelles par capacité. Les chemins sont épinglés aux révisions ci-dessus et ne signifient pas que le même chemin existe dans chaque branche runtime :
+Les références de module suivantes sont des pistes d'audit, pas des preuves individuelles par capacité. Les chemins sont épinglés aux révisions ci-dessus et ne signifient pas que le même chemin existe dans chaque branche runtime. Le rattachement provisoire actuel ne mobilise que 11 des 32 domaines ; 21 domaines ne sont pas couverts par le registre historique 64, qui porte principalement sur langage, raisonnement, contexte, réponse et tâches. Ils restent couverts par le catalogue produit des 32 domaines et ses propres contrats :
 
 | Module historique | Sources candidates | Tests candidats | Constat |
 |---|---|---|---|
