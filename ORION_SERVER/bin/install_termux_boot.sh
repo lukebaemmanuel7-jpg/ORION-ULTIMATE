@@ -48,7 +48,9 @@ trap cleanup EXIT
   printf '%s\n' 'set -euo pipefail'
   printf 'SERVER_HOME=%q\n' "$SERVER_HOME"
   cat <<'BOOT'
-START_SCRIPT="$SERVER_HOME/current/bin/start.sh"
+CURRENT_DIR="$SERVER_HOME/current"
+BIN_DIR="$CURRENT_DIR/bin"
+START_SCRIPT="$BIN_DIR/start.sh"
 RUN_DIR="$SERVER_HOME/run"
 LOG_DIR="$SERVER_HOME/logs"
 BOOT_LOG="$LOG_DIR/boot.log"
