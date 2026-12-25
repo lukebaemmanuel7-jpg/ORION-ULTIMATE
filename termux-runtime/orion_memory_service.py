@@ -38,7 +38,7 @@ class OrionMemoryService:
         return {token for token in re.split(r"[^a-z0-9]+", normalized) if len(token) >= 2}
 
     def remember_explicit_personal(self, fact: str, *, explicitly_requested: bool) -> bool:
-        """Personal data is rejected unless both explicit intent and setting are true."""
+        """Personal data requires explicit intent, opt-in, and encrypted storage."""
         if (
             not explicitly_requested
             or not self.personal_memory_enabled
