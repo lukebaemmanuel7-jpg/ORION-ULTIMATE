@@ -35,7 +35,7 @@ def _safe_directory(data_root: str | os.PathLike[str]) -> Path:
         raise PermissionError("La racine de données ORION doit être un répertoire réel.")
     if hasattr(os, "getuid") and root_info.st_uid != os.getuid():
         raise PermissionError("La racine de données ORION doit appartenir à l'utilisateur courant.")
-    if root_info.st_mode & 0o022:
+    if root_info.st_mode & 0o077:
         raise PermissionError("La racine de données ORION ne doit pas être modifiable par groupe/autrui.")
     root = root.resolve(strict=True)
     security = root / "data" / "security" / "federation"
@@ -52,7 +52,7 @@ def _safe_directory(data_root: str | os.PathLike[str]) -> Path:
         if hasattr(os, "getuid") and info.st_uid != os.getuid():
             raise PermissionError("Chaque répertoire TLS doit appartenir à l'utilisateur courant.")
         # Intermediate directories must not be writable by others; the leaf is private.
-        if info.st_mode & (0o077 if index == 2 else 0o022):
+        if info.st_mode & 0o077:
             raise PermissionError("Permissions trop ouvertes sur un répertoire du chemin TLS.")
     return security
 
