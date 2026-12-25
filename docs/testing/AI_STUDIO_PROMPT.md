@@ -18,7 +18,7 @@ Tu es l'auditeur technique chargé de contrôler le dépôt ORION-ULTIMATE dans 
 
 Lire également les documents directeurs suivants :
 - `docs/roadmap/ORION_V1_V10_MASTER_PLAN.md`
-- `docs/roadmap/ORION_CAPABILITY_RECOVERY_REGISTER.md`
+- Le registre des 111 capacités et l'audit CORE sont intégrés comme annexes dans `docs/roadmap/ORION_V1_V10_MASTER_PLAN.md`.
 - `docs/roadmap/ORION_SOURCE_RECOVERY_INVENTORY.md`
 
 La préparation des dix jalons n'autorise pas à déclarer une capacité active sans preuve d'intégration et d'exécution. Le plan directeur unique contient le registre des 111 capacités et l'audit CORE en annexes.
