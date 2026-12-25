@@ -218,6 +218,17 @@ describe('OrionCore', () => {
     await core.respond('Explique le fonctionnement de CORE.', []);
     expect(captured.request?.memories).toEqual([]);
   });
+
+  it('routes orchestrated memory retrieval through the CORE-scoped provider', async () => {
+    const { core } = makeCore({
+      answer: 'Synthèse sans mémoire non gouvernée.',
+      memories: [{ id: 'legacy-memory', title: 'Legacy', content: 'Unscoped', source: 'legacy' }],
+    });
+    const result = await core.orchestrateRequest('Rappelle-moi ma mémoire');
+    expect(result.success).toBe(true);
+    expect(result.taskResults['retrieve-memory'].content).toContain('Aucun élément correspondant');
+    expect(result.taskResults['retrieve-memory'].artifacts).toEqual([]);
+  });
   it('connects personal task operations to CORE and exposes their supervision counters', () => {
     const manager = new OrionTaskManager();
     const { core } = makeCore({ answer: 'OK', personalTaskManager: manager });

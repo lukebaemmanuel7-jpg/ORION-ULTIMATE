@@ -117,6 +117,27 @@ export function buildAgentPlan(request: string): OrionAgentPlan {
   return { tasks };
 }
 
+export function createMemorySpecialist(
+  searchMemory: (query: string, limit: number) => OrionKnowledgeItem[],
+  retrievalLimit = 5
+): OrionSpecialistAgent {
+  return async (context) => {
+    const hits = searchMemory(context.task.instruction, retrievalLimit)
+      .filter((item) => item.title.trim() && item.content.trim());
+    const output =
+      hits.length === 0
+        ? 'Aucun élément correspondant trouvé dans la mémoire ORION.'
+        : hits
+            .map((hit) =>
+              [hit.title, hit.content, hit.source ? `Source : ${hit.source}` : '']
+                .filter(Boolean)
+                .join('\n')
+            )
+            .join('\n\n');
+    return { success: true, content: output, artifacts: hits };
+  };
+}
+
 /**
  * Port of OrionBuiltInSpecialists.kt:
  * Real adapters over memory, search, and model providers.
@@ -129,28 +150,7 @@ export function createBuiltInSpecialists(params: {
 }): Record<string, OrionSpecialistAgent> {
   const retrievalLimit = params.retrievalLimit ?? 5;
 
-  const memoryAgent: OrionSpecialistAgent = async (context) => {
-    const hits = params
-      .searchMemory(context.task.instruction, retrievalLimit)
-      .filter((item) => item.title.trim() && item.content.trim());
-
-    const output =
-      hits.length === 0
-        ? 'Aucun élément correspondant trouvé dans la mémoire ORION.'
-        : hits
-            .map((hit) =>
-              [hit.title, hit.content, hit.source ? `Source : ${hit.source}` : '']
-                .filter(Boolean)
-                .join('\n')
-            )
-            .join('\n\n');
-
-    return {
-      success: true,
-      content: output,
-      artifacts: hits,
-    };
-  };
+  const memoryAgent = createMemorySpecialist(params.searchMemory, retrievalLimit);
 
   const researchAgent: OrionSpecialistAgent = async (context) => {
     const hits = (
@@ -274,7 +274,10 @@ export class OrionMasterAgent {
   async execute(
     originalRequest: string,
     plan: OrionAgentPlan,
-    options?: { signal?: AbortSignal }
+    options?: {
+      signal?: AbortSignal;
+      memorySearch?: (query: string, limit: number) => OrionKnowledgeItem[];
+    }
   ): Promise<OrionMasterAgentResult> {
     if (options?.signal?.aborted) {
       return this.rejected('cancelled');
@@ -395,7 +398,7 @@ export class OrionMasterAgent {
         }
         const batch = executable.slice(offset, offset + this.maxParallelism);
         const settled = await Promise.all(
-          batch.map(({ task, deps }) => this.executeTask(originalRequest, task, deps, options?.signal))
+          batch.map(({ task, deps }) => this.executeTask(originalRequest, task, deps, options?.signal, options?.memorySearch))
         );
 
         for (const taskResult of settled) {
@@ -423,9 +426,12 @@ export class OrionMasterAgent {
     originalRequest: string,
     task: OrionAgentTask,
     dependencyResults: Record<string, OrionAgentTaskResult>,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    memorySearch?: (query: string, limit: number) => OrionKnowledgeItem[]
   ): Promise<OrionAgentTaskResult> {
-    const agent = this.specialists[task.agentId];
+    const agent = task.agentId === SPECIALIST_MEMORY && memorySearch
+      ? createMemorySpecialist(memorySearch)
+      : this.specialists[task.agentId];
     let attempts = 0;
     let outcome: OrionAgentTaskOutcome | null = null;
 

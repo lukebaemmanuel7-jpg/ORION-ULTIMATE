@@ -2012,7 +2012,10 @@ export class OrionCore {
 
     try {
       const plan = buildAgentPlan(originalRequest);
-      const result = await this.masterAgent.execute(originalRequest.trim(), plan, options);
+      const result = await this.masterAgent.execute(originalRequest.trim(), plan, {
+        ...options,
+        memorySearch: this.searchMemory,
+      });
       this.recordAudit('orchestrated-mission', result.success ? 'SUCCESS' : 'ERROR', 'orion-master-agent');
       return result;
     } finally {
