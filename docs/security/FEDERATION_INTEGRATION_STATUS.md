@@ -355,3 +355,21 @@ L'audit a relevé que `persist_root_key_once` dépendait auparavant de l'appelan
 - l'empreinte SHA-256 du DER correspond exactement à l'empreinte indépendante fournie.
 
 Deux tests couvrent l'empreinte incorrecte et la clé non-P-256, avec vérification que le slot write-once reste libre après refus. **Tests ajoutés, non exécutés.**
+
+
+### Raccordement Android du transport de révocation — point à fermer
+
+Le transport `AndroidOrionFederationRevocationHttpsTransport` et la fabrique
+`federationRevocationDeliveryCoordinator(...)` sont présents. Dans les fichiers
+de composition et d'interface inspectés (`OrionApplication`, `MainActivity`,
+`AndroidOrionAgentRuntime` et `TermuxRuntimeCoordinator`), aucun appel
+effectif à cette fabrique ou au transport n'a été identifié. Aucun test dédié
+du transport HTTPS n'a non plus été repéré dans les tests Android instrumentés
+consultés.
+
+En conséquence, ne pas déclarer la livraison de révocation Android raccordée
+à l'interface ou au CORE. Le raccordement devra rester une action explicitement
+approuvée, utiliser un endpoint Termux local de confiance et être couvert par
+des tests de refus HTTP, redirection, certificat, hôte non autorisé, délai et
+réponse trop volumineuse. Aucune activation réseau n'est effectuée par ce
+constat.
