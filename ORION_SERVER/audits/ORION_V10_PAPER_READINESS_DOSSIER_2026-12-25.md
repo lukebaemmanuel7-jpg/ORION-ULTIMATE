@@ -739,3 +739,9 @@ La liste de 50 capacités de référence fournie le 26/12/2026 est conservée co
 - `ORION_SERVER/audits/ORION_V10_CHATGPT_50_CAPABILITIES_AUDIT_2026-12-26.md`
 
 Le constat reste prudent : plusieurs handlers linguistiques et de raisonnement sont présents comme candidats partiels, mais aucune des 50 capacités n'est certifiée de bout en bout dans le périmètre de preuves inspecté. Les 50 exigences nécessitent des tests dédiés, des tests transversaux de contexte et un parcours CORE end-to-end. Les capacités de mémoire personnelle/conversationnelle restent bloquées jusqu'à validation du garde-fou de migration et d'intégrité. Aucun statut opérationnel global n'est attribué.
+
+## 30. Audit du contexte, de la mémoire et de l'orchestration
+
+Le contrôle détaillé est consigné dans `ORION_SERVER/audits/ORION_V10_CONTEXT_MEMORY_ORCHESTRATION_AUDIT_2026-12-26.md`. Le pipeline conversationnel CORE récupère réellement les tours précédents, borne le contexte, recherche mémoire et connaissances, puis transmet ces éléments au moteur. Les six espaces mémoire et leurs politiques sont définis. L'orchestration DAG et la limite de ressources 1 tâche lourde active + 1 en attente sont également présentes.
+
+Le statut reste toutefois PARTIEL : CORE déclare encore `memoryAccessRoutedByCore: false`; le repli vers un backend mémoire externe à la façade doit être contrôlé ; la migration/chiffrement V3 n'est pas une preuve d'intégrité complète ; le coffre privé doit être vérifié sur tous les chemins ; certains agents spécialisés appellent le modèle avec contexte et mémoire vides. Les mesures du navigateur sont estimatives et ne remplacent pas une validation matérielle Android. Les blocages M01–M05 interdisent de certifier l'activation générale de la mémoire personnelle/conversationnelle.
