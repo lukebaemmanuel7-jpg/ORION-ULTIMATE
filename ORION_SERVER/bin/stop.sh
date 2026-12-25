@@ -18,6 +18,7 @@ if [[ ! -d "$RUN_DIR" ]]; then
   echo "Aucun répertoire d’exécution ORION SERVER."
   exit 0
 fi
+chmod 700 "$RUN_DIR"
 if [[ ( -e "$PID_FILE" && ! -f "$PID_FILE" ) ||
       ( -e "$BOOT_DISABLED" && ! -f "$BOOT_DISABLED" ) ]]; then
   echo "Fichier de contrôle ORION SERVER non régulier refusé." >&2
