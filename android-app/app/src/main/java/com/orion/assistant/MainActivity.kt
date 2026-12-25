@@ -4213,7 +4213,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setTitle("Appairage cryptographique Termux")
             .setMessage(
                 "Si aucun certificat n'existe, exécute d'abord : python start_orion_termux.py --provision-federation-tls --data \$HOME/ORION_DATA_ADAPTIVE_VALIDATION. " +
-                    "Cette commande crée uniquement le certificat local et ne démarre aucun serveur.\n\n" +
+                    "Utilise exactement le même dossier de données que celui du démarrage ORION Termux. Cette commande crée uniquement le certificat local et ne démarre aucun serveur.\n\n" +
                     "Puis exécute : python start_orion_termux.py --show-federation-tls-pairing --data \$HOME/ORION_DATA_ADAPTIVE_VALIDATION\n\n" +
                     "Recopie manuellement le jeton privé et l'empreinte TLS affichés dans la session Termux locale. " +
                     "Ne récupère jamais l'empreinte depuis une réponse réseau. Le jeton sera conservé dans Android Keystore chiffré. " +
