@@ -197,10 +197,35 @@ export function computeStatistics(values: number[]): DescriptiveStats {
   const sorted = [...valid].sort((a, b) => a - b);
   const count = sorted.length;
   const sum = sorted.reduce((acc, n) => acc + n, 0);
+  if (!Number.isFinite(sum)) {
+    throw new Error('Somme hors limites numériques.');
+  }
   const mean = sum / count;
   const mid = Math.floor(count / 2);
-  const median = count % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-  const variance = sorted.reduce((acc, n) => acc + (n - mean) ** 2, 0) / count;
+  const median = count % 2 === 1
+    ? sorted[mid]
+    : sorted[mid - 1] / 2 + sorted[mid] / 2;
+
+  // Welford's online accumulation avoids the avoidable cancellation of
+  // sum((x - mean)^2), while still rejecting results outside IEEE-754 range.
+  let runningMean = 0;
+  let squaredDeviationSum = 0;
+  for (let index = 0; index < count; index++) {
+    const value = sorted[index];
+    const delta = value - runningMean;
+    runningMean += delta / (index + 1);
+    const deltaAfterMean = value - runningMean;
+    squaredDeviationSum += delta * deltaAfterMean;
+    if (!Number.isFinite(runningMean) || !Number.isFinite(squaredDeviationSum)) {
+      throw new Error('Variance hors limites numériques.');
+    }
+  }
+  const variance = squaredDeviationSum / count;
+  const stdDev = Math.sqrt(variance);
+  if (!Number.isFinite(mean) || !Number.isFinite(median) ||
+      !Number.isFinite(variance) || !Number.isFinite(stdDev)) {
+    throw new Error('Statistiques hors limites numériques.');
+  }
   return {
     count,
     sum,
@@ -209,7 +234,7 @@ export function computeStatistics(values: number[]): DescriptiveStats {
     min: sorted[0],
     max: sorted[count - 1],
     variance,
-    stdDev: Math.sqrt(variance),
+    stdDev,
   };
 }
 
