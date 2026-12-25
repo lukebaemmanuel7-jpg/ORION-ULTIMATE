@@ -28,7 +28,7 @@ class LocalModelGateway:
             port = parsed.port
         except ValueError:
             raise ValueError("ORION_MODEL_URL invalide.") from None
-        if (parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}
+        if (parsed.scheme != "http" or parsed.hostname != "127.0.0.1"
             or parsed.username or parsed.password or parsed.query or parsed.fragment
             or parsed.path not in {"", "/"} or (port is not None and not 1 <= port <= 65535)):
             raise ValueError("Le moteur linguistique doit être hébergé sur localhost.")
@@ -57,6 +57,22 @@ class LocalModelGateway:
     @property
     def available(self) -> bool:
         return self.base_url is not None
+    def status(self) -> dict:
+        if not self.available:
+            return {"configured": False, "healthy": False, "status": "not_configured"}
+        try:
+            request = Request(
+                self.base_url + "/health",
+                headers={"Accept": "application/json", **self._auth_headers()},
+                method="GET",
+            )
+            with build_opener(_NoRedirect()).open(request, timeout=min(self.timeout, 1.5)) as response:
+                healthy = response.status == 200
+            return {"configured": True, "healthy": healthy,
+                    "status": "healthy" if healthy else "unavailable"}
+        except Exception:
+            return {"configured": True, "healthy": False, "status": "unavailable"}
+
     def generate(self, prompt: str) -> str:
         if not self.base_url:
             raise ModelUnavailable("Aucun moteur linguistique local n'est configuré.")
