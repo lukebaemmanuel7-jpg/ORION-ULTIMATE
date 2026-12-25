@@ -11,6 +11,7 @@ class FakeCapabilities:
         if text == "2+2": return {"expression":"2+2","result":"4","verified":True}
         return None
     def knowledge_status(self): return {"available":True,"knowledge_files":0}
+    def plan_web_research(self, text): return None
 class FakeModel:
     available = False
     def generate(self, text): raise AssertionError("not configured")
