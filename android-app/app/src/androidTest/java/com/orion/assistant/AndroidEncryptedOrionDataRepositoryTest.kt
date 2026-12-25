@@ -25,7 +25,7 @@ class AndroidEncryptedOrionDataRepositoryTest {
         get() = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test
-    fun legacyMigrationCreatesRecoveryCopiesAndRemovesPlaintextOnlyAfterVerification() {
+    fun legacyMigrationRequiresApprovalAndPreservesPlaintextUntilSeparatePurge() {
         val root = File(context.cacheDir, "orion-data-migration-${System.nanoTime()}")
         val knowledgeDir = File(root, "knowledge").apply { mkdirs() }
         val historyDir = File(root, "conversations").apply { mkdirs() }
@@ -46,26 +46,50 @@ class AndroidEncryptedOrionDataRepositoryTest {
                 legacyHistory
             )
 
+            assertEquals("LEGACY_PRESENT", repository.legacyMigrationStatus())
+            assertTrue(repository.search("confidentiel", 5).isEmpty())
+            assertTrue(repository.loadConversationHistory().isEmpty())
+            assertEquals("APPROVAL_REQUIRED", repository.migrateLegacyData(false))
+            assertTrue(legacyKnowledge.isFile)
+            assertTrue(legacyHistory.isFile)
+
+            assertEquals("VERIFIED_PENDING_PURGE", repository.migrateLegacyData(true))
             assertEquals("Contenu confidentiel", repository.search("confidentiel", 5).single().content)
             assertEquals(
                 listOf("Utilisateur: conversation confidentielle"),
                 repository.loadConversationHistory()
             )
-            assertTrue(File(knowledgeDir, "knowledge.tsv.pre-encryption.bak.enc").isFile)
-            assertTrue(File(historyDir, "history.tsv.pre-encryption.bak.enc").isFile)
-            assertFalse(String(File(knowledgeDir, "knowledge.tsv.pre-encryption.bak.enc").readBytes()).contains("Contenu confidentiel"))
-            assertFalse(String(File(historyDir, "history.tsv.pre-encryption.bak.enc").readBytes()).contains("conversation confidentielle"))
-            assertFalse(legacyKnowledge.exists())
-            assertFalse(legacyHistory.exists())
+            val knowledgeBackup = File(knowledgeDir, "knowledge.tsv.pre-encryption.bak.enc")
+            val historyBackup = File(historyDir, "history.tsv.pre-encryption.bak.enc")
+            assertTrue(knowledgeBackup.isFile)
+            assertTrue(historyBackup.isFile)
+            assertFalse(String(knowledgeBackup.readBytes()).contains("Contenu confidentiel"))
+            assertFalse(String(historyBackup.readBytes()).contains("conversation confidentielle"))
+            assertTrue(legacyKnowledge.isFile)
+            assertTrue(legacyHistory.isFile)
             assertFalse(String(File(knowledgeDir, "knowledge.enc").readBytes()).contains("Contenu confidentiel"))
             assertFalse(String(File(historyDir, "history.enc").readBytes()).contains("conversation confidentielle"))
+
+            assertFalse(repository.purgeLegacyPlaintextSources(false))
+            assertTrue(legacyKnowledge.isFile)
+            assertTrue(legacyHistory.isFile)
+            assertTrue(repository.purgeLegacyPlaintextSources(true))
+            assertFalse(legacyKnowledge.exists())
+            assertFalse(legacyHistory.exists())
+
+            val restored = AndroidEncryptedOrionDataRepository(
+                File(knowledgeDir, "knowledge.enc"),
+                File(historyDir, "history.enc")
+            )
+            assertEquals("Contenu confidentiel", restored.search("confidentiel", 5).single().content)
+            assertEquals(listOf("Utilisateur: conversation confidentielle"), restored.loadConversationHistory())
         } finally {
             root.deleteRecursively()
         }
     }
 
     @Test
-    fun structuredMemoryMigrationBacksUpBothLegacyFormatsBeforeRemoval() {
+    fun structuredMemoryMigrationRequiresApprovalAndPreservesSourcesUntilSeparatePurge() {
         val root = File(context.cacheDir, "orion-memory-migration-${System.nanoTime()}")
         val memoryDir = File(root, "memory").apply { mkdirs() }
         val encrypted = File(memoryDir, "facts.enc")
@@ -89,15 +113,34 @@ class AndroidEncryptedOrionDataRepositoryTest {
                 legacyPlainJournal = legacyFacts,
                 legacySimpleMemoryJournal = legacySimple
             )
+            assertEquals("LEGACY_PRESENT", repository.legacyMigrationStatus())
+            assertTrue(repository.snapshot().isEmpty())
+            assertTrue(legacyFacts.isFile)
+            assertTrue(legacySimple.isFile)
+            assertEquals("APPROVAL_REQUIRED", repository.migrateLegacyMemory(false))
+            assertEquals("VERIFIED_PENDING_PURGE", repository.migrateLegacyMemory(true))
+
             val facts = repository.snapshot()
             assertTrue(facts.any { it.content == "Préférence linguistique française" })
             assertTrue(facts.any { it.content == "Note simple migrée" })
-            assertTrue(File(memoryDir, "facts.tsv.pre-encryption.bak.enc").isFile)
-            assertTrue(File(memoryDir, "memory.tsv.pre-encryption.bak.enc").isFile)
-            assertFalse(String(File(memoryDir, "facts.tsv.pre-encryption.bak.enc").readBytes()).contains("Préférence"))
-            assertFalse(String(File(memoryDir, "memory.tsv.pre-encryption.bak.enc").readBytes()).contains("Note simple"))
+            val factsBackup = File(memoryDir, "facts.tsv.pre-encryption.bak.enc")
+            val simpleBackup = File(memoryDir, "memory.tsv.pre-encryption.bak.enc")
+            assertTrue(factsBackup.isFile)
+            assertTrue(simpleBackup.isFile)
+            assertFalse(String(factsBackup.readBytes()).contains("Préférence"))
+            assertFalse(String(simpleBackup.readBytes()).contains("Note simple"))
+            assertTrue(legacyFacts.isFile)
+            assertTrue(legacySimple.isFile)
+            assertFalse(repository.purgeLegacyPlaintextSources(false))
+            assertTrue(legacyFacts.isFile)
+            assertTrue(legacySimple.isFile)
+            assertTrue(repository.purgeLegacyPlaintextSources(true))
             assertFalse(legacyFacts.exists())
             assertFalse(legacySimple.exists())
+
+            val restored = AndroidEncryptedOrionMemoryRepository(encryptedJournal = encrypted)
+            assertTrue(restored.snapshot().any { it.content == "Préférence linguistique française" })
+            assertTrue(restored.snapshot().any { it.content == "Note simple migrée" })
         } finally {
             root.deleteRecursively()
         }
