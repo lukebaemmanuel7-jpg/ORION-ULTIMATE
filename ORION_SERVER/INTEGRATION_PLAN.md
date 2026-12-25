@@ -25,7 +25,9 @@
 - [x] Reuse existing deterministic calculator through a lazy source adapter.
 - [x] Reuse existing knowledge-library status through a lazy source adapter.
 - [x] Add optional localhost-only Qwen gateway as subordinate language capability.
-- [ ] Integrate research, document parsing and memory after permissions, dependencies and security contracts are covered.
+- [x] Integrate bounded web search via the preserved fixed-origin provider, with URL normalization, source ranking and evidence/freshness metadata; no linked pages are fetched and no knowledge is auto-saved.
+- [ ] Add bounded full-page retrieval/content extraction and CORE synthesis with source verification.
+- [ ] Integrate document parsing and consent-aware memory after dependencies and security contracts are covered.
 - [ ] Integrate Kiwix acquisition with explicit confirmation and integrity gates.
 
 ## Stage 3 — V2 DATA FABRIC
