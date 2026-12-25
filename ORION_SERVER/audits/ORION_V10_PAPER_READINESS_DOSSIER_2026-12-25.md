@@ -1,9 +1,9 @@
 # ORION V10 — dossier maître de préparation documentaire
 
-**Statut :** AUDIT EN COURS — document de consolidation, non gelé  
-**Date de référence :** 25 décembre 2026  
-**Branche de travail :** `audit/orion-v10-paper-readiness-20261225`  
-**Base technique examinée :** PR #86, branche `feature/orion-server-capability-integration-v10-20261225`, commit `1069eed20b6f46f45566441abf161d73a01239a8`  
+**Statut :** AUDIT EN COURS — document de consolidation, non gelé
+**Date de référence :** 25 décembre 2026
+**Branche de travail :** `audit/orion-v10-paper-readiness-20261225`
+**Base technique examinée :** PR #86, branche `feature/orion-server-capability-integration-v10-20261225`, commit `1069eed20b6f46f45566441abf161d73a01239a8`
 **Nature du livrable :** préparation « sur papier » ; aucune déclaration de disponibilité opérationnelle globale.
 
 ---
