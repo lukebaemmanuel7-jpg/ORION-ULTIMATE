@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from adapters.model_gateway import LocalModelGateway, ModelUnavailable
@@ -38,6 +39,25 @@ class LocalModelGatewayAuthTests(unittest.TestCase):
             link.symlink_to(target)
             with self.assertRaises(ModelUnavailable):
                 LocalModelGateway("http://127.0.0.1:8080", api_key_file=link)._auth_headers()
+
+    def test_model_status_reports_local_health_without_leaking_errors(self):
+        class Response:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+
+        gateway = LocalModelGateway("http://127.0.0.1:8080")
+        with patch("adapters.model_gateway.build_opener") as opener_factory:
+            opener_factory.return_value.open.return_value = Response()
+            self.assertEqual(
+                gateway.status(),
+                {"configured": True, "healthy": True, "status": "healthy"},
+            )
+        with patch("adapters.model_gateway.build_opener", side_effect=OSError("private detail")):
+            self.assertEqual(
+                gateway.status(),
+                {"configured": True, "healthy": False, "status": "unavailable"},
+            )
 
     def test_static_model_gateway_still_rejects_remote_hosts(self):
         with self.assertRaises(ValueError):
