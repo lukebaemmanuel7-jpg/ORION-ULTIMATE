@@ -1,10 +1,10 @@
-import http.client, json, socket, threading, unittest
+import base64, http.client, json, socket, threading, unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from api.http import MAX_BODY, make_handler
+from api.http import MAX_BODY, MAX_DOCUMENT_BODY, make_handler
 from core.orchestrator import OrionServerCore
 
 
@@ -158,7 +158,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(payload["client"], "android-apk")
         self.assertIn("web", payload["supported_clients"])
         self.assertEqual(payload["authentication"], "bearer")
-        self.assertIn("tasks", payload["endpoints"])
+        self.assertIn("tasks", payload["endpoints"])\n        self.assertIn("document_parse", payload["endpoints"])
 
     def test_bridge_pairing_token_authenticates_private_server_api(self):
         status, payload = self.request("GET", "/v1/handshake", token="bridge-token")
@@ -226,6 +226,46 @@ class ApiTests(unittest.TestCase):
     def test_rejects_extra_request_fields(self):
         status, _ = self.request("POST", "/v1/tasks", {"input": "2+2", "shell": "whoami"}, self.token)
         self.assertEqual(status, 400)
+
+
+    def test_authenticated_document_parse_endpoint_routes_through_core(self):
+        body = {
+            "file_name": "notes.txt",
+            "mime_type": "text/plain",
+            "data_base64": base64.b64encode("Bonjour ORION".encode("utf-8")).decode("ascii"),
+        }
+        status, payload = self.request("POST", "/v1/documents/parse", body, self.token)
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["capability"], "documents.parse")
+        self.assertEqual(payload["result"]["text"], "Bonjour ORION")
+        self.assertFalse(payload["result"]["persisted"])
+
+    def test_document_parse_requires_authentication(self):
+        body = {"file_name": "notes.txt", "data_base64": base64.b64encode(b"hello").decode("ascii")}
+        status, payload = self.request("POST", "/v1/documents/parse", body)
+        self.assertEqual(status, 401)
+        self.assertEqual(payload, {"error": "UNAUTHORIZED"})
+
+    def test_document_parse_rejects_invalid_base64_and_extra_fields(self):
+        invalid = {"file_name": "notes.txt", "data_base64": "%%%"}
+        status, payload = self.request("POST", "/v1/documents/parse", invalid, self.token)
+        self.assertEqual(status, 400)
+        self.assertEqual(payload, {"error": "INVALID_REQUEST"})
+        extra = {"file_name": "notes.txt", "data_base64": base64.b64encode(b"x").decode("ascii"), "path": "/etc/passwd"}
+        status, payload = self.request("POST", "/v1/documents/parse", extra, self.token)
+        self.assertEqual(status, 400)
+        self.assertEqual(payload, {"error": "INVALID_REQUEST"})
+
+    def test_document_parse_rejects_oversized_body(self):
+        headers = (
+            b"POST /v1/documents/parse HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\n"
+            + f"Authorization: Bearer {self.token}\\r\\n".encode()
+            + f"Content-Length: {MAX_DOCUMENT_BODY + 1}\\r\\n".encode()
+            + b"Content-Type: application/json\\r\\nConnection: close\\r\\n\\r\\n"
+        )
+        status, payload, _ = self.raw_request(headers + b"x")
+        self.assertEqual(status, 413)
+        self.assertEqual(payload, {"error": "REQUEST_TOO_LARGE"})
 
     def test_unsupported_methods_return_json_405_and_allow_header(self):
         for method in ("PUT", "PATCH", "DELETE", "OPTIONS"):
