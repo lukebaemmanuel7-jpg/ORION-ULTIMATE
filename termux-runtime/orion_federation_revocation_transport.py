@@ -79,6 +79,21 @@ class OrionFederationRevocationHttpsServer:
             host, port = self._httpd.server_address[:2]
             return str(host), int(port)
 
+    @property
+    def endpoint(self) -> str | None:
+        """Return the public-to-the-local-host URL only while the socket is bound."""
+        address = self.address
+        if address is None:
+            return None
+        host, port = address
+        try:
+            parsed_address = ipaddress.ip_address(host)
+        except ValueError:
+            return None
+        if not parsed_address.is_loopback or parsed_address.version != 4:
+            return None
+        return f"https://{parsed_address.compressed}:{port}{REVOCATION_PATH}"
+
     def start(self) -> tuple[str, int]:
         with self._lock:
             if self._httpd is not None:
