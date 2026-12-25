@@ -35,7 +35,7 @@ export function createOrionMainDomain09Handlers(port: OrionTaskRuntimePort): Ori
       if (input.action !== undefined && input.action !== 'list') throw new Error('TASK_ACTION_UNSUPPORTED');
       return { action: 'list', tasks: port.list(), stats: port.stats(), requiresCoreValidation: true };
     },
-    'main-domain-09:Priorisation': (input) => {
+    'main-domain-09:Priorisation': (_input) => {
       const tasks = port.list();
       const rank: Record<OrionTaskPriority, number> = { high: 0, medium: 1, low: 2 };
       const ordered = [...tasks].sort((a, b) =>
