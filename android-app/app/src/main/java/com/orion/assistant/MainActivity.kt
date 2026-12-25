@@ -1281,6 +1281,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onResume() {
         super.onResume()
+        if (page == "PARAMÈTRES") showSettings()
         if (::knowledgeGapStore.isInitialized) {
             runCatching {
                 if (knowledgeGapStore.pendingRequests(limit = 1).isNotEmpty()) {
