@@ -132,7 +132,7 @@ export function createOrionBrowserVisualAdapter(onCameraState?: (active: boolean
     analyzeImage: ({ imageDataUrl, prompt, signal }) => analyze(imageDataUrl, prompt, signal),
     readDocument: async () => { throw new Error('DOCUMENT_OCR_AVAILABLE_VIA_DOMAIN_15_IMPORT'); },
     detectRelevantElements: ({ imageDataUrl, criteria, signal }) => analyze(imageDataUrl, criteria, signal),
-    captureFrame,
+    captureFrame: ({ signal }) => captureFrame(signal),
     cameraAuthorized: () => typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia),
     onCameraState: (active) => onCameraState?.(active),
   };
@@ -244,7 +244,7 @@ export function createOrionBrowserNetworkAdapter(externalSearchEnabled: () => bo
   };
 }
 
-export function createOrionBrowserHardwareAdapter(snapshot: RuntimeSnapshot, sensorState: () => Readonly<Record<string, boolean>>, homeAdapter?: OrionHomeRuntimeAdapter): OrionHardwareRuntimeAdapter {
+export function createOrionBrowserHardwareAdapter(snapshot: RuntimeSnapshot, sensorState: () => { readonly camera: boolean; readonly microphone: boolean }, homeAdapter?: OrionHomeRuntimeAdapter): OrionHardwareRuntimeAdapter {
   return {
     async inventory({ signal }) {
       abortIfNeeded(signal);
