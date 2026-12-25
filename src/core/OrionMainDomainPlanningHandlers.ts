@@ -1,7 +1,6 @@
 import type { OrionMainDomainCapabilityHandlers } from './OrionMainDomainExecutors';
 
 interface TimeWindow { startMillis: number; endMillis: number; }
-interface PlanningTask { id?: string; title: string; durationMinutes: number; priority?: 'low' | 'medium' | 'high'; deadlineMillis?: number; }
 function windows(value: unknown): TimeWindow[] {
   if (!Array.isArray(value) || value.length > 100) throw new Error('AVAILABILITY_WINDOWS_REQUIRED');
   const sorted = value.map((item) => {
@@ -51,15 +50,16 @@ export function createOrionMainDomain10Handlers(): OrionMainDomainCapabilityHand
         if (typeof task.title !== 'string' || !task.title.trim() ||
             typeof task.durationMinutes !== 'number' || !Number.isFinite(task.durationMinutes) ||
             task.durationMinutes <= 0 || task.durationMinutes > 1_440) throw new Error('INVALID_PLANNING_TASK');
+        const priority: 'high' | 'medium' | 'low' = task.priority === 'high' || task.priority === 'low' ? task.priority : 'medium';
         return {
           id: typeof task.id === 'string' ? task.id : undefined,
           title: task.title.trim().slice(0, 240),
           durationMinutes: task.durationMinutes,
-          priority: task.priority === 'high' || task.priority === 'low' ? task.priority : 'medium',
+          priority,
           deadlineMillis: typeof task.deadlineMillis === 'number' ? task.deadlineMillis : Number.MAX_SAFE_INTEGER,
         };
       }).sort((a, b) => {
-        const rank = { high: 0, medium: 1, low: 2 } as const;
+        const rank: Record<'high' | 'medium' | 'low', number> = { high: 0, medium: 1, low: 2 };
         return rank[a.priority] - rank[b.priority] || a.deadlineMillis - b.deadlineMillis;
       });
       const scheduled: Array<{ id?: string; title: string; startMillis: number; endMillis: number; durationMinutes: number }> = [];
