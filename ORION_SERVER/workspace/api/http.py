@@ -157,6 +157,7 @@ def make_handler(core, token, bridge_authenticator=None):
                         "resources": "GET /v1/resources",
                         "capabilities": "GET /v1/capabilities",
                         "tasks": "POST /v1/tasks",
+                        "document_parse": "POST /v1/documents/parse (base64, max 12 MiB)",
                     },
                     "authentication": "bearer",
                 })
