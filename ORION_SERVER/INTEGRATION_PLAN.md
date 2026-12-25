@@ -14,23 +14,28 @@
 - [x] Create loopback-first HTTP API, token authentication, bounded JSON input and health/status/capability endpoints.
 - [x] Externalize home/data/model/cache/log paths and host/port/profile configuration.
 - [x] Add local-only optional model gateway.
-- [x] Python 3.10–3.13 compilation and unit/API tests pass in GitHub Actions for the initial V1 baseline.
-- [ ] Re-run the CI matrix for the V2 branch changes and validate clean Termux/Linux PC install, start, stop and recovery.
+- [x] Add explicit lazy adaptive Qwen adapter that reuses the preserved single-model memory-aware manager; no model is started during server composition.
+- [x] Add versioned client handshake for Android APK, web and Termux-local clients.
+- [x] Add read-only resource telemetry and execution profile reporting.
+- [x] Add a same-origin local web console and a bounded authenticated Termux terminal client.
+- [x] Add transactional installer and guarded start/stop launchers; static shell validation still pending.
+- [ ] Re-run the final CI matrix and validate clean Termux/Linux PC install, start, stop and recovery.
 
 ## Stage 2 — first capability integrations
 - [x] Reuse existing deterministic calculator through a lazy source adapter.
-- [x] Reuse existing knowledge library status through a lazy source adapter.
-- [x] Route both through canonical CORE.
+- [x] Reuse existing knowledge-library status through a lazy source adapter.
 - [x] Add optional localhost-only Qwen gateway as subordinate language capability.
-- [ ] Integrate research, document parsing and memory after permissions, dependencies and security contracts are covered.
+- [x] Integrate bounded web search via the preserved fixed-origin provider, with URL normalization, source ranking and evidence/freshness metadata; no linked pages are fetched and no knowledge is auto-saved.
+- [ ] Add bounded full-page retrieval/content extraction and CORE synthesis with source verification.
+- [ ] Integrate document parsing and consent-aware memory after dependencies and security contracts are covered.
 - [ ] Integrate Kiwix acquisition with explicit confirmation and integrity gates.
 
 ## Stage 3 — V2 DATA FABRIC
 - [x] Add a configurable persistent DATA root with a versioned schema manifest.
 - [x] Create separated memory, conversations, knowledge, documents, backups, vault and index areas without deleting existing content.
 - [x] Enforce private directory/file modes, symlink/type checks, atomic manifest writes and a process lock.
-- [x] Initialize the DATA fabric during server composition and expose its readiness as a CORE capability.
-- [ ] Connect the preserved portable memory repository and service through a consent-aware CORE adapter.
+- [x] Initialize DATA fabric during server composition and expose readiness as a CORE capability.
+- [ ] Connect portable memory repository and service through a consent-aware CORE adapter.
 - [ ] Add passphrase/key-custody lifecycle and encrypted-at-rest operation with declared optional dependencies.
 - [ ] Connect durable conversation history with explicit persistence policy and bounded retrieval.
 - [ ] Connect knowledge/document import, parsing, indexing and export without bypassing CORE.
@@ -43,10 +48,11 @@
 - [ ] Optional OCR, vision and native Kiwix backends.
 
 ## Stage 5 — clients and deployment
-- [ ] Web client through the stable API.
-- [ ] APK as client/device adapter.
+- [x] Initial local web console through the stable API (full product UI remains to evolve).
+- [ ] APK gateway candidate implemented and JVM-tested in PR #85; merge and on-device pairing/task verification pending.
 - [ ] Termux Widget for lifecycle/status/recovery.
-- [ ] Reproducible Termux and PC installers, upgrade/rollback and migration/export.
+- [x] Initial atomic Termux/Linux installer and guarded lifecycle scripts; clean-install/upgrade/rollback validation pending.
+- [ ] Migration/export and full deployment recovery tests.
 
 ## Stage 6 — release gates
 - [ ] Unit, contract, integration, security, recovery, portability and load tests.

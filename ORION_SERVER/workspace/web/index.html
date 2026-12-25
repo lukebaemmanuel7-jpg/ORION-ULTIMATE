@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07111f">
+  <title>ORION — Console locale</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand">ORION <span>SERVER</span></div>
+    <div id="connection" class="state" role="status">NON CONNECTÉ</div>
+  </header>
+  <main>
+    <section class="intro">
+      <p class="eyebrow">COMPRENDRE · ANTICIPER · ANALYSER · AGIR</p>
+      <h1>Console ORION</h1>
+      <p>Interface locale du CORE partagé avec l’application Android et Termux.</p>
+    </section>
+    <section class="panel connection-panel">
+      <h2>Connexion sécurisée</h2>
+      <label for="token">Jeton bridge Termux ou jeton API local</label>
+      <div class="connect-row">
+        <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="Jeton privé">
+        <button id="connect" type="button">CONNECTER</button>
+      </div>
+      <p class="hint">Le jeton reste dans la session de ce navigateur. Le serveur reste lié à localhost.</p>
+      <p id="message" class="message" role="status">Saisissez le jeton fourni localement par Termux.</p>
+    </section>
+    <section class="metrics">
+      <article class="panel"><h2>CORE</h2><p id="core-status">En attente</p></article>
+      <article class="panel"><h2>RESSOURCES</h2><p id="resource-status">En attente</p></article>
+      <article class="panel"><h2>MODÈLE</h2><p id="model-status">En attente</p></article>
+    </section>
+    <section class="panel">
+      <div class="section-heading"><h2>Capacités disponibles</h2><button id="refresh" class="secondary" type="button" disabled>ACTUALISER</button></div>
+      <div id="capabilities" class="capabilities"><p class="hint">Connectez-vous pour consulter le manifeste réel.</p></div>
+    </section>
+    <section class="panel chat-panel">
+      <h2>Demander à ORION</h2>
+      <div id="messages" class="messages" aria-live="polite">
+        <div class="bubble assistant">Bonjour. Le serveur est prêt à recevoir une demande après authentification.</div>
+      </div>
+      <form id="task-form">
+        <textarea id="prompt" maxlength="12000" rows="3" placeholder="Écrivez votre commande ou votre question…" required></textarea>
+        <button id="send" type="submit" disabled>ENVOYER</button>
+      </form>
+      <p class="hint">CORE décide de la capacité à utiliser. Une capacité absente est signalée comme indisponible, jamais simulée.</p>
+    </section>
+    <footer>ORION SERVER · API locale versionnée · Aucun accès distant activé</footer>
+  </main>
+</body>
+</html>

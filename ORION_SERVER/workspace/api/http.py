@@ -1,20 +1,31 @@
 """Loopback-first, bounded HTTP API; no shell or arbitrary path endpoints."""
 from __future__ import annotations
 import json
+from pathlib import Path
+import signal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from api.auth import valid_bearer
 from core.coordinator import QueueFull
 
 MAX_BODY = 16 * 1024
+API_PROTOCOL = "orion.server.v1"
+SUPPORTED_CLIENTS = ("android-apk", "web", "termux-local")
+WEB_ROOT = Path(__file__).resolve().parents[1] / "web"
+WEB_ASSETS = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/index.html": ("index.html", "text/html; charset=utf-8"),
+    "/style.css": ("style.css", "text/css; charset=utf-8"),
+    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+}
 
-def make_handler(core, token):
+
+def make_handler(core, token, bridge_authenticator=None):
     class Handler(BaseHTTPRequestHandler):
-        server_version = "ORION-Server/0.2.0"
+        server_version = "ORION-Server/0.3.0"
         sys_version = ""
 
         def log_message(self, fmt, *args):
-            # Do not log request bodies, authorization headers, or personal prompts.
             return
 
         def _send(self, status, payload):
@@ -29,8 +40,39 @@ def make_handler(core, token):
             self.end_headers()
             self.wfile.write(raw)
 
+        def _send_static(self, path):
+            asset = WEB_ASSETS.get(path)
+            if asset is None:
+                return False
+            filename, content_type = asset
+            try:
+                body = (WEB_ROOT / filename).read_bytes()
+            except OSError:
+                self._send(503, {"error": "WEB_ASSET_UNAVAILABLE"})
+                return True
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'self'; script-src 'self'; style-src 'self'; "
+                "connect-src 'self'; img-src 'self' data:; object-src 'none'; "
+                "base-uri 'none'; frame-ancestors 'none'",
+            )
+            self.end_headers()
+            self.wfile.write(body)
+            return True
+
         def _authorized(self):
-            if valid_bearer(self.headers.get("Authorization"), token):
+            authorization = self.headers.get("Authorization", "")
+            supplied = authorization[7:].strip() if authorization.startswith("Bearer ") else None
+            if valid_bearer(authorization, token):
+                return True
+            if bridge_authenticator is not None and bridge_authenticator.authenticate_token(supplied):
                 return True
             self._send(401, {"error": "UNAUTHORIZED"})
             return False
@@ -39,12 +81,49 @@ def make_handler(core, token):
             path = urlsplit(self.path).path
             if path == "/health":
                 return self._send(200, {"status": "ok", "service": "ORION SERVER"})
+            if self._send_static(path):
+                return
+            if path in {"/v1/auth/challenge", "/api/auth/challenge"}:
+                if bridge_authenticator is None:
+                    return self._send(503, {"error": "BRIDGE_AUTH_UNAVAILABLE"})
+                nonce = parse_qs(urlsplit(self.path).query).get("nonce", [""])[0]
+                try:
+                    return self._send(200, bridge_authenticator.challenge(nonce))
+                except ValueError:
+                    return self._send(400, {"error": "INVALID_CHALLENGE"})
             if not self._authorized():
                 return
+            if path == "/v1/handshake":
+                client = self.headers.get("X-ORION-Client", "").strip().lower()
+                if client and client not in SUPPORTED_CLIENTS:
+                    return self._send(400, {"error": "UNSUPPORTED_CLIENT"})
+                return self._send(200, {
+                    "protocol": API_PROTOCOL,
+                    "server": "ORION SERVER",
+                    "version": "0.3.0",
+                    "client": client or None,
+                    "supported_clients": list(SUPPORTED_CLIENTS),
+                    "endpoints": {
+                        "health": "GET /health",
+                        "handshake": "GET /v1/handshake",
+                        "bridge_challenge": "GET /v1/auth/challenge?nonce=<client_nonce>",
+                        "status": "GET /v1/status",
+                        "resources": "GET /v1/resources",
+                        "capabilities": "GET /v1/capabilities",
+                        "tasks": "POST /v1/tasks",
+                    },
+                    "authentication": "bearer",
+                })
             if path == "/v1/status":
                 return self._send(200, core.status())
+            if path == "/v1/resources":
+                return self._send(200, {"resources": core.resource_snapshot()})
             if path == "/v1/capabilities":
-                return self._send(200, {"capabilities": core.capabilities.describe(core.model.available)})
+                return self._send(200, {
+                    "protocol": API_PROTOCOL,
+                    "execution_profile": core.resource_snapshot().get("execution_profile", "unknown"),
+                    "capabilities": core.capabilities.describe(core.model.available),
+                })
             self._send(404, {"error": "NOT_FOUND"})
 
         def do_PUT(self):
@@ -86,9 +165,12 @@ def make_handler(core, token):
                 if len(raw_body) != length:
                     return self._send(400, {"error": "INVALID_REQUEST"})
                 payload = json.loads(raw_body.decode("utf-8"))
-                if not isinstance(payload, dict) or set(payload) != {"input"}:
+                if (not isinstance(payload, dict) or "input" not in payload
+                    or set(payload) - {"input", "context"}):
                     raise ValueError
-                result = core.execute(payload["input"])
+                if "context" in payload and not isinstance(payload["context"], dict):
+                    return self._send(400, {"error": "INVALID_CONTEXT"})
+                result = core.execute(payload["input"], context=payload.get("context"))
                 return self._send(200, result)
             except QueueFull:
                 return self._send(429, {"error": "CORE_QUEUE_FULL"})
@@ -103,10 +185,31 @@ def make_handler(core, token):
 
 
 def serve(config, core, token):
-    server = ThreadingHTTPServer((config.host, config.port), make_handler(core, token))
-    server.daemon_threads = True
+    server = ThreadingHTTPServer(
+        (config.host, config.port),
+        make_handler(core, token, getattr(core, "bridge_authenticator", None)),
+    )
+    # Wait for in-flight request threads before closing a managed model process.
+    server.daemon_threads = False
+    server.block_on_close = True
     print(f"ORION SERVER prêt sur http://{config.host}:{server.server_address[1]}", flush=True)
+    previous_handlers = {}
+
+    def request_shutdown(_signum, _frame):
+        raise KeyboardInterrupt
+
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        try:
+            previous_handlers[signum] = signal.signal(signum, request_shutdown)
+        except ValueError:
+            # Embedded/test callers may run the server outside the main thread.
+            pass
     try:
         server.serve_forever(poll_interval=0.5)
     finally:
+        for signum, previous in previous_handlers.items():
+            signal.signal(signum, previous)
         server.server_close()
+        close = getattr(core, "close", None)
+        if callable(close):
+            close()
