@@ -192,7 +192,15 @@ describe('OrionMasterAgent', () => {
 
     const master = new OrionMasterAgent(specialists);
     const plan = buildAgentPlan('Recherche sur le web Orion et rappelle-moi ma mémoire');
-    const res = await master.execute('Recherche Orion', plan);
+    const denied = await master.execute('Recherche Orion', plan);
+    expect(denied.success).toBe(false);
+    expect(denied.errorCode).toBe('memory_access_not_routed_by_core');
+
+    const res = await master.execute('Recherche Orion', plan, {
+      memorySearch: () => [
+        { title: 'Utilisateur — langue', content: 'Français', source: 'memory' },
+      ],
+    });
 
     expect(res.success).toBe(true);
     expect(res.taskResults['retrieve-memory'].agentId).toBe(SPECIALIST_MEMORY);

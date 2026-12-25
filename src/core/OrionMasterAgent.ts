@@ -287,6 +287,9 @@ export class OrionMasterAgent {
     }
 
     const tasks = plan.tasks;
+    if (tasks.some((task) => task.agentId === SPECIALIST_MEMORY) && !options?.memorySearch) {
+      return this.rejected('memory_access_not_routed_by_core');
+    }
     if (tasks.length === 0 || tasks.length > this.maxTasks) {
       return this.rejected('invalid_task_count');
     }
