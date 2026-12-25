@@ -164,7 +164,7 @@ class AndroidEncryptedOrionDataRepository(
     }
 
     fun deleteConversation(conversationId: String): Boolean = synchronized(lock) {
-        loadFromDisk()
+        loadFromDisk(includeConversationHistory = true)
         requireValidConversationId(conversationId)
         if (conversationId !in conversations) return@synchronized false
         val before = conversations.mapValues { it.value.toMutableList() }
@@ -181,7 +181,7 @@ class AndroidEncryptedOrionDataRepository(
     fun clearConversationHistory(): Boolean = deleteConversation(DEFAULT_CONVERSATION_ID)
 
     fun clearAllConversationHistory(): Boolean = synchronized(lock) {
-        loadFromDisk()
+        loadFromDisk(includeConversationHistory = true)
         val before = conversations.mapValues { it.value.toMutableList() }
         conversations.clear()
         try {
@@ -242,14 +242,14 @@ class AndroidEncryptedOrionDataRepository(
                 legacyKnowledgeFile?.let { backupLegacyJournal(it, KNOWLEDGE_AAD) }
                 legacyHistoryFile?.let { backupLegacyJournal(it, HISTORY_AAD) }
                 persistKnowledge()
-                persistHistory()
+                if (legacyHistoryFile != null) persistHistory()
 
                 val verifiedKnowledge = decodeKnowledge(
                     decrypt(readJournalBytes(knowledgeJournal), KNOWLEDGE_AAD)
                 )
-                val verifiedHistory = decodeHistory(
+                val verifiedHistory = if (legacyHistoryFile != null) decodeHistory(
                     decrypt(readJournalBytes(historyJournal), HISTORY_AAD)
-                )
+                ) else history
                 check(verifiedKnowledge == knowledge) {
                     "Vérification après migration des connaissances échouée ; source conservée."
                 }
@@ -300,7 +300,7 @@ class AndroidEncryptedOrionDataRepository(
         }
     }
 
-    private fun loadFromDisk() {
+    private fun loadFromDisk(includeConversationHistory: Boolean = conversationMemoryEnabled) {
         ensureSafeFile(knowledgeJournal)
         ensureSafeFile(historyJournal)
         knowledge = if (knowledgeJournal.isFile) {
@@ -308,7 +308,7 @@ class AndroidEncryptedOrionDataRepository(
         } else mutableListOf()
 
         conversations.clear()
-        if (historyJournal.isFile) {
+        if (includeConversationHistory && historyJournal.isFile) {
             decodeHistory(decrypt(readJournalBytes(historyJournal), HISTORY_AAD))
         }
     }
