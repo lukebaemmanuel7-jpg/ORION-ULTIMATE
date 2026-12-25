@@ -180,32 +180,37 @@ class DataLayout:
                     if not self.manifest.exists():
                         state = "not_initialized"
                     else:
-                        state = "validate_manifest"
-                if state == "validate_manifest":
-                if self.manifest.stat().st_size > MAX_MANIFEST_BYTES:
-                    raise DataLayoutError("Manifeste DATA trop volumineux.")
-                current = json.loads(self.manifest.read_text(encoding="utf-8"))
-                if not isinstance(current, dict):
-                    raise DataLayoutError("Manifeste DATA invalide.")
-                observed_version = current.get("schema_version")
-                if (isinstance(observed_version, bool) or not isinstance(observed_version, int) or
-                        current.get("format") != "ORION-SERVER-DATA" or
-                        observed_version != SCHEMA_VERSION or
-                        current.get("directories") != list(DATA_DIRECTORIES)):
-                    raise DataLayoutError("Manifeste DATA incompatible.")
-                created_at_ms = current.get("created_at_ms")
-                if isinstance(created_at_ms, bool) or not isinstance(created_at_ms, int) or created_at_ms <= 0:
-                    raise DataLayoutError("Horodatage du manifeste DATA invalide.")
-                if os.name == "posix" and self.manifest.stat().st_mode & 0o077:
-                    raise DataLayoutError("Permissions du manifeste DATA trop ouvertes.")
-                for name in DATA_DIRECTORIES:
-                    area = self.root / name
-                    self._reject_link_or_wrong_type(area, directory=True)
-                    if not area.is_dir():
-                        raise DataLayoutError(f"Répertoire DATA absent : {name}")
-                    if os.name == "posix" and area.stat().st_mode & 0o077:
-                        raise DataLayoutError(f"Permissions DATA trop ouvertes : {name}")
-                state = "ready"
+                        if self.manifest.stat().st_size > MAX_MANIFEST_BYTES:
+                            raise DataLayoutError("Manifeste DATA trop volumineux.")
+                        current = json.loads(self.manifest.read_text(encoding="utf-8"))
+                        if not isinstance(current, dict):
+                            raise DataLayoutError("Manifeste DATA invalide.")
+                        observed_version = current.get("schema_version")
+                        if (
+                            isinstance(observed_version, bool)
+                            or not isinstance(observed_version, int)
+                            or current.get("format") != "ORION-SERVER-DATA"
+                            or observed_version != SCHEMA_VERSION
+                            or current.get("directories") != list(DATA_DIRECTORIES)
+                        ):
+                            raise DataLayoutError("Manifeste DATA incompatible.")
+                        created_at_ms = current.get("created_at_ms")
+                        if (
+                            isinstance(created_at_ms, bool)
+                            or not isinstance(created_at_ms, int)
+                            or created_at_ms <= 0
+                        ):
+                            raise DataLayoutError("Horodatage du manifeste DATA invalide.")
+                        if os.name == "posix" and self.manifest.stat().st_mode & 0o077:
+                            raise DataLayoutError("Permissions du manifeste DATA trop ouvertes.")
+                        for name in DATA_DIRECTORIES:
+                            area = self.root / name
+                            self._reject_link_or_wrong_type(area, directory=True)
+                            if not area.is_dir():
+                                raise DataLayoutError(f"Répertoire DATA absent : {name}")
+                            if os.name == "posix" and area.stat().st_mode & 0o077:
+                                raise DataLayoutError(f"Permissions DATA trop ouvertes : {name}")
+                        state = "ready"
         except (OSError, ValueError, TypeError, json.JSONDecodeError):
             state = "degraded"
 
