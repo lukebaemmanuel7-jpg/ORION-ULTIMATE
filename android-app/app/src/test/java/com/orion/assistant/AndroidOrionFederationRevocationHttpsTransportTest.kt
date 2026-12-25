@@ -1,6 +1,5 @@
 package com.orion.assistant
 
-import java.net.URI
 import javax.net.ssl.SSLContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
