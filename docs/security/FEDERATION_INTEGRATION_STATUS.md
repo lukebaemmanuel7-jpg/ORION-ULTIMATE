@@ -388,3 +388,28 @@ le fait que le jeton n'est pas demandé pour une destination non approuvée.
 
 Cette protection prépare une future intégration sûre; elle ne raccorde pas
 encore le transport au CORE ou à une action de révocation dans l'interface.
+
+
+### Première frontière de livraison Android raccordée au conteneur applicatif — 25 décembre 2026
+
+Le conteneur applicatif expose désormais un service d'identité fédérée passif
+(il ne crée aucune clé ni appairage à l'initialisation) et une fabrique explicite
+du coordinateur de livraison. Cette fabrique exige que l'appelant fournisse
+l'hôte Termux exact, la fabrique TLS de confiance et le fournisseur de jeton;
+aucun endpoint, certificat ou secret par défaut n'est inventé.
+
+Le nouvel adaptateur Android :
+- refuse avant toute opération si l'approbation humaine explicite manque;
+- relit l'identité locale existante sans en créer une;
+- exige que le répondant soit toujours épinglé, non expiré et identique sur
+  l'identifiant, la clé de signature, la clé d'accord et la version de protocole;
+- exige un événement déjà enregistré dans l'outbox chiffrée pour ce répondant;
+- délègue ensuite au coordinateur CORE existant, qui gère lease, envoi des
+  octets immuables, validation cryptographique de l'ACK et reprise bornée.
+
+**Limite importante :** cette passe raccorde le service et la fabrique au
+conteneur applicatif, mais n'ajoute pas encore de bouton ou de worker qui
+déclenche la révocation. Aucun agent/modèle n'obtient l'accès à cette méthode.
+Le déclenchement UI doit être construit avec un écran de confirmation dédié,
+après provisionnement d'un endpoint TLS Termux vérifié hors bande. Tests et
+compilation non exécutés.
