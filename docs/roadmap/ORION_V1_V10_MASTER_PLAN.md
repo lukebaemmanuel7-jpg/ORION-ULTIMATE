@@ -198,7 +198,8 @@ Un statut ne peut être sauté sans preuve explicite. Les tests simplement prés
 - Développement anticipé commencé sur V8 : la confirmation vocale d'une action exige maintenant que le microphone soit explicitement actif ; sa désactivation annule immédiatement toute confirmation en attente. Tests de consentement, révocation et expiration adaptés/ajoutés ; non exécutés. Commits : `0911c849`, `8eab349b`, `f5e89a95`, `5158ecee`.
 - Développement anticipé commencé sur V9 : les horodatages d'automatisation et les limites d'exécution refusent désormais les conversions implicites, booléens, chaînes et valeurs non entières ; tests négatifs ajoutés, non exécutés. Commits : `e0c00f28`, `6c2dcabf`.
 - Développement anticipé commencé sur V10 : tests supplémentaires des consentements de synchronisation, des types stricts, des domaines autorisés et du refus des suppressions sans autorisation distincte. Commit : `430d65eb` ; tests non exécutés.
-- V6 (programmation/ingénierie) et V7 (documents/productivité) : composants existants repérés, mais aucun nouveau changement fonctionnel n'est enregistré dans cette passe ; audit ciblé requis avant modification pour éviter d'ajouter un moteur parallèle ou de fragiliser les parseurs existants.
+- V6 (programmation/ingénierie) : composants dédiés non encore identifiés avec suffisamment de certitude dans cette passe ; audit ciblé requis avant ajout d'un moteur ou d'un exécuteur parallèle. Aucun changement fonctionnel V6 n'est revendiqué ici.
+- Développement anticipé commencé sur V7 : le parcours DOM des documents Office utilise désormais une pile itérative plutôt que la récursion, afin d'éviter l'épuisement de pile sur XML profondément imbriqué ; test DOCX de profondeur hostile ajouté, non exécuté. Commits : `15c6f7f9`, `3cdcd641`.
 
 ## 8. Source de vérité unique
 
