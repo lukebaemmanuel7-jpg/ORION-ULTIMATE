@@ -15,6 +15,7 @@ class CapabilityRegistry:
         self._calculator = None
         self._knowledge = None
         self._web_research = None
+        self._documents = None
         self._web_research_provider = web_research_provider
         self.data_dir = data_dir
         self.data_layout = data_layout
@@ -68,6 +69,17 @@ class CapabilityRegistry:
         except ValueError:
             return ""
 
+    def _load_documents(self):
+        if self._documents is None:
+            from services.document_service import DocumentService
+            self._documents = DocumentService(self._source_runtime)
+        return self._documents
+
+    def parse_document(self, file_name: str, data: bytes, mime_type: str | None = None) -> dict:
+        with self._lock:
+            service = self._load_documents()
+        return service.parse(file_name, data, mime_type)
+
     def describe(self, model_available: bool) -> list[dict]:
         capabilities = [
             {"id": "server.api", "status": "ready", "protocol": "orion.server.v1", "side_effects": False},
@@ -81,7 +93,9 @@ class CapabilityRegistry:
             {"id": "web.page_fetch", "status": "not_connected", "reason": "Récupération et extraction de pages non intégrées."},
             {"id": "memory.private_vault", "status": "disabled", "reason": "Consentement explicite, coffre chiffré durable et gestion de clés requis."},
             {"id": "memory.conversations", "status": "disabled", "reason": "Persistance conversationnelle chiffrée non raccordée."},
-            {"id": "documents.parse", "status": "source_found_not_wired", "reason": "Parseurs présents dans les sources conservées; adaptateur CORE et tests serveur requis."},
+            {"id": "documents.parse", "status": "ready", "source": "preserved-bounded-document-processor",
+             "formats": ["txt", "markdown", "csv", "json", "html", "docx", "odt", "pdf_optional"],
+             "pdf_requires": "pypdf", "ocr": "disabled", "persistence": False, "side_effects": False},
             {"id": "documents.export", "status": "source_found_not_wired", "reason": "Export documentaire non raccordé au serveur."},
             {"id": "knowledge.kiwix_search", "status": "source_found_not_wired", "reason": "Catalogue Kiwix existant; recherche locale ZIM et lecteur non raccordés."},
             {"id": "agents.execute", "status": "not_connected", "reason": "Exécuteur d'agents et politique d'autorisation à intégrer."},
