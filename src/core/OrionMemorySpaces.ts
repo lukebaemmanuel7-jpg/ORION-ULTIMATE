@@ -196,8 +196,11 @@ export class OrionMemorySpacesManager {
       }
     }
 
-    if (space === 'personal' && options.personalMemoryEnabled === false) {
-      return { allowed: false, reason: 'Mémoire personnelle désactivée par l’utilisateur.' };
+    if (space === 'personal' && options.personalMemoryEnabled !== true) {
+      return {
+        allowed: false,
+        reason: 'La mémoire personnelle exige une activation explicite de l’utilisateur.',
+      };
     }
 
     if (space === 'system' && options.operation === 'write' && caller !== 'core') {
