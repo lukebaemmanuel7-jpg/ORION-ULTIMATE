@@ -35,7 +35,7 @@ describe('main domain 20 — hardware and sensor supervision', () => {
   });
 
   it('fails closed for hardware access without an adapter', async () => {
-    await expect(createOrionMainDomain20Handlers(undefined, () => ({}))['main-domain-20:Inventaire matériel'](
+    await expect(createOrionMainDomain20Handlers(undefined, () => ({ camera: false, microphone: false }))['main-domain-20:Inventaire matériel'](
       {}, context, domain,
     )).rejects.toThrow('HARDWARE_ADAPTER_UNAVAILABLE');
   });
