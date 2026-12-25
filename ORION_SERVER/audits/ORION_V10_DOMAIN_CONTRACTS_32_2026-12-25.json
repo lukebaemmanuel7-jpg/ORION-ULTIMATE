@@ -14,7 +14,8 @@
     "domains_with_isolated_test": 32,
     "isolated_test_declarations": 77,
     "domains_with_host_adapter_gate": 8,
-    "e2e_domains_tested": 0
+    "e2e_domains_tested": 0,
+    "domains_with_platform_coverage": 32
   },
   "policy": "Les champs sont extraits du catalogue source. Les statuts SPECIFICATION_ONLY/PENDING_USER_REVIEW sont conservés. La présence d'une factory et d'une suite de test isolée ne signifie pas que le domaine est validé de bout en bout.",
   "integration_findings": {
@@ -84,7 +85,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": false,
       "acceptance_scenario": "Paraphrases équivalentes doivent conserver intention et contraintes.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "A — CORE/routeur et moteurs locaux candidats",
+        "termux_server": "P — Qwen optionnel, pas moteur de politique",
+        "linux_pc": "Même code serveur visé ; installation PC non validée",
+        "web_pwa": "UI cliente ; dépend de CORE"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "02",
@@ -136,7 +144,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": false,
       "acceptance_scenario": "Une phrase à subordonnées multiples doit être décomposée sans perdre la négation.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "A — CORE/MasterAgent candidats",
+        "termux_server": "P — CORE serveur limité au premier routage",
+        "linux_pc": "Même code serveur visé ; preuves PC absentes",
+        "web_pwa": "Restitution cliente ; pas autorité"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "03",
@@ -189,7 +204,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": false,
       "acceptance_scenario": "Remplacer des termes par synonymes doit préserver le sens dans le contexte fourni.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "A/P — domaines spécialisés et calculs présents",
+        "termux_server": "R — sources conservées, non raccordées au CORE serveur",
+        "linux_pc": "R — intégration portable non démontrée",
+        "web_pwa": "P — dépend des moteurs exposés"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "04",
@@ -242,7 +264,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": false,
       "acceptance_scenario": "Une formulation familière doit être comprise sans surinterprétation.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+        "termux_server": "N — mémoire serveur désactivée",
+        "linux_pc": "N — dépôt mémoire portable non intégré",
+        "web_pwa": "P — contexte de session, persistance non présumée"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "05",
@@ -293,7 +322,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": false,
       "acceptance_scenario": "Corriger une faute probable ; demander précision si plusieurs sens restent plausibles.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "A — ChatView et CORE local",
+        "termux_server": "P — API/console ; conversations durables non connectées",
+        "linux_pc": "P — console serveur ; installation PC non validée",
+        "web_pwa": "A — interface conversationnelle"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "06",
@@ -345,7 +381,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": false,
       "acceptance_scenario": "Extraire toutes les consignes et signaler les conflits.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "A/P — SpeechRecognizer/TTS présents, activation à valider",
+        "termux_server": "N — service vocal serveur non connecté",
+        "linux_pc": "N — intégration PC non spécifiée",
+        "web_pwa": "P — Web Speech selon navigateur"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "07",
@@ -397,7 +440,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": true,
       "acceptance_scenario": "Classer la demande et distinguer l'intention des actions autorisées.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "A/P — moteur Android source, test appareil requis",
+        "termux_server": "N — adaptateur vision serveur non connecté",
+        "linux_pc": "N — backend vision PC non validé",
+        "web_pwa": "P — MediaPipe/EfficientDet local, assets requis"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "08",
@@ -448,7 +498,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": false,
       "acceptance_scenario": "Inférer prudemment ; demander confirmation avant toute action.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "P — chemins texte/document/image partiels",
+        "termux_server": "N — pas de pipeline multimodal serveur complet",
+        "linux_pc": "N — non démontré",
+        "web_pwa": "P — capacités navigateur bornées"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "09",
@@ -498,7 +555,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": false,
       "acceptance_scenario": "Comparer la même phrase dans deux contextes et expliquer le sens retenu.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "A — TaskManager et journal candidat",
+        "termux_server": "P — admission serveur ; gestionnaire de tâches durable absent",
+        "linux_pc": "P — ordonnanceur serveur, tâches persistantes non validées",
+        "web_pwa": "A/P — vue tâches et API cliente"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "10",
@@ -549,7 +613,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": false,
       "acceptance_scenario": "Comprendre une demande dans une langue prise en charge et conserver les contraintes.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "P — planification locale ; connecteur calendrier non prouvé",
+        "termux_server": "N — non connecté",
+        "linux_pc": "N — non connecté",
+        "web_pwa": "P — interface de planification, sources à connecter"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "11",
@@ -600,7 +671,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": false,
       "acceptance_scenario": "Traduire un texte fourni sans ajouter de faits ni modifier le niveau de certitude.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "A — orchestrateur/agents candidats",
+        "termux_server": "N — agents non connectés au serveur CORE",
+        "linux_pc": "N — non connecté",
+        "web_pwa": "P — vues projets/agents, exécution limitée"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "12",
@@ -650,7 +728,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": false,
       "acceptance_scenario": "Répondre en utilisant uniquement le contexte de session autorisé.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "P — composition CORE et services locaux",
+        "termux_server": "P — serveur général, effets personnels non connectés",
+        "linux_pc": "P — serveur général, effets non connectés",
+        "web_pwa": "P — interface, actions autorisées limitées"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "13",
@@ -702,7 +787,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": false,
       "acceptance_scenario": "Résoudre une référence à un message antérieur présent dans le contexte.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "A — fournisseurs locaux candidats",
+        "termux_server": "S — recherche Web bornée intégrée, pas de récupération page complète",
+        "linux_pc": "S* — même API prévue ; déploiement PC non testé",
+        "web_pwa": "P — moteur client et résultats bornés"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "14",
@@ -753,7 +845,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": false,
       "acceptance_scenario": "Résoudre un pronom ambigu ou demander lequel est visé.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "A — Thoth et fournisseurs recherche présents",
+        "termux_server": "N — moteurs scientifiques non connectés",
+        "linux_pc": "N — non connecté",
+        "web_pwa": "P — recherche/Thoth selon modules Web"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "15",
@@ -803,7 +902,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": true,
       "acceptance_scenario": "Conserver le fil d'une discussion et identifier la question courante.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "A — parseurs Office/PDF/image/texte et OCR candidats",
+        "termux_server": "S — parseur serveur en mémoire ; PDF optionnel, OCR OFF",
+        "linux_pc": "S* — parseur serveur candidat ; install PC non validée",
+        "web_pwa": "A/P — import CORE, OCR local et assets requis"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "16",
@@ -856,7 +962,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": false,
       "acceptance_scenario": "Détecter le changement et ne pas injecter d'éléments hors sujet.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "P — RAG local ; Kiwix non intégré à l'APK actif",
+        "termux_server": "P — statut bibliothèque ; Kiwix/acquisition non connectés",
+        "linux_pc": "P — sources conservées ; indexation serveur non connectée",
+        "web_pwa": "P — RAG local ; ZIM non connecté"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "17",
@@ -909,7 +1022,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": false,
       "acceptance_scenario": "Résumer le contexte utile sans altérer les décisions et incertitudes.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "A/P — module spécialisé source, portée à auditer",
+        "termux_server": "N — service spécialisé non connecté",
+        "linux_pc": "N — non connecté",
+        "web_pwa": "P — atelier/outils de développement"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "18",
@@ -960,7 +1080,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": true,
       "acceptance_scenario": "Adapter le format à une contrainte de tâche modifiée.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "P — permissions et diagnostics bornés",
+        "termux_server": "S — télémétrie hôte en lecture seule",
+        "linux_pc": "S* — télémétrie prévue ; installation PC non validée",
+        "web_pwa": "P — diagnostics navigateur/bridge en lecture seule"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "19",
@@ -1010,7 +1137,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": true,
       "acceptance_scenario": "Lire une préférence seulement si mémoire activée et espace autorisé.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "P — APIs réseau limitées",
+        "termux_server": "P — recherche fixe et loopback ; pas d'outils réseau généraux",
+        "linux_pc": "P — mêmes limites serveur, déploiement non testé",
+        "web_pwa": "P — Network Information/sondes HTTPS whitelist"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "20",
@@ -1060,7 +1194,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": true,
       "acceptance_scenario": "Poser la question minimale qui débloque une demande sous-spécifiée.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "P — capteurs Android et permissions à valider",
+        "termux_server": "N — contrôle matériel non connecté",
+        "linux_pc": "N — adaptateur matériel PC non validé",
+        "web_pwa": "P — découverte Home Assistant lecture seule"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "21",
@@ -1112,7 +1253,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": false,
       "acceptance_scenario": "Valider une implication logique et identifier un contre-exemple.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "A — génération locale si modèle chargé",
+        "termux_server": "P — Qwen facultatif, sinon indisponible",
+        "linux_pc": "P — modèle/backend à installer",
+        "web_pwa": "A/P — atelier rédactionnel et modèle selon configuration"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "22",
@@ -1162,7 +1310,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": false,
       "acceptance_scenario": "Résoudre un problème séquentiel et exposer les étapes vérifiables.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "P — parité native à établir",
+        "termux_server": "N — service médias serveur non connecté",
+        "linux_pc": "N — non connecté",
+        "web_pwa": "P — SVG, WAV synthétique et carton WebM bornés"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "23",
@@ -1213,7 +1368,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": false,
       "acceptance_scenario": "Traiter un problème avec données suffisantes et qualifier les limites.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "P — calculs présents, simulation spécialisée non démontrée",
+        "termux_server": "N — moteur simulation non connecté",
+        "linux_pc": "N — non connecté",
+        "web_pwa": "P — outils déterministes limités"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "24",
@@ -1264,7 +1426,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": false,
       "acceptance_scenario": "Transformer une tâche en sous-tâches ordonnées et dépendances.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "P — Accessibility bornée candidate ; pas de robotique physique",
+        "termux_server": "N — automatisation serveur non connectée",
+        "linux_pc": "N — non connecté",
+        "web_pwa": "P — planification/outils ; aucun pilotage physique prouvé"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "25",
@@ -1315,7 +1484,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": false,
       "acceptance_scenario": "Séparer faits, hypothèses, contraintes et inconnues.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "P — informations générales/sport, sans diagnostic",
+        "termux_server": "N — intégration santé serveur non connectée",
+        "linux_pc": "N — non connecté",
+        "web_pwa": "P — module informatif, limites médicales"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "26",
@@ -1366,7 +1542,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": true,
       "acceptance_scenario": "Comparer des options avec critères homogènes.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "P — fournisseur/API à vérifier sur Android",
+        "termux_server": "N — routeur mobilité non connecté au serveur",
+        "linux_pc": "N — non connecté",
+        "web_pwa": "P — Photon/OSRM/Valhalla ; pas de transports collectifs actifs"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "27",
@@ -1416,7 +1599,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": true,
       "acceptance_scenario": "Identifier les relations explicites sans inventer de causalité.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "P — client/permission à établir",
+        "termux_server": "N — domotique serveur non connectée",
+        "linux_pc": "N — non connecté",
+        "web_pwa": "P — Home Assistant REST lecture seule"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "28",
@@ -1467,7 +1657,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": false,
       "acceptance_scenario": "Formuler puis tester une hypothèse contre les données fournies.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "A — spécialiste agriculture/énergie présent en source",
+        "termux_server": "R — modules spécialisés conservés, non connectés",
+        "linux_pc": "R — non connecté au serveur",
+        "web_pwa": "P — calculs et vues selon modules Web"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "29",
@@ -1520,7 +1717,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": false,
       "acceptance_scenario": "Distinguer corrélation et causalité et indiquer les facteurs confondants.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "A — moteur décision économique candidat",
+        "termux_server": "R — pas de moteur financier serveur connecté",
+        "linux_pc": "R — non connecté",
+        "web_pwa": "P — calculs/analyses, aucune transaction"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "30",
@@ -1571,7 +1775,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": false,
       "acceptance_scenario": "Détecter une incohérence interne dans un raisonnement.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "A — spécialiste business présent en source",
+        "termux_server": "R — non connecté au serveur CORE",
+        "linux_pc": "R — non connecté",
+        "web_pwa": "P — module business présent dans l'application source"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "31",
@@ -1623,7 +1834,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": false,
       "acceptance_scenario": "Repérer deux affirmations incompatibles et demander une source/arbitrage.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "P — repositories et analytics candidats",
+        "termux_server": "P — DATA fabric prêt, analytics métier non connecté",
+        "linux_pc": "P — DATA fabric prévu ; PC non validé",
+        "web_pwa": "P — RAG/index et diagnostics partiels"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     },
     {
       "id": "32",
@@ -1678,7 +1896,14 @@
       "core_e2e_execution_test_identified": false,
       "required_host_adapter_injection": true,
       "acceptance_scenario": "Mettre à jour la conclusion après une nouvelle donnée et montrer ce qui change.",
-      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé."
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "platform_coverage": {
+        "android_apk": "A/P — sauvegarde chiffrée candidate, device test requis",
+        "termux_server": "P — DATA fabric et lifecycle ; backup complet non connecté",
+        "linux_pc": "P — persistance et recovery à valider",
+        "web_pwa": "P — contrats et flux backup explicite"
+      },
+      "platform_coverage_status": "PROVISIONAL_AUDIT_NOT_VALIDATED"
     }
   ]
 }
