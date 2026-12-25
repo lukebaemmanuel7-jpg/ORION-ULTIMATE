@@ -22,12 +22,19 @@ function parseXmlDocument(xmlText: string): Document {
 }
 
 function collectTextNodes(node: Node, out: string[]): void {
-  if (node.nodeType === Node.ELEMENT_NODE && (node as Element).localName === 't') {
-    out.push(node.textContent ?? '');
-    return;
-  }
-  for (let i = 0; i < node.childNodes.length; i++) {
-    collectTextNodes(node.childNodes[i], out);
+  // Walk iteratively: deeply nested, untrusted Office XML must not consume the
+  // JavaScript call stack through recursive DOM traversal.
+  const pending: Node[] = [node];
+  while (pending.length > 0) {
+    const current = pending.pop()!;
+    if (current.nodeType === Node.ELEMENT_NODE &&
+        (current as Element).localName === 't') {
+      out.push(current.textContent ?? '');
+      continue;
+    }
+    for (let i = current.childNodes.length - 1; i >= 0; i--) {
+      pending.push(current.childNodes[i]);
+    }
   }
 }
 
