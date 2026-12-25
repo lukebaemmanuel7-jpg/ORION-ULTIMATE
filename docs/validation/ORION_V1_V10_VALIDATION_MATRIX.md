@@ -34,6 +34,7 @@ Un état « Présent » ou un test écrit ne vaut jamais validation. Les preuves
 ## Bloqueurs transversaux de reproductibilité et sécurité
 
 - **Dépendances Web/TypeScript :** aucun `package-lock.json` n'est versionné dans le candidat. Une installation isolée antérieure a signalé 10 vulnérabilités (6 modérées, 1 élevée, 3 critiques); les avis précis n'ont pas encore été triés. Ne pas considérer une installation ou un `npm test` comme une validation de sécurité des dépendances. Avant gel, récupérer le rapport `npm audit --json`, corriger les dépendances réellement vulnérables, puis versionner un lockfile reproductible et vérifier `npm ci`.
+- **Builds JVM/Android :** le dépôt ne contient ni `gradlew` ni `gradle/wrapper/gradle-wrapper.properties`. Les tests Kotlin ne sont donc pas reproductibles avec un wrapper embarqué et dépendent actuellement d'une installation Gradle externe non consignée. Avant le gel, ajouter le wrapper Gradle officiel avec version/distribution épinglée, puis exécuter les tests JVM sans lancer de tâche APK.
 - **Tests non exécutés après correctifs :** les nouveaux tests Kotlin Android, les tests Termux de consentement mémoire, voix et fédération, ainsi que les tests DOCX profondément imbriqués restent en attente d'exécution sur le candidat exact.
 - **Coffre privé V3 :** l'absence de backend durable chiffré raccordé est un blocage fonctionnel déclaré; ne pas le masquer par des tests de staging d'archive.
 
