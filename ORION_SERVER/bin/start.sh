@@ -22,15 +22,20 @@ chmod 700 "$RUN_DIR" "$LOG_DIR"
 
 if [[ -e "$PID_FILE" ]]; then
   PID="$(cat "$PID_FILE" 2>/dev/null || true)"
-  if [[ "$PID" =~ ^[0-9]+$ && -r "/proc/$PID/cmdline" ]]; then
+  if [[ "$PID" =~ ^[0-9]+$ ]] && ! kill -0 "$PID" 2>/dev/null; then
+    rm -- "$PID_FILE"
+  elif [[ "$PID" =~ ^[0-9]+$ && -r "/proc/$PID/cmdline" ]]; then
     CMDLINE="$(tr '\0' ' ' < "/proc/$PID/cmdline" 2>/dev/null || true)"
     if [[ "$CMDLINE" == *"$APP_DIR/run_server.py"* ]]; then
       echo "ORION SERVER est déjà démarré (PID $PID)."
       exit 0
     fi
+    echo "PID réutilisé par un autre processus; aucun signal envoyé." >&2
+    exit 75
+  else
+    echo "Fichier PID existant mais non vérifiable; conservé : $PID_FILE" >&2
+    exit 75
   fi
-  echo "Fichier PID existant mais non vérifiable; aucun processus ne sera arrêté ni remplacé : $PID_FILE" >&2
-  exit 75
 fi
 
 ORION_HOME_VALUE="${ORION_HOME:-$SERVER_HOME}"
