@@ -147,7 +147,11 @@ class EncryptedFileOrionAgentTaskStore(
 
     override fun archivedSnapshot(limit: Int): List<OrionPersistedAgentTask> {
         if (limit <= 0) return emptyList()
-        return archiveStore?.snapshot()?.takeLast(limit.coerceAtMost(512)).orEmpty()
+        // A damaged archive must not take down active mission reads. The archive remains
+        // untouched; callers receive no entries until the archive is repaired or restored.
+        return runCatching { archiveStore?.snapshot().orEmpty() }
+            .getOrDefault(emptyList())
+            .takeLast(limit.coerceAtMost(512))
     }
 
     override fun claimNext(nowEpochMillis: Long): OrionPersistedAgentTask? = exclusive {
@@ -413,35 +417,48 @@ class EncryptedFileOrionAgentTaskStore(
         var changed = false
         var passChanged: Boolean
         // A leaf completion may unlock a child mission and, in turn, its parent.
-        // Iterate to a fixed point so arbitrarily nested (bounded) hierarchies
-        // settle in this same encrypted write transaction.
+        // A later QA suspension can also invalidate an already completed aggregate.
+        // Iterate to a fixed point so nested hierarchies settle in this same transaction.
         do {
             passChanged = false
-            tasks.values.filter { it.status == OrionAgentTaskStatus.WAITING_CHILDREN }.toList().forEach { parent ->
+            tasks.values.filter {
+                it.status == OrionAgentTaskStatus.WAITING_CHILDREN ||
+                    it.status == OrionAgentTaskStatus.COMPLETED
+            }.toList().forEach { parent ->
                 val children = tasks.values.filter { it.parentTaskId == parent.id }
                 if (children.isNotEmpty() && children.all {
-                        it.status in setOf(OrionAgentTaskStatus.COMPLETED, OrionAgentTaskStatus.FAILED, OrionAgentTaskStatus.BLOCKED, OrionAgentTaskStatus.SUSPENDED)
+                        it.status in setOf(
+                            OrionAgentTaskStatus.COMPLETED,
+                            OrionAgentTaskStatus.FAILED,
+                            OrionAgentTaskStatus.BLOCKED,
+                            OrionAgentTaskStatus.SUSPENDED
+                        )
                     }) {
                     val failed = children.filter { it.status != OrionAgentTaskStatus.COMPLETED }
-                    tasks[parent.id] = if (failed.isEmpty()) {
-                        val summary = children.sortedBy { it.createdAtEpochMillis }
-                            .joinToString("\n") { "• ${it.title}: ${it.output.orEmpty().take(4_000)}" }
-                            .take(MAX_OUTPUT)
-                        parent.copy(
-                            status = OrionAgentTaskStatus.COMPLETED,
-                            output = "Travaux délégués terminés (${children.size}/${children.size}).\n$summary",
-                            errorCode = null,
-                            updatedAtEpochMillis = nowEpochMillis
-                        )
-                    } else {
-                        parent.copy(
+                    val reconciled = when {
+                        failed.isNotEmpty() -> parent.copy(
                             status = OrionAgentTaskStatus.FAILED,
                             errorCode = "child_task_failed",
                             updatedAtEpochMillis = nowEpochMillis
                         )
+                        parent.status == OrionAgentTaskStatus.WAITING_CHILDREN -> {
+                            val summary = children.sortedBy { it.createdAtEpochMillis }
+                                .joinToString("\n") { "• ${it.title}: ${it.output.orEmpty().take(4_000)}" }
+                                .take(MAX_OUTPUT)
+                            parent.copy(
+                                status = OrionAgentTaskStatus.COMPLETED,
+                                output = "Travaux délégués terminés (${children.size}/${children.size}).\n$summary",
+                                errorCode = null,
+                                updatedAtEpochMillis = nowEpochMillis
+                            )
+                        }
+                        else -> null
                     }
-                    changed = true
-                    passChanged = true
+                    if (reconciled != null) {
+                        tasks[parent.id] = reconciled
+                        changed = true
+                        passChanged = true
+                    }
                 }
             }
         } while (passChanged)
