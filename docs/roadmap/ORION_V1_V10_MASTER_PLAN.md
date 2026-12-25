@@ -195,6 +195,10 @@ Un statut ne peut être sauté sans preuve explicite. Les tests simplement prés
 - Développement anticipé déjà commencé sur V4 : normalisation accentuée du classement français, canonicalisation des sources, suppression des paramètres de suivi, rejet des URL avec identifiants intégrés et exclusion des résultats sans correspondance. Commit : `ee5ceec1`.
 - Tests Vitest/Python correspondants ajoutés ou adaptés (`b24075bc`, `eee2ed0c`, `5596fdbd`, `5c8454e8`) ; leur exécution reste à faire. Ces commits ne constituent pas une validation de version.
 - Développement anticipé commencé sur V5 : statistiques descriptives avec accumulation de variance de Welford, calcul de médiane plus sûr et refus explicite des débordements numériques ; tests de bornes ajoutés mais non exécutés. Commits : `ee1c844c`, `c3e30b38`.
+- Développement anticipé commencé sur V8 : la confirmation vocale d'une action exige maintenant que le microphone soit explicitement actif ; sa désactivation annule immédiatement toute confirmation en attente. Tests de consentement, révocation et expiration adaptés/ajoutés ; non exécutés. Commits : `0911c849`, `8eab349b`, `f5e89a95`, `5158ecee`.
+- Développement anticipé commencé sur V9 : les horodatages d'automatisation et les limites d'exécution refusent désormais les conversions implicites, booléens, chaînes et valeurs non entières ; tests négatifs ajoutés, non exécutés. Commits : `e0c00f28`, `6c2dcabf`.
+- Développement anticipé commencé sur V10 : tests supplémentaires des consentements de synchronisation, des types stricts, des domaines autorisés et du refus des suppressions sans autorisation distincte. Commit : `430d65eb` ; tests non exécutés.
+- V6 (programmation/ingénierie) et V7 (documents/productivité) : composants existants repérés, mais aucun nouveau changement fonctionnel n'est enregistré dans cette passe ; audit ciblé requis avant modification pour éviter d'ajouter un moteur parallèle ou de fragiliser les parseurs existants.
 
 ## 8. Source de vérité unique
 
