@@ -39,11 +39,12 @@ The host monitor reads memory, CPU count, disk availability and load average wit
 ## Connected now
 - Existing deterministic calculator, imported from the preserved Termux source.
 - Existing knowledge-library status adapter, imported lazily from the preserved Termux source.
+- Bounded web search through the preserved DuckDuckGo HTML provider; result URLs are normalized and ranked, evidence quality/freshness is reported, and no result pages are fetched or auto-saved.
 - Optional localhost-only OpenAI-compatible model gateway; the Termux start launcher defaults to the existing Qwen endpoint at `http://127.0.0.1:8080` and reuses `$ORION_BRIDGE_DATA_ROOT/data/security/qwen-api-key` when present. Override `ORION_MODEL_URL` or `ORION_QWEN_API_KEY_FILE` when needed.
 - Optional managed adaptive Qwen lifecycle; set `ORION_MODEL_MODE=adaptive` and provide `ORION_LLAMA_SERVER`, `ORION_GGUF_MODEL_1_5B`, `ORION_GGUF_SHA256_1_5B`, `ORION_GGUF_MODEL_0_5B`, and `ORION_GGUF_SHA256_0_5B`. The existing adaptive manager selects one model from current available memory, can fall back to the smaller model, reads the same optional `ORION_QWEN_API_KEY_FILE`, and is closed with the server. Model startup is lazy: it occurs only when CORE routes a language request. Static URL mode and adaptive managed mode are mutually exclusive.
 
 ## Not connected yet
-Personal memory writes, encrypted vault, web fetching, document parsing, Kiwix acquisition, agents, shell/automation, microphone/camera and remote synchronization remain unavailable until their adapters, permissions, persistence and tests are completed. The capability manifest reports these limits rather than pretending they are ready.
+Personal memory writes, encrypted vault, full-page web fetching/content extraction, document parsing, Kiwix acquisition, agents, shell/automation, microphone/camera and remote synchronization remain unavailable until their adapters, permissions, persistence and tests are completed. Web search returns bounded snippets and provenance only; it does not claim to have read the linked pages. The capability manifest reports these limits rather than pretending they are ready.
 
 ## CORE authority decision
 The new `core.orchestrator.OrionServerCore` is the sole server-side authority. It does not instantiate the legacy `termux-runtime/orion_core.py`, whose model and operation coordinators are independent. The legacy source is preserved unchanged; its routing and facet logic can be adapted later behind the canonical server CORE. All server routes pass through one global one-active/one-waiting coordinator.
