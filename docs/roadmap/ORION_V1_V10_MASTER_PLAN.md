@@ -575,3 +575,6 @@ Le certificat/clé TLS, la confiance TLS Android, le provisionnement du jeton c�
 
 
 Complément : le runtime CORE possède désormais des opérations distinctes de configuration bridge, création, démarrage explicite et arrêt du listener. La reconfiguration et la fermeture du runtime arrêtent un listener déjà créé. Le handler direct reste refusé; l'entrée interne n'est appelée qu'après authentification bearer par le transport. Le démarrage normal n'active toujours rien automatiquement et les éléments TLS/Android restent à provisionner.
+
+
+Complément Android : le secret bridge et le pin SHA-256 du certificat serveur sont désormais stockés ensemble dans les préférences chiffrées par Android Keystore. Le client construit son SSLSocketFactory à partir du certificat épinglé, conserve la vérification du nom d'hôte et refuse toute configuration absente ou invalide. La fabrique du coordinateur n'accepte plus de jeton/socket factory arbitraires; elle utilise ce stockage explicite. Les tests JVM de refus des configurations invalides sont écrits, non exécutés. L'écran/protocole d'appairage indépendant reste à construire; aucun pin ou jeton n'est provisionné automatiquement.
