@@ -85,6 +85,42 @@ class OrionMemoryServiceTests(unittest.TestCase):
 
 
 
+    def test_context_search_cannot_bypass_personal_opt_out_with_allowed_domains(self):
+        service = self.secure_service()
+        self.assertTrue(service.remember_explicit_personal(
+            "Mon dossier confidentiel", explicitly_requested=True
+        ))
+        self.assertTrue(service.save_conversation_turn("user", "Question privée", now_epoch_ms=50))
+
+        disabled = OrionMemoryService(
+            self.root, personal_memory_enabled=False, memory_cipher=self.crypto
+        )
+        results = disabled.search_context(
+            "privée",
+            allowed_domains={"PERSONAL", "CONVERSATION"},
+            include_personal=True,
+        )
+        self.assertEqual([], results)
+
+    def test_context_search_requires_encryption_for_personal_domains(self):
+        plain_root = self.root / "plaintext"
+        plain = OrionMemoryService(plain_root, personal_memory_enabled=True)
+        from orion_memory import make_record
+        self.assertTrue(plain.repository.upsert(make_record(
+            "PERSONAL", "profile", "Private profile", "Private profile content",
+            now_epoch_ms=1,
+        )))
+        self.assertTrue(plain.repository.upsert(make_record(
+            "CONVERSATION", "conversation", "Private turn", "Private conversation content",
+            now_epoch_ms=2,
+        )))
+        results = plain.search_context(
+            "private",
+            allowed_domains={"PERSONAL", "CONVERSATION"},
+            include_personal=True,
+        )
+        self.assertEqual([], results)
+
     def test_web_knowledge_requires_selection_or_explicit_auto_save_and_keeps_provenance(self):
         import hashlib
         from types import SimpleNamespace
