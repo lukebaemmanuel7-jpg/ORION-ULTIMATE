@@ -56,6 +56,15 @@ class VoiceActivationTests(unittest.TestCase):
         self.assertEqual(("task-2", "Ouvrir une application"), policy.confirm_action("Oui, confirme !"))
         self.assertIsNone(policy.confirm_action("oui"))
 
+    def test_disabling_microphone_cancels_pending_voice_action(self):
+        policy = VoicePrivacyPolicy()
+        policy.enable_microphone(True)
+        policy.request_action("task-disable", "Action sensible")
+        self.assertIsNotNone(policy.pending_action)
+        self.assertFalse(policy.enable_microphone(False))
+        self.assertIsNone(policy.pending_action)
+        self.assertIsNone(policy.confirm_action("oui"))
+
     def test_action_confirmation_expires(self):
         now = [10.0]
         policy = VoicePrivacyPolicy(clock=lambda: now[0])
