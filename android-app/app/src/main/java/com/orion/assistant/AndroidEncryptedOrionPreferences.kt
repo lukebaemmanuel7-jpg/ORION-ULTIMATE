@@ -41,6 +41,15 @@ class AndroidEncryptedOrionPreferences(private val file: File) {
         persist(values)
     }
 
+    fun putStrings(updates: Map<String, String>) = synchronized(lock) {
+        require(updates.isNotEmpty() && updates.size <= 16)
+        updates.keys.forEach(::requireValidName)
+        val values = if (file.isFile) decode(decrypt(readEnvelope())) else linkedMapOf()
+        values.putAll(updates)
+        persist(values)
+    }
+
+
     fun getBoolean(name: String, defaultValue: Boolean = false): Boolean =
         getString(name)?.let { value ->
             when (value) {
@@ -60,6 +69,16 @@ class AndroidEncryptedOrionPreferences(private val file: File) {
         values.remove(name)
         persist(values)
     }
+
+    fun removeStrings(names: Set<String>) = synchronized(lock) {
+        require(names.isNotEmpty() && names.size <= 16)
+        names.forEach(::requireValidName)
+        if (!file.isFile) return@synchronized
+        val values = decode(decrypt(readEnvelope()))
+        names.forEach(values::remove)
+        persist(values)
+    }
+
 
     private fun persist(values: Map<String, String>) {
         val payload = values.entries.sortedBy { it.key }.joinToString("\n") {
