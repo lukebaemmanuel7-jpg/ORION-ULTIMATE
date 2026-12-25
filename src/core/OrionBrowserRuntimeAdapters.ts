@@ -167,15 +167,15 @@ export function createOrionBrowserSystemAdapter(snapshot: RuntimeSnapshot): Orio
       const profile = snapshot.profile();
       const bridge = snapshot.bridge();
       const allowed: Record<string, unknown> = {
-        runtime.platform: typeof navigator !== 'undefined' ? navigator.platform : null,
-        runtime.userAgent: profile?.userAgent ?? null,
-        runtime.cpuCores: profile?.cpuCores ?? null,
-        runtime.networkAvailable: profile?.networkAvailable ?? null,
-        runtime.supportedAbis: profile?.supportedAbis ?? [],
-        bridge.connected: Boolean(bridge),
-        bridge.runtimeId: bridge?.runtimeId ?? null,
-        bridge.modelReady: bridge?.modelReady ?? false,
-        bridge.sequentialLock: bridge?.sequentialLock ?? false,
+        'runtime.platform': typeof navigator !== 'undefined' ? navigator.platform : null,
+        'runtime.userAgent': profile?.userAgent ?? null,
+        'runtime.cpuCores': profile?.cpuCores ?? null,
+        'runtime.networkAvailable': profile?.networkAvailable ?? null,
+        'runtime.supportedAbis': profile?.supportedAbis ?? [],
+        'bridge.connected': Boolean(bridge),
+        'bridge.runtimeId': bridge?.runtimeId ?? null,
+        'bridge.modelReady': bridge?.modelReady ?? false,
+        'bridge.sequentialLock': bridge?.sequentialLock ?? false,
       };
       const unknown = keys.filter((key) => !safeKey(key) || !(key in allowed));
       return { values: Object.fromEntries(keys.filter((key) => key in allowed).map((key) => [key, allowed[key]])), unavailableKeys: unknown, readOnly: true };
