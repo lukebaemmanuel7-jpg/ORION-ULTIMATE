@@ -22,6 +22,7 @@ class ServerConfig:
     profile: str
     model_url: str | None
     model_mode: str = "static"
+    bridge_data_root: Path | None = None
 
     @classmethod
     def from_environment(cls) -> "ServerConfig":
@@ -52,6 +53,7 @@ class ServerConfig:
             log_dir=_path_env("ORION_LOG_DIR", home / "logs"),
             host=host, port=port, profile=profile,
             model_url=model_url, model_mode=model_mode,
+            bridge_data_root=_path_env("ORION_BRIDGE_DATA_ROOT", _path_env("ORION_DATA_DIR", home / "data")),
         )
 
     def prepare(self) -> None:
