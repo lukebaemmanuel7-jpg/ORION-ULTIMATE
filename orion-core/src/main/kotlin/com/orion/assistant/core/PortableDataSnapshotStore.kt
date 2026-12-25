@@ -274,6 +274,7 @@ class PortableDataSnapshotStore(rootDirectory: Path) {
     private data class CaptureResult(val status: CaptureStatus, val hash: String)
     private enum class PublishStatus { PUBLISHED, ATOMIC_UNAVAILABLE, FAILED }
 
+    // Private vault and internal metadata use separate backup/restore contracts.
     private val snapshotExcludedAreas = setOf("vault", "metadata")
 
     private fun scanSources(maxEntries: Int, maxBytes: Long): List<SourceFile>? {
@@ -290,7 +291,7 @@ class PortableDataSnapshotStore(rootDirectory: Path) {
                     val relativeDirectory = dataRoot.relativize(dir).joinToString("/") { it.toString() }
                     val segments = relativeDirectory.split("/")
                     val areaName = segments.firstOrNull()
-                    if (areaName in snapshotExcludedAreas) return FileVisitResult.SKIP_SUBTREE
+                    if (areaName != null && areaName in snapshotExcludedAreas) return FileVisitResult.SKIP_SUBTREE
                     if (segments.size == 1) {
                         if (PortableDataArea.fromDirectory(areaName.orEmpty()) == null) invalid = true
                     } else {
