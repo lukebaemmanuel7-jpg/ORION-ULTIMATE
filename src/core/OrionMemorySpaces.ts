@@ -97,8 +97,8 @@ export const MEMORY_SPACE_POLICIES: Record<OrionMemorySpaceId, OrionMemorySpaceP
   },
   private_vault: {
     id: 'private_vault',
-    label: 'Coffre privé chiffré',
-    description: 'Éléments hautement sensibles exclus du routage IA et de la recherche externe.',
+    label: 'Coffre privé chiffré (backend non raccordé)',
+    description: 'Espace réservé aux éléments sensibles ; indisponible tant qu’un backend durable chiffré n’est pas raccordé.',
     requiresUserConsent: true,
     requiresExplicitUnlock: true,
     autoInjectIntoLlm: false,
