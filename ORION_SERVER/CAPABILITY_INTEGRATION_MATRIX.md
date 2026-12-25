@@ -33,6 +33,27 @@ This matrix separates preserved source code from a capability that is actually c
 
 The Android client PR is a gateway candidate, not proof of standalone parity. The APK must receive its own local adapters for every required capability and must continue operating when Termux is absent. Server-only integrations must not be advertised as local APK features. Native GGUF loading, model packaging/download, resource-aware selection, document attachment transport, local data persistence and Android permission flows require device-level tests.
 
+
+## Existing APK-local composition (source audit)
+
+| APK component | Observed state | Remaining proof / gap |
+|---|---|---|
+| Android CORE composition | Wired in MainActivity | Full task-by-task end-to-end coverage still required |
+| Native llama.cpp GGUF gateway | Implemented; uses app-private `models/active.gguf`, 1,024-token context and two inference threads | No model is bundled; user must import a compatible GGUF. Real Infinix memory/thermal/stability tests and adaptive model selection remain |
+| Model router | Server first, native GGUF second, direct Termux Qwen third | A server-side unavailable capability must not suppress an APK-local capability; fallback semantics need explicit contract tests |
+| Encrypted memory and knowledge | Keystore-backed repositories and CORE capabilities are registered | Full encrypted retrieval/indexing and consent flows need cross-client parity tests |
+| Search and Seshat | Local provider registry and knowledge acquisition specialist wired | Provider coverage, source freshness and offline behavior need broader tests |
+| Tasks and agents | Task manager, encrypted task journal, agent runtime and specialist set are composed | End-to-end tool authorization, cancellation and crash recovery remain |
+| Skills/capabilities | CORE capability registry, per-call permission checks and one-time destructive confirmations exist | Android UI/system actions still have no accessibility adapter |
+| Documents | APK has local Office/PDF/image/text parsing and OCR paths | Server handoff is now being added in PR #85; format parity and hostile-file tests remain |
+| Statistics/science | Statistics capability and THOTH specialist/solver exist | Not every numerical/scientific engine is exposed as a CORE capability or parity-tested |
+| Voice | SpeechRecognizer and text-to-speech components exist | Explicit activation, background behavior and action-confirmation coverage remain |
+| Android automation | Existing routines cover ORION-owned navigation, notes, watchlist refresh and diagnostics | No general screen tree reading, accessibility clicks or cross-app UI control yet |
+| Kiwix/offline ZIM | Not found in the active Android app composition | Android library/search/reader and safe sharing with Termux remain |
+| Social applications | No dedicated WhatsApp/Facebook/Messenger/Telegram/Instagram connector found | Official API eligibility, user consent and platform restrictions must be evaluated individually |
+
+The APK is not yet a proven 100% autonomous product: the GGUF weights are not bundled, native inference is resource-gated, and several platform-level capabilities are absent. A successful APK build alone will not prove autonomous operation.
+
 ## Termux background operation
 
 The server has guarded start/stop scripts, a process health check, an explicit Termux:Boot hook installer and optional Termux:API wake-lock acquire/release. This is not yet proof of durable Android background operation. Required device gates: install Termux:Boot/Termux:API on the actual device, foreground notification behavior where applicable, battery-optimization settings, wake-lock lifecycle, process death/restart, screen-off duration, low-memory pressure and recovery without corrupting DATA.
