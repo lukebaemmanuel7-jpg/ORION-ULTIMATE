@@ -4662,6 +4662,35 @@
     "direct_test_required_for_each_historical_capability": true,
     "status_remains_audit_pending_until_code_path_and_tests_are_verified": true,
     "source_register_evidence_and_tests_were_empty_at_audit_start": true,
-    "integration_gap": "Les factories de handlers sont assemblées par OrionCore, mais aucun test inspecté n'appelle executeMainDomainCapability ou getMainDomainExecutorCoverage."
+    "integration_gap": "Les factories de handlers sont assemblées par OrionCore, mais aucun test inspecté n'appelle executeMainDomainCapability ou getMainDomainExecutorCoverage.",
+    "source_revision_pins_added": true
+  },
+  "source_revisions": {
+    "historical_capability_register": {
+      "ref": "feat/orion-32-main-domains-v1-20261222",
+      "commit": "b6720687435b3bc8471b10eacf4c411b523748f0",
+      "path": "docs/coordination/ORION_CAPABILITY_REGISTER_64.json"
+    },
+    "main_domain_catalog": {
+      "ref": "feat/orion-32-main-domains-v1-20261222",
+      "commit": "b6720687435b3bc8471b10eacf4c411b523748f0",
+      "path": "src/core/OrionMainDomainCatalog.ts"
+    },
+    "domain_handlers_and_tests": {
+      "ref": "feat/orion-architecture-contracts-20261222",
+      "commit": "c39aea36f396a5500493dc8eb5836334673f94c5"
+    },
+    "memory_v3_candidate": {
+      "ref": "fix/v3-memory-contract-20261225",
+      "commit": "db6ec28fed36dbd661c44f57f1667baf1ef69bcf"
+    },
+    "server_candidate": {
+      "ref": "feature/orion-server-capability-integration-v10-20261225",
+      "commit": "1069eed20b6f46f45566441abf161d73a01239a8"
+    },
+    "android_candidate": {
+      "ref": "feature/android-orion-server-client-v10-20261225",
+      "commit": "93e900a27f1def8af19e86681a8dc66317242f2b"
+    }
   }
 }
