@@ -120,7 +120,7 @@ describe('OrionCore', () => {
     expect(overview.runtimeArchitecture.memories).toHaveLength(6);
     expect(overview.runtimeArchitecture.connections).toHaveLength(12);
     expect(overview.runtimeArchitecture.memoryFacadeComplete).toBe(true);
-    expect(overview.runtimeArchitecture.memoryAccessRoutedByCore).toBe(false);
+    expect(overview.runtimeArchitecture.memoryAccessRoutedByCore).toBe(true);
     expect(overview.lifecycle.filter((item) => item.componentId.startsWith('main-domain:'))).toHaveLength(32);
     expect(overview.lifecycle.filter((item) => item.componentId.startsWith('connection:'))).toHaveLength(12);
     expect(core.getMainDomainRuntimeContract('main-domain-01')?.executionStatus).toBe('SPECIFICATION_ONLY');
@@ -128,6 +128,7 @@ describe('OrionCore', () => {
 
     personalMemoryEnabled = false;
     expect(core.searchMemorySpace('personal', '', 'core')).toEqual([]);
+    expect(core.searchMemorySpace('personal', '', 'core', { personalMemoryEnabled: true })).toEqual([]);
   });
 
   it('routes explicit memory writes and backup restore through CORE consent checks', () => {
@@ -171,6 +172,7 @@ describe('OrionCore', () => {
     });
     expect(personalFact).not.toBeNull();
     expect(core.getSupervisionSnapshot().memory).toMatchObject({ total: 2, personal: 1, mission: 1 });
+    expect(core.getMemoryFacts()).toHaveLength(2);
 
     personalEnabled = false;
     const currentFacts = memory.snapshot();
@@ -183,9 +185,28 @@ describe('OrionCore', () => {
     const restored = core.restoreMemoryFacts([...currentFacts, importedPersonal]);
     expect(restored.some((fact) => fact.id === existingPersonal.id)).toBe(true);
     expect(restored.some((fact) => fact.id === importedPersonal.id)).toBe(false);
-    expect(core.getSupervisionSnapshot().memory).toMatchObject({ total: 2, personal: 1, mission: 1 });
+    expect(core.getSupervisionSnapshot().memory).toMatchObject({ total: 1, personal: 0, mission: 1 });
+    expect(core.getMemoryFacts().every((fact) => fact.scope === 'mission')).toBe(true);
+    expect(core.searchMemorySpace('personal', '', 'core', { personalMemoryEnabled: true })).toEqual([]);
   });
 
+
+  it('fails closed when personal-memory consent is absent and ignores unscoped legacy memory adapters', async () => {
+    const personalMemory = new OrionIntelligentMemory();
+    personalMemory.remember({ subject: 'Préférence', predicate: 'langue', value: 'français', content: 'La langue préférée est le français.', source: 'test:user', scope: 'personal' });
+    const captured: { request?: { memories?: OrionKnowledgeItem[] } } = {};
+    const { core } = makeCore({
+      answer: 'Réponse sans mémoire personnelle.',
+      memories: [{ id: 'legacy-memory', title: 'Legacy', content: 'Unscoped', source: 'legacy' }],
+      intelligentMemory: personalMemory,
+      captureRequest: (request) => { captured.request = request as { memories?: OrionKnowledgeItem[] }; },
+    });
+    expect(core.getMemoryFacts()).toEqual([]);
+    expect(core.searchMemorySpace('personal', '', 'core', { personalMemoryEnabled: true })).toEqual([]);
+    expect('searchSpace' in core.getMemorySpacesManager()).toBe(false);
+    await core.respond('Explique le fonctionnement de CORE.', []);
+    expect(captured.request?.memories).toEqual([]);
+  });
   it('connects personal task operations to CORE and exposes their supervision counters', () => {
     const manager = new OrionTaskManager();
     const { core } = makeCore({ answer: 'OK', personalTaskManager: manager });

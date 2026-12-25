@@ -196,8 +196,11 @@ export class OrionMemorySpacesManager {
       }
     }
 
-    if (space === 'personal' && options.personalMemoryEnabled === false) {
-      return { allowed: false, reason: 'Mémoire personnelle désactivée par l’utilisateur.' };
+    if (space === 'personal' && policy.requiresUserConsent && options.personalMemoryEnabled !== true) {
+      return {
+        allowed: false,
+        reason: 'La mémoire personnelle exige un consentement explicite actif.',
+      };
     }
 
     if (space === 'system' && options.operation === 'write' && caller !== 'core') {
@@ -375,10 +378,12 @@ export class OrionMemorySpacesManager {
   }
 
   snapshotVaultForEncryptedBackup(): OrionMemorySpaceRecord[] {
+    if (!this.vaultUnlocked) return [];
     return [...(this.records.get('private_vault') ?? [])];
   }
 
-  restoreVaultFromEncryptedBackup(items: OrionMemorySpaceRecord[]): void {
+  restoreVaultFromEncryptedBackup(items: OrionMemorySpaceRecord[]): boolean {
+    if (!this.vaultUnlocked) return false;
     const valid = items
       .filter(
         (r) =>
@@ -409,6 +414,7 @@ export class OrionMemorySpacesManager {
             : Date.now(),
       }));
     this.records.set('private_vault', valid);
+    return true;
   }
 
   getCounts(counts: {

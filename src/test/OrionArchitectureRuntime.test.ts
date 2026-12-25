@@ -52,16 +52,33 @@ describe('ORION runtime architecture consolidation', () => {
   it('connects all six memory spaces through the facade without opening the private vault', () => {
     const manager = new OrionMemorySpacesManager();
     const emptyBackend = { search: () => [] };
-    manager.bindBackend('personal', 'test-personal', emptyBackend);
+    const personalBackend = { search: () => [{ id: 'personal-1', title: 'Préférence', content: 'Langue française', source: 'test' }] };
+    manager.bindBackend('personal', 'test-personal', personalBackend);
     manager.bindBackend('operational', 'test-operational', emptyBackend);
     manager.bindBackend('knowledge', 'test-knowledge', emptyBackend);
     manager.bindBackend('system', 'test-system', emptyBackend);
     expect(manager.hasCompleteBackendCoverage()).toBe(true);
     expect(manager.searchSpace('private_vault', '', 'llm')).toEqual([]);
+    expect(manager.searchSpace('personal', '', 'core')).toEqual([]);
     expect(manager.searchSpace('personal', '', 'core', { personalMemoryEnabled: false })).toEqual([]);
+    expect(manager.searchSpace('personal', '', 'core', { personalMemoryEnabled: true })).toHaveLength(1);
     expect(manager.searchSpace('system', '', 'external_search')).toEqual([]);
   });
 
+
+  it('keeps private-vault backup and restore unavailable while the vault is locked', () => {
+    const manager = new OrionMemorySpacesManager();
+    const entry = { id: 'vault-1', space: 'private_vault' as const, title: 'Secret', content: 'Private record', source: 'test', createdAtMillis: 1 };
+    expect(manager.snapshotVaultForEncryptedBackup()).toEqual([]);
+    expect(manager.restoreVaultFromEncryptedBackup([entry])).toBe(false);
+    expect(manager.setVaultUnlocked(true, true).allowed).toBe(true);
+    expect(manager.restoreVaultFromEncryptedBackup([entry])).toBe(true);
+    expect(manager.snapshotVaultForEncryptedBackup()).toHaveLength(1);
+    expect(manager.setVaultUnlocked(false, true).allowed).toBe(true);
+    expect(manager.snapshotVaultForEncryptedBackup()).toEqual([]);
+    expect(manager.setVaultUnlocked(true, true).allowed).toBe(true);
+    expect(manager.snapshotVaultForEncryptedBackup()).toHaveLength(1);
+  });
   it('distinguishes the Termux bridge from the external llama.cpp server', () => {
     expect(ORION_QWEN_LLAMA_RUNTIME_CONTRACT.bridgeEndpoint).toBe('http://127.0.0.1:8080');
     expect(ORION_QWEN_LLAMA_RUNTIME_CONTRACT.llamaServerEndpoint).toBe('http://127.0.0.1:8081');
