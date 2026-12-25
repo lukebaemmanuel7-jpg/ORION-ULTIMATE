@@ -41,6 +41,7 @@ class AndroidOrionFederationRevocationDeliveryCoordinator(
         RESPONDER_NOT_PINNED,
         EVENT_NOT_QUEUED_FOR_RESPONDER,
         DELIVERY_FAILED,
+        INVALID_ENDPOINT,
         ACKNOWLEDGED,
         RETRY_SCHEDULED,
         RETRY_EXHAUSTED,
@@ -56,6 +57,10 @@ class AndroidOrionFederationRevocationDeliveryCoordinator(
         activity: Activity, eventId: String, responder: OrionFederatedDevice, endpoint: String,
         onConfirmed: (String) -> Unit, onCancelled: () -> Unit = {}
     ) {
+        if (runCatching { transport.validateEndpoint(endpoint) }.isFailure) {
+            onCancelled()
+            return
+        }
         if (identities.existingIdentity() == null ||
             !isQueuedForPinnedResponder(eventId, responder, Instant.now().epochSecond)) {
             onCancelled()
@@ -88,10 +93,12 @@ class AndroidOrionFederationRevocationDeliveryCoordinator(
         oneTimeHumanApprovalId: String,
         nowEpochSeconds: Long = Instant.now().epochSecond
     ): Result {
+        if (runCatching { transport.validateEndpoint(endpoint) }.isFailure)
+            return Result.INVALID_ENDPOINT
         if (!humanApprovals.consume(oneTimeHumanApprovalId, eventId, responder, endpoint))
             return Result.HUMAN_APPROVAL_REQUIRED
         if (nowEpochSeconds <= 0L || !responder.isValid()) return Result.RESPONDER_NOT_PINNED
-        val local = identities.existingIdentity() ?: return Result.LOCAL_IDENTITY_UNAVAILABLE
+        if (identities.existingIdentity() == null) return Result.LOCAL_IDENTITY_UNAVAILABLE
         val pinned = runCatching {
             identities.peerTrustStore().listTrustedPeers().singleOrNull { peer ->
                 peer.device.deviceId == responder.deviceId &&
