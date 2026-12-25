@@ -19,12 +19,15 @@ def build(config: ServerConfig):
     token = load_or_create_token(config.home)
     source_runtime = Path(__file__).resolve().parents[2] / "source" / "termux-runtime"
     capabilities = CapabilityRegistry(source_runtime, config.data_dir, data_layout=data_layout)
+    from orion_bridge_auth import OrionBridgeAuthenticator
+    bridge_authenticator = OrionBridgeAuthenticator(config.bridge_data_root or config.data_dir)
     if config.model_mode == "adaptive":
         model = AdaptiveModelGateway.from_environment(source_runtime)
     else:
         model = LocalModelGateway(config.model_url)
     resources = HostResourceMonitor(config.data_dir)
     core = OrionServerCore(capabilities, model, resources=resources)
+    core.bridge_authenticator = bridge_authenticator
     return core, token
 
 
