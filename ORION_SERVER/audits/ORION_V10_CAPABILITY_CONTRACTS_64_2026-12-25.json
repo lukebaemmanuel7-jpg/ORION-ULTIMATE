@@ -13,7 +13,9 @@
     "phase2": 14,
     "source_status_counts": {
       "audit_pending": 64
-    }
+    },
+    "mapped_capabilities": 64,
+    "unmapped_capabilities": 0
   },
   "common_rules": [
     "CORE est l'unique autorité d'orchestration, de permission et de validation finale.",
@@ -1316,7 +1318,9 @@
       "phase": 1,
       "name": "Réponses structurées",
       "module": "ORION_CORE",
-      "proposed_domain_ids": [],
+      "proposed_domain_ids": [
+        "05"
+      ],
       "mapping_rationale": "Format de restitution sous contrôle CORE.",
       "governance_owner": "CORE",
       "functional_owner_module": "ORION_CORE",
@@ -1357,6 +1361,7 @@
       "name": "Explication de concepts complexes",
       "module": "ORION_CORE",
       "proposed_domain_ids": [
+        "02",
         "21"
       ],
       "mapping_rationale": "Synthèse explicative et adaptation du contenu.",
@@ -1399,6 +1404,7 @@
       "name": "Adaptation du niveau de détail",
       "module": "ORION_CORE",
       "proposed_domain_ids": [
+        "04",
         "05"
       ],
       "mapping_rationale": "Politique de présentation selon demande.",
@@ -1441,6 +1447,7 @@
       "name": "Présentation de plusieurs solutions",
       "module": "ORION_CORE",
       "proposed_domain_ids": [
+        "03",
         "05"
       ],
       "mapping_rationale": "Restitution de plusieurs options comparables.",
@@ -1482,7 +1489,9 @@
       "phase": 1,
       "name": "Avantages/inconvénients",
       "module": "ORION_CORE",
-      "proposed_domain_ids": [],
+      "proposed_domain_ids": [
+        "03"
+      ],
       "mapping_rationale": "Présentation des compromis.",
       "governance_owner": "CORE",
       "functional_owner_module": "ORION_CORE",
@@ -1522,7 +1531,9 @@
       "phase": 1,
       "name": "Recommandations",
       "module": "ORION_CORE",
-      "proposed_domain_ids": [],
+      "proposed_domain_ids": [
+        "03"
+      ],
       "mapping_rationale": "Recommandation conditionnelle soumise à validation CORE.",
       "governance_owner": "CORE",
       "functional_owner_module": "ORION_CORE",
@@ -1563,6 +1574,7 @@
       "name": "Justification des recommandations",
       "module": "ORION_CORE",
       "proposed_domain_ids": [
+        "02",
         "03"
       ],
       "mapping_rationale": "Traçabilité des critères et arguments.",
@@ -1605,6 +1617,7 @@
       "name": "Reconnaissance des limites",
       "module": "ORION_CORE",
       "proposed_domain_ids": [
+        "02",
         "05"
       ],
       "mapping_rationale": "Signalement des limites et dépendances absentes.",
@@ -1647,6 +1660,7 @@
       "name": "Reconnaissance de l'incertitude",
       "module": "ORION_CORE",
       "proposed_domain_ids": [
+        "02",
         "31"
       ],
       "mapping_rationale": "Qualification de l'incertitude et des preuves.",
@@ -1689,6 +1703,7 @@
       "name": "Correction des erreurs détectées",
       "module": "ORION_CORE",
       "proposed_domain_ids": [
+        "02",
         "31"
       ],
       "mapping_rationale": "Correction avec conservation de la provenance.",
@@ -2534,6 +2549,7 @@
       "name": "Initiatives et suggestions pertinentes",
       "module": "ORION_TASK",
       "proposed_domain_ids": [
+        "09",
         "12"
       ],
       "mapping_rationale": "Suggestion seulement ; aucune action externe implicite.",
@@ -2576,6 +2592,7 @@
       "name": "Gestion avancée de demandes multiples",
       "module": "ORION_TASK",
       "proposed_domain_ids": [
+        "09",
         "11"
       ],
       "mapping_rationale": "File, priorité et séquencement gouvernés par CORE.",
