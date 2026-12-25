@@ -7,6 +7,7 @@ Cette matrice distingue systématiquement quatre états :
 - **Validé** : les tests requis et les essais de plateforme correspondants ont réussi.
 
 Un état « Présent » ou un test écrit ne vaut jamais validation. Les preuves d'un commit ne sont pas transférées automatiquement à ses descendants après modification des fichiers concernés.
+Les anciens journaux et leurs limites d'environnement sont classés dans `LEGACY_EVIDENCE_INDEX.md`; ils restent des archives et ne remplacent pas les preuves du candidat courant.
 
 ## État des versions
 
