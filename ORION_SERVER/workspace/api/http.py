@@ -2,6 +2,7 @@
 from __future__ import annotations
 import json
 from pathlib import Path
+import signal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 from api.auth import valid_bearer
@@ -187,9 +188,22 @@ def serve(config, core, token):
     )
     server.daemon_threads = True
     print(f"ORION SERVER prêt sur http://{config.host}:{server.server_address[1]}", flush=True)
+    previous_handlers = {}
+
+    def request_shutdown(_signum, _frame):
+        raise KeyboardInterrupt
+
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        try:
+            previous_handlers[signum] = signal.signal(signum, request_shutdown)
+        except ValueError:
+            # Embedded/test callers may run the server outside the main thread.
+            pass
     try:
         server.serve_forever(poll_interval=0.5)
     finally:
+        for signum, previous in previous_handlers.items():
+            signal.signal(signum, previous)
         server.server_close()
         close = getattr(core, "close", None)
         if callable(close):
