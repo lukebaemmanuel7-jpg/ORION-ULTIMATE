@@ -29,7 +29,8 @@ All private endpoints require `Authorization: Bearer <token>`.
 - `GET /v1/status` — authenticated CORE, scheduler and resource status.
 - `GET /v1/resources` — read-only coarse host capacity snapshot.
 - `GET /v1/capabilities` — authenticated capability availability plus execution profile.
-- `POST /v1/tasks` — authenticated JSON body `{"input":"..."}`.
+- `POST /v1/tasks` — authenticated JSON body `{"input":"...","context":{"conversation":[],"memories":[],"knowledge":[]}}`; `context` is optional and bounded.
+CORE classifies only the raw `input`. Private conversation/memory/knowledge context is supplied to the language engine only; deterministic tools and external web search never receive it.
 
 The Android APK, built-in web console and Termux-local terminal client use the same API contract. A client identifier is descriptive only; it does not grant privileges. API access remains loopback-only in this release. The web console accepts the local API token or the existing Termux bridge token; its browser session keeps the entered token in session storage only.
 
