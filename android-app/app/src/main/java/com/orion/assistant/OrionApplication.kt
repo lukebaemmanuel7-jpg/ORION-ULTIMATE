@@ -50,6 +50,7 @@ class OrionApplication : Application() {
         bridgeTokenProvider: () -> String
     ): AndroidOrionFederationRevocationDeliveryCoordinator =
         AndroidOrionFederationRevocationDeliveryCoordinator(
+            context = applicationContext,
             identities = federationIdentityService,
             allowedEndpointHost = allowedEndpointHost,
             sslSocketFactory = sslSocketFactory,
