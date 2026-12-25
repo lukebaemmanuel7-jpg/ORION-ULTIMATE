@@ -28,7 +28,9 @@ export function createOrionMainDomain17Handlers(modelGateway: OrionModelGateway)
       languageHint: 'fr', maxOutputCharacters: 7_000,
     });
     if (context.signal?.aborted) throw new Error('ABORTED');
-    if (!response?.answer.trim()) throw new Error('SOFTWARE_ENGINE_UNAVAILABLE');
+    if (!response || typeof response.answer !== 'string' || !response.answer.trim()) {
+      throw new Error('SOFTWARE_ENGINE_UNAVAILABLE');
+    }
     return {
       capability,
       proposal: response.answer.trim(),
