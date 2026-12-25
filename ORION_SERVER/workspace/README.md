@@ -19,7 +19,7 @@ The terminal client reads the private API token from `ORION_HOME/secrets/api.tok
 
 Defaults: loopback only, port 8004. Data/configuration paths are controlled by `ORION_HOME`, `ORION_DATA_DIR`, `ORION_BRIDGE_DATA_ROOT`, `ORION_MODELS_DIR`, `ORION_CACHE_DIR`, `ORION_LOG_DIR`, `ORION_HOST`, `ORION_PORT`, `ORION_PROFILE`, and optional `ORION_MODEL_URL` and `ORION_QWEN_API_KEY_FILE`.
 
-The API token is generated once at `ORION_HOME/secrets/api.token` (mode 0600 where supported). The existing Termux bridge authenticator is also reused: set `ORION_BRIDGE_DATA_ROOT` to the exact same data root passed to the Termux runtime, then pair the APK with the existing `--show-bridge-pairing` flow. The server accepts either its private local API token or the paired bridge bearer; neither is printed or committed.
+The API token is generated once at `ORION_HOME/secrets/api.token` (mode 0600 where supported). By default, the start launcher reuses the existing Termux runtime data root `$HOME/ORION_DATA` (or `ORION_DATA_ROOT`) for bridge authentication and the existing Qwen API key file. Override `ORION_BRIDGE_DATA_ROOT` only when the Termux runtime uses a different `--data` path. This lets the APK reuse its existing `--show-bridge-pairing` token without creating a second identity. The server accepts either its private local API token or the paired bridge bearer; neither is printed or committed.
 
 ## Versioned client contract — `orion.server.v1`
 All private endpoints require `Authorization: Bearer <token>`.
@@ -39,7 +39,7 @@ The host monitor reads memory, CPU count, disk availability and load average wit
 ## Connected now
 - Existing deterministic calculator, imported from the preserved Termux source.
 - Existing knowledge-library status adapter, imported lazily from the preserved Termux source.
-- Optional localhost-only OpenAI-compatible model gateway; configure `ORION_MODEL_URL=http://127.0.0.1:8080`. If the local Qwen endpoint requires a bearer key, set `ORION_QWEN_API_KEY_FILE` to its private (0600) key file.
+- Optional localhost-only OpenAI-compatible model gateway; the Termux start launcher defaults to the existing Qwen endpoint at `http://127.0.0.1:8080` and reuses `$ORION_BRIDGE_DATA_ROOT/data/security/qwen-api-key` when present. Override `ORION_MODEL_URL` or `ORION_QWEN_API_KEY_FILE` when needed.
 - Optional managed adaptive Qwen lifecycle; set `ORION_MODEL_MODE=adaptive` and provide `ORION_LLAMA_SERVER`, `ORION_GGUF_MODEL_1_5B`, `ORION_GGUF_SHA256_1_5B`, `ORION_GGUF_MODEL_0_5B`, and `ORION_GGUF_SHA256_0_5B`. The existing adaptive manager selects one model from current available memory, can fall back to the smaller model, reads the same optional `ORION_QWEN_API_KEY_FILE`, and is closed with the server. Model startup is lazy: it occurs only when CORE routes a language request. Static URL mode and adaptive managed mode are mutually exclusive.
 
 ## Not connected yet
