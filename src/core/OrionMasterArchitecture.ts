@@ -23,7 +23,13 @@ import {
 } from './OrionArchitectureContracts';
 import {
   ORION_MAIN_DOMAIN_DEFINITIONS,
+  ORION_MAIN_DOMAIN_CATALOG_SUMMARY,
   type OrionMainDomainDefinition,
+} from './OrionMainDomainCatalog';
+
+export {
+  ORION_MAIN_DOMAIN_DEFINITIONS,
+  ORION_MAIN_DOMAIN_CATALOG_SUMMARY,
 } from './OrionMainDomainCatalog';
 
 /** Exact 50 capability labels restored from the master-draft source document. */
