@@ -1,4 +1,4 @@
-name: ORION Android JVM tests
+name: ORION Android JVM and platform validation
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: orion-android-jvm-${{ github.ref }}
+  group: orion-android-validation-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -42,7 +42,7 @@ jobs:
           gradle-version: '8.9'
 
       - name: Run Android JVM unit tests
-        run: gradle :android-app:app:testDebugUnitTest --no-daemon --console=plain
+        run: gradle :android-app:app:testDebugUnitTest --no-daemon --console=plain --max-workers=1
 
       - name: Upload Android JVM test reports
         if: always()
@@ -52,4 +52,55 @@ jobs:
           path: |
             **/build/test-results/testDebugUnitTest/
             **/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: warn
+
+  android-platform-build:
+    needs: android-jvm-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK, NDK and CMake
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Compile Android resources, Kotlin and native libraries (no APK)
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle \
+            :android-app:app:processDebugResources \
+            :android-app:app:compileDebugKotlin \
+            :android-app:app:externalNativeBuildDebug \
+            --no-daemon --no-parallel --max-workers=1 --console=plain --stacktrace --info \
+            2>&1 | tee /tmp/orion-android-platform-build.log
+
+      - name: Upload Android platform diagnostics and native libraries
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: orion-android-platform-build-diagnostics
+          path: |
+            /tmp/orion-android-platform-build.log
+            android-app/app/.cxx/
+            android-app/app/build/intermediates/cxx/
+            android-app/app/build/outputs/logs/
           if-no-files-found: warn
