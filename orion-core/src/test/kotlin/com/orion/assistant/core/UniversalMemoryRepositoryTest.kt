@@ -9,14 +9,18 @@ import kotlin.test.assertTrue
 class UniversalMemoryRepositoryTest {
     private fun coordinator(enabled: Boolean = true): Pair<UniversalMemoryCoordinator, InMemoryUniversalMemoryRepository> {
         val repo = InMemoryUniversalMemoryRepository()
-        return UniversalMemoryCoordinator(repo) { enabled } to repo
+        return UniversalMemoryCoordinator(
+            repo,
+            personalMemoryEnabled = { enabled },
+            knowledgeAutoSaveEnabled = { true }
+        ) to repo
     }
 
     @Test fun domainDeletionDoesNotAffectOtherPartitions() {
         val (memory, repository) = coordinator()
         memory.remember(MemoryWriteRequest(MemoryDomain.PERSONAL, "profile", "Private", "Secret", explicitlyRequested = true, nowEpochMillis = 1))
         memory.remember(MemoryWriteRequest(MemoryDomain.KNOWLEDGE, "web", "Public", "Fact", nowEpochMillis = 2))
-        assertEquals(1, memory.deleteDomain(MemoryDomain.PERSONAL))
+        assertEquals(1, memory.deleteDomain(MemoryDomain.PERSONAL, explicitlyConfirmed = true))
         assertEquals(0L, repository.count(MemoryDomain.PERSONAL))
         assertEquals(1L, repository.count(MemoryDomain.KNOWLEDGE))
     }
@@ -31,6 +35,64 @@ class UniversalMemoryRepositoryTest {
         val (enabled, _) = coordinator(true)
         assertIs<MemoryWriteResult.Rejected>(enabled.remember(request.copy(explicitlyRequested = false)))
         assertIs<MemoryWriteResult.Stored>(enabled.remember(request))
+    }
+
+
+    @Test fun conversationAndTaskMemoryRequireOptInForWritesAndReads() {
+        val repo = InMemoryUniversalMemoryRepository()
+        val disabled = UniversalMemoryCoordinator(
+            repo,
+            personalMemoryEnabled = { true },
+            conversationMemoryEnabled = { false },
+            taskMemoryEnabled = { false }
+        )
+        val conversation = MemoryWriteRequest(
+            MemoryDomain.CONVERSATION, "chat", "Question", "Secret exchange",
+            explicitlyRequested = true, nowEpochMillis = 1
+        )
+        val task = MemoryWriteRequest(
+            MemoryDomain.TASK, "mission", "Task", "Operational context",
+            explicitlyRequested = true, nowEpochMillis = 1
+        )
+        assertIs<MemoryWriteResult.Rejected>(disabled.remember(conversation))
+        assertIs<MemoryWriteResult.Rejected>(disabled.remember(task))
+        assertEquals(0L, disabled.count(MemoryDomain.CONVERSATION))
+        assertEquals(0L, disabled.count(MemoryDomain.TASK))
+
+        val enabled = UniversalMemoryCoordinator(
+            repo,
+            personalMemoryEnabled = { true },
+            conversationMemoryEnabled = { true },
+            taskMemoryEnabled = { true }
+        )
+        assertIs<MemoryWriteResult.Stored>(enabled.remember(conversation))
+        assertIs<MemoryWriteResult.Stored>(enabled.remember(task))
+        assertEquals(2, enabled.search(MemorySearchRequest("context", setOf(MemoryDomain.TASK, MemoryDomain.CONVERSATION))).size)
+    }
+
+    @Test fun allowedDomainArgumentsCannotBypassMemoryReadConsent() {
+        val repo = InMemoryUniversalMemoryRepository()
+        val enabled = UniversalMemoryCoordinator(repo, personalMemoryEnabled = { true })
+        val personal = MemoryWriteRequest(
+            MemoryDomain.PERSONAL, "profile", "Preference", "Private language",
+            explicitlyRequested = true, nowEpochMillis = 1
+        )
+        assertIs<MemoryWriteResult.Stored>(enabled.remember(personal))
+        val disabled = UniversalMemoryCoordinator(repo, personalMemoryEnabled = { false })
+        assertTrue(disabled.search(MemorySearchRequest("language", setOf(MemoryDomain.PERSONAL))).isEmpty())
+        assertEquals(0L, disabled.count(MemoryDomain.PERSONAL))
+        assertEquals(0, disabled.deleteDomain(MemoryDomain.PERSONAL))
+        assertEquals(1, disabled.deleteDomain(MemoryDomain.PERSONAL, explicitlyConfirmed = true))
+    }
+
+    @Test fun knowledgeMemoryRequiresExplicitApprovalUnlessItsSeparateOptInIsEnabled() {
+        val repo = InMemoryUniversalMemoryRepository()
+        val default = UniversalMemoryCoordinator(repo, personalMemoryEnabled = { false })
+        val request = MemoryWriteRequest(
+            MemoryDomain.KNOWLEDGE, "science", "Fact", "Knowledge item", nowEpochMillis = 1
+        )
+        assertIs<MemoryWriteResult.Rejected>(default.remember(request))
+        assertIs<MemoryWriteResult.Stored>(default.remember(request.copy(explicitlyRequested = true)))
     }
 
     @Test fun tabsAndNewlinesNormalizeLikeOrdinaryWhitespace() {
