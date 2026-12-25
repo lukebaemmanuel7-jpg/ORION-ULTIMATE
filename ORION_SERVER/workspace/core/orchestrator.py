@@ -1,5 +1,6 @@
 """Canonical server-side CORE; the preserved multi-lane legacy CORE is not instantiated."""
 from __future__ import annotations
+from dataclasses import asdict, is_dataclass
 from pathlib import Path
 from adapters.model_gateway import LocalModelGateway, ModelUnavailable
 from adapters.resource_monitor import HostResourceMonitor
@@ -16,6 +17,7 @@ class OrionServerCore:
         self._routes = {
             "calculator.simple": self._calculator,
             "knowledge.status": self._knowledge_status,
+            "web.research": self._web_research,
             "language.generate": self._language,
         }
 
@@ -23,6 +25,9 @@ class OrionServerCore:
         result = self.capabilities.calculate(text)
         if result is not None:
             return "calculator.simple"
+        web_query = self.capabilities.plan_web_research(text)
+        if web_query is not None:
+            return "web.research"
         normalized = " ".join(text.casefold().split())
         status_queries = (
             "statut de la bibliothèque", "statut de la bibliotheque",
@@ -44,6 +49,25 @@ class OrionServerCore:
     def _knowledge_status(self, text: str) -> dict:
         return {"status": "COMPLETED", "capability": "knowledge.library",
                 "result": self.capabilities.knowledge_status(), "orchestration_owner": "CORE"}
+
+    def _web_research(self, text: str) -> dict:
+        query = self.capabilities.plan_web_research(text)
+        if query is None:
+            raise ValueError("Requête de recherche Web invalide.")
+        response = self.capabilities.web_research(query)
+        evidence = response.evidence
+        if is_dataclass(evidence):
+            evidence = asdict(evidence)
+        elif evidence is not None and not isinstance(evidence, (dict, list, str, int, float, bool)):
+            evidence = str(evidence)
+        results = [asdict(item) if is_dataclass(item) else item for item in response.results]
+        return {
+            "status": "COMPLETED" if results else "CAPABILITY_UNAVAILABLE",
+            "capability": "web.research",
+            "result": {"query": response.query, "results": results, "evidence": evidence},
+            "warning": response.warning,
+            "orchestration_owner": "CORE",
+        }
 
     def _language(self, text: str) -> dict:
         if not getattr(self.model, "available", False):
