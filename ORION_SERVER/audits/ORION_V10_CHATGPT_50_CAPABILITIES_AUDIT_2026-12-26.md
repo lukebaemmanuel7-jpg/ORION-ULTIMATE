@@ -1,8 +1,8 @@
 # ORION V10 — audit des 50 capacités cognitives de référence
 
-**Date :** 26 décembre 2026  
-**Branche :** `audit/orion-v10-paper-readiness-20261225`  
-**Statut :** AUDIT DOCUMENTAIRE — non gelé, non opérationnel  
+**Date :** 26 décembre 2026
+**Branche :** `audit/orion-v10-paper-readiness-20261225`
+**Statut :** AUDIT DOCUMENTAIRE — non gelé, non opérationnel
 **Référentiel :** capacités 01–50 du registre historique ORION, rapprochées de la liste de référence fournie le 26/12/2026.
 
 ## 1. Conclusion exécutive
