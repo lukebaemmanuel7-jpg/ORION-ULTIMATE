@@ -186,7 +186,9 @@ def serve(config, core, token):
         (config.host, config.port),
         make_handler(core, token, getattr(core, "bridge_authenticator", None)),
     )
-    server.daemon_threads = True
+    # Wait for in-flight request threads before closing a managed model process.
+    server.daemon_threads = False
+    server.block_on_close = True
     print(f"ORION SERVER prêt sur http://{config.host}:{server.server_address[1]}", flush=True)
     previous_handlers = {}
 
