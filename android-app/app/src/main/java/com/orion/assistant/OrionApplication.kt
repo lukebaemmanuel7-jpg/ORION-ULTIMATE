@@ -43,6 +43,7 @@ class OrionApplication : Application() {
      * Build a revocation delivery adapter only after the host has provisioned
      * the exact trusted Termux endpoint and TLS trust policy. No default host,
      * certificate, or bridge token is guessed by the application.
+     * Human approval capabilities remain process-local and are not backed up.
      */
     fun createFederationRevocationDeliveryCoordinator(
         allowedEndpointHost: String,
@@ -50,7 +51,6 @@ class OrionApplication : Application() {
         bridgeTokenProvider: () -> String
     ): AndroidOrionFederationRevocationDeliveryCoordinator =
         AndroidOrionFederationRevocationDeliveryCoordinator(
-            context = applicationContext,
             identities = federationIdentityService,
             allowedEndpointHost = allowedEndpointHost,
             sslSocketFactory = sslSocketFactory,
