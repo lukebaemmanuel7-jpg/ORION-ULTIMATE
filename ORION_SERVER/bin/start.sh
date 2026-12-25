@@ -36,13 +36,13 @@ if [[ ( -e "$PID_FILE" && ! -f "$PID_FILE" ) || ( -e "$LOG_FILE" && ! -f "$LOG_F
   echo "Fichier de contrôle ORION SERVER non régulier refusé." >&2
   exit 73
 fi
-if [[ -f "$BOOT_DISABLED" ]]; then rm -- "$BOOT_DISABLED"; fi
 LOCK_DIR="$RUN_DIR/control.lock"
 if ! mkdir "$LOCK_DIR" 2>/dev/null; then
   echo "Une opération ORION SERVER est déjà en cours." >&2
   exit 75
 fi
 trap 'rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
+if [[ -f "$BOOT_DISABLED" ]]; then rm -- "$BOOT_DISABLED"; fi
 
 if [[ -e "$PID_FILE" ]]; then
   PID="$(cat "$PID_FILE" 2>/dev/null || true)"
