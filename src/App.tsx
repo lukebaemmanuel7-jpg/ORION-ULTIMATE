@@ -763,7 +763,7 @@ export const App: React.FC = () => {
       if (!validRoundTrip || !wrongPassphraseRejected || !tamperedArchiveRejected || !conflictPoliciesValid) {
         throw new Error('BACKUP_SELF_TEST_ASSERTION_FAILED');
       }
-      notify('Auto-test sauvegarde/restauration réussi : chiffrement, restauration des espaces test, mot de passe erroné, archive altérée et 3 politiques de conflit. Aucune donnée personnelle modifiée.');
+      notify('Auto-test sauvegarde/restauration réussi : chiffrement, déchiffrement et import en staging, mot de passe erroné, archive altérée et 3 politiques de conflit. Le coffre privé reste non restauré. Aucune donnée personnelle modifiée.');
     } catch (error) {
       notify(error instanceof Error ? 'Auto-test sauvegarde/restauration : ' + error.message : 'Échec de l’auto-test de sauvegarde.');
     }
