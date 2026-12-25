@@ -11,6 +11,7 @@ import com.orion.assistant.core.OrionCapabilityRegistry
 object OrionAndroidAutomationCapabilities {
     const val READ_SCREEN_ID = "android.screen.read"
     const val CLICK_ID = "android.ui.click"
+    const val TYPE_TEXT_ID = "android.ui.type_text"
     const val SCROLL_ID = "android.ui.scroll"
     const val BACK_ID = "android.ui.back"
     const val LAUNCH_APP_ID = "android.app.launch"
@@ -35,6 +36,20 @@ object OrionAndroidAutomationCapabilities {
                 OrionAccessibilityService.click(
                     arguments["expected_package"].orEmpty(),
                     arguments["target_text"].orEmpty()
+                )
+            },
+            OrionCapabilityDescriptor(
+                TYPE_TEXT_ID, "Saisir du texte dans le champ Android actif",
+                setOf(OrionCapabilityPermission.ACCESSIBILITY_CONTROL), destructive = true
+            ) to OrionCapabilityHandler { arguments ->
+                if (arguments.keys != setOf("expected_package", "content") ||
+                    arguments["content"].isNullOrBlank() ||
+                    arguments["content"]!!.length > OrionAccessibilityService.MAX_TYPED_CHARS) {
+                    return@OrionCapabilityHandler failure("INVALID_REQUEST")
+                }
+                OrionAccessibilityService.typeText(
+                    arguments["expected_package"].orEmpty(),
+                    arguments["content"].orEmpty()
                 )
             },
             OrionCapabilityDescriptor(
