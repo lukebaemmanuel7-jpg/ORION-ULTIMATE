@@ -387,7 +387,7 @@ La cible couvre découverte OPDS/catalogue, vérification de licence et d'accès
 
 ### 13.3 Documents
 
-Le serveur candidat intègre un endpoint authentifié de parsing en mémoire pour TXT, Markdown, CSV, JSON, HTML, DOCX et ODT ; PDF dépend de pypdf optionnel ; OCR désactivé ; limite d'entrée 12 MiB ; pas de persistance. L'APK possède des parseurs locaux PDF/Office/images/texte et OCR dans le code candidat. Export PDF/DOCX/XLSX, indexation durable, pièces jointes APK → serveur et parité des formats ne sont pas encore achevés.
+Le serveur candidat intègre un endpoint authentifié de parsing en mémoire pour TXT, Markdown, CSV, JSON, HTML, DOCX et ODT ; PDF dépend de pypdf optionnel ; OCR désactivé ; limite d'entrée 12 MiB ; pas de persistance. La tête PR #86 `1069eed20b6f46f45566441abf161d73a01239a8` dispose d'un workflow serveur `pull_request` terminé avec succès (run `51858210242`) ; cela ne valide pas l'installation réelle Termux ou PC. L'APK possède des parseurs locaux PDF/Office/images/texte et OCR dans le code candidat. Export PDF/DOCX/XLSX, indexation durable, pièces jointes APK → serveur et parité des formats ne sont pas encore achevés.
 
 ## 14. Android, Termux et PC — cible de portabilité
 
@@ -395,7 +395,7 @@ Le serveur candidat intègre un endpoint authentifié de parsing en mémoire pou
 
 L'APK doit pouvoir fonctionner sans Termux : CORE et fonctions locales nécessaires, stockage privé, moteur natif et modèle importable, tâches, mémoire chiffrée, documents, recherche disponible, permissions Android et repli local. Le serveur Termux/PC est un complément ou accélérateur, pas une dépendance obligatoire de l'application autonome.
 
-Le candidat PR #85 ajoute un client loopback et un service Accessibility borné : lecture d'écran, clic sur libellé unique, saisie dans un champ éditable unique déjà focalisé, défilement, retour et lancement d'application. Les actions de saisie ne soumettent pas le formulaire. Les champs sensibles sont filtrés. Il ne s'agit pas d'une intégration complète des comptes WhatsApp, Messenger, Instagram ou Telegram. Les connexions de messagerie doivent privilégier les API officielles et les flux autorisés ; les permissions de chaque plateforme doivent être étudiées séparément. Validation physique sur l'appareil cible en attente.
+Le candidat PR #85 ajoute un client loopback et un service Accessibility borné : lecture d'écran, clic sur libellé unique, saisie dans un champ éditable unique déjà focalisé, défilement, retour et lancement d'application. Les actions de saisie ne soumettent pas le formulaire. Les champs sensibles sont filtrés. Il ne s'agit pas d'une intégration complète des comptes WhatsApp, Messenger, Instagram ou Telegram. Les connexions de messagerie doivent privilégier les API officielles et les flux autorisés ; les permissions de chaque plateforme doivent être étudiées séparément. Validation physique sur l'appareil cible en attente. Au contrôle documentaire du 25/12, la tête PR #85 est `93e900a27f1def8af19e86681a8dc66317242f2b` ; aucun workflow `pull_request` n'a été retourné pour ce SHA. Le succès antérieur sur `337b998a7c141c332234514ba5e8d8bc82f2b0ff` ne valide donc pas la tête actuelle.
 
 ### 14.2 Termux
 
@@ -532,5 +532,6 @@ Le dossier ne pourra être déclaré complet que si :
 - `ORION_SERVER/CAPABILITY_INTEGRATION_MATRIX.md`, `ARCHITECTURE.md`, `CORE_DECISION.md`, `DEPENDENCIES.md`, `INTEGRATION_PLAN.md`, `INTEGRATION_RISKS.md`, `MODULE_MAP.md`, `PORTABILITY.md`, `SECURITY.md`, `VALIDATION.md`, `SOURCE_INDEX.md` — candidat serveur PR #86.
 - `ORION_SERVER/audits/ORION_V10_MEMORY_CONSOLIDATION_AUDIT_2026-12-25.md` et `ORION_V10_MEMORY_INTEGRATION_CONTRACT_2026-12-25.md` — branches d'audit mémoire.
 - `ORION_SERVER/audits/ORION_V10_CAPABILITY_TRACEABILITY_64_TO_32_2026-12-25.md` — proposition de rattachement des 64 capacités historiques aux 32 domaines.
+- `ORION_SERVER/audits/ORION_V10_PLATFORM_COVERAGE_MATRIX_2026-12-25.md` — couverture documentaire initiale des 32 domaines sur APK, Termux, Linux PC et Web/PWA.
 
 **Limite de preuve :** ce dossier consolide les sources documentaires et les inspections statiques référencées. Il ne prétend pas avoir exécuté les tests de tous ces modules ni validé l'appareil ou le PC.
