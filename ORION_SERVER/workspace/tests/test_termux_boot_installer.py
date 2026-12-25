@@ -75,6 +75,24 @@ class TermuxBootInstallerTests(unittest.TestCase):
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertIn(MARKER, target.read_text(encoding="utf-8"))
 
+    def test_generated_hook_rejects_broken_stop_marker_symlink(self):
+        result = self.run_installer()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        run_dir = self.server_home / "run"
+        run_dir.mkdir()
+        marker = run_dir / "boot.disabled"
+        marker.symlink_to(run_dir / "missing-target")
+        target = self.home / ".termux" / "boot" / "ORION-server"
+        execution = subprocess.run(
+            ["bash", str(target)],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        self.assertEqual(execution.returncode, 73, execution.stderr)
+        self.assertFalse((self.server_home / "logs").exists())
+
     def test_refuses_to_replace_unmanaged_boot_script(self):
         boot = self.home / ".termux" / "boot"
         boot.mkdir(parents=True)
