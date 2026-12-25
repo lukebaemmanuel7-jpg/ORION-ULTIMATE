@@ -27,7 +27,7 @@ class CapabilityRegistry:
         self._web_research_provider = web_research_provider
         self.data_dir = data_dir
         self.data_layout = data_layout
-        self._source_runtime = source_runtime
+        self._source_runtime = runtime_path
 
     def _source_module(self, name: str):
         cached = sys.modules.get(name)
