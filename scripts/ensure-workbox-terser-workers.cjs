@@ -32,11 +32,11 @@ if (workboxPackage.version !== '7.4.1') {
 }
 
 const source = fs.readFileSync(bundlePath, 'utf8');
-if (/terser\(\{\s*maxWorkers:\s*1\s*,/.test(source)) {
+if (/plugin_terser_1\.default\)\(\{\s*maxWorkers:\s*1\s*,/.test(source)) {
   process.exit(0);
 }
 
-const pattern = /terser\(\{\s*(?=mangle\s*:)/g;
+const pattern = /plugin_terser_1\.default\)\(\{\s*(?=mangle\s*:)/g;
 const matches = source.match(pattern) || [];
 if (matches.length !== 1) {
   throw new Error(
@@ -44,7 +44,7 @@ if (matches.length !== 1) {
   );
 }
 
-const patched = source.replace(pattern, 'terser({ maxWorkers: 1, ');
+const patched = source.replace(pattern, 'plugin_terser_1.default)({ maxWorkers: 1, ');
 fs.writeFileSync(bundlePath, patched, 'utf8');
 
 if (!/terser\(\{\s*maxWorkers:\s*1\s*,/.test(fs.readFileSync(bundlePath, 'utf8'))) {
