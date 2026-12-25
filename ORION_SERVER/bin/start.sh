@@ -86,15 +86,21 @@ if ORION_PORT="$PORT" "$PYTHON" - <<'PY'
 import json
 import os
 import time
-from urllib.request import urlopen
+from urllib.request import HTTPRedirectHandler, build_opener
 
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+opener = build_opener(NoRedirect())
 url = "http://127.0.0.1:" + os.environ["ORION_PORT"] + "/health"
 for _ in range(40):
     try:
-        with urlopen(url, timeout=0.5) as response:
+        with opener.open(url, timeout=0.5) as response:
             payload = json.loads(response.read(2048).decode("utf-8"))
+            server_header = response.headers.get("Server", "").strip()
         if (response.status == 200 and payload.get("service") == "ORION SERVER"
-            and response.headers.get("Server") == "ORION-Server/0.3.0"):
+            and server_header.startswith("ORION-Server/0.3.0")):
             raise SystemExit(0)
     except Exception:
         time.sleep(0.25)
