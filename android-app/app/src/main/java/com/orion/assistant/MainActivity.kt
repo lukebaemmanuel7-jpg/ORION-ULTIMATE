@@ -3845,10 +3845,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val output = if (isAndroidCapabilitySuccess(result)) {
                 val packageName = result.data["package"].orEmpty()
                 val visibleText = result.data["text"].orEmpty()
+                val limitNotice = if (result.data["truncated"] == "true") {
+                    "\n\nLecture partielle : limite de sécurité atteinte."
+                } else ""
                 if (visibleText.isBlank()) {
                     "La fenêtre active est accessible, mais aucun texte lisible n'a été exposé."
                 } else {
-                    "Contenu visible dans $packageName :\n$visibleText"
+                    "Contenu visible dans $packageName :\n$visibleText$limitNotice"
                 }
             } else {
                 capabilityResultMessage(result) + " Active le service dans Paramètres > Contrôle Android."
