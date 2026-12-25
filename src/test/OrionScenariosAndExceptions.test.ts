@@ -120,12 +120,16 @@ describe('Architecture canonique ORION — 10 domaines, 12 groupes, 6 espaces m�
     expect(mgr.isVaultUnlocked()).toBe(false);
     expect(mgr.record('private_vault', { title: 'Clé', content: 'secret', source: 'user' }).ok).toBe(false);
     expect(mgr.setVaultUnlocked(true, false).allowed).toBe(false);
-    expect(mgr.setVaultUnlocked(true, true).allowed).toBe(true);
-    expect(mgr.record('private_vault', { title: 'Clé', content: 'top-secret', source: 'user' }).ok).toBe(true);
-    // Même déverrouillé, le coffre privé est strictement interdit au LLM et à la recherche externe
+    const unlock = mgr.setVaultUnlocked(true, true);
+    expect(unlock.allowed).toBe(false);
+    expect(unlock.reason).toContain('backend durable chiffré');
+    expect(mgr.isVaultUnlocked()).toBe(false);
+    expect(mgr.record('private_vault', { title: 'Clé', content: 'top-secret', source: 'user' }).ok).toBe(false);
+    // Le coffre non raccordé reste inaccessible à tous les lecteurs, y compris l'utilisateur.
     expect(mgr.searchSpace('private_vault', 'Clé', 'llm')).toEqual([]);
     expect(mgr.searchSpace('private_vault', 'Clé', 'external_search')).toEqual([]);
-    expect(mgr.searchSpace('private_vault', 'Clé', 'user')).toHaveLength(1);
+    expect(mgr.searchSpace('private_vault', 'Clé', 'user')).toEqual([]);
+    expect(mgr.canAccess('system', { operation: 'write', caller: 'user' }).allowed).toBe(false);
     expect(mgr.canAccess('system', { operation: 'write', caller: 'user' }).allowed).toBe(false);
   });
 });
@@ -458,12 +462,22 @@ describe('Routage naturel étendu, 10 règles CORE et sauvegarde chiffrée des 6
       content: 'Toujours vérifier python3 avant installation.',
       source: 'user',
     });
-    mgr.setVaultUnlocked(true, true);
-    mgr.record('private_vault', {
+    // The live manager must not stage private-vault plaintext without its durable encrypted backend.
+    expect(mgr.setVaultUnlocked(true, true).allowed).toBe(false);
+    expect(mgr.isVaultUnlocked()).toBe(false);
+    expect(mgr.snapshotVaultForEncryptedBackup()).toEqual([]);
+
+    // ORIONBK1 archive-format coverage uses a fixture; import returns staged data and does not unlock the vault.
+    const privateVault = [{
+      id: 'private-vault-backup-1',
+      space: 'private_vault' as const,
       title: 'Code interne',
       content: 'SECRET-VAULT-VALUE-9988',
       source: 'user',
-    });
+      epistemicStatus: 'hypothesis' as const,
+      userApproved: false,
+      createdAtMillis: Date.now(),
+    }];
 
     const passphrase = 'PhraseSecreteTresLongue123!';
     const encrypted = await exportEncryptedDataArchive(
@@ -472,7 +486,7 @@ describe('Routage naturel étendu, 10 règles CORE et sauvegarde chiffrée des 6
         knowledge: [],
         history: [],
         experiential: mgr.snapshotExperiential(),
-        privateVault: mgr.snapshotVaultForEncryptedBackup(),
+        privateVault,
       },
       passphrase
     );
@@ -489,5 +503,7 @@ describe('Routage naturel étendu, 10 règles CORE et sauvegarde chiffrée des 6
     expect(restored.payload.experiential).toHaveLength(1);
     expect(restored.payload.privateVault).toHaveLength(1);
     expect(restored.payload.privateVault?.[0].content).toBe('SECRET-VAULT-VALUE-9988');
+    expect(mgr.isVaultUnlocked()).toBe(false);
+    expect(mgr.snapshotVaultForEncryptedBackup()).toEqual([]);
   });
 });
