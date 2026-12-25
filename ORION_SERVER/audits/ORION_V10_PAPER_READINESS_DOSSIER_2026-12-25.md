@@ -519,9 +519,21 @@ Le dossier ne pourra être déclaré complet que si :
 - aucun service non implémenté n'est présenté comme existant ;
 - le périmètre est gelé avec une liste explicite des exclusions.
 
-**Conclusion actuelle :** le socle documentaire est substantiel, mais le résultat 100 % sur papier n'est pas encore atteint. Les écarts majeurs sont la validation de la matrice provisoire 64↔32 et ses liens code/preuves, la revue utilisateur des 32 missions et des regroupements, le remplissage détaillé des contrats par capacité, la parité plateforme et l'arbitrage des contrats mémoire/DATA. Le présent document constitue la base de consolidation et non une déclaration de clôture.
+**Conclusion actuelle :** le socle documentaire est substantiel, mais le résultat 100 % sur papier n'est pas encore atteint. Les écarts majeurs sont la validation de la matrice provisoire 64↔32 et ses liens code/preuves, la revue utilisateur des 32 missions et des regroupements, le remplissage détaillé des contrats par capacité, la parité plateforme et l'arbitrage des contrats mémoire/DATA. Quatre livrables documentaires sont maintenant regroupés dans cette branche : dossier maître, matrice 64→32, couverture 32 domaines × 4 environnements et scénarios d'acceptation 32+64. Le présent document constitue la base de consolidation et non une déclaration de clôture.
 
 ---
+
+## 21. Vérifications documentaires effectuées dans cette branche
+
+- Dossier maître : 32 lignes de domaines retrouvées et vérifiées dans le tableau d'inventaire.
+- Matrice de traçabilité : 64 lignes historiques présentes (50 P1 + 14 P2), toutes conservées au statut source `audit_pending`.
+- Couverture plateforme : 32 lignes, une par domaine, sur Android APK, Termux/serveur, Linux PC et Web/PWA.
+- Scénarios d'acceptation : 32 scénarios de domaines et 64 scénarios de capacités, avec contrôles négatifs proposés ; aucun test n'est déclaré exécuté par ces documents.
+- Catalogue source : les identifiants `main-domain-01` à `main-domain-32` sont présents ; les contrats runtime demeurent `ROUTE_PREPARED` et `PENDING_USER_REVIEW`.
+- État PR #86 : workflow serveur de la tête actuelle terminé avec succès ; l'installation physique reste à valider.
+- État PR #85 : aucun workflow n'a été retrouvé pour la tête actuelle au moment de la consultation ; un ancien succès sur un commit antérieur ne valide pas cette tête.
+
+Ces vérifications sont des contrôles de structure documentaire et des lectures de métadonnées GitHub. Elles ne remplacent pas les tests d'exécution, la revue de code exhaustive ou les validations appareil/PC.
 
 ## Sources de référence examinées
 
