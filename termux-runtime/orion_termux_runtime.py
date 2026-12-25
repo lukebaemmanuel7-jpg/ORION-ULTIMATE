@@ -2181,11 +2181,7 @@ class OrionTermuxRuntime:
         self._federation_bridge_authenticator = bridge_authenticator
         return handler
 
-    def _create_federation_revocation_https_server(
-        self, *, ssl_context, bridge_authenticator,
-        host: str = "127.0.0.1", port: int = 0,
-    ):
-        """Shared fail-closed constructor; never starts the listener."""
+    def _validate_federation_revocation_https_server_authority(self, bridge_authenticator):
         handler = self.federation_revocation_handler
         if handler is None:
             raise PermissionError("La politique de révocation n'est pas activée.")
@@ -2199,6 +2195,16 @@ class OrionTermuxRuntime:
             raise TypeError("Authentificateur bridge Termux requis.")
         if bridge_authenticator is not self._federation_bridge_authenticator:
             raise PermissionError("L'authentificateur doit être celui lié à l'activation CORE.")
+        return handler
+
+    def _create_federation_revocation_https_server(
+        self, *, ssl_context, bridge_authenticator,
+        host: str = "127.0.0.1", port: int = 0,
+    ):
+        """Shared fail-closed constructor; never starts the listener."""
+        handler = self._validate_federation_revocation_https_server_authority(
+            bridge_authenticator
+        )
         from orion_federation_revocation_transport import OrionFederationRevocationHttpsServer
         if self._federation_revocation_https_server is not None:
             raise RuntimeError("Le serveur de révocation existe déjà; arrêtez-le avant de le recréer.")
@@ -2230,6 +2236,11 @@ class OrionTermuxRuntime:
         host: str = "127.0.0.1", port: int = 0,
     ):
         """Load the explicitly provisioned local TLS identity and create, but never start, the listener."""
+        self._validate_federation_revocation_https_server_authority(
+            bridge_authenticator
+        )
+        if self._federation_revocation_https_server is not None:
+            raise RuntimeError("Le serveur de révocation existe déjà; arrêtez-le avant de le recréer.")
         from orion_federation_tls_provisioning import load_local_tls_server_context
         ssl_context = load_local_tls_server_context(self.data_root)
         return self._create_federation_revocation_https_server(
