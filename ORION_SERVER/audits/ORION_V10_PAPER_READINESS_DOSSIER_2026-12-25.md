@@ -504,6 +504,8 @@ Les tests doivent vérifier les refus autant que les succès. Un refus correct e
 8. Définir les opérations Android autorisées, leurs confirmations, et les limites imposées par les API officielles des applications tierces.
 9. Confirmer le périmètre initial de support PC : Linux x86_64 en premier ; autres plateformes après preuve.
 10. Définir les limites de ressources par profil et les règles de dégradation contrôlée.
+11. Arbitrer la portée de `ORION_LEARNING` : adaptation limitée à la session par défaut, ou apprentissage durable explicitement activé et révocable ; aucun module dédié n'a été identifié dans le périmètre inspecté.
+12. Valider le verrou de confidentialité mémoire : aucune lecture personnelle/conversationnelle tant que l'état de migration/chiffrement n'est pas confirmé complet ; décider si le gate porte sur tous les domaines mémoire ou sur les espaces personnels et conversationnels.
 
 Aucune question ouverte ne doit être masquée par un statut positif.
 
