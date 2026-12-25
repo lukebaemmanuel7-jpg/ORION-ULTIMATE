@@ -52,7 +52,7 @@ class OrionServerModelGatewayTest {
     fun unavailableOrUnsupportedServerDocumentResultFallsBackToLocalParser() {
         assertEquals(
             null,
-            OrionServerModelGateway.parseDocumentFields(
+            OrionServerModelGateway().parseDocumentFields(
                 "DOCUMENT_NOT_EXTRACTED", "documents.parse", "unsupported", ""
             )
         )
