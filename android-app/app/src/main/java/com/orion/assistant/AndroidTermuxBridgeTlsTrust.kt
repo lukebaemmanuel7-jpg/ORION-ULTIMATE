@@ -17,8 +17,14 @@ import javax.net.ssl.X509TrustManager
  * provision a fingerprint obtained through an independently authenticated
  * pairing process. Hostname verification remains enabled by HttpsURLConnection.
  */
+interface OrionBridgeTrustPreferences {
+    fun getString(name: String, defaultValue: String? = null): String?
+    fun putStrings(updates: Map<String, String>)
+    fun removeStrings(names: Set<String>)
+}
+
 class AndroidTermuxBridgeTlsTrust(
-    private val preferences: AndroidEncryptedOrionPreferences
+    private val preferences: OrionBridgeTrustPreferences
 ) {
     fun provision(pairingToken: String, serverCertificateSha256: String) {
         require(isCanonicalToken(pairingToken)) {
