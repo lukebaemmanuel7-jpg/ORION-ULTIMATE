@@ -2148,6 +2148,32 @@ class OrionTermuxRuntime:
                 finally:
                     self.skills.cancel()
 
+    @_core_route("federation.revocation.configure_persistent_bridge", heavy=True)
+    def configure_federation_revocation_handler_for_bridge(
+        self, *, registry, verify_signature, bridge_authenticator,
+        root_fingerprint_sha256: str, verify_root_signature=None,
+        signed_manifest: bytes | None = None,
+        display_name: str = "ORION Termux", now_seconds=None,
+    ):
+        """Explicitly activate a verified authority policy for the bridge transport.
+
+        Direct handler calls remain unauthenticated; the HTTPS transport verifies
+        the bearer token and invokes only the internal authenticated entry point.
+        """
+        from orion_bridge_auth import OrionBridgeAuthenticator
+        if not isinstance(bridge_authenticator, OrionBridgeAuthenticator):
+            raise TypeError("Authentificateur bridge Termux requis.")
+        return self.configure_federation_revocation_handler_from_persistent_manifest(
+            registry=registry,
+            verify_signature=verify_signature,
+            authenticate_request=lambda: False,
+            root_fingerprint_sha256=root_fingerprint_sha256,
+            verify_root_signature=verify_root_signature,
+            signed_manifest=signed_manifest,
+            display_name=display_name,
+            now_seconds=now_seconds,
+        )
+
     @_core_route("federation.revocation.https.server.create", heavy=True)
     def create_federation_revocation_https_server(
         self, *, ssl_context, bridge_authenticator,
