@@ -73,6 +73,22 @@ class OrionOfficeDocumentParserTest {
     }
 
     @Test
+    fun extractsTextFromDeeplyNestedDocxWithoutRecursiveTraversal() {
+        val depth = 10_000
+        val nestedOpen = "<w:sdt>".repeat(depth)
+        val nestedClose = "</w:sdt>".repeat(depth)
+        val document = """
+            <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+              <w:body><w:p>$nestedOpen<w:r><w:t>Deep content</w:t></w:r>$nestedClose</w:p></w:body>
+            </w:document>
+        """.trimIndent()
+        val bytes = zip("word/document.xml" to document)
+
+        val text = OrionOfficeDocumentParser.extract(bytes, "docx")
+        assertTrue(text.contains("Deep content"))
+    }
+
+    @Test
     fun rejectsXmlExternalEntitiesAndZipTraversal() {
         val xxe = zip(
             "word/document.xml" to """<!DOCTYPE x [<!ENTITY ext SYSTEM "file:///etc/passwd">]>
