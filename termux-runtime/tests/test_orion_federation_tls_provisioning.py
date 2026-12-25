@@ -53,6 +53,7 @@ class FederationTlsProvisioningTests(unittest.TestCase):
 
     def test_refuses_symlinked_certificate_directory(self):
         self.root.mkdir(parents=True)
+        os.chmod(self.root, 0o700)
         outside = Path(self.temp.name) / "outside"
         outside.mkdir()
         (self.root / "data").symlink_to(outside, target_is_directory=True)
@@ -69,6 +70,7 @@ class FederationTlsProvisioningTests(unittest.TestCase):
 
     def test_refuses_preexisting_intermediate_directory_with_open_permissions(self):
         self.root.mkdir(parents=True)
+        os.chmod(self.root, 0o700)
         data = self.root / "data"
         data.mkdir(mode=0o700)
         os.chmod(data, 0o755)
