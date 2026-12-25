@@ -4187,36 +4187,83 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }.show()
     }
     private fun showTermuxBridgePairing() {
-        val field = EditText(this).apply {
-            hint = "Jeton de 32 octets (Base64 URL-safe)"
+        val tokenField = EditText(this).apply {
+            hint = "Jeton bridge (32 octets, Base64 URL-safe)"
             setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             setText(securePrefs.getString("termux_bridge_token", "") ?: "")
         }
+        val certificatePinField = EditText(this).apply {
+            hint = "Empreinte SHA-256 TLS (64 caractères hexadécimaux, facultative)"
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        val fields = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(40, 8, 40, 8)
+            addView(tokenField)
+            addView(certificatePinField)
+        }
         AlertDialog.Builder(this)
             .setTitle("Appairage cryptographique Termux")
             .setMessage(
-                "Dans Termux, exécute d'abord : python start_orion_termux.py --show-bridge-pairing --data \$HOME/ORION_DATA_ADAPTIVE_VALIDATION\n" +
-                    "Copie uniquement le jeton affiché ici. Il sera conservé dans les préférences chiffrées Android. " +
-                    "Le runtime sera ensuite authentifié par challenge HMAC et son identifiant sera épinglé."
+                "Dans Termux, exécute : python start_orion_termux.py --show-federation-tls-pairing --data \$HOME/ORION_DATA_ADAPTIVE_VALIDATION\n\n" +
+                    "Recopie manuellement le jeton privé et l'empreinte TLS affichés dans la session Termux locale. " +
+                    "Ne récupère jamais l'empreinte depuis une réponse réseau. Le jeton sera conservé dans Android Keystore chiffré. " +
+                    "Sans empreinte, seul le bridge HTTP existant sera appairé et la livraison fédérée HTTPS restera désactivée."
             )
-            .setView(field)
+            .setView(fields)
             .setNegativeButton("Annuler", null)
-            .setPositiveButton("Enregistrer") { _, _ ->
-                val token = field.text.toString().trim()
-                val valid = token.matches(Regex("[A-Za-z0-9_-]{43}")) && runCatching {
+            .setPositiveButton("Vérifier et enregistrer") { _, _ ->
+                val token = tokenField.text.toString().trim()
+                val pin = certificatePinField.text.toString().trim().lowercase()
+                val validToken = token.matches(Regex("[A-Za-z0-9_-]{43}")) && runCatching {
                     val decoded = java.util.Base64.getUrlDecoder().decode(token)
                     decoded.size == 32 &&
                         java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(decoded) == token
                 }.getOrDefault(false)
-                if (!valid) {
-                    Toast.makeText(this, "Jeton invalide : 32 octets Base64 URL-safe requis.", Toast.LENGTH_LONG).show()
-                } else {
-                    securePrefs.putString("termux_bridge_token", token)
+                val validPin = pin.isEmpty() || pin.matches(Regex("[0-9a-f]{64}"))
+                if (!validToken || !validPin) {
+                    Toast.makeText(
+                        this,
+                        "Jeton ou empreinte invalide. Vérifie les 32 octets Base64 URL-safe et les 64 caractères hexadécimaux.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@setPositiveButton
+                }
+                val trust = AndroidTermuxBridgeTlsTrust(securePrefs)
+                val persist = {
+                    if (pin.isEmpty()) {
+                        trust.clear()
+                        securePrefs.putString("termux_bridge_token", token)
+                    } else {
+                        trust.provision(token, pin)
+                    }
                     securePrefs.putString("termux_runtime_id", "")
-                    Toast.makeText(this, "Jeton enregistré. Vérification de l'identité Termux…", Toast.LENGTH_LONG).show()
+                    Toast.makeText(
+                        this,
+                        if (pin.isEmpty())
+                            "Bridge appairé. Le canal fédéré HTTPS reste désactivé faute d'empreinte TLS."
+                        else
+                            "Bridge et certificat TLS épinglés. Vérification de l'identité Termux…",
+                        Toast.LENGTH_LONG
+                    ).show()
                     refreshTermuxRuntime()
+                }
+                if (pin.isEmpty()) {
+                    persist()
+                } else {
+                    AlertDialog.Builder(this)
+                        .setTitle("Confirmer l'empreinte TLS")
+                        .setMessage(
+                            "Épingler ce certificat obtenu par transfert manuel depuis la session Termux locale ?\n\n$pin\n\n" +
+                                "Vérifie visuellement l'empreinte avant de confirmer. Cette opération ne démarre aucun serveur."
+                        )
+                        .setNegativeButton("Annuler", null)
+                        .setPositiveButton("Épingler") { _, _ -> persist() }
+                        .show()
                 }
             }
             .show()
