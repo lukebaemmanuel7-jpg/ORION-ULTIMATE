@@ -412,6 +412,7 @@ class OrionTermuxRuntime:
         self._sync_keyring = None
         self._peer_trust_store = None
         self.federation_revocation_handler = None
+        self._federation_revocation_https_server = None
         self._federation_authority_manifest_version = None
         self._federation_authority_manifest_sha256 = None
 
@@ -2137,7 +2138,10 @@ class OrionTermuxRuntime:
 
     def close(self) -> None:
         try:
-            self.lock_sync_journal()
+            self.stop_federation_revocation_https_server()
+        finally:
+            try:
+                self.lock_sync_journal()
         finally:
             try:
                 self.kiwix_catalog.close_reader()
@@ -2163,12 +2167,35 @@ class OrionTermuxRuntime:
         if not isinstance(bridge_authenticator, OrionBridgeAuthenticator):
             raise TypeError("Authentificateur bridge Termux requis.")
         from orion_federation_revocation_transport import OrionFederationRevocationHttpsServer
-        return OrionFederationRevocationHttpsServer(
+        if self._federation_revocation_https_server is not None:
+            raise RuntimeError("Le serveur de révocation existe déjà; arrêtez-le avant de le recréer.")
+        server = OrionFederationRevocationHttpsServer(
             host, port,
             ssl_context=ssl_context,
             handler=handler._handle_authenticated,
             authenticate_token=bridge_authenticator.authenticate_token,
         )
+        self._federation_revocation_https_server = server
+        return server
+
+
+    @_core_route("federation.revocation.https.server.start", heavy=True)
+    def start_federation_revocation_https_server(self):
+        """Start the previously created loopback server only on explicit CORE request."""
+        server = self._federation_revocation_https_server
+        if server is None:
+            raise RuntimeError("Créez d'abord le serveur HTTPS de révocation.")
+        if self.federation_revocation_handler is None:
+            raise PermissionError("La politique de révocation n'est plus activée.")
+        return server.start()
+
+    @_core_route("federation.revocation.https.server.stop", heavy=True)
+    def stop_federation_revocation_https_server(self) -> None:
+        """Stop and release the local revocation listener."""
+        server = self._federation_revocation_https_server
+        self._federation_revocation_https_server = None
+        if server is not None:
+            server.close()
 
     @_core_route("sync.https.server.create", heavy=True)
     def create_sync_https_server(
