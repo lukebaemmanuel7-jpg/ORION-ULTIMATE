@@ -168,7 +168,7 @@ Critères de sortie : serveur indisponible sans perte des fonctions essentielles
 7. Télécharger dans un dossier Termux isolé ; ne jamais écraser une version active.
 8. Exécuter les tests Termux et les contrôles Android/PC pertinents.
 9. Corriger, retester, stabiliser et documenter les limites.
-10. Geler la version, enregistrer son état sur GitHub, puis seulement commencer le jalon suivant.
+10. Après contrôles statiques, contractuels et tests automatisés disponibles, conserver un commit candidat identifiable. Le développement anticipé du jalon suivant est autorisé sans attendre la validation Termux du précédent, à condition de respecter ses contrats et dépendances. Les validations Termux/Android restent obligatoires avant tout statut STABLE ou FROZEN ; le travail reste séquentiel, sans tâches de développement concurrentes.
 
 ## 6. États de livraison
 
@@ -188,8 +188,9 @@ Un statut ne peut être sauté sans preuve explicite. Les tests simplement prés
 - Le dépôt unifié contient déjà de nombreux modules et tests historiques.
 - Le miroir `ORION_SERVER/source` préserve 103 fichiers de production/configuration/documentation et 59 tests issus de remix2 ; le registre source précise que ces tests n'ont pas tous été exécutés dans le workspace serveur.
 - La branche remix2 apporte neuf commits en avance sur remix1, sans divergence ; elle a été intégrée par avance rapide.
-- ORION SERVER V2 reste un chantier distinct en validation Termux sur son port isolé ; ne pas confondre son statut avec celui de l'APK.
-- Aucune des futures versions V2–V10 n'est déclarée préparée, testée ou stable tant que son incrément de code n'a pas été réalisé et validé.
+- La version produit ORION V2 est considérée comme stable sur Termux selon la confirmation explicite de l'utilisateur ; le SHA exact du snapshot Termux doit encore être rapproché du dépôt avant toute étiquette immuable.
+- ORION SERVER V2 est un jalon technique distinct du produit Android/Web ; son état ne remplace ni ne redéfinit le statut produit V2.
+- V3 est le prochain jalon produit à développer. Les incréments V4 à V10 peuvent être codés à l'avance sur la branche fonctionnelle, mais restent non validés tant que leurs tests et validations propres ne sont pas réalisés.
 
 ## 8. Source de vérité unique
 
@@ -540,5 +541,7 @@ Le composant ORION SERVER conserve son chantier et sa branche de développement 
 ### 9.4 État de départ de la livraison
 - Branche fonctionnelle : `orion-ultimate-remix1`.
 - Commit de départ inspecté pour la préparation des livraisons : `2aad70956b4b278dbbd6df44808b79a894d5dea5`.
-- État : inventaire statique commencé ; aucune nouvelle version V1–V10 n'est encore gelée par cette section.
-- Première livraison à préparer : V1 — Fondation, CORE et gouvernance.
+- État : V2 produit est la référence stable confirmée sur Termux par l'utilisateur ; son commit exact reste à réconcilier.
+- Prochain jalon : V3 — Mémoire et connaissances.
+- Stratégie : développer en avance les incréments V3 à V10 dans le dépôt, en conservant les dépendances, les commits candidats et les statuts de validation distincts.
+- Aucune version V3 à V10 n'est déclarée STABLE ou FROZEN avant ses contrôles et validations réels.
