@@ -1712,7 +1712,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 arguments = mapOf("id" to task.id),
                                 summary = "Terminer la tâche « ${task.title.take(100)} ».",
                                 onCompleted = { result ->
-                                    if (isAndroidCapabilitySuccess(result)) {
+                                    if (result.status == com.orion.assistant.core.OrionCapabilityStatus.SUCCESS) {
                                         task.reminderId?.let { reminderId ->
                                             runCatching { OrionReminderScheduler(this@MainActivity).cancel(reminderId) }
                                         }
@@ -3953,9 +3953,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val screen = orionCore.executeCapability(
                 OrionCapabilityRequest(OrionAndroidAutomationCapabilities.READ_SCREEN_ID, emptyMap())
             )
-            if (screen.status != com.orion.assistant.core.OrionCapabilityStatus.SUCCESS) {
+            if (!isAndroidCapabilitySuccess(screen)) {
                 finishAssistantTurn(
-                    screen.message + " Active le service dans Paramètres > Contrôle Android.",
+                    capabilityResultMessage(screen) + " Active le service dans Paramètres > Contrôle Android.",
                     conversationId = conversationId,
                     speakResponse = speakResponse
                 )
@@ -3970,7 +3970,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 mapOf("expected_package" to packageName)
             }
             val result = executeAutomationCapability(capabilityId, arguments)
-            finishAssistantTurn(result.message, conversationId = conversationId, speakResponse = speakResponse)
+            finishAssistantTurn(capabilityResultMessage(result), conversationId = conversationId, speakResponse = speakResponse)
             return true
         }
         return false
