@@ -121,6 +121,7 @@ class OrionServerCore:
             "capability": "web.research",
             "result": {"query": response.query, "results": results, "evidence": evidence},
             "warning": response.warning,
+            "message": (response.warning or "Aucune source exploitable n'a été obtenue; ORION ne présentera pas de réponse Web non vérifiée.") if not results else None,
             "orchestration_owner": "CORE",
         }
 
