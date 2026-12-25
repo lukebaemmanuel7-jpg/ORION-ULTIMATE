@@ -163,7 +163,8 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(payload["client"], "android-apk")
         self.assertIn("web", payload["supported_clients"])
         self.assertEqual(payload["authentication"], "bearer")
-        self.assertIn("tasks", payload["endpoints"])\n        self.assertIn("document_parse", payload["endpoints"])
+        self.assertIn("tasks", payload["endpoints"])
+        self.assertIn("document_parse", payload["endpoints"])
 
     def test_bridge_pairing_token_authenticates_private_server_api(self):
         status, payload = self.request("GET", "/v1/handshake", token="bridge-token")
