@@ -20,12 +20,13 @@ All private endpoints require `Authorization: Bearer <token>`.
 The Android APK, web client and Termux-local client use the same API contract. A client identifier is descriptive only; it does not grant privileges. API access remains loopback-only in this release.
 
 ## Resource-aware operation
-The host monitor reads memory, CPU count, disk availability and load average without changing system settings. It reports one of `minimal`, `constrained`, `balanced`, `high_capacity` or `unknown`. This is a planning signal, not permission to allocate resources: every future heavy capability must enforce its own memory, disk, time and concurrency limits. CORE continues to admit one active top-level task and at most one waiting task.
+The host monitor reads memory, CPU count, disk availability and load average without changing system settings. In adaptive Qwen mode, the preserved Qwen manager independently rechecks available memory before generation and enforces single-model operation with fallback. It reports one of `minimal`, `constrained`, `balanced`, `high_capacity` or `unknown`. This is a planning signal, not permission to allocate resources: every future heavy capability must enforce its own memory, disk, time and concurrency limits. CORE continues to admit one active top-level task and at most one waiting task.
 
 ## Connected now
 - Existing deterministic calculator, imported from the preserved Termux source.
 - Existing knowledge-library status adapter, imported lazily from the preserved Termux source.
 - Optional localhost-only OpenAI-compatible model gateway; configure `ORION_MODEL_URL=http://127.0.0.1:8080`.
+- Optional managed adaptive Qwen lifecycle; set `ORION_MODEL_MODE=adaptive` and provide `ORION_LLAMA_SERVER`, `ORION_GGUF_MODEL_1_5B`, `ORION_GGUF_SHA256_1_5B`, `ORION_GGUF_MODEL_0_5B`, and `ORION_GGUF_SHA256_0_5B`. The existing adaptive manager selects one model from current available memory, can fall back to the smaller model, and is closed with the server. Model startup is lazy: it occurs only when CORE routes a language request. Static URL mode and adaptive managed mode are mutually exclusive.
 
 ## Not connected yet
 Personal memory writes, encrypted vault, web fetching, document parsing, Kiwix acquisition, agents, shell/automation, microphone/camera and remote synchronization remain unavailable until their adapters, permissions, persistence and tests are completed. The capability manifest reports these limits rather than pretending they are ready.
