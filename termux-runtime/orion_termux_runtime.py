@@ -440,7 +440,7 @@ class OrionTermuxRuntime:
         Trust roots and signing capabilities are injected by the deployment;
         this method never promotes an ordinary sync peer to an administrator.
         """
-        self.stop_federation_revocation_https_server()
+        self._stop_federation_revocation_https_server()
         self._federation_bridge_authenticator = None
         from orion_federation_revocation_https_handler import OrionFederationRevocationHttpsHandler
         handler = OrionFederationRevocationHttpsHandler(
@@ -2224,13 +2224,16 @@ class OrionTermuxRuntime:
             raise PermissionError("La politique de révocation n'est plus activée.")
         return server.start()
 
-    @_core_route("federation.revocation.https.server.stop", heavy=True)
-    def stop_federation_revocation_https_server(self) -> None:
-        """Stop and release the local revocation listener."""
+    def _stop_federation_revocation_https_server(self) -> None:
         server = self._federation_revocation_https_server
         self._federation_revocation_https_server = None
         if server is not None:
             server.close()
+
+    @_core_route("federation.revocation.https.server.stop", heavy=True)
+    def stop_federation_revocation_https_server(self) -> None:
+        """Stop and release the local revocation listener."""
+        self._stop_federation_revocation_https_server()
 
     @_core_route("sync.https.server.create", heavy=True)
     def create_sync_https_server(
