@@ -33,10 +33,11 @@ describe('OrionMemorySpacesManager privacy boundaries', () => {
     }).allowed).toBe(false);
   });
 
-  it('keeps the private vault unavailable to language models even after explicit unlock', () => {
+  it('fails closed while no durable encrypted vault backend is connected', () => {
     const manager = new OrionMemorySpacesManager();
 
-    expect(manager.setVaultUnlocked(true, true).allowed).toBe(true);
+    expect(manager.setVaultUnlocked(true, true).allowed).toBe(false);
+    expect(manager.isVaultUnlocked()).toBe(false);
     expect(manager.canAccess('private_vault', {
       operation: 'read',
       caller: 'llm',
@@ -44,6 +45,9 @@ describe('OrionMemorySpacesManager privacy boundaries', () => {
     expect(manager.canAccess('private_vault', {
       operation: 'read',
       caller: 'user',
-    }).allowed).toBe(true);
+    }).allowed).toBe(false);
+    expect(manager.getBackendCoverage().find((item) => item.space === 'private_vault'))
+      .toMatchObject({ connected: false, owner: 'ENCRYPTED_DURABLE_BACKEND_NOT_BOUND' });
+    expect(manager.hasCompleteBackendCoverage()).toBe(false);
   });
 });
