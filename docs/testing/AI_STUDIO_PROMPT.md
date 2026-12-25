@@ -21,7 +21,7 @@ Lire également les documents directeurs suivants :
 - `docs/roadmap/ORION_CAPABILITY_RECOVERY_REGISTER.md`
 - `docs/roadmap/ORION_SOURCE_RECOVERY_INVENTORY.md`
 
-La préparation des dix jalons n'autorise pas à déclarer une capacité active sans preuve d'intégration et d'exécution.
+La préparation des dix jalons n'autorise pas à déclarer une capacité active sans preuve d'intégration et d'exécution. Le plan directeur unique contient le registre des 111 capacités et l'audit CORE en annexes.
 
 1. Confirme le commit SHA et la branche.
 2. Lis :
