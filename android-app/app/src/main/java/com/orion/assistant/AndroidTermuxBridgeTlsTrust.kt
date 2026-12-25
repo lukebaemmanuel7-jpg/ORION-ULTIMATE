@@ -21,14 +21,8 @@ class AndroidTermuxBridgeTlsTrust(
     private val preferences: AndroidEncryptedOrionPreferences
 ) {
     fun provision(pairingToken: String, serverCertificateSha256: String) {
-        require(TOKEN_PATTERN.matches(pairingToken)) {
-            "Jeton bridge Termux invalide."
-        }
-        val decodedToken = runCatching { java.util.Base64.getUrlDecoder().decode(pairingToken) }
-            .getOrElse { throw IllegalArgumentException("Jeton bridge Termux Base64 invalide.") }
-        require(decodedToken.size == 32 &&
-            java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(decodedToken) == pairingToken) {
-            "Jeton bridge Termux non canonique."
+        require(isCanonicalToken(pairingToken)) {
+            "Jeton bridge Termux invalide ou non canonique."
         }
         val normalizedFingerprint = serverCertificateSha256.lowercase()
         require(FINGERPRINT_PATTERN.matches(normalizedFingerprint)) {
@@ -49,13 +43,24 @@ class AndroidTermuxBridgeTlsTrust(
     fun isProvisioned(): Boolean = runCatching {
         val token = preferences.getString(TOKEN_KEY) ?: return false
         val pin = preferences.getString(CERTIFICATE_PIN_KEY) ?: return false
-        TOKEN_PATTERN.matches(token) && FINGERPRINT_PATTERN.matches(pin)
+        isCanonicalToken(token) && FINGERPRINT_PATTERN.matches(pin)
+    }.getOrDefault(false)
+
+    fun certificateFingerprint(): String? = runCatching {
+        preferences.getString(CERTIFICATE_PIN_KEY)?.takeIf { FINGERPRINT_PATTERN.matches(it) }
+    }.getOrNull()
+
+    private fun isCanonicalToken(token: String): Boolean = runCatching {
+        if (!TOKEN_PATTERN.matches(token)) return false
+        val decoded = java.util.Base64.getUrlDecoder().decode(token)
+        decoded.size == 32 &&
+            java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(decoded) == token
     }.getOrDefault(false)
 
     fun bridgeTokenProvider(): () -> String = {
         val token = preferences.getString(TOKEN_KEY)
             ?: throw IllegalStateException("Le pont Termux n'est pas appairé.")
-        require(TOKEN_PATTERN.matches(token)) { "Jeton bridge Termux invalide." }
+        require(isCanonicalToken(token)) { "Jeton bridge Termux invalide." }
         token
     }
 
