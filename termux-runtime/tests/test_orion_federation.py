@@ -162,6 +162,28 @@ class FederationTests(unittest.TestCase):
                                         trust_store=trust, explicit_approval=True, now=1001).status)
 
 
+    def test_sync_consent_rejects_invalid_types_and_unapproved_domains(self):
+        b, trust = device("device-G-001"), Trust()
+        trust.pin(b)
+        valid = dict(consent_approved_at=100, consent_expires_at=200, now=150)
+        self.assertFalse(sync_permitted(
+            b.device_id, b.signing_key_id, "device-A-001",
+            {"MEMORY"}, {"MEMORY"}, trust, consent_approved_at=True,
+            consent_expires_at=200, now=150,
+        ))
+        self.assertFalse(sync_permitted(
+            b.device_id, b.signing_key_id, "device-A-001",
+            {"MEMORY", "UNKNOWN"}, {"MEMORY", "UNKNOWN"}, trust, **valid,
+        ))
+        self.assertFalse(sync_permitted(
+            b.device_id, b.signing_key_id, "device-A-001",
+            {"MEMORY"}, {"MEMORY"}, trust, include_deletes=True, **valid,
+        ))
+        self.assertTrue(sync_permitted(
+            b.device_id, b.signing_key_id, "device-A-001",
+            {"MEMORY"}, {"MEMORY"}, trust, **valid,
+        ))
+
     def test_sync_consent_expires_and_cannot_be_extended_unbounded(self):
         b, trust = device("device-B-001"), Trust()
         trust.pin(b)
