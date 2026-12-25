@@ -94,13 +94,15 @@ class OrionAccessibilityService : AccessibilityService() {
             }
             node.recycle()
         }
+        val truncated = stack.isNotEmpty() || text.length >= MAX_TEXT_CHARS
+        recycleRemaining(stack)
         mapOf(
             "status" to "SUCCESS",
             "message" to "Lecture ponctuelle de la fenêtre active terminée.",
             "package" to packageName.orEmpty(),
             "text" to text.toString().take(MAX_TEXT_CHARS),
             "nodes_visited" to visited.toString(),
-            "truncated" to (stack.isNotEmpty() || text.length >= MAX_TEXT_CHARS).toString()
+            "truncated" to truncated.toString()
         )
     } ?: failure("ACCESSIBILITY_SERVICE_TIMEOUT")
 
@@ -135,6 +137,7 @@ class OrionAccessibilityService : AccessibilityService() {
                 }
                 node.recycle()
             }
+            recycleRemaining(stack)
             if (matches.size != 1) {
                 matches.forEach { it.recycle() }
                 return@onServiceThread failure(if (matches.isEmpty()) "TARGET_NOT_FOUND" else "TARGET_AMBIGUOUS")
@@ -200,6 +203,7 @@ class OrionAccessibilityService : AccessibilityService() {
                 }
                 if (!retainOriginal) node.recycle()
             }
+            recycleRemaining(stack)
             if (matches.size != 1) {
                 matches.forEach { it.recycle() }
                 return@onServiceThread failure(
@@ -248,6 +252,7 @@ class OrionAccessibilityService : AccessibilityService() {
                 }
                 if (!retained) node.recycle()
             }
+            recycleRemaining(stack)
             if (scrollable.size != 1) {
                 scrollable.forEach { it.recycle() }
                 return@onServiceThread failure(if (scrollable.isEmpty()) "SCROLL_TARGET_NOT_FOUND" else "SCROLL_TARGET_AMBIGUOUS")
@@ -280,8 +285,14 @@ class OrionAccessibilityService : AccessibilityService() {
         } ?: failure("ACCESSIBILITY_SERVICE_TIMEOUT")
     }
 
+    private fun recycleRemaining(stack: ArrayDeque<Pair<AccessibilityNodeInfo, Int>>) {
+        while (stack.isNotEmpty()) {
+            runCatching { stack.removeLast().first.recycle() }
+        }
+    }
+
     private fun appendUnique(builder: StringBuilder, seen: MutableSet<String>, raw: String?) {
-        val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val value = raw?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_TEXT_CHARS) ?: return
         if (!seen.add(value)) return
         if (builder.isNotEmpty()) builder.append('\n')
         val remaining = MAX_TEXT_CHARS - builder.length
