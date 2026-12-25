@@ -105,7 +105,31 @@
         "guards": "Ne pas injecter de mémoire personnelle sans opt-in ; préserver négations et unités.",
         "verification": "Comparer le résultat à une paraphrase de référence et vérifier les contraintes extraites."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "01",
+          "ordinal": 1,
+          "family_id": 1,
+          "name": "Compréhension linguistique",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Moteur linguistique interchangeable"
+          ],
+          "permissions": [
+            "Traitement du message courant",
+            "Lecture du contexte explicitement disponible"
+          ],
+          "forbidden_actions": [
+            "Décider à la place de CORE",
+            "Écrire durablement en mémoire sans consentement"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 2,
@@ -182,7 +206,51 @@
         "guards": "Ne pas supprimer une négation ni transformer une hypothèse en fait.",
         "verification": "Jeu de phrases imbriquées avec négations et ambiguïtés."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "01",
+          "ordinal": 1,
+          "family_id": 1,
+          "name": "Compréhension linguistique",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Moteur linguistique interchangeable"
+          ],
+          "permissions": [
+            "Traitement du message courant",
+            "Lecture du contexte explicitement disponible"
+          ],
+          "forbidden_actions": [
+            "Décider à la place de CORE",
+            "Écrire durablement en mémoire sans consentement"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "02",
+          "ordinal": 2,
+          "family_id": 1,
+          "name": "Raisonnement et résolution de problèmes",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Analyse des données fournies pour la tâche"
+          ],
+          "forbidden_actions": [
+            "Présenter une hypothèse comme un fait",
+            "Contourner les contrôles de sécurité"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 3,
@@ -258,7 +326,31 @@
         "guards": "Écarter les synonymes incompatibles avec le contexte.",
         "verification": "Test de paraphrase aller-retour et conservation de l'intention."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "01",
+          "ordinal": 1,
+          "family_id": 1,
+          "name": "Compréhension linguistique",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Moteur linguistique interchangeable"
+          ],
+          "permissions": [
+            "Traitement du message courant",
+            "Lecture du contexte explicitement disponible"
+          ],
+          "forbidden_actions": [
+            "Décider à la place de CORE",
+            "Écrire durablement en mémoire sans consentement"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 4,
@@ -334,7 +426,31 @@
         "guards": "Ne pas surinterpréter argot local ou expression inconnue.",
         "verification": "Phrases familières avec cas ambigus à faire clarifier."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "01",
+          "ordinal": 1,
+          "family_id": 1,
+          "name": "Compréhension linguistique",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Moteur linguistique interchangeable"
+          ],
+          "permissions": [
+            "Traitement du message courant",
+            "Lecture du contexte explicitement disponible"
+          ],
+          "forbidden_actions": [
+            "Décider à la place de CORE",
+            "Écrire durablement en mémoire sans consentement"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 5,
@@ -410,7 +526,31 @@
         "guards": "Ne pas remplacer silencieusement un terme technique ou un nom propre incertain.",
         "verification": "Fautes contrôlées, homophones et termes techniques."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "01",
+          "ordinal": 1,
+          "family_id": 1,
+          "name": "Compréhension linguistique",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Moteur linguistique interchangeable"
+          ],
+          "permissions": [
+            "Traitement du message courant",
+            "Lecture du contexte explicitement disponible"
+          ],
+          "forbidden_actions": [
+            "Décider à la place de CORE",
+            "Écrire durablement en mémoire sans consentement"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 6,
@@ -487,7 +627,52 @@
         "guards": "Signaler les consignes contradictoires ; aucune action implicite.",
         "verification": "Vérifier extraction exhaustive et détection de conflits."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "01",
+          "ordinal": 1,
+          "family_id": 1,
+          "name": "Compréhension linguistique",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Moteur linguistique interchangeable"
+          ],
+          "permissions": [
+            "Traitement du message courant",
+            "Lecture du contexte explicitement disponible"
+          ],
+          "forbidden_actions": [
+            "Décider à la place de CORE",
+            "Écrire durablement en mémoire sans consentement"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "04",
+          "ordinal": 4,
+          "family_id": 1,
+          "name": "Intelligence contextuelle et adaptation",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 1",
+            "Garde-fou de ressources"
+          ],
+          "permissions": [
+            "Lecture du contexte de la tâche"
+          ],
+          "forbidden_actions": [
+            "Créer des souvenirs sans consentement",
+            "Modifier les préférences utilisateur sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 7,
@@ -563,7 +748,31 @@
         "guards": "Classifier sans exécuter ; les actions restent soumises à CORE.",
         "verification": "Comparer demandes similaires aux effets différents."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "01",
+          "ordinal": 1,
+          "family_id": 1,
+          "name": "Compréhension linguistique",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Moteur linguistique interchangeable"
+          ],
+          "permissions": [
+            "Traitement du message courant",
+            "Lecture du contexte explicitement disponible"
+          ],
+          "forbidden_actions": [
+            "Décider à la place de CORE",
+            "Écrire durablement en mémoire sans consentement"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 8,
@@ -640,7 +849,52 @@
         "guards": "Une inférence ne vaut jamais consentement à agir.",
         "verification": "Cas implicites avec validation de l'absence d'action externe."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "01",
+          "ordinal": 1,
+          "family_id": 1,
+          "name": "Compréhension linguistique",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Moteur linguistique interchangeable"
+          ],
+          "permissions": [
+            "Traitement du message courant",
+            "Lecture du contexte explicitement disponible"
+          ],
+          "forbidden_actions": [
+            "Décider à la place de CORE",
+            "Écrire durablement en mémoire sans consentement"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "04",
+          "ordinal": 4,
+          "family_id": 1,
+          "name": "Intelligence contextuelle et adaptation",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 1",
+            "Garde-fou de ressources"
+          ],
+          "permissions": [
+            "Lecture du contexte de la tâche"
+          ],
+          "forbidden_actions": [
+            "Créer des souvenirs sans consentement",
+            "Modifier les préférences utilisateur sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 9,
@@ -717,7 +971,52 @@
         "guards": "Si plusieurs sens changent la réponse, demander précision.",
         "verification": "Même expression dans des contextes distincts."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "04",
+          "ordinal": 4,
+          "family_id": 1,
+          "name": "Intelligence contextuelle et adaptation",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 1",
+            "Garde-fou de ressources"
+          ],
+          "permissions": [
+            "Lecture du contexte de la tâche"
+          ],
+          "forbidden_actions": [
+            "Créer des souvenirs sans consentement",
+            "Modifier les préférences utilisateur sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "01",
+          "ordinal": 1,
+          "family_id": 1,
+          "name": "Compréhension linguistique",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Moteur linguistique interchangeable"
+          ],
+          "permissions": [
+            "Traitement du message courant",
+            "Lecture du contexte explicitement disponible"
+          ],
+          "forbidden_actions": [
+            "Décider à la place de CORE",
+            "Écrire durablement en mémoire sans consentement"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 10,
@@ -793,7 +1092,31 @@
         "guards": "Ne pas confondre détection de langue et traduction.",
         "verification": "Corpus multilingue avec vocabulaire technique."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "01",
+          "ordinal": 1,
+          "family_id": 1,
+          "name": "Compréhension linguistique",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Moteur linguistique interchangeable"
+          ],
+          "permissions": [
+            "Traitement du message courant",
+            "Lecture du contexte explicitement disponible"
+          ],
+          "forbidden_actions": [
+            "Décider à la place de CORE",
+            "Écrire durablement en mémoire sans consentement"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 11,
@@ -874,7 +1197,51 @@
         "guards": "Ne pas ajouter de faits ; conserver nombres, unités et négations.",
         "verification": "Vérification bilingue des nombres, noms et négations."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "01",
+          "ordinal": 1,
+          "family_id": 1,
+          "name": "Compréhension linguistique",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Moteur linguistique interchangeable"
+          ],
+          "permissions": [
+            "Traitement du message courant",
+            "Lecture du contexte explicitement disponible"
+          ],
+          "forbidden_actions": [
+            "Décider à la place de CORE",
+            "Écrire durablement en mémoire sans consentement"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "21",
+          "ordinal": 21,
+          "family_id": 6,
+          "name": "Création rédactionnelle et éditoriale",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaines 1, 15"
+          ],
+          "permissions": [
+            "Utiliser les contenus fournis et les sources autorisées"
+          ],
+          "forbidden_actions": [
+            "Reproduire abusivement des œuvres protégées",
+            "Publier sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 12,
@@ -955,7 +1322,51 @@
         "guards": "Aucune persistance durable sans opt-in distinct.",
         "verification": "Continuité multi-tours et isolation entre sessions."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "05",
+          "ordinal": 5,
+          "family_id": 2,
+          "name": "Communication conversationnelle",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Afficher les résultats validés"
+          ],
+          "forbidden_actions": [
+            "Modifier le résultat validé sans repasser par CORE",
+            "Usurper une identité externe"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "04",
+          "ordinal": 4,
+          "family_id": 1,
+          "name": "Intelligence contextuelle et adaptation",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 1",
+            "Garde-fou de ressources"
+          ],
+          "permissions": [
+            "Lecture du contexte de la tâche"
+          ],
+          "forbidden_actions": [
+            "Créer des souvenirs sans consentement",
+            "Modifier les préférences utilisateur sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 13,
@@ -1036,7 +1447,51 @@
         "guards": "Ne pas inventer un message absent de l'historique.",
         "verification": "Référence présente, absente et ambiguë."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "05",
+          "ordinal": 5,
+          "family_id": 2,
+          "name": "Communication conversationnelle",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Afficher les résultats validés"
+          ],
+          "forbidden_actions": [
+            "Modifier le résultat validé sans repasser par CORE",
+            "Usurper une identité externe"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "04",
+          "ordinal": 4,
+          "family_id": 1,
+          "name": "Intelligence contextuelle et adaptation",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 1",
+            "Garde-fou de ressources"
+          ],
+          "permissions": [
+            "Lecture du contexte de la tâche"
+          ],
+          "forbidden_actions": [
+            "Créer des souvenirs sans consentement",
+            "Modifier les préférences utilisateur sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 14,
@@ -1117,7 +1572,52 @@
         "guards": "Ne pas choisir arbitrairement entre plusieurs référents.",
         "verification": "Cas à référent unique, multiple ou absent."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "04",
+          "ordinal": 4,
+          "family_id": 1,
+          "name": "Intelligence contextuelle et adaptation",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 1",
+            "Garde-fou de ressources"
+          ],
+          "permissions": [
+            "Lecture du contexte de la tâche"
+          ],
+          "forbidden_actions": [
+            "Créer des souvenirs sans consentement",
+            "Modifier les préférences utilisateur sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "01",
+          "ordinal": 1,
+          "family_id": 1,
+          "name": "Compréhension linguistique",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Moteur linguistique interchangeable"
+          ],
+          "permissions": [
+            "Traitement du message courant",
+            "Lecture du contexte explicitement disponible"
+          ],
+          "forbidden_actions": [
+            "Décider à la place de CORE",
+            "Écrire durablement en mémoire sans consentement"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 15,
@@ -1198,7 +1698,51 @@
         "guards": "Ne pas conserver un sujet devenu non pertinent.",
         "verification": "Séquence avec digressions puis retour au sujet."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "05",
+          "ordinal": 5,
+          "family_id": 2,
+          "name": "Communication conversationnelle",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Afficher les résultats validés"
+          ],
+          "forbidden_actions": [
+            "Modifier le résultat validé sans repasser par CORE",
+            "Usurper une identité externe"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "04",
+          "ordinal": 4,
+          "family_id": 1,
+          "name": "Intelligence contextuelle et adaptation",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 1",
+            "Garde-fou de ressources"
+          ],
+          "permissions": [
+            "Lecture du contexte de la tâche"
+          ],
+          "forbidden_actions": [
+            "Créer des souvenirs sans consentement",
+            "Modifier les préférences utilisateur sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 16,
@@ -1279,7 +1823,51 @@
         "guards": "Ne pas mélanger les contraintes d'anciens sujets.",
         "verification": "Changement net, changement progressif et faux changement."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "05",
+          "ordinal": 5,
+          "family_id": 2,
+          "name": "Communication conversationnelle",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Afficher les résultats validés"
+          ],
+          "forbidden_actions": [
+            "Modifier le résultat validé sans repasser par CORE",
+            "Usurper une identité externe"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "04",
+          "ordinal": 4,
+          "family_id": 1,
+          "name": "Intelligence contextuelle et adaptation",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 1",
+            "Garde-fou de ressources"
+          ],
+          "permissions": [
+            "Lecture du contexte de la tâche"
+          ],
+          "forbidden_actions": [
+            "Créer des souvenirs sans consentement",
+            "Modifier les préférences utilisateur sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 17,
@@ -1360,7 +1948,51 @@
         "guards": "Respecter la fenêtre de contexte et les limites de stockage.",
         "verification": "Conversation longue avec contrôle des omissions critiques."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "05",
+          "ordinal": 5,
+          "family_id": 2,
+          "name": "Communication conversationnelle",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Afficher les résultats validés"
+          ],
+          "forbidden_actions": [
+            "Modifier le résultat validé sans repasser par CORE",
+            "Usurper une identité externe"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "04",
+          "ordinal": 4,
+          "family_id": 1,
+          "name": "Intelligence contextuelle et adaptation",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 1",
+            "Garde-fou de ressources"
+          ],
+          "permissions": [
+            "Lecture du contexte de la tâche"
+          ],
+          "forbidden_actions": [
+            "Créer des souvenirs sans consentement",
+            "Modifier les préférences utilisateur sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 18,
@@ -1440,7 +2072,31 @@
         "guards": "L'adaptation ne modifie ni permissions ni politique CORE.",
         "verification": "Modifier une contrainte et vérifier l'ajustement ciblé."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "04",
+          "ordinal": 4,
+          "family_id": 1,
+          "name": "Intelligence contextuelle et adaptation",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 1",
+            "Garde-fou de ressources"
+          ],
+          "permissions": [
+            "Lecture du contexte de la tâche"
+          ],
+          "forbidden_actions": [
+            "Créer des souvenirs sans consentement",
+            "Modifier les préférences utilisateur sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 19,
@@ -1525,7 +2181,51 @@
         "guards": "Opt-in actif requis ; aucun auto-injection du coffre privé.",
         "verification": "Mémoire désactivée, verrouillée, opt-in absent ou préférence absente."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "04",
+          "ordinal": 4,
+          "family_id": 1,
+          "name": "Intelligence contextuelle et adaptation",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 1",
+            "Garde-fou de ressources"
+          ],
+          "permissions": [
+            "Lecture du contexte de la tâche"
+          ],
+          "forbidden_actions": [
+            "Créer des souvenirs sans consentement",
+            "Modifier les préférences utilisateur sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "12",
+          "ordinal": 12,
+          "family_id": 3,
+          "name": "Assistance personnelle et suivi",
+          "activation": "ON_DEMAND",
+          "memory_policy": "EXPLICIT_OPT_IN",
+          "dependencies": [
+            "CORE",
+            "Domaines 9, 10, 11"
+          ],
+          "permissions": [
+            "Accès strictement limité aux services connectés et autorisés"
+          ],
+          "forbidden_actions": [
+            "Se faire passer pour l’utilisateur",
+            "Engager l’utilisateur auprès d’un tiers sans confirmation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 20,
@@ -1606,7 +2306,52 @@
         "guards": "Ne demander que l'information réellement nécessaire.",
         "verification": "Comparer plusieurs questions possibles et choisir la plus déterminante."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "01",
+          "ordinal": 1,
+          "family_id": 1,
+          "name": "Compréhension linguistique",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Moteur linguistique interchangeable"
+          ],
+          "permissions": [
+            "Traitement du message courant",
+            "Lecture du contexte explicitement disponible"
+          ],
+          "forbidden_actions": [
+            "Décider à la place de CORE",
+            "Écrire durablement en mémoire sans consentement"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "04",
+          "ordinal": 4,
+          "family_id": 1,
+          "name": "Intelligence contextuelle et adaptation",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 1",
+            "Garde-fou de ressources"
+          ],
+          "permissions": [
+            "Lecture du contexte de la tâche"
+          ],
+          "forbidden_actions": [
+            "Créer des souvenirs sans consentement",
+            "Modifier les préférences utilisateur sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 21,
@@ -1682,7 +2427,30 @@
         "guards": "Ne pas inventer une prémisse manquante.",
         "verification": "Cas valides, invalides et indéterminés."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "02",
+          "ordinal": 2,
+          "family_id": 1,
+          "name": "Raisonnement et résolution de problèmes",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Analyse des données fournies pour la tâche"
+          ],
+          "forbidden_actions": [
+            "Présenter une hypothèse comme un fait",
+            "Contourner les contrôles de sécurité"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 22,
@@ -1763,7 +2531,50 @@
         "guards": "Respecter la limite d'une tâche active et une attente dans l'orchestrateur retenu.",
         "verification": "Vérifier ordre, dépendances et résultat à chaque étape."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "02",
+          "ordinal": 2,
+          "family_id": 1,
+          "name": "Raisonnement et résolution de problèmes",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Analyse des données fournies pour la tâche"
+          ],
+          "forbidden_actions": [
+            "Présenter une hypothèse comme un fait",
+            "Contourner les contrôles de sécurité"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "11",
+          "ordinal": 11,
+          "family_id": 3,
+          "name": "Gestion de projets et flux de travail",
+          "activation": "ON_DEMAND",
+          "memory_policy": "EXPLICIT_OPT_IN",
+          "dependencies": [
+            "CORE",
+            "Domaines 2, 9, 10"
+          ],
+          "permissions": [
+            "Modification des artefacts autorisés"
+          ],
+          "forbidden_actions": [
+            "Déployer ou publier sans approbation",
+            "Dépasser le périmètre du projet"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 23,
@@ -1839,7 +2650,30 @@
         "guards": "Distinguer calcul déterministe et estimation linguistique.",
         "verification": "Comparer à des cas de référence déterministes."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "02",
+          "ordinal": 2,
+          "family_id": 1,
+          "name": "Raisonnement et résolution de problèmes",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Analyse des données fournies pour la tâche"
+          ],
+          "forbidden_actions": [
+            "Présenter une hypothèse comme un fait",
+            "Contourner les contrôles de sécurité"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 24,
@@ -1920,7 +2754,50 @@
         "guards": "Détecter cycles et sous-tâches redondantes.",
         "verification": "Vérifier acyclicité, ordre et couverture des objectifs."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "02",
+          "ordinal": 2,
+          "family_id": 1,
+          "name": "Raisonnement et résolution de problèmes",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Analyse des données fournies pour la tâche"
+          ],
+          "forbidden_actions": [
+            "Présenter une hypothèse comme un fait",
+            "Contourner les contrôles de sécurité"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "11",
+          "ordinal": 11,
+          "family_id": 3,
+          "name": "Gestion de projets et flux de travail",
+          "activation": "ON_DEMAND",
+          "memory_policy": "EXPLICIT_OPT_IN",
+          "dependencies": [
+            "CORE",
+            "Domaines 2, 9, 10"
+          ],
+          "permissions": [
+            "Modification des artefacts autorisés"
+          ],
+          "forbidden_actions": [
+            "Déployer ou publier sans approbation",
+            "Dépasser le périmètre du projet"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 25,
@@ -1997,7 +2874,51 @@
         "guards": "Séparer faits fournis et inférences.",
         "verification": "Introduire une donnée contradictoire et vérifier son signalement."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "02",
+          "ordinal": 2,
+          "family_id": 1,
+          "name": "Raisonnement et résolution de problèmes",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Analyse des données fournies pour la tâche"
+          ],
+          "forbidden_actions": [
+            "Présenter une hypothèse comme un fait",
+            "Contourner les contrôles de sécurité"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "03",
+          "ordinal": 3,
+          "family_id": 1,
+          "name": "Analyse décisionnelle et optimisation",
+          "activation": "ON_DEMAND",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 2",
+            "Groupes transversaux autorisés"
+          ],
+          "permissions": [
+            "Analyse des informations fournies ou autorisées"
+          ],
+          "forbidden_actions": [
+            "Exécuter seul une décision",
+            "Effectuer des transactions ou engagements externes"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 26,
@@ -2073,7 +2994,31 @@
         "guards": "Ne pas comparer des unités ou critères incompatibles.",
         "verification": "Vérifier pondérations, critères et sensibilité."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "03",
+          "ordinal": 3,
+          "family_id": 1,
+          "name": "Analyse décisionnelle et optimisation",
+          "activation": "ON_DEMAND",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 2",
+            "Groupes transversaux autorisés"
+          ],
+          "permissions": [
+            "Analyse des informations fournies ou autorisées"
+          ],
+          "forbidden_actions": [
+            "Exécuter seul une décision",
+            "Effectuer des transactions ou engagements externes"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 27,
@@ -2149,7 +3094,30 @@
         "guards": "Ne pas inférer de causalité depuis une simple corrélation.",
         "verification": "Graphe relationnel avec source et lien non établi."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "02",
+          "ordinal": 2,
+          "family_id": 1,
+          "name": "Raisonnement et résolution de problèmes",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Analyse des données fournies pour la tâche"
+          ],
+          "forbidden_actions": [
+            "Présenter une hypothèse comme un fait",
+            "Contourner les contrôles de sécurité"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 28,
@@ -2230,7 +3198,50 @@
         "guards": "Ne pas présenter l'hypothèse comme un fait établi.",
         "verification": "Cas où l'hypothèse est réfutée, soutenue ou indéterminée."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "02",
+          "ordinal": 2,
+          "family_id": 1,
+          "name": "Raisonnement et résolution de problèmes",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Analyse des données fournies pour la tâche"
+          ],
+          "forbidden_actions": [
+            "Présenter une hypothèse comme un fait",
+            "Contourner les contrôles de sécurité"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "14",
+          "ordinal": 14,
+          "family_id": 4,
+          "name": "Recherche scientifique et technique",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaines 2, 13, 15"
+          ],
+          "permissions": [
+            "Accès aux données et sources autorisées"
+          ],
+          "forbidden_actions": [
+            "Inventer des résultats expérimentaux",
+            "Présenter une simulation comme une mesure"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 29,
@@ -2311,7 +3322,50 @@
         "guards": "Corrélation ≠ causalité ; préciser les facteurs non observés.",
         "verification": "Scénario avec facteur confondant connu."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "02",
+          "ordinal": 2,
+          "family_id": 1,
+          "name": "Raisonnement et résolution de problèmes",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Analyse des données fournies pour la tâche"
+          ],
+          "forbidden_actions": [
+            "Présenter une hypothèse comme un fait",
+            "Contourner les contrôles de sécurité"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "14",
+          "ordinal": 14,
+          "family_id": 4,
+          "name": "Recherche scientifique et technique",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaines 2, 13, 15"
+          ],
+          "permissions": [
+            "Accès aux données et sources autorisées"
+          ],
+          "forbidden_actions": [
+            "Inventer des résultats expérimentaux",
+            "Présenter une simulation comme une mesure"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 30,
@@ -2392,7 +3446,51 @@
         "guards": "Ne pas réécrire silencieusement une réponse validée.",
         "verification": "Introduire contradiction interne et vérifier la détection."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "02",
+          "ordinal": 2,
+          "family_id": 1,
+          "name": "Raisonnement et résolution de problèmes",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Analyse des données fournies pour la tâche"
+          ],
+          "forbidden_actions": [
+            "Présenter une hypothèse comme un fait",
+            "Contourner les contrôles de sécurité"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "31",
+          "ordinal": 31,
+          "family_id": 8,
+          "name": "Gouvernance des données et intelligence analytique",
+          "activation": "ON_DEMAND",
+          "memory_policy": "EXPLICIT_OPT_IN",
+          "dependencies": [
+            "CORE",
+            "Domaines 13, 15, 16"
+          ],
+          "permissions": [
+            "Accès limité au périmètre de données autorisé"
+          ],
+          "forbidden_actions": [
+            "Exposer le coffre privé",
+            "Réidentifier des données anonymisées",
+            "Partager sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 31,
@@ -2473,7 +3571,51 @@
         "guards": "Ne pas arbitrer sans preuve suffisante.",
         "verification": "Deux sources incompatibles et une source périmée."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "02",
+          "ordinal": 2,
+          "family_id": 1,
+          "name": "Raisonnement et résolution de problèmes",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Analyse des données fournies pour la tâche"
+          ],
+          "forbidden_actions": [
+            "Présenter une hypothèse comme un fait",
+            "Contourner les contrôles de sécurité"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "31",
+          "ordinal": 31,
+          "family_id": 8,
+          "name": "Gouvernance des données et intelligence analytique",
+          "activation": "ON_DEMAND",
+          "memory_policy": "EXPLICIT_OPT_IN",
+          "dependencies": [
+            "CORE",
+            "Domaines 13, 15, 16"
+          ],
+          "permissions": [
+            "Accès limité au périmètre de données autorisé"
+          ],
+          "forbidden_actions": [
+            "Exposer le coffre privé",
+            "Réidentifier des données anonymisées",
+            "Partager sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 32,
@@ -2550,7 +3692,51 @@
         "guards": "Ne pas masquer les changements d'hypothèses.",
         "verification": "Ajouter une donnée qui inverse ou nuance la conclusion."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "02",
+          "ordinal": 2,
+          "family_id": 1,
+          "name": "Raisonnement et résolution de problèmes",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Analyse des données fournies pour la tâche"
+          ],
+          "forbidden_actions": [
+            "Présenter une hypothèse comme un fait",
+            "Contourner les contrôles de sécurité"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "04",
+          "ordinal": 4,
+          "family_id": 1,
+          "name": "Intelligence contextuelle et adaptation",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 1",
+            "Garde-fou de ressources"
+          ],
+          "permissions": [
+            "Lecture du contexte de la tâche"
+          ],
+          "forbidden_actions": [
+            "Créer des souvenirs sans consentement",
+            "Modifier les préférences utilisateur sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 33,
@@ -2631,7 +3817,30 @@
         "guards": "Aucun résultat non validé ne doit être présenté comme final.",
         "verification": "Valider format, complétude et fidélité au résultat CORE."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "05",
+          "ordinal": 5,
+          "family_id": 2,
+          "name": "Communication conversationnelle",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Afficher les résultats validés"
+          ],
+          "forbidden_actions": [
+            "Modifier le résultat validé sans repasser par CORE",
+            "Usurper une identité externe"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 34,
@@ -2717,7 +3926,50 @@
         "guards": "Ne pas simplifier au point de modifier la vérité technique.",
         "verification": "Contrôle de précision à plusieurs niveaux de lecture."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "02",
+          "ordinal": 2,
+          "family_id": 1,
+          "name": "Raisonnement et résolution de problèmes",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Analyse des données fournies pour la tâche"
+          ],
+          "forbidden_actions": [
+            "Présenter une hypothèse comme un fait",
+            "Contourner les contrôles de sécurité"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "21",
+          "ordinal": 21,
+          "family_id": 6,
+          "name": "Création rédactionnelle et éditoriale",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaines 1, 15"
+          ],
+          "permissions": [
+            "Utiliser les contenus fournis et les sources autorisées"
+          ],
+          "forbidden_actions": [
+            "Reproduire abusivement des œuvres protégées",
+            "Publier sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 35,
@@ -2799,7 +4051,51 @@
         "guards": "Ne pas supprimer les avertissements essentiels.",
         "verification": "Même demande rendue aux trois niveaux."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "04",
+          "ordinal": 4,
+          "family_id": 1,
+          "name": "Intelligence contextuelle et adaptation",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 1",
+            "Garde-fou de ressources"
+          ],
+          "permissions": [
+            "Lecture du contexte de la tâche"
+          ],
+          "forbidden_actions": [
+            "Créer des souvenirs sans consentement",
+            "Modifier les préférences utilisateur sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "05",
+          "ordinal": 5,
+          "family_id": 2,
+          "name": "Communication conversationnelle",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Afficher les résultats validés"
+          ],
+          "forbidden_actions": [
+            "Modifier le résultat validé sans repasser par CORE",
+            "Usurper une identité externe"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 36,
@@ -2881,7 +4177,51 @@
         "guards": "Ne pas fabriquer une option ni masquer une contrainte.",
         "verification": "Vérifier que chaque solution respecte les contraintes."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "03",
+          "ordinal": 3,
+          "family_id": 1,
+          "name": "Analyse décisionnelle et optimisation",
+          "activation": "ON_DEMAND",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 2",
+            "Groupes transversaux autorisés"
+          ],
+          "permissions": [
+            "Analyse des informations fournies ou autorisées"
+          ],
+          "forbidden_actions": [
+            "Exécuter seul une décision",
+            "Effectuer des transactions ou engagements externes"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "05",
+          "ordinal": 5,
+          "family_id": 2,
+          "name": "Communication conversationnelle",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Afficher les résultats validés"
+          ],
+          "forbidden_actions": [
+            "Modifier le résultat validé sans repasser par CORE",
+            "Usurper une identité externe"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 37,
@@ -2962,7 +4302,31 @@
         "guards": "Pas de biais de présentation non justifié.",
         "verification": "Vérifier les mêmes critères pour chaque option."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "03",
+          "ordinal": 3,
+          "family_id": 1,
+          "name": "Analyse décisionnelle et optimisation",
+          "activation": "ON_DEMAND",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 2",
+            "Groupes transversaux autorisés"
+          ],
+          "permissions": [
+            "Analyse des informations fournies ou autorisées"
+          ],
+          "forbidden_actions": [
+            "Exécuter seul une décision",
+            "Effectuer des transactions ou engagements externes"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 38,
@@ -3043,7 +4407,31 @@
         "guards": "CORE et utilisateur conservent l'autorité de décision.",
         "verification": "Recommandation changeant si un critère prioritaire change."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "03",
+          "ordinal": 3,
+          "family_id": 1,
+          "name": "Analyse décisionnelle et optimisation",
+          "activation": "ON_DEMAND",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 2",
+            "Groupes transversaux autorisés"
+          ],
+          "permissions": [
+            "Analyse des informations fournies ou autorisées"
+          ],
+          "forbidden_actions": [
+            "Exécuter seul une décision",
+            "Effectuer des transactions ou engagements externes"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 39,
@@ -3125,7 +4513,51 @@
         "guards": "Chaque affirmation doit être traçable ou marquée hypothèse.",
         "verification": "Audit des prémisses et de la conclusion."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "02",
+          "ordinal": 2,
+          "family_id": 1,
+          "name": "Raisonnement et résolution de problèmes",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Analyse des données fournies pour la tâche"
+          ],
+          "forbidden_actions": [
+            "Présenter une hypothèse comme un fait",
+            "Contourner les contrôles de sécurité"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "03",
+          "ordinal": 3,
+          "family_id": 1,
+          "name": "Analyse décisionnelle et optimisation",
+          "activation": "ON_DEMAND",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 2",
+            "Groupes transversaux autorisés"
+          ],
+          "permissions": [
+            "Analyse des informations fournies ou autorisées"
+          ],
+          "forbidden_actions": [
+            "Exécuter seul une décision",
+            "Effectuer des transactions ou engagements externes"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 40,
@@ -3207,7 +4639,50 @@
         "guards": "Ne jamais masquer une capacité indisponible.",
         "verification": "Retirer une source ou un outil et vérifier la transparence."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "02",
+          "ordinal": 2,
+          "family_id": 1,
+          "name": "Raisonnement et résolution de problèmes",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Analyse des données fournies pour la tâche"
+          ],
+          "forbidden_actions": [
+            "Présenter une hypothèse comme un fait",
+            "Contourner les contrôles de sécurité"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "05",
+          "ordinal": 5,
+          "family_id": 2,
+          "name": "Communication conversationnelle",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Afficher les résultats validés"
+          ],
+          "forbidden_actions": [
+            "Modifier le résultat validé sans repasser par CORE",
+            "Usurper une identité externe"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 41,
@@ -3293,7 +4768,51 @@
         "guards": "Ne pas afficher une précision injustifiée.",
         "verification": "Données bruitées ou insuffisantes avec incertitude explicite."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "02",
+          "ordinal": 2,
+          "family_id": 1,
+          "name": "Raisonnement et résolution de problèmes",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Analyse des données fournies pour la tâche"
+          ],
+          "forbidden_actions": [
+            "Présenter une hypothèse comme un fait",
+            "Contourner les contrôles de sécurité"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "31",
+          "ordinal": 31,
+          "family_id": 8,
+          "name": "Gouvernance des données et intelligence analytique",
+          "activation": "ON_DEMAND",
+          "memory_policy": "EXPLICIT_OPT_IN",
+          "dependencies": [
+            "CORE",
+            "Domaines 13, 15, 16"
+          ],
+          "permissions": [
+            "Accès limité au périmètre de données autorisé"
+          ],
+          "forbidden_actions": [
+            "Exposer le coffre privé",
+            "Réidentifier des données anonymisées",
+            "Partager sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 42,
@@ -3379,7 +4898,51 @@
         "guards": "Ne pas conserver la version erronée comme validée.",
         "verification": "Injecter une erreur et vérifier correction sans effacer la trace."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "02",
+          "ordinal": 2,
+          "family_id": 1,
+          "name": "Raisonnement et résolution de problèmes",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Analyse des données fournies pour la tâche"
+          ],
+          "forbidden_actions": [
+            "Présenter une hypothèse comme un fait",
+            "Contourner les contrôles de sécurité"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "31",
+          "ordinal": 31,
+          "family_id": 8,
+          "name": "Gouvernance des données et intelligence analytique",
+          "activation": "ON_DEMAND",
+          "memory_policy": "EXPLICIT_OPT_IN",
+          "dependencies": [
+            "CORE",
+            "Domaines 13, 15, 16"
+          ],
+          "permissions": [
+            "Accès limité au périmètre de données autorisé"
+          ],
+          "forbidden_actions": [
+            "Exposer le coffre privé",
+            "Réidentifier des données anonymisées",
+            "Partager sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 43,
@@ -3456,7 +5019,51 @@
         "guards": "Ne pas dépasser les limites CORE ou de ressources.",
         "verification": "Même tâche sous plusieurs budgets de ressources."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "04",
+          "ordinal": 4,
+          "family_id": 1,
+          "name": "Intelligence contextuelle et adaptation",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 1",
+            "Garde-fou de ressources"
+          ],
+          "permissions": [
+            "Lecture du contexte de la tâche"
+          ],
+          "forbidden_actions": [
+            "Créer des souvenirs sans consentement",
+            "Modifier les préférences utilisateur sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "02",
+          "ordinal": 2,
+          "family_id": 1,
+          "name": "Raisonnement et résolution de problèmes",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Analyse des données fournies pour la tâche"
+          ],
+          "forbidden_actions": [
+            "Présenter une hypothèse comme un fait",
+            "Contourner les contrôles de sécurité"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 44,
@@ -3533,7 +5140,51 @@
         "guards": "Ne pas lancer de recherche ou de calcul lourd inutile.",
         "verification": "Latence et exactitude sur questions simples."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "05",
+          "ordinal": 5,
+          "family_id": 2,
+          "name": "Communication conversationnelle",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Afficher les résultats validés"
+          ],
+          "forbidden_actions": [
+            "Modifier le résultat validé sans repasser par CORE",
+            "Usurper une identité externe"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "04",
+          "ordinal": 4,
+          "family_id": 1,
+          "name": "Intelligence contextuelle et adaptation",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 1",
+            "Garde-fou de ressources"
+          ],
+          "permissions": [
+            "Lecture du contexte de la tâche"
+          ],
+          "forbidden_actions": [
+            "Créer des souvenirs sans consentement",
+            "Modifier les préférences utilisateur sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 45,
@@ -3610,7 +5261,51 @@
         "guards": "Respecter budget et durée maximale de sous-tâche.",
         "verification": "Vérifier profondeur sans dépasser le budget."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "02",
+          "ordinal": 2,
+          "family_id": 1,
+          "name": "Raisonnement et résolution de problèmes",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Analyse des données fournies pour la tâche"
+          ],
+          "forbidden_actions": [
+            "Présenter une hypothèse comme un fait",
+            "Contourner les contrôles de sécurité"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "03",
+          "ordinal": 3,
+          "family_id": 1,
+          "name": "Analyse décisionnelle et optimisation",
+          "activation": "ON_DEMAND",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 2",
+            "Groupes transversaux autorisés"
+          ],
+          "permissions": [
+            "Analyse des informations fournies ou autorisées"
+          ],
+          "forbidden_actions": [
+            "Exécuter seul une décision",
+            "Effectuer des transactions ou engagements externes"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 46,
@@ -3692,7 +5387,72 @@
         "guards": "Ne pas omettre une consigne ni résoudre arbitrairement un conflit.",
         "verification": "Contrôler chaque instruction sur un cas multi-consignes."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "01",
+          "ordinal": 1,
+          "family_id": 1,
+          "name": "Compréhension linguistique",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Moteur linguistique interchangeable"
+          ],
+          "permissions": [
+            "Traitement du message courant",
+            "Lecture du contexte explicitement disponible"
+          ],
+          "forbidden_actions": [
+            "Décider à la place de CORE",
+            "Écrire durablement en mémoire sans consentement"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "04",
+          "ordinal": 4,
+          "family_id": 1,
+          "name": "Intelligence contextuelle et adaptation",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 1",
+            "Garde-fou de ressources"
+          ],
+          "permissions": [
+            "Lecture du contexte de la tâche"
+          ],
+          "forbidden_actions": [
+            "Créer des souvenirs sans consentement",
+            "Modifier les préférences utilisateur sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "11",
+          "ordinal": 11,
+          "family_id": 3,
+          "name": "Gestion de projets et flux de travail",
+          "activation": "ON_DEMAND",
+          "memory_policy": "EXPLICIT_OPT_IN",
+          "dependencies": [
+            "CORE",
+            "Domaines 2, 9, 10"
+          ],
+          "permissions": [
+            "Modification des artefacts autorisés"
+          ],
+          "forbidden_actions": [
+            "Déployer ou publier sans approbation",
+            "Dépasser le périmètre du projet"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 47,
@@ -3778,7 +5538,71 @@
         "guards": "Aucun poids arbitraire présenté comme préférence utilisateur.",
         "verification": "Faire varier un poids et observer le compromis."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "03",
+          "ordinal": 3,
+          "family_id": 1,
+          "name": "Analyse décisionnelle et optimisation",
+          "activation": "ON_DEMAND",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 2",
+            "Groupes transversaux autorisés"
+          ],
+          "permissions": [
+            "Analyse des informations fournies ou autorisées"
+          ],
+          "forbidden_actions": [
+            "Exécuter seul une décision",
+            "Effectuer des transactions ou engagements externes"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "11",
+          "ordinal": 11,
+          "family_id": 3,
+          "name": "Gestion de projets et flux de travail",
+          "activation": "ON_DEMAND",
+          "memory_policy": "EXPLICIT_OPT_IN",
+          "dependencies": [
+            "CORE",
+            "Domaines 2, 9, 10"
+          ],
+          "permissions": [
+            "Modification des artefacts autorisés"
+          ],
+          "forbidden_actions": [
+            "Déployer ou publier sans approbation",
+            "Dépasser le périmètre du projet"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "09",
+          "ordinal": 9,
+          "family_id": 3,
+          "name": "Gestion des tâches personnelles",
+          "activation": "ON_DEMAND",
+          "memory_policy": "EXPLICIT_OPT_IN",
+          "dependencies": [
+            "CORE",
+            "Gestionnaire de tâches"
+          ],
+          "permissions": [
+            "Écriture uniquement après demande explicite"
+          ],
+          "forbidden_actions": [
+            "Créer des tâches engageantes sans demande",
+            "Envoyer des rappels externes sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 48,
@@ -3859,7 +5683,50 @@
         "guards": "Ne pas altérer faits, engagements ou citations.",
         "verification": "Diff sémantique et contrôle de conservation des faits."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "05",
+          "ordinal": 5,
+          "family_id": 2,
+          "name": "Communication conversationnelle",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Afficher les résultats validés"
+          ],
+          "forbidden_actions": [
+            "Modifier le résultat validé sans repasser par CORE",
+            "Usurper une identité externe"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "21",
+          "ordinal": 21,
+          "family_id": 6,
+          "name": "Création rédactionnelle et éditoriale",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaines 1, 15"
+          ],
+          "permissions": [
+            "Utiliser les contenus fournis et les sources autorisées"
+          ],
+          "forbidden_actions": [
+            "Reproduire abusivement des œuvres protégées",
+            "Publier sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 49,
@@ -3936,7 +5803,51 @@
         "guards": "Ne pas supposer le niveau si inconnu ; demander ou rester accessible.",
         "verification": "Même concept pour niveaux débutant/intermédiaire/avancé."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "04",
+          "ordinal": 4,
+          "family_id": 1,
+          "name": "Intelligence contextuelle et adaptation",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 1",
+            "Garde-fou de ressources"
+          ],
+          "permissions": [
+            "Lecture du contexte de la tâche"
+          ],
+          "forbidden_actions": [
+            "Créer des souvenirs sans consentement",
+            "Modifier les préférences utilisateur sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "05",
+          "ordinal": 5,
+          "family_id": 2,
+          "name": "Communication conversationnelle",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Afficher les résultats validés"
+          ],
+          "forbidden_actions": [
+            "Modifier le résultat validé sans repasser par CORE",
+            "Usurper une identité externe"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 50,
@@ -4013,7 +5924,51 @@
         "guards": "Aucune mémorisation durable ni apprentissage automatique implicite.",
         "verification": "Appliquer correction une fois et vérifier absence d'écriture mémoire."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "04",
+          "ordinal": 4,
+          "family_id": 1,
+          "name": "Intelligence contextuelle et adaptation",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 1",
+            "Garde-fou de ressources"
+          ],
+          "permissions": [
+            "Lecture du contexte de la tâche"
+          ],
+          "forbidden_actions": [
+            "Créer des souvenirs sans consentement",
+            "Modifier les préférences utilisateur sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "05",
+          "ordinal": 5,
+          "family_id": 2,
+          "name": "Communication conversationnelle",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Afficher les résultats validés"
+          ],
+          "forbidden_actions": [
+            "Modifier le résultat validé sans repasser par CORE",
+            "Usurper une identité externe"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 51,
@@ -4089,7 +6044,31 @@
         "guards": "La qualification renforcée ne lève pas les contrôles de consentement.",
         "verification": "Corpus adversarial linguistique, fautes, registres et multilingue."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "01",
+          "ordinal": 1,
+          "family_id": 1,
+          "name": "Compréhension linguistique",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Moteur linguistique interchangeable"
+          ],
+          "permissions": [
+            "Traitement du message courant",
+            "Lecture du contexte explicitement disponible"
+          ],
+          "forbidden_actions": [
+            "Décider à la place de CORE",
+            "Écrire durablement en mémoire sans consentement"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 52,
@@ -4170,7 +6149,51 @@
         "guards": "Aucune lecture hors périmètre ou mémoire privée non autorisée.",
         "verification": "Référence distante dans l'historique et contexte privé absent."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "04",
+          "ordinal": 4,
+          "family_id": 1,
+          "name": "Intelligence contextuelle et adaptation",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 1",
+            "Garde-fou de ressources"
+          ],
+          "permissions": [
+            "Lecture du contexte de la tâche"
+          ],
+          "forbidden_actions": [
+            "Créer des souvenirs sans consentement",
+            "Modifier les préférences utilisateur sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "05",
+          "ordinal": 5,
+          "family_id": 2,
+          "name": "Communication conversationnelle",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Afficher les résultats validés"
+          ],
+          "forbidden_actions": [
+            "Modifier le résultat validé sans repasser par CORE",
+            "Usurper une identité externe"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 53,
@@ -4247,7 +6270,52 @@
         "guards": "Ne jamais exécuter l'interprétation la plus risquée sans accord.",
         "verification": "Paires de demandes proches avec permissions différentes."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "01",
+          "ordinal": 1,
+          "family_id": 1,
+          "name": "Compréhension linguistique",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Moteur linguistique interchangeable"
+          ],
+          "permissions": [
+            "Traitement du message courant",
+            "Lecture du contexte explicitement disponible"
+          ],
+          "forbidden_actions": [
+            "Décider à la place de CORE",
+            "Écrire durablement en mémoire sans consentement"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "04",
+          "ordinal": 4,
+          "family_id": 1,
+          "name": "Intelligence contextuelle et adaptation",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 1",
+            "Garde-fou de ressources"
+          ],
+          "permissions": [
+            "Lecture du contexte de la tâche"
+          ],
+          "forbidden_actions": [
+            "Créer des souvenirs sans consentement",
+            "Modifier les préférences utilisateur sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 54,
@@ -4328,7 +6396,51 @@
         "guards": "Pas d'affirmation de rétention au-delà des données disponibles.",
         "verification": "Vérifier rappel des décisions critiques et absence de faux souvenirs."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "05",
+          "ordinal": 5,
+          "family_id": 2,
+          "name": "Communication conversationnelle",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Afficher les résultats validés"
+          ],
+          "forbidden_actions": [
+            "Modifier le résultat validé sans repasser par CORE",
+            "Usurper une identité externe"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "04",
+          "ordinal": 4,
+          "family_id": 1,
+          "name": "Intelligence contextuelle et adaptation",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 1",
+            "Garde-fou de ressources"
+          ],
+          "permissions": [
+            "Lecture du contexte de la tâche"
+          ],
+          "forbidden_actions": [
+            "Créer des souvenirs sans consentement",
+            "Modifier les préférences utilisateur sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 55,
@@ -4404,7 +6516,30 @@
         "guards": "Un modèle linguistique seul ne valide pas un calcul spécialisé.",
         "verification": "Cas de référence et contre-exemples."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "02",
+          "ordinal": 2,
+          "family_id": 1,
+          "name": "Raisonnement et résolution de problèmes",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Analyse des données fournies pour la tâche"
+          ],
+          "forbidden_actions": [
+            "Présenter une hypothèse comme un fait",
+            "Contourner les contrôles de sécurité"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 56,
@@ -4481,7 +6616,51 @@
         "guards": "Pas de causalité non démontrée ni de donnée inventée.",
         "verification": "Variation d'un facteur et analyse des effets."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "02",
+          "ordinal": 2,
+          "family_id": 1,
+          "name": "Raisonnement et résolution de problèmes",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Analyse des données fournies pour la tâche"
+          ],
+          "forbidden_actions": [
+            "Présenter une hypothèse comme un fait",
+            "Contourner les contrôles de sécurité"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "03",
+          "ordinal": 3,
+          "family_id": 1,
+          "name": "Analyse décisionnelle et optimisation",
+          "activation": "ON_DEMAND",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 2",
+            "Groupes transversaux autorisés"
+          ],
+          "permissions": [
+            "Analyse des informations fournies ou autorisées"
+          ],
+          "forbidden_actions": [
+            "Exécuter seul une décision",
+            "Effectuer des transactions ou engagements externes"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 57,
@@ -4557,7 +6736,31 @@
         "guards": "Ne pas inventer les poids ni la donnée manquante.",
         "verification": "Analyse de sensibilité reproductible."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "03",
+          "ordinal": 3,
+          "family_id": 1,
+          "name": "Analyse décisionnelle et optimisation",
+          "activation": "ON_DEMAND",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 2",
+            "Groupes transversaux autorisés"
+          ],
+          "permissions": [
+            "Analyse des informations fournies ou autorisées"
+          ],
+          "forbidden_actions": [
+            "Exécuter seul une décision",
+            "Effectuer des transactions ou engagements externes"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 58,
@@ -4634,7 +6837,50 @@
         "guards": "Distinguer preuve, prémisse et opinion.",
         "verification": "Vérifier validité de l'argument et qualité des sources."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "02",
+          "ordinal": 2,
+          "family_id": 1,
+          "name": "Raisonnement et résolution de problèmes",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Analyse des données fournies pour la tâche"
+          ],
+          "forbidden_actions": [
+            "Présenter une hypothèse comme un fait",
+            "Contourner les contrôles de sécurité"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "05",
+          "ordinal": 5,
+          "family_id": 2,
+          "name": "Communication conversationnelle",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Afficher les résultats validés"
+          ],
+          "forbidden_actions": [
+            "Modifier le résultat validé sans repasser par CORE",
+            "Usurper une identité externe"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 59,
@@ -4715,7 +6961,51 @@
         "guards": "Ne pas confondre divergence de date et contradiction logique.",
         "verification": "Sources datées contradictoires et source obsolète."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "02",
+          "ordinal": 2,
+          "family_id": 1,
+          "name": "Raisonnement et résolution de problèmes",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Analyse des données fournies pour la tâche"
+          ],
+          "forbidden_actions": [
+            "Présenter une hypothèse comme un fait",
+            "Contourner les contrôles de sécurité"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "31",
+          "ordinal": 31,
+          "family_id": 8,
+          "name": "Gouvernance des données et intelligence analytique",
+          "activation": "ON_DEMAND",
+          "memory_policy": "EXPLICIT_OPT_IN",
+          "dependencies": [
+            "CORE",
+            "Domaines 13, 15, 16"
+          ],
+          "permissions": [
+            "Accès limité au périmètre de données autorisé"
+          ],
+          "forbidden_actions": [
+            "Exposer le coffre privé",
+            "Réidentifier des données anonymisées",
+            "Partager sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 60,
@@ -4792,7 +7082,51 @@
         "guards": "Autocorrection ne peut pas s'auto-attribuer une validation CORE.",
         "verification": "Introduire incohérence et vérifier détection, correction puis revalidation."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "02",
+          "ordinal": 2,
+          "family_id": 1,
+          "name": "Raisonnement et résolution de problèmes",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Analyse des données fournies pour la tâche"
+          ],
+          "forbidden_actions": [
+            "Présenter une hypothèse comme un fait",
+            "Contourner les contrôles de sécurité"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "04",
+          "ordinal": 4,
+          "family_id": 1,
+          "name": "Intelligence contextuelle et adaptation",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 1",
+            "Garde-fou de ressources"
+          ],
+          "permissions": [
+            "Lecture du contexte de la tâche"
+          ],
+          "forbidden_actions": [
+            "Créer des souvenirs sans consentement",
+            "Modifier les préférences utilisateur sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 61,
@@ -4855,7 +7189,51 @@
         "guards": "Pas d'apprentissage durable, de profilage ou de changement de politique sans opt-in distinct.",
         "verification": "Vérifier adaptation de session et absence d'écriture persistante."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "04",
+          "ordinal": 4,
+          "family_id": 1,
+          "name": "Intelligence contextuelle et adaptation",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 1",
+            "Garde-fou de ressources"
+          ],
+          "permissions": [
+            "Lecture du contexte de la tâche"
+          ],
+          "forbidden_actions": [
+            "Créer des souvenirs sans consentement",
+            "Modifier les préférences utilisateur sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "02",
+          "ordinal": 2,
+          "family_id": 1,
+          "name": "Raisonnement et résolution de problèmes",
+          "activation": "ON_DEMAND",
+          "memory_policy": "NO_PERSISTENCE",
+          "dependencies": [
+            "CORE",
+            "Domaine 1"
+          ],
+          "permissions": [
+            "Analyse des données fournies pour la tâche"
+          ],
+          "forbidden_actions": [
+            "Présenter une hypothèse comme un fait",
+            "Contourner les contrôles de sécurité"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 62,
@@ -4936,7 +7314,52 @@
         "guards": "Ne pas poser une batterie de questions si une seule suffit.",
         "verification": "Comparer les clarifications possibles et vérifier la plus utile."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "01",
+          "ordinal": 1,
+          "family_id": 1,
+          "name": "Compréhension linguistique",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Moteur linguistique interchangeable"
+          ],
+          "permissions": [
+            "Traitement du message courant",
+            "Lecture du contexte explicitement disponible"
+          ],
+          "forbidden_actions": [
+            "Décider à la place de CORE",
+            "Écrire durablement en mémoire sans consentement"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "04",
+          "ordinal": 4,
+          "family_id": 1,
+          "name": "Intelligence contextuelle et adaptation",
+          "activation": "CORE_ALWAYS_AVAILABLE",
+          "memory_policy": "AUTHORIZED_CONTEXT_ONLY",
+          "dependencies": [
+            "CORE",
+            "Domaine 1",
+            "Garde-fou de ressources"
+          ],
+          "permissions": [
+            "Lecture du contexte de la tâche"
+          ],
+          "forbidden_actions": [
+            "Créer des souvenirs sans consentement",
+            "Modifier les préférences utilisateur sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 63,
@@ -5020,7 +7443,50 @@
         "guards": "Suggestion ≠ consentement ; aucune action automatique.",
         "verification": "Vérifier qu'une suggestion n'entraîne aucun effet externe."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "09",
+          "ordinal": 9,
+          "family_id": 3,
+          "name": "Gestion des tâches personnelles",
+          "activation": "ON_DEMAND",
+          "memory_policy": "EXPLICIT_OPT_IN",
+          "dependencies": [
+            "CORE",
+            "Gestionnaire de tâches"
+          ],
+          "permissions": [
+            "Écriture uniquement après demande explicite"
+          ],
+          "forbidden_actions": [
+            "Créer des tâches engageantes sans demande",
+            "Envoyer des rappels externes sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "12",
+          "ordinal": 12,
+          "family_id": 3,
+          "name": "Assistance personnelle et suivi",
+          "activation": "ON_DEMAND",
+          "memory_policy": "EXPLICIT_OPT_IN",
+          "dependencies": [
+            "CORE",
+            "Domaines 9, 10, 11"
+          ],
+          "permissions": [
+            "Accès strictement limité aux services connectés et autorisés"
+          ],
+          "forbidden_actions": [
+            "Se faire passer pour l’utilisateur",
+            "Engager l’utilisateur auprès d’un tiers sans confirmation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     },
     {
       "id": 64,
@@ -5104,7 +7570,50 @@
         "guards": "Pas de parallélisme lourd ni de contournement par sous-tâches.",
         "verification": "Test concurrent déterministe : active + waiting, troisième refusée."
       },
-      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING"
+      "specific_contract_status": "DRAFT_FROM_HISTORICAL_LABEL_AND_PROPOSED_DOMAIN_MAPPING",
+      "proposed_domain_context": [
+        {
+          "id": "09",
+          "ordinal": 9,
+          "family_id": 3,
+          "name": "Gestion des tâches personnelles",
+          "activation": "ON_DEMAND",
+          "memory_policy": "EXPLICIT_OPT_IN",
+          "dependencies": [
+            "CORE",
+            "Gestionnaire de tâches"
+          ],
+          "permissions": [
+            "Écriture uniquement après demande explicite"
+          ],
+          "forbidden_actions": [
+            "Créer des tâches engageantes sans demande",
+            "Envoyer des rappels externes sans autorisation"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        },
+        {
+          "id": "11",
+          "ordinal": 11,
+          "family_id": 3,
+          "name": "Gestion de projets et flux de travail",
+          "activation": "ON_DEMAND",
+          "memory_policy": "EXPLICIT_OPT_IN",
+          "dependencies": [
+            "CORE",
+            "Domaines 2, 9, 10"
+          ],
+          "permissions": [
+            "Modification des artefacts autorisés"
+          ],
+          "forbidden_actions": [
+            "Déployer ou publier sans approbation",
+            "Dépasser le périmètre du projet"
+          ],
+          "validation_status": "PENDING_USER_REVIEW"
+        }
+      ],
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
     }
   ],
   "evidence_policy": {
@@ -5114,7 +7623,8 @@
     "source_register_evidence_and_tests_were_empty_at_audit_start": true,
     "integration_gap": "Les factories de handlers sont assemblées par OrionCore, mais aucun test inspecté n'appelle executeMainDomainCapability ou getMainDomainExecutorCoverage.",
     "source_revision_pins_added": true,
-    "specific_contracts_are_proposals": true
+    "specific_contracts_are_proposals": true,
+    "domain_policies_are_inherited_proposals": true
   },
   "source_revisions": {
     "historical_capability_register": {
