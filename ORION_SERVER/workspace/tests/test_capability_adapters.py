@@ -2,7 +2,6 @@ import tempfile, unittest
 from pathlib import Path
 from services.capabilities import CapabilityRegistry
 from core.orchestrator import OrionServerCore
-from orion_web_research import SearchHit
 
 class FakeModel:
     available = False
@@ -28,6 +27,7 @@ class PreservedCapabilityIntegrationTests(unittest.TestCase):
         class Provider:
             provider_id = "offline-test"
             def search(self, query, limit):
+                from orion_web_research import SearchHit
                 self.query = query
                 self.limit = limit
                 return [SearchHit(
