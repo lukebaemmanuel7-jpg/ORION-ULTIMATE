@@ -3909,7 +3909,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .setMessage(
                     "Cette action efface les identifiants enregistrés sur cet appareil. Elle ne révoque pas à elle seule le jeton conservé par Termux. " +
                         "Pour invalider l'ancien jeton, arrête ORION Termux puis exécute : " +
-                        "python start_orion_termux.py --rotate-bridge-pairing --data \$HOME/ORION_DATA_ADAPTIVE_VALIDATION. " +
+                        "python start_orion_termux.py --rotate-bridge-pairing --data CHEMIN_DATA_ORION. " +
                         "Le nouvel appairage sera nécessaire pour reconnecter Android."
                 )
                 .setNegativeButton("Annuler", null)
@@ -4212,9 +4212,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         AlertDialog.Builder(this)
             .setTitle("Appairage cryptographique Termux")
             .setMessage(
-                "Si aucun certificat n'existe, exécute d'abord : python start_orion_termux.py --provision-federation-tls --data \$HOME/ORION_DATA_ADAPTIVE_VALIDATION. " +
+                "Si aucun certificat n'existe, exécute d'abord : python start_orion_termux.py --provision-federation-tls --data CHEMIN_DATA_ORION. " +
                     "Utilise exactement le même dossier de données que celui du démarrage ORION Termux. Cette commande crée uniquement le certificat local et ne démarre aucun serveur.\n\n" +
-                    "Puis exécute : python start_orion_termux.py --show-federation-tls-pairing --data \$HOME/ORION_DATA_ADAPTIVE_VALIDATION\n\n" +
+                    "Puis exécute : python start_orion_termux.py --show-federation-tls-pairing --data CHEMIN_DATA_ORION\n\n" +
                     "Recopie manuellement le jeton privé et l'empreinte TLS affichés dans la session Termux locale. " +
                     "Ne récupère jamais l'empreinte depuis une réponse réseau. Le jeton sera conservé dans Android Keystore chiffré. " +
                     "Sans empreinte, seul le bridge HTTP existant sera appairé et la livraison fédérée HTTPS restera désactivée."
