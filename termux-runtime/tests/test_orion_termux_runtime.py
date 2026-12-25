@@ -1355,5 +1355,75 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 runtime.close()
 
 
+    def test_federation_https_runtime_start_endpoint_and_stop_are_explicit(self):
+        class FakeServer:
+            def __init__(self):
+                self.started = False
+                self.closed = False
+                self.endpoint = None
+
+            def start(self):
+                if self.started:
+                    raise RuntimeError("already started")
+                self.started = True
+                self.endpoint = "https://127.0.0.1:43127/api/federation/revocations"
+                return "127.0.0.1", 43127
+
+            def close(self):
+                self.closed = True
+                self.endpoint = None
+
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})(),
+            )
+            server = FakeServer()
+            runtime._federation_revocation_https_server = server
+            try:
+                with self.assertRaises(RuntimeError):
+                    runtime.federation_revocation_https_endpoint()
+                with self.assertRaises(PermissionError):
+                    runtime.start_federation_revocation_https_server()
+                self.assertFalse(server.started)
+                runtime.federation_revocation_handler = object()
+                self.assertEqual(
+                    ("127.0.0.1", 43127),
+                    runtime.start_federation_revocation_https_server(),
+                )
+                self.assertEqual(
+                    "https://127.0.0.1:43127/api/federation/revocations",
+                    runtime.federation_revocation_https_endpoint(),
+                )
+                runtime.stop_federation_revocation_https_server()
+                self.assertTrue(server.closed)
+                with self.assertRaises(RuntimeError):
+                    runtime.federation_revocation_https_endpoint()
+            finally:
+                runtime.close()
+
+    def test_runtime_shutdown_closes_existing_federation_https_listener(self):
+        class FakeServer:
+            closed = False
+
+            @property
+            def endpoint(self):
+                return "https://127.0.0.1:43127/api/federation/revocations"
+
+            def close(self):
+                self.closed = True
+
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})(),
+            )
+            server = FakeServer()
+            runtime._federation_revocation_https_server = server
+            runtime.close()
+            self.assertTrue(server.closed)
+            self.assertIsNone(runtime._federation_revocation_https_server)
+
+
 if __name__ == "__main__":
     unittest.main()
