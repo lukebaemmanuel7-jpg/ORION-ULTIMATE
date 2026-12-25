@@ -3864,6 +3864,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return true
         }
 
+        val typeMatch = Regex(
+            "^(?:écris|ecris|saisis)\\s+(?:dans le champ actif\\s*:?[ ]*)?(.+)$",
+            RegexOption.IGNORE_CASE
+        ).find(message.trim())
+        if (typeMatch != null) {
+            val content = typeMatch.groupValues[1].trim().trim('«', '»', '"')
+            if (content.isBlank() || content.length > OrionAccessibilityService.MAX_TYPED_CHARS) {
+                finishAssistantTurn("Le texte à saisir est vide ou dépasse 500 caractères.", conversationId = conversationId, speakResponse = speakResponse)
+                return true
+            }
+            val screen = orionCore.executeCapability(
+                OrionCapabilityRequest(OrionAndroidAutomationCapabilities.READ_SCREEN_ID, emptyMap())
+            )
+            if (!screen.success) {
+                finishAssistantTurn(
+                    screen.message + " Active le service dans Paramètres > Contrôle Android.",
+                    conversationId = conversationId,
+                    speakResponse = speakResponse
+                )
+                return true
+            }
+            val packageName = screen.data["package"].orEmpty()
+            confirmAutomationCapability(
+                OrionAndroidAutomationCapabilities.TYPE_TEXT_ID,
+                mapOf("expected_package" to packageName, "content" to content),
+                "ORION va remplacer le contenu du champ actif dans $packageName. Aucun message ne sera envoyé automatiquement."
+            ) { result ->
+                finishAssistantTurn(result.message, conversationId = conversationId, speakResponse = speakResponse)
+            }
+            return true
+        }
+
         val clickMatch = Regex(
             "^(?:clique|appuie)\\s+sur\\s+(.+)$",
             RegexOption.IGNORE_CASE
