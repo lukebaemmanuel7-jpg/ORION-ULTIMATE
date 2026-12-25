@@ -4,6 +4,10 @@
 From repository root:
 `PYTHONPATH=ORION_SERVER/workspace python ORION_SERVER/workspace/run_server.py`
 
+Open `http://127.0.0.1:8004` for the local web console. In another Termux session, run:
+`PYTHONPATH=ORION_SERVER/workspace python ORION_SERVER/workspace/orion_server_cli.py`
+The terminal client reads the private API token from `ORION_HOME/secrets/api.token`; it never accepts a token on the command line.
+
 Defaults: loopback only, port 8004. Data/configuration paths are controlled by `ORION_HOME`, `ORION_DATA_DIR`, `ORION_BRIDGE_DATA_ROOT`, `ORION_MODELS_DIR`, `ORION_CACHE_DIR`, `ORION_LOG_DIR`, `ORION_HOST`, `ORION_PORT`, `ORION_PROFILE`, and optional `ORION_MODEL_URL`.
 
 The API token is generated once at `ORION_HOME/secrets/api.token` (mode 0600 where supported). The existing Termux bridge authenticator is also reused: set `ORION_BRIDGE_DATA_ROOT` to the exact same data root passed to the Termux runtime, then pair the APK with the existing `--show-bridge-pairing` flow. The server accepts either its private local API token or the paired bridge bearer; neither is printed or committed.
@@ -18,7 +22,7 @@ All private endpoints require `Authorization: Bearer <token>`.
 - `GET /v1/capabilities` — authenticated capability availability plus execution profile.
 - `POST /v1/tasks` — authenticated JSON body `{"input":"..."}`.
 
-The Android APK, web client and Termux-local client use the same API contract. A client identifier is descriptive only; it does not grant privileges. API access remains loopback-only in this release.
+The Android APK, built-in web console and Termux-local terminal client use the same API contract. A client identifier is descriptive only; it does not grant privileges. API access remains loopback-only in this release. The web console accepts the local API token or the existing Termux bridge token; its browser session keeps the entered token in session storage only.
 
 ## Resource-aware operation
 The host monitor reads memory, CPU count, disk availability and load average without changing system settings. In adaptive Qwen mode, the preserved Qwen manager independently rechecks available memory before generation and enforces single-model operation with fallback. It reports one of `minimal`, `constrained`, `balanced`, `high_capacity` or `unknown`. This is a planning signal, not permission to allocate resources: every future heavy capability must enforce its own memory, disk, time and concurrency limits. CORE continues to admit one active top-level task and at most one waiting task.
