@@ -100,6 +100,7 @@ test -f "$STAGE/source/termux-runtime/orion_bridge_auth.py"
 test -f "$STAGE/source/termux-runtime/orion_calculator.py"
 test -f "$STAGE/bin/start.sh"
 test -f "$STAGE/bin/stop.sh"
+test -f "$STAGE/bin/install_termux_boot.sh"
 chmod 700 "$STAGE/bin/"*.sh
 
 if [[ -e "$CURRENT_DIR" ]]; then
