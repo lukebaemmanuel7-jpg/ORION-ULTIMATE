@@ -54,7 +54,7 @@ object OrionAndroidAutomationCapabilities {
             },
             OrionCapabilityDescriptor(
                 SCROLL_ID, "Faire défiler la fenêtre Android active",
-                setOf(OrionCapabilityPermission.ACCESSIBILITY_CONTROL)
+                setOf(OrionCapabilityPermission.ACCESSIBILITY_CONTROL), destructive = true
             ) to OrionCapabilityHandler { arguments ->
                 if (arguments.keys != setOf("expected_package", "direction")) {
                     return@OrionCapabilityHandler failure("INVALID_REQUEST")
@@ -66,7 +66,7 @@ object OrionAndroidAutomationCapabilities {
             },
             OrionCapabilityDescriptor(
                 BACK_ID, "Naviguer en arrière dans l'application active",
-                setOf(OrionCapabilityPermission.ACCESSIBILITY_CONTROL)
+                setOf(OrionCapabilityPermission.ACCESSIBILITY_CONTROL), destructive = true
             ) to OrionCapabilityHandler { arguments ->
                 if (arguments.keys != setOf("expected_package")) {
                     return@OrionCapabilityHandler failure("INVALID_REQUEST")
