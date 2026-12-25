@@ -43,6 +43,10 @@ restore() {
   if [[ -d "$BACKUP/bin" && ! -e "$BIN_DIR" ]]; then mv "$BACKUP/bin" "$BIN_DIR"; fi
 }
 cleanup() {
+  if [[ -d "$BACKUP" ]]; then
+    if [[ ! -e "$APP_DIR" && -d "$BACKUP/app" ]]; then mv "$BACKUP/app" "$APP_DIR"; fi
+    if [[ ! -e "$BIN_DIR" && -d "$BACKUP/bin" ]]; then mv "$BACKUP/bin" "$BIN_DIR"; fi
+  fi
   if [[ -n "${STAGE:-}" && -d "$STAGE" ]]; then rm -rf -- "$STAGE"; fi
 }
 trap cleanup EXIT
