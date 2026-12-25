@@ -38,7 +38,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Validate Termux and Linux launchers
         run: |
-          for script in ORION_SERVER/install_orion_server.sh ORION_SERVER/bin/start.sh ORION_SERVER/bin/stop.sh; do bash -n "$script"; done
+          for script in ORION_SERVER/install_orion_server.sh ORION_SERVER/bin/start.sh ORION_SERVER/bin/stop.sh ORION_SERVER/bin/install_termux_boot.sh; do bash -n "$script"; done
       - name: Smoke-test installed release and CORE composition
         run: |
           temp_home="$(mktemp -d)"
