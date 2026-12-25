@@ -62,7 +62,10 @@ class CapabilityRegistry:
         if not any(normalized.startswith(prefix) for prefix in prefixes):
             return None
         from orion_web_research import plan_query
-        return plan_query(raw)
+        try:
+            return plan_query(raw)
+        except ValueError:
+            return ""
 
     def describe(self, model_available: bool) -> list[dict]:
         capabilities = [
