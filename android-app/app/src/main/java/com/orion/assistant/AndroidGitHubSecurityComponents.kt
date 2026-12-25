@@ -204,12 +204,15 @@ class AndroidFileGitHubAuditSink(context: Context) : OrionGitHubAuditSink {
             .put("timestampEpochMillis", entry.timestampEpochMillis)
         val bytes = (json.toString() + "\n").toByteArray(StandardCharsets.UTF_8)
         // Fail closed at 1 MiB. Never delete or rotate historical evidence implicitly.
-        if (file.length() + bytes.size > MAX_AUDIT_BYTES) return false
-        FileOutputStream(file, true).use { stream ->
-            stream.write(bytes)
-            stream.fd.sync()
+        if (file.length() + bytes.size > MAX_AUDIT_BYTES) {
+            false
+        } else {
+            FileOutputStream(file, true).use { stream ->
+                stream.write(bytes)
+                stream.fd.sync()
+            }
+            true
         }
-        true
     } catch (_: Exception) {
         false
     }

@@ -9,6 +9,8 @@ import com.orion.assistant.core.OrionAgentOrchestrator
 import com.orion.assistant.core.OrionAgentOrganization
 import com.orion.assistant.core.OrionAgentProviderRegistry
 import com.orion.assistant.core.OrionModelGateway
+import com.orion.assistant.core.OrionKnowledgeItem
+import com.orion.assistant.core.OrionConversationTurn
 import com.orion.assistant.core.OrionModelRequest
 import com.orion.assistant.core.OrionPersistedAgentTask
 import java.io.File
@@ -42,7 +44,7 @@ class AndroidOrionModelGatewayAgentProvider(
         val result = gateway.generate(
             OrionModelRequest(
                 userMessage = framedPrompt,
-                conversation = emptyList(),
+                conversation = emptyList<OrionConversationTurn>(),
                 memories = memories(prompt).take(3),
                 knowledge = knowledge().take(4),
                 languageHint = "fr",

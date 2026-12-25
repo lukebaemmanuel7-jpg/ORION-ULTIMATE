@@ -8,6 +8,8 @@ import com.orion.assistant.core.OrionGitHubAuthorizationPolicy
 import com.orion.assistant.core.OrionGitHubToolGateway
 import com.orion.assistant.core.MemoryDomain
 import com.orion.assistant.core.MemorySearchRequest
+import com.orion.assistant.core.OrionKnowledgeItem
+import com.orion.assistant.core.OrionModelMemoryAdmissionPolicy
 
 /**
  * Process-level composition root shared by the foreground UI and WorkManager.
@@ -104,7 +106,7 @@ class OrionApplication : Application() {
                     id = "android-native-gguf",
                     gateway = nativeGgufModelGateway,
                     requirements = OrionModelRequirements(
-                        minimumAvailableRamBytes = NativeGgufModelGateway.MIN_AVAILABLE_RAM_BYTES,
+                        minimumAvailableRamBytes = OrionModelMemoryAdmissionPolicy.MIN_AVAILABLE_BYTES,
                         minimumCpuCores = 4,
                         requiredAbi = "arm64-v8a",
                         localOnly = true,

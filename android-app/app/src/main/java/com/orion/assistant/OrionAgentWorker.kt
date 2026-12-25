@@ -56,7 +56,8 @@ class OrionAgentWorker(
                         ) "blocked_source_suspended" else "blocked_suspension_not_applied"
                     }
                 }
-                if (completed != null && !result.output.isNullOrBlank()) {
+                val completedOutput = result.output
+                if (completed != null && !completedOutput.isNullOrBlank()) {
                     // A failed projection must not erase or retry an already committed task.
                     // The encrypted task journal remains authoritative; memory is auxiliary.
                     app.rememberCompletedTask(completed)
@@ -65,7 +66,7 @@ class OrionAgentWorker(
                     // direct result when the lead did not need to delegate child tasks.
                     // Waiting parent missions are reviewed later, after their children settle.
                     if (role != null && role.teamId != "qa-01") {
-                        val queued = app.agentRuntime.enqueueIndependentQaReview(completed, result.output)
+                        val queued = app.agentRuntime.enqueueIndependentQaReview(completed, completedOutput)
                         if (!queued) return retryOrFail("qa_review_enqueue_failed")
                     }
                 }
@@ -81,8 +82,9 @@ class OrionAgentWorker(
             completedParents.forEach { parent ->
                 app.rememberCompletedTask(parent)
                 val role = com.orion.assistant.core.OrionAgentOrganization.agent(parent.agentId)
-                if (role != null && role.teamId != "qa-01" && !parent.output.isNullOrBlank()) {
-                    if (!app.agentRuntime.enqueueIndependentQaReview(parent, parent.output)) {
+                val parentOutput = parent.output
+                if (role != null && role.teamId != "qa-01" && !parentOutput.isNullOrBlank()) {
+                    if (!app.agentRuntime.enqueueIndependentQaReview(parent, parentOutput)) {
                         return retryOrFail("mission_qa_enqueue_failed")
                     }
                 }

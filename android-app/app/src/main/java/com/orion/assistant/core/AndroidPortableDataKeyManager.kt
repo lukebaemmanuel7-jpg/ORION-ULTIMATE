@@ -390,9 +390,7 @@ class AndroidPortableDataKeyManager(context: Context) {
             val info = SecretKeyFactory.getInstance(key.algorithm, ANDROID_KEY_STORE)
                 .getKeySpec(key, KeyInfo::class.java) as KeyInfo
             val hardwareBacked = info.isInsideSecureHardware
-            val strongBoxBacked = if (Build.VERSION.SDK_INT >= 28) {
-                runCatching { info.isStrongBoxBacked }.getOrDefault(false)
-            } else false
+            val strongBoxBacked = isStrongBoxBacked(info)
             if ((requireStrongBox && !strongBoxBacked) ||
                 (requireHardwareBacked && !hardwareBacked)) {
                 if (created) runCatching { store.deleteEntry(alias) }
@@ -418,12 +416,17 @@ class AndroidPortableDataKeyManager(context: Context) {
                 val key = keyStore.getKey(encryptionAlias(version), null) as? SecretKey ?: return@synchronized null
                 val info = SecretKeyFactory.getInstance(key.algorithm, ANDROID_KEY_STORE)
                     .getKeySpec(key, KeyInfo::class.java) as KeyInfo
+                val strongBoxBacked = isStrongBoxBacked(info)
                 EncryptionKeyMaterial(
-                    version, key, info.isInsideSecureHardware,
-                    if (Build.VERSION.SDK_INT >= 28) runCatching { info.isStrongBoxBacked }.getOrDefault(false) else false,
-                    if (Build.VERSION.SDK_INT >= 28 && runCatching { info.isStrongBoxBacked }.getOrDefault(false)) {
-                        "STRONGBOX"
-                    } else if (info.isInsideSecureHardware) "TEE_OR_HARDWARE" else "SOFTWARE_BACKED"
+                    version = version,
+                    key = key,
+                    hardwareBacked = info.isInsideSecureHardware,
+                    strongBoxBacked = strongBoxBacked,
+                    securityLevel = when {
+                        strongBoxBacked -> "STRONGBOX"
+                        info.isInsideSecureHardware -> "TEE_OR_HARDWARE"
+                        else -> "SOFTWARE_BACKED"
+                    }
                 )
             }
         }.getOrNull()
@@ -463,30 +466,27 @@ class AndroidPortableDataKeyManager(context: Context) {
      * re-encrypted and independently verified before removing its only decryptor.
      */
     /**
-     * Revocation is coupled to a full integrity scan of the current encrypted
-     * Android memory store. The repository excludes concurrent writes/deletes
-     * while checking key_version references and invoking the alias deletion.
-     * Portable ZIPs use independent passphrases and do not reference Keystore keys.
+     * Key revocation remains disabled until a version-aware encrypted-payload
+     * reference index is connected. The current memory journal uses its own
+     * fixed Keystore key and cannot prove that portable snapshot payloads no
+     * longer depend on a historical key. Explicit approval alone is insufficient.
      */
-    fun revokeEncryptionKey(
-        version: Int,
-        repository: AndroidEncryptedUniversalMemoryRepository,
-        explicitlyApproveRevocation: Boolean
-    ): Boolean {
+    fun revokeEncryptionKey(version: Int, explicitlyApproveRevocation: Boolean): Boolean {
         if (version !in 1..MAX_KEY_VERSION || !explicitlyApproveRevocation ||
             version == activeEncryptionVersion) return false
-        return runCatching {
-            repository.revokeKeyIfUnused(version) {
-                synchronized(LOCK) {
-                    if (version == activeEncryptionVersion) return@synchronized false
-                    val alias = encryptionAlias(version)
-                    if (!keyStore.containsAlias(alias)) return@synchronized false
-                    keyStore.deleteEntry(alias)
-                    true
-                }
-            }
-        }.getOrDefault(false)
+        return false
     }
+
+    private fun isStrongBoxBacked(info: KeyInfo): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                info.securityLevel == KeyProperties.SECURITY_LEVEL_STRONGBOX
+            }.getOrDefault(false)
+        } else {
+            // API 28–30 can request StrongBox but cannot report it through KeyInfo.
+            // Do not claim hardware assurance when it cannot be independently checked.
+            false
+        }
 
     /**
      * Canonical AAD binds a payload to its bundle, key generation and exact

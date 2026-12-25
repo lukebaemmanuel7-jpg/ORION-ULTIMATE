@@ -164,7 +164,7 @@ class PortableDataBackupWorkScheduler private constructor(private val context: C
                 .put("retentionKeepLatest", schedule.retentionKeepLatest)
                 .toString()
 
-        private fun collectEnvironment(context: Context): PortableDataBackupEnvironment {
+        internal fun collectEnvironment(context: Context): PortableDataBackupEnvironment {
             val profile = runCatching { com.orion.assistant.AndroidOrionRuntimeProbe(context).snapshot() }.getOrNull()
             val connectivity = runCatching {
                 context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -290,7 +290,7 @@ class PortableDataBackupWorker(
             }
             return Result.success()
         }
-            val environment = collectEnvironment(context)
+            val environment = PortableDataBackupWorkScheduler.collectEnvironment(context)
 
         val policyState = if (manual) PortableDataBackupRunState() else state
         val decision = PortableDataBackupSchedulePlanner.decide(schedule, policyState, now, environment)

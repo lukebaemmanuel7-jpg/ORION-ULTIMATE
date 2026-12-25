@@ -77,7 +77,7 @@ class AndroidOrionFederationRevocationDeliveryCoordinator(
                 sameDevice(peer.device, responder)
         } ?: return@runCatching false
         identities.federationRevocationOutbox().snapshot().any { entry ->
-            entry.eventId == eventId && entry.responderDeviceId == pinned.deviceId &&
+            entry.eventId == eventId && entry.responderDeviceId == pinned.device.deviceId &&
                 entry.state in setOf(OrionFederationRevocationDeliveryState.PENDING, OrionFederationRevocationDeliveryState.IN_FLIGHT)
         }
     }.getOrDefault(false)
