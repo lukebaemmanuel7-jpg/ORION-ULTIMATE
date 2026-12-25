@@ -16,15 +16,15 @@ class OrionMemoryServiceTests(unittest.TestCase):
         self.crypto.initialize("correct horse battery staple")
 
     def service(self, **options):
-        return self.service( memory_cipher=self.crypto, **options)
+        return OrionMemoryService(self.root, memory_cipher=self.crypto, **options)
 
     def tearDown(self):
         self.temp.cleanup()
 
     def test_personal_memory_requires_explicit_request_and_enabled_setting(self):
-        disabled = self.service( personal_memory_enabled=False)
+        disabled = self.service(personal_memory_enabled=False)
         self.assertFalse(disabled.remember_explicit_personal("Fact", explicitly_requested=True))
-        enabled = self.service( personal_memory_enabled=True)
+        enabled = self.service(personal_memory_enabled=True)
         self.assertFalse(enabled.remember_explicit_personal("Fact", explicitly_requested=False))
         self.assertTrue(enabled.remember_explicit_personal("Fact", explicitly_requested=True))
         self.assertEqual(1, enabled.count("PERSONAL"))
@@ -58,7 +58,7 @@ class OrionMemoryServiceTests(unittest.TestCase):
         self.assertEqual({"user"}, {record.tags[-1] for record in history})
 
     def test_context_search_is_ranked_and_personal_is_excluded_by_default(self):
-        service = self.service( personal_memory_enabled=True)
+        service = self.service(personal_memory_enabled=True)
         service.remember_explicit_personal("Mon sujet privé", explicitly_requested=True)
         service.remember_knowledge_note(
             "Photosynthèse", "La photosynthèse convertit la lumière",
@@ -127,7 +127,7 @@ class OrionMemoryServiceTests(unittest.TestCase):
             provider_id="test", relevance=0.9, fingerprint=fingerprint,
             collected_at=10.0, published_at=None,
         )
-        opted_in = self.service( knowledge_auto_save_enabled=True)
+        opted_in = self.service(knowledge_auto_save_enabled=True)
         self.assertTrue(opted_in.remember_web_research(result, explicitly_selected=False))
         low = SimpleNamespace(**{**result.__dict__, "relevance": 0.1})
         self.assertFalse(opted_in.remember_web_research(low, explicitly_selected=False))
