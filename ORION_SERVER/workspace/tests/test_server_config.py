@@ -19,6 +19,16 @@ class ServerConfigTests(unittest.TestCase):
         self.assertEqual(config.port, 8004)
         self.assertEqual(config.bridge_data_root, Path(directory) / "data")
 
+    def test_explicit_qwen_api_key_file_is_external_configuration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            key_path = str(Path(directory) / "private-qwen-token")
+            with patch.dict(os.environ, {
+                "ORION_HOME": directory,
+                "ORION_QWEN_API_KEY_FILE": key_path,
+            }, clear=True):
+                config = ServerConfig.from_environment()
+        self.assertEqual(config.model_api_key_file, Path(key_path))
+
     def test_bridge_data_root_can_match_existing_termux_runtime_data(self):
         with tempfile.TemporaryDirectory() as directory:
             bridge_root = str(Path(directory) / "shared-orion-data")
