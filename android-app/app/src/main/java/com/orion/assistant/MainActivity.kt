@@ -118,6 +118,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var runtimeProbe: AndroidOrionRuntimeProbe
     private lateinit var termuxRuntimeCoordinator: TermuxRuntimeCoordinator
     private lateinit var nativeGgufModelGateway: NativeGgufModelGateway
+    private lateinit var serverModelGateway: OrionServerModelGateway
     private lateinit var authorityManifestAnchor: AndroidKeystoreAuthorityManifestAnchor
     private lateinit var federationIdentityService: AndroidOrionFederationIdentityService
     private lateinit var documentOcr: AndroidDocumentOcr
@@ -211,6 +212,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             evidenceRecorder = knowledgeGapStore
         )
         nativeGgufModelGateway = orionApplication.nativeGgufModelGateway
+        serverModelGateway = orionApplication.serverModelGateway
         val modelRouter = orionApplication.modelRouter
         agentRuntime = orionApplication.agentRuntime
         actionConfirmationAuthority = OrionActionConfirmationAuthority()
@@ -3044,7 +3046,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         else -> ""
                     }
                 }
-                val text = orionCore.executeHeavyTask("document.extract") {
+                // Prefer the authenticated Termux parser when its compatible API is available.
+                // Any outage, unsupported format or incomplete response falls back to the APK parser.
+                val serverText = orionCore.executeHeavyTask("document.server.parse") {
+                    serverModelGateway.parseDocument(documentName, mimeType, bytes)
+                }
+                val text = serverText ?: orionCore.executeHeavyTask("document.extract.local") {
                     when (extension) {
                         "docx", "xlsx", "pptx" ->
                             OrionOfficeDocumentParser.extract(bytes, extension)
@@ -3053,11 +3060,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         else -> com.orion.assistant.core.OrionTextDocumentPolicy.decode(bytes)
                     }
                 }
+                val importSource = if (serverText != null) {
+                    "document-termux-server-import"
+                } else {
+                    "document-local-import"
+                }
                 val saved = encryptedDataRepository.save(
                     OrionKnowledgeItem(
                         title = documentName.take(180),
                         content = text,
-                        source = "document-local-import:$extension"
+                        source = "$importSource:$extension"
                     )
                 )
                 if (!saved) throw IllegalStateException("Document déjà présent ou impossible à enregistrer.")
