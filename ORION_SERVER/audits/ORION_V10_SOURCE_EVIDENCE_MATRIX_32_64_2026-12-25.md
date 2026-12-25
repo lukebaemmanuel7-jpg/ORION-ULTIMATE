@@ -1,8 +1,8 @@
 # ORION V10 — matrice des preuves de code et de tests (32 domaines / 64 capacités)
 
 **Statut :** audit statique documentaire, sans exécution de tests dans cette étape.  
-**Référence code :** `feat/orion-architecture-contracts-20261222`.  
-**Référence registre :** `feat/orion-32-main-domains-v1-20261222`.  
+**Référence code :** `feat/orion-architecture-contracts-20261222` (`c39aea36f396a5500493dc8eb5836334673f94c5`).  
+**Référence registre :** `feat/orion-32-main-domains-v1-20261222` (`b6720687435b3bc8471b10eacf4c411b523748f0`).  
 **Branche du dossier :** `audit/orion-v10-paper-readiness-20261225`.
 
 ## 1. Résultat de l'inspection des 32 domaines
@@ -75,7 +75,7 @@ Ce test valide la cohérence du modèle d'architecture, pas l'exécution de chaq
 
 Le registre source `docs/coordination/ORION_CAPABILITY_REGISTER_64.json` contient 64 entrées, réparties en 39 `ORION_INTELLIGENCE`, 12 `ORION_CONTEXT`, 10 `ORION_CORE`, 1 `ORION_LEARNING` et 2 `ORION_TASK`. Toutes les listes source `evidence` et `tests` sont vides et tous les statuts restent `audit_pending`.
 
-Les références de module suivantes sont des pistes d'audit, pas des preuves individuelles par capacité :
+Les références de module suivantes sont des pistes d'audit, pas des preuves individuelles par capacité. Les chemins sont épinglés aux révisions ci-dessus et ne signifient pas que le même chemin existe dans chaque branche runtime :
 
 | Module historique | Sources candidates | Tests candidats | Constat |
 |---|---|---|---|
