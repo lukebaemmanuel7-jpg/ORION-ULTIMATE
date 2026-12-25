@@ -583,6 +583,48 @@ Inspection de `fix/v3-memory-contract-20261225` (service V3, chiffrement et test
 
 Ne pas activer le service mémoire dans le serveur tant que ce verrou, le contrat DATA, la gestion de clés et l'interopérabilité Kotlin/Python ne sont pas validés.
 
+## 24. Contrat commun d'exécution CORE — interface à figer
+
+L'inspection de `src/core/OrionMainDomainExecutors.ts` donne déjà un contrat de base :
+- contexte actuel : `taskId`, `requestedBy: 'core'`, `signal?`, `metadata?` ;
+- entrée handler : objet de données en lecture seule ;
+- autorisation : fonction CORE recevant domaine, capacité, entrée et contexte ;
+- résultat : `domainId`, `domainName`, `capability`, `ok`, `status`, `output?`, `summary`, `warnings`, `startedAtMillis`, `completedAtMillis` ;
+- statuts d'échec : `CAPABILITY_UNAVAILABLE`, `PERMISSION_DENIED`, `INVALID_INPUT`, `EXECUTION_FAILED`, `ABORTED`.
+
+Le contrat actuel constitue une bonne base mais reste volontairement générique : `input` et `output` sont typés `unknown`/objet générique ; le contexte ne déclare pas explicitement d'identifiant de requête, de portée mémoire, de grant de permission, de deadline ou de budget de ressources.
+
+### Enveloppe cible à standardiser
+
+**Requête**
+- `request_id` et `task_id` uniques ;
+- `domain_id` et `capability_id` issus du registre ;
+- `input_schema_version` et objet d'entrée validé ;
+- `context_scope` explicite (courant, session, personnel, connaissance, privé) ;
+- `permission_grant` produit par CORE, avec provenance et durée ;
+- `deadline_at`, `timeout_policy`, `resource_budget` et signal d'annulation ;
+- `idempotency_key` pour toute opération qui peut écrire ou produire un effet.
+
+**Réponse**
+- identifiants de requête/tâche/domaine/capacité ;
+- statut d'exécution et statut de validation CORE séparés ;
+- sortie structurée et versionnée, résumé, avertissements et erreurs typées ;
+- preuves/provenance, horodatages et mesure de ressources ;
+- effets effectués, refusés ou annulés ;
+- indicateur de persistance et politique de rétention appliquée.
+
+### Règles d'implémentation
+
+1. Les schémas d'entrée/sortie sont propres à chaque capacité et validés avant exécution.
+2. Le handler ne peut pas élargir `context_scope`, créer un grant ou modifier la politique.
+3. Les permissions sont contrôlées par CORE puis revalidées à la frontière du service sensible.
+4. Les délais et budgets sont appliqués par le runtime hôte ; l'expiration entraîne annulation et état non validé.
+5. Les opérations d'écriture sont idempotentes ou disposent d'une stratégie de reprise/compensation.
+6. Le résultat `EXECUTED` ne signifie pas `CORE_VALIDATED` ; seule la validation finale CORE peut autoriser la restitution comme résultat final.
+7. Le journal d'audit conserve les métadonnées nécessaires, sans copier le contenu personnel ou les secrets.
+
+**État :** contrat cible proposé à partir des interfaces existantes ; les champs absents et les schémas spécifiques doivent être arbitrés avant gel documentaire.
+
 ## Sources de référence examinées
 
 - `src/core/OrionMainDomainCatalog.ts` — branche `feat/orion-32-main-domains-v1-20261222`, commit `b6720687435b3bc8471b10eacf4c411b523748f0`.
