@@ -1,11 +1,13 @@
-# Rapport de preuves de tests — ORION-ULTIMATE (Web / React / PWA)
+# Archive historique de preuves — ORION-ULTIMATE Web / React / PWA
+
+> **AVERTISSEMENT — PREUVE HISTORIQUE, PAS VALIDATION DU CANDIDAT ACTUEL.** Ce rapport décrit un workspace Web/PWA du 19 décembre 2026. Il ne couvre ni le CORE Kotlin, ni les nouveaux modules Termux, ni le candidat V3/V10 actuel. Aucun SHA de commit testé n'est consigné ici. Ne pas utiliser ces chiffres pour autoriser une livraison ou une validation future.
 
 Date d'exécution : 2026-12-19  
 Environnement : Linux / Node.js / Vitest `2.1.8` (`jsdom`) / Vite `5.4.11` / TypeScript `5.5`
 
 ## 1. Résumé d'exécution finale
 
-Sortie brute conservée dans : `docs/validation/vitest-output.txt`
+**Attention :** `docs/validation/vitest-output.txt` est une autre sortie historique : elle indique 15 fichiers et 121 tests, alors que le tableau ci-dessous décrit 11 fichiers et 71 tests. Les deux exécutions ne sont pas le même run et aucun SHA de commit n'est associé. Le fichier brut est conservé séparément; cette incohérence documentaire ne doit pas être interprétée comme une preuve unifiée.
 
 | Suite de tests | Fichier | Tests | Statut | Durée |
 | --- | --- | ---: | --- | ---: |
@@ -22,7 +24,7 @@ Sortie brute conservée dans : `docs/validation/vitest-output.txt`
 | Mission 2 (sécurité défensive : URLs, API, préférences, récursion, ORIONBK1) | `src/test/OrionSecurityAudit.test.ts` | 5 | RÉUSSI | 530 ms |
 | **Total** | **11 fichiers** | **71** | **71 RÉUSSIS / 0 ÉCHOUÉ** | **13,86 s** |
 
-## 2. Compilation, typage et artefacts PWA
+## 2. Compilation, typage et artefacts PWA — workspace historique uniquement
 
 - `tsc --noEmit` (`lint_applet`) : **0 erreur** (`Linting completed successfully`).
 - `npm run build` (`compile_applet`) : **réussi** (`Build succeeded - the applet is compiled`).
@@ -49,7 +51,7 @@ Sortie brute conservée dans : `docs/validation/vitest-output.txt`
 14. **Isolation des portées mémoire & `AbortSignal` propagé (Mission 1)** : doublons/conflits isolés par portée, `signal` propagé jusqu'aux spécialistes/retries/`WikipediaSearchProvider`, timers de timeout nettoyés, redirections chat resserrées.
 15. **Durcissements sécurité Mission 2** : `toSafeExternalUrl()` appliqué sur les 4 vues rendant des liens, plafond de récursion `32` dans `OrionScienceEngine`, politique `referrer: no-referrer` dans `index.html`.
 
-## 4. Tests qui NE PEUVENT PAS être exécutés dans cet environnement (`NOT RUN`)
+## 4. Tests qui NE PEUVENT PAS être exécutés dans cet environnement historique (`NOT RUN`)
 
 - Mesures réelles de RAM libre, stockage, chauffe CPU et batterie sur l'**Infinix** physique.
 - Communication réseau réelle avec un serveur **Termux / llama.cpp** sur `http://localhost:8080`.
