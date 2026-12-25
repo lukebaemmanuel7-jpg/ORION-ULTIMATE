@@ -3807,6 +3807,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "Interface ORION sombre et minimaliste. Les espaces fonctionnels sont accessibles par les gestes et les raccourcis."
         ) {}
 
+        val personalMemoryEnabled = securePrefs.getBoolean("personal_memory_enabled", false)
+        addCard(
+            "MÉMOIRE PERSONNELLE — " + if (personalMemoryEnabled) "ACTIVÉE" else "DÉSACTIVÉE",
+            if (personalMemoryEnabled)
+                "Le CORE peut retrouver les informations personnelles que vous avez explicitement demandé à ORION de mémoriser. Le stockage Android reste chiffré. Vous pouvez désactiver cette fonction à tout moment."
+            else
+                "Désactivée par défaut. Aucun fait personnel ne peut être mémorisé ni récupéré par le CORE tant que vous n'avez pas donné votre accord ici."
+        ) {
+            AlertDialog.Builder(this)
+                .setTitle(if (personalMemoryEnabled) "Désactiver la mémoire personnelle ?" else "Autoriser la mémoire personnelle ?")
+                .setMessage(
+                    if (personalMemoryEnabled)
+                        "ORION cessera d'enregistrer et de rappeler les informations personnelles. Les données déjà enregistrées ne seront pas supprimées; vous pourrez les examiner ou les effacer dans Mémoire."
+                    else
+                        "J'autorise ORION à enregistrer et retrouver uniquement les faits personnels que je lui demande explicitement de mémoriser. Ces données restent dans le stockage chiffré Android. Elles ne sont pas partagées automatiquement."
+                )
+                .setNegativeButton("Annuler", null)
+                .setPositiveButton(if (personalMemoryEnabled) "Désactiver" else "J'autorise") { _, _ ->
+                    securePrefs.putBoolean("personal_memory_enabled", !personalMemoryEnabled)
+                    if (page == "PARAMÈTRES") showSettings()
+                }
+                .show()
+        }
+
         addTitle("MOTEUR IA LOCAL — GGUF")
         addCard(
             "GÉRER LE MODÈLE GGUF NATIF",
