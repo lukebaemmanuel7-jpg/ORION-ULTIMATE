@@ -39,6 +39,25 @@ jobs:
       - name: Validate Termux and Linux launchers
         run: |
           for script in ORION_SERVER/install_orion_server.sh ORION_SERVER/bin/start.sh ORION_SERVER/bin/stop.sh; do bash -n "$script"; done
+      - name: Smoke-test installed release and CORE composition
+        run: |
+          temp_home="$(mktemp -d)"
+          trap 'rm -rf "$temp_home"' EXIT
+          ORION_SERVER_HOME="$temp_home/server" bash ORION_SERVER/install_orion_server.sh
+          PYTHONPATH="$temp_home/server/current/app" \\
+          ORION_HOME="$temp_home/server" \\
+          ORION_DATA_DIR="$temp_home/server/data" \\
+          ORION_BRIDGE_DATA_ROOT="$temp_home/server/data" \\
+          python - <<'PY'
+          from server.app import build
+          from server.config import ServerConfig
+          config = ServerConfig.from_environment()
+          core, token = build(config)
+          assert len(token) >= 40
+          assert core.capabilities.calculate("2+2")["result"] == "4"
+          assert core.capabilities.plan_web_research("cherche sur le web : test") == "test"
+          core.close()
+          PY
       - name: Compile portable workspace
         run: python -m compileall -q ORION_SERVER/workspace
       - name: Run unit and API contract tests
