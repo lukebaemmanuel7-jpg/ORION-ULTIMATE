@@ -2,10 +2,11 @@
 set -euo pipefail
 
 SERVER_HOME="${ORION_SERVER_HOME:-$HOME/.orion-server}"
-APP_DIR="$SERVER_HOME/app"
+CURRENT_DIR="$SERVER_HOME/current"
+APP_DIR="$CURRENT_DIR/app"
 PID_FILE="$SERVER_HOME/run/server.pid"
 
-if [[ -L "$SERVER_HOME" || -L "$APP_DIR" || -L "$PID_FILE" ]]; then
+if [[ -L "$SERVER_HOME" || -L "$CURRENT_DIR" || -L "$APP_DIR" || -L "$PID_FILE" ]]; then
   echo "Chemin ORION SERVER symbolique refusé." >&2
   exit 73
 fi
