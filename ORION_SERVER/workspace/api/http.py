@@ -141,9 +141,17 @@ def make_handler(core, token, bridge_authenticator=None):
             if path in {"/v1/auth/challenge", "/api/auth/challenge"}:
                 if bridge_authenticator is None:
                     return self._send(503, {"error": "BRIDGE_AUTH_UNAVAILABLE"})
-                nonce = parse_qs(urlsplit(self.path).query).get("nonce", [""])[0]
+                query = urlsplit(self.path).query
+                if len(query) > 256:
+                    return self._send(400, {"error": "INVALID_CHALLENGE"})
                 try:
-                    return self._send(200, bridge_authenticator.challenge(nonce))
+                    parameters = parse_qs(
+                        query, keep_blank_values=True, strict_parsing=True, max_num_fields=1
+                    )
+                    nonces = parameters.get("nonce", [])
+                    if set(parameters) != {"nonce"} or len(nonces) != 1:
+                        raise ValueError("invalid nonce parameters")
+                    return self._send(200, bridge_authenticator.challenge(nonces[0]))
                 except ValueError:
                     return self._send(400, {"error": "INVALID_CHALLENGE"})
             if not self._authorized():
@@ -208,7 +216,8 @@ def make_handler(core, token, bridge_authenticator=None):
             if len(lengths) != 1:
                 return self._send(400, {"error": "INVALID_CONTENT_LENGTH"})
             length_text = lengths[0].strip()
-            if not length_text.isascii() or not length_text.isdigit():
+            if (not length_text.isascii() or not length_text.isdigit()
+                or len(length_text) > 10):
                 return self._send(400, {"error": "INVALID_CONTENT_LENGTH"})
             length = int(length_text)
             body_limit = MAX_BODY if request_path == "/v1/tasks" else MAX_DOCUMENT_BODY
