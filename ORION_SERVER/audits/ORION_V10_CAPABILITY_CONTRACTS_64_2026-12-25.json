@@ -15,7 +15,10 @@
       "audit_pending": 64
     },
     "mapped_capabilities": 64,
-    "unmapped_capabilities": 0
+    "unmapped_capabilities": 0,
+    "capabilities_with_candidate_sources": 64,
+    "capabilities_with_candidate_tests": 64,
+    "capabilities_with_direct_historical_test": 0
   },
   "common_rules": [
     "CORE est l'unique autorité d'orchestration, de permission et de validation finale.",
@@ -63,7 +66,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 2,
@@ -103,7 +120,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 3,
@@ -142,7 +173,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 4,
@@ -181,7 +226,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 5,
@@ -220,7 +279,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 6,
@@ -260,7 +333,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 7,
@@ -299,7 +386,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 8,
@@ -339,7 +440,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 9,
@@ -379,7 +494,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 10,
@@ -418,7 +547,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 11,
@@ -458,7 +601,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainRemainingHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainRemainingHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 12,
@@ -500,7 +659,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionIntelligentMemory.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionIntelligentMemory.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "SESSION_CONTEXT_AND_MEMORY_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 13,
@@ -542,7 +717,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionIntelligentMemory.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionIntelligentMemory.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "SESSION_CONTEXT_AND_MEMORY_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 14,
@@ -584,7 +775,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionIntelligentMemory.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionIntelligentMemory.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "SESSION_CONTEXT_AND_MEMORY_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 15,
@@ -626,7 +833,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionIntelligentMemory.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionIntelligentMemory.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "SESSION_CONTEXT_AND_MEMORY_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 16,
@@ -668,7 +891,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionIntelligentMemory.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionIntelligentMemory.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "SESSION_CONTEXT_AND_MEMORY_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 17,
@@ -710,7 +949,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionIntelligentMemory.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionIntelligentMemory.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "SESSION_CONTEXT_AND_MEMORY_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 18,
@@ -751,7 +1006,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionIntelligentMemory.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionIntelligentMemory.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "SESSION_CONTEXT_AND_MEMORY_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 19,
@@ -793,7 +1064,25 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionIntelligentMemory.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainAssistanceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionIntelligentMemory.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainAssistanceHandlers.test.ts"
+      ],
+      "evidence_scope": "SESSION_CONTEXT_AND_MEMORY_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 20,
@@ -835,7 +1124,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionIntelligentMemory.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionIntelligentMemory.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "SESSION_CONTEXT_AND_MEMORY_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 21,
@@ -874,7 +1179,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 22,
@@ -914,7 +1233,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainProjectHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainProjectHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 23,
@@ -953,7 +1288,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 24,
@@ -993,7 +1342,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainProjectHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainProjectHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 25,
@@ -1033,7 +1398,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 26,
@@ -1072,7 +1451,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 27,
@@ -1111,7 +1504,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 28,
@@ -1151,7 +1558,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainScientificHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainScientificHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 29,
@@ -1191,7 +1614,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainScientificHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainScientificHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 30,
@@ -1231,7 +1670,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainRemainingHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainRemainingHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 31,
@@ -1271,7 +1726,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainRemainingHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainRemainingHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 32,
@@ -1311,7 +1782,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 33,
@@ -1353,7 +1838,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMainDomainExecutors.ts",
+        "src/core/OrionArchitectureRuntime.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterArchitecture.test.ts",
+        "src/test/OrionArchitectureRuntime.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "CORE_AND_ARCHITECTURE_LEVEL_E2E_EXECUTOR_PATH_NOT_TESTED",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 34,
@@ -1396,7 +1897,25 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMainDomainExecutors.ts",
+        "src/core/OrionArchitectureRuntime.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainRemainingHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterArchitecture.test.ts",
+        "src/test/OrionArchitectureRuntime.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainRemainingHandlers.test.ts"
+      ],
+      "evidence_scope": "CORE_AND_ARCHITECTURE_LEVEL_E2E_EXECUTOR_PATH_NOT_TESTED",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 35,
@@ -1439,7 +1958,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMainDomainExecutors.ts",
+        "src/core/OrionArchitectureRuntime.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterArchitecture.test.ts",
+        "src/test/OrionArchitectureRuntime.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "CORE_AND_ARCHITECTURE_LEVEL_E2E_EXECUTOR_PATH_NOT_TESTED",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 36,
@@ -1482,7 +2017,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMainDomainExecutors.ts",
+        "src/core/OrionArchitectureRuntime.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterArchitecture.test.ts",
+        "src/test/OrionArchitectureRuntime.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "CORE_AND_ARCHITECTURE_LEVEL_E2E_EXECUTOR_PATH_NOT_TESTED",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 37,
@@ -1524,7 +2075,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMainDomainExecutors.ts",
+        "src/core/OrionArchitectureRuntime.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterArchitecture.test.ts",
+        "src/test/OrionArchitectureRuntime.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "CORE_AND_ARCHITECTURE_LEVEL_E2E_EXECUTOR_PATH_NOT_TESTED",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 38,
@@ -1566,7 +2133,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMainDomainExecutors.ts",
+        "src/core/OrionArchitectureRuntime.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterArchitecture.test.ts",
+        "src/test/OrionArchitectureRuntime.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "CORE_AND_ARCHITECTURE_LEVEL_E2E_EXECUTOR_PATH_NOT_TESTED",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 39,
@@ -1609,7 +2192,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMainDomainExecutors.ts",
+        "src/core/OrionArchitectureRuntime.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterArchitecture.test.ts",
+        "src/test/OrionArchitectureRuntime.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "CORE_AND_ARCHITECTURE_LEVEL_E2E_EXECUTOR_PATH_NOT_TESTED",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 40,
@@ -1652,7 +2251,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMainDomainExecutors.ts",
+        "src/core/OrionArchitectureRuntime.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterArchitecture.test.ts",
+        "src/test/OrionArchitectureRuntime.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "CORE_AND_ARCHITECTURE_LEVEL_E2E_EXECUTOR_PATH_NOT_TESTED",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 41,
@@ -1695,7 +2310,25 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMainDomainExecutors.ts",
+        "src/core/OrionArchitectureRuntime.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainRemainingHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterArchitecture.test.ts",
+        "src/test/OrionArchitectureRuntime.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainRemainingHandlers.test.ts"
+      ],
+      "evidence_scope": "CORE_AND_ARCHITECTURE_LEVEL_E2E_EXECUTOR_PATH_NOT_TESTED",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 42,
@@ -1738,7 +2371,25 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMainDomainExecutors.ts",
+        "src/core/OrionArchitectureRuntime.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainRemainingHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterArchitecture.test.ts",
+        "src/test/OrionArchitectureRuntime.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainRemainingHandlers.test.ts"
+      ],
+      "evidence_scope": "CORE_AND_ARCHITECTURE_LEVEL_E2E_EXECUTOR_PATH_NOT_TESTED",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 43,
@@ -1778,7 +2429,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 44,
@@ -1818,7 +2483,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 45,
@@ -1858,7 +2537,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 46,
@@ -1899,7 +2592,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainProjectHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainProjectHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 47,
@@ -1940,7 +2649,25 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainProjectHandlers.ts",
+        "src/core/OrionMainDomainTaskHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainProjectHandlers.test.ts",
+        "src/test/OrionMainDomainTaskHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 48,
@@ -1980,7 +2707,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainRemainingHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainRemainingHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 49,
@@ -2020,7 +2763,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 50,
@@ -2060,7 +2817,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 51,
@@ -2099,7 +2870,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 52,
@@ -2141,7 +2926,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionIntelligentMemory.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionIntelligentMemory.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "SESSION_CONTEXT_AND_MEMORY_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 53,
@@ -2181,7 +2982,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 54,
@@ -2223,7 +3038,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionIntelligentMemory.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionIntelligentMemory.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "SESSION_CONTEXT_AND_MEMORY_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 55,
@@ -2262,7 +3093,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 56,
@@ -2302,7 +3147,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 57,
@@ -2341,7 +3200,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 58,
@@ -2381,7 +3254,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 59,
@@ -2421,7 +3308,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainRemainingHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainRemainingHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 60,
@@ -2461,7 +3364,21 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 61,
@@ -2499,7 +3416,17 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "NO_DEDICATED_LEARNING_MODULE_OR_TEST_IDENTIFIED",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 62,
@@ -2541,7 +3468,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionIntelligentMemory.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionIntelligentMemory.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "evidence_scope": "SESSION_CONTEXT_AND_MEMORY_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 63,
@@ -2584,7 +3527,23 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionTaskManager.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainTaskHandlers.ts",
+        "src/core/OrionMainDomainAssistanceHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainTaskHandlers.test.ts",
+        "src/test/OrionMainDomainAssistanceHandlers.test.ts"
+      ],
+      "evidence_scope": "TASK_MANAGER_AND_AGENT_PLAN_LEVEL_GLOBAL_QUEUE_POLICY_NOT_PROVEN",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     },
     {
       "id": 64,
@@ -2627,7 +3586,30 @@
       "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
       "source_status": "audit_pending",
       "audit_evidence": [],
-      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT",
+      "candidate_source_paths": [
+        "src/core/OrionTaskManager.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainTaskHandlers.ts",
+        "src/core/OrionMainDomainProjectHandlers.ts"
+      ],
+      "candidate_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainTaskHandlers.test.ts",
+        "src/test/OrionMainDomainProjectHandlers.test.ts"
+      ],
+      "evidence_scope": "TASK_MANAGER_AND_AGENT_PLAN_LEVEL_GLOBAL_QUEUE_POLICY_NOT_PROVEN",
+      "direct_historical_capability_test_identified": false,
+      "core_end_to_end_test_identified": false,
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
     }
-  ]
+  ],
+  "evidence_policy": {
+    "candidate_paths_are_not_proof": true,
+    "direct_test_required_for_each_historical_capability": true,
+    "status_remains_audit_pending_until_code_path_and_tests_are_verified": true,
+    "source_register_evidence_and_tests_were_empty_at_audit_start": true,
+    "integration_gap": "Les factories de handlers sont assemblées par OrionCore, mais aucun test inspecté n'appelle executeMainDomainCapability ou getMainDomainExecutorCoverage."
+  }
 }
