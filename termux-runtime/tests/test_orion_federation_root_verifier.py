@@ -68,6 +68,30 @@ class FederationRootVerifierTests(unittest.TestCase):
                 )).hexdigest(),
             )
 
+    def test_persist_root_key_rejects_mismatched_fingerprint_without_poisoning_storage(self):
+        data_root = self.root / "ORION_DATA"
+        with self.assertRaises(PermissionError):
+            persist_root_key_once(data_root, self.pem, "0" * 64)
+        target = data_root / "data" / "security" / "federation" / "authority-root-public.pem"
+        self.assertFalse(target.exists())
+        self.assertEqual(persist_root_key_once(data_root, self.pem, self.fingerprint), target)
+
+    def test_persist_root_key_rejects_non_p256_key_before_writing(self):
+        data_root = self.root / "ORION_DATA"
+        other = ec.generate_private_key(ec.SECP384R1()).public_key()
+        other_pem = other.public_bytes(
+            serialization.Encoding.PEM,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+        other_der = other.public_bytes(
+            serialization.Encoding.DER,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+        with self.assertRaises(ValueError):
+            persist_root_key_once(data_root, other_pem, hashlib.sha256(other_der).hexdigest())
+        target = data_root / "data" / "security" / "federation" / "authority-root-public.pem"
+        self.assertFalse(target.exists())
+
     def test_root_key_is_write_once(self):
         data_root = self.root / "ORION_DATA"
         stored = persist_root_key_once(data_root, self.pem, self.fingerprint)
