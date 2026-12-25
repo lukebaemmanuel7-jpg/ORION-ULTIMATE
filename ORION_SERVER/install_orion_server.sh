@@ -62,7 +62,7 @@ for path in "$SERVER_HOME/logs" "$SERVER_HOME/data" "$SERVER_HOME/models" "$SERV
   fi
 done
 mkdir -p "$SERVER_HOME/logs" "$SERVER_HOME/data" "$SERVER_HOME/models" "$SERVER_HOME/cache" "$BACKUP_ROOT"
-chmod 700 "$SERVER_HOME/logs" "$SERVER_HOME/data"
+chmod 700 "$RUN_DIR" "$SERVER_HOME/logs" "$SERVER_HOME/data"
 
 PID_FILE="$RUN_DIR/server.pid"
 if [[ -L "$PID_FILE" ]]; then
