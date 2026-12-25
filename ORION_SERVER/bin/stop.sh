@@ -18,8 +18,13 @@ if [[ ! "$PID" =~ ^[0-9]+$ ]]; then
   echo "Fichier PID invalide; conservé pour inspection." >&2
   exit 75
 fi
+if ! kill -0 "$PID" 2>/dev/null; then
+  rm -- "$PID_FILE"
+  echo "Ancien fichier PID nettoyé; aucun processus actif."
+  exit 0
+fi
 if [[ ! -r "/proc/$PID/cmdline" ]]; then
-  echo "Processus absent mais fichier PID conservé; vérification manuelle requise." >&2
+  echo "Processus non vérifiable; fichier PID conservé." >&2
   exit 75
 fi
 CMDLINE="$(tr '\0' ' ' < "/proc/$PID/cmdline" 2>/dev/null || true)"
