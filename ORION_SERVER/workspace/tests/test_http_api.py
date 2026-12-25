@@ -39,9 +39,9 @@ class ApiTests(unittest.TestCase):
         cls.server.server_close()
         cls.thread.join(1)
 
-    def request(self, method, path, body=None, token=None):
+    def request(self, method, path, body=None, token=None, extra_headers=None):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=2)
-        headers = {}
+        headers = dict(extra_headers or {})
         data = None
         if body is not None:
             data = json.dumps(body)
@@ -99,6 +99,43 @@ class ApiTests(unittest.TestCase):
         status, payload = self.request("GET", "/v1/status", token=self.token)
         self.assertEqual(status, 200)
         self.assertEqual(payload["authority"], "ORION_SERVER_CORE")
+
+    def test_authenticated_handshake_advertises_stable_client_contract(self):
+        status, payload = self.request(
+            "GET", "/v1/handshake", token=self.token,
+            extra_headers={"X-ORION-Client": "android-apk"},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["protocol"], "orion.server.v1")
+        self.assertEqual(payload["client"], "android-apk")
+        self.assertIn("web", payload["supported_clients"])
+        self.assertEqual(payload["authentication"], "bearer")
+        self.assertIn("tasks", payload["endpoints"])
+
+    def test_handshake_rejects_unknown_client_identifier(self):
+        status, payload = self.request(
+            "GET", "/v1/handshake", token=self.token,
+            extra_headers={"X-ORION-Client": "unknown-client"},
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(payload, {"error": "UNSUPPORTED_CLIENT"})
+
+    def test_resources_endpoint_returns_coarse_execution_profile(self):
+        status, payload = self.request("GET", "/v1/resources", token=self.token)
+        self.assertEqual(status, 200)
+        self.assertIn(payload["resources"]["execution_profile"],
+                      {"minimal", "constrained", "balanced", "high_capacity", "unknown"})
+        self.assertEqual(payload["resources"]["sampling"], "read_only_host_probe")
+
+    def test_capability_manifest_includes_protocol_and_profile(self):
+        status, payload = self.request("GET", "/v1/capabilities", token=self.token)
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["protocol"], "orion.server.v1")
+        self.assertIn(payload["execution_profile"],
+                      {"minimal", "constrained", "balanced", "high_capacity", "unknown"})
+        ids = {item["id"] for item in payload["capabilities"]}
+        self.assertIn("calculator.simple", ids)
+        self.assertIn("web_research", ids)
 
     def test_task_uses_core_and_deterministic_calculator(self):
         status, payload = self.request("POST", "/v1/tasks", {"input": "2+2"}, self.token)
