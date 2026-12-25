@@ -24,7 +24,7 @@ def build(config: ServerConfig):
     if config.model_mode == "adaptive":
         model = AdaptiveModelGateway.from_environment(source_runtime)
     else:
-        model = LocalModelGateway(config.model_url)
+        model = LocalModelGateway(config.model_url, api_key_file=config.model_api_key_file)
     resources = HostResourceMonitor(config.data_dir)
     core = OrionServerCore(capabilities, model, resources=resources)
     core.bridge_authenticator = bridge_authenticator
