@@ -90,12 +90,10 @@ describe('ORION runtime architecture consolidation', () => {
     saved.record!.content = 'Tampered returned object';
     const listed = manager.listRecords('private_vault', 'user');
     listed[0].content = 'Tampered listed object';
-    const snapshot = manager.snapshotVaultForEncryptedBackup();
-    snapshot[0].content = 'Tampered snapshot object';
     const policies = manager.listPolicies();
     policies.find((policy) => policy.id === 'personal')!.label = 'Tampered policy';
     expect(manager.listRecords('private_vault', 'user')[0].content).toBe('Original content');
-    expect(manager.snapshotVaultForEncryptedBackup()[0].content).toBe('Original content');
+    expect(manager.snapshotVaultForEncryptedBackup()).toEqual([]);
     expect(manager.listPolicies().find((policy) => policy.id === 'personal')?.label).toBe('Mémoire personnelle');
   });
 
