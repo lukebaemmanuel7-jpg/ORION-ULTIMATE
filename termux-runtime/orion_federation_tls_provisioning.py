@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shutil
 import ssl
 import stat
 import tempfile
@@ -76,6 +77,33 @@ def _write_temp(directory: Path, payload: bytes, mode: int) -> Path:
     return path
 
 
+
+def _publish_exclusive(source: Path, destination: Path, mode: int) -> None:
+    """Publish a prepared file without replacing any existing destination.
+
+    O_EXCL provides an atomic no-clobber reservation on Android/Termux too,
+    where os.link() may be unavailable. A crash during copying can leave an
+    incomplete destination, but provisioning then fails closed rather than
+    silently replacing or trusting it.
+    """
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    flags |= getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(destination, flags, mode)
+    try:
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, "wb", closefd=True) as output, source.open("rb") as input_stream:
+            shutil.copyfileobj(input_stream, output, length=64 * 1024)
+            output.flush()
+            os.fsync(output.fileno())
+    except Exception:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        destination.unlink(missing_ok=True)
+        raise
+
+
 def provision_local_tls_identity(
     data_root: str | os.PathLike[str],
 ) -> dict[str, str]:
@@ -128,10 +156,11 @@ def provision_local_tls_identity(
     key_created = False
     cert_created = False
     try:
-        # Hard-link publication is atomic and refuses to replace any existing path.
-        os.link(temp_key, key_path, follow_symlinks=False)
+        # Exclusive creation refuses existing paths without relying on os.link(),
+        # which is not exposed by every Android/Termux Python build.
+        _publish_exclusive(temp_key, key_path, 0o600)
         key_created = True
-        os.link(temp_cert, cert_path, follow_symlinks=False)
+        _publish_exclusive(temp_cert, cert_path, 0o644)
         cert_created = True
         directory_fd = os.open(directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
         try:
