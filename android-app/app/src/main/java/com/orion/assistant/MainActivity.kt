@@ -234,6 +234,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             universalCoordinator = universalMemoryCoordinator,
             personalMemoryEnabled = { securePrefs.getBoolean("personal_memory_enabled", false) }
         )
+        check(OrionAndroidAutomationCapabilities.register(capabilityRegistry, this))
         val automationEngine = OrionAutomationEngine()
         val automationExecutor = OrionAutomationExecutor { plan ->
             when (plan.action) {
