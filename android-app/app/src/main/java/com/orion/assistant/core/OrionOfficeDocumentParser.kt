@@ -7,7 +7,6 @@ import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
 import org.w3c.dom.Node
-import org.w3c.dom.NodeList
 
 /**
  * Bounded, read-only extraction for OOXML Office files.
@@ -174,17 +173,21 @@ object OrionOfficeDocumentParser {
 
     private fun collectText(node: Node): String {
         val values = mutableListOf<String>()
-        collectTextNodes(node, values)
-        return values.joinToString("").replace(Regex("\\s+"), " ").trim()
-    }
-
-    private fun collectTextNodes(node: Node, values: MutableList<String>) {
-        if (node.nodeType == Node.ELEMENT_NODE && node.localName == "t") {
-            values += node.textContent.orEmpty()
-            return
+        val pending = java.util.ArrayDeque<Node>()
+        pending.addLast(node)
+        while (pending.isNotEmpty()) {
+            val current = pending.removeLast()
+            if (current.nodeType == Node.ELEMENT_NODE && current.localName == "t") {
+                values += current.textContent.orEmpty()
+                continue
+            }
+            val children = current.childNodes
+            // Reverse insertion preserves the original document order with a LIFO stack.
+            for (index in children.length - 1 downTo 0) {
+                pending.addLast(children.item(index))
+            }
         }
-        val children: NodeList = node.childNodes
-        for (index in 0 until children.length) collectTextNodes(children.item(index), values)
+        return values.joinToString("").replace(Regex("\\s+"), " ").trim()
     }
 
     private val SUPPORTED_FORMATS = setOf("docx", "xlsx", "pptx")
