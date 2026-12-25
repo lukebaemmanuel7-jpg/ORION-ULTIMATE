@@ -71,6 +71,15 @@ def make_handler(core, token, bridge_authenticator=None):
             self.request.settimeout(15)
             super().setup()
 
+        def handle_expect_100(self):
+            # Do not invite an unauthenticated client to upload a large body before
+            # the normal request handler has checked its bearer credential.
+            self.send_response(417, "Expectation Failed")
+            self.send_header("Connection", "close")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return False
+
         def log_message(self, fmt, *args):
             return
 
