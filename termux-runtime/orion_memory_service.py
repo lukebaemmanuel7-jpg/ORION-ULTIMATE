@@ -21,15 +21,24 @@ from orion_memory import MemoryRecord, PortableMemoryRepository, make_record
 
 class OrionMemoryService:
     def __init__(self, root: str | Path, *, personal_memory_enabled: bool = False,
+                 conversation_memory_enabled: bool = False,
                  knowledge_auto_save_enabled: bool = False, memory_cipher=None):
         self.memory_cipher = memory_cipher
-        self.repository = (
-            memory_cipher.repository(root) if memory_cipher is not None
-            else PortableMemoryRepository(root)
+        # Never fall back to a plaintext repository when encryption is absent.
+        self._repository: PortableMemoryRepository | None = (
+            memory_cipher.repository(root) if memory_cipher is not None else None
         )
-        self.personal_memory_enabled = personal_memory_enabled
-        # Désactivé par défaut; l'appelant doit exposer un réglage explicite à l'utilisateur.
+        self.personal_memory_enabled = bool(personal_memory_enabled)
+        self.conversation_memory_enabled = bool(conversation_memory_enabled)
         self.knowledge_auto_save_enabled = bool(knowledge_auto_save_enabled)
+
+    def _storage_ready(self) -> bool:
+        if self.memory_cipher is None or self._repository is None:
+            return False
+        try:
+            return self.memory_cipher.encryption_report(self._repository).get("fully_encrypted") is True
+        except Exception:
+            return False
 
     @staticmethod
     def _tokens(value: str) -> set[str]:
@@ -39,7 +48,7 @@ class OrionMemoryService:
 
     def remember_explicit_personal(self, fact: str, *, explicitly_requested: bool) -> bool:
         """Personal data is rejected unless both explicit intent and setting are true."""
-        if not explicitly_requested or not self.personal_memory_enabled:
+        if not explicitly_requested or not self.personal_memory_enabled or not self._storage_ready():
             return False
         clean = fact.strip()
         if not clean:
@@ -50,12 +59,14 @@ class OrionMemoryService:
             tags=("explicit", "personal", "user"), importance=85,
             now_epoch_ms=max(0, int(time.time() * 1000))
         )
-        return self.repository.upsert(record)
+        return self._repository.upsert(record)
 
     def remember_web_research(self, result, *, explicitly_selected: bool) -> bool:
         """Save a provenance-bound result only after selection or explicit auto-save opt-in."""
         from orion_web_research import _clean, canonicalize_url, may_save_knowledge
 
+        if not self._storage_ready():
+            return False
         relevance = getattr(result, "relevance", 0.0)
         if isinstance(relevance, bool) or not isinstance(relevance, (int, float)) or not math.isfinite(relevance):
             return False
@@ -89,13 +100,13 @@ class OrionMemoryService:
             importance=max(35, min(85, int(35 + 50 * float(relevance)))),
             now_epoch_ms=max(0, int(time.time() * 1000))
         )
-        return self.repository.upsert(record)
+        return self._repository.upsert(record)
 
 
     def remember_document_chunk(self, file_name: str, language: str, chunk, *,
                                 explicitly_selected: bool) -> bool:
         """Store one selected document chunk with a verifiable content fingerprint."""
-        if not explicitly_selected:
+        if not explicitly_selected or not self._storage_ready():
             return False
         name = re.sub(r"[^\w. -]", "_", Path(str(file_name).replace(chr(92), "/")).name)[:120].strip()
         text = str(getattr(chunk, "text", "")).strip()
@@ -115,13 +126,13 @@ class OrionMemoryService:
             tags=("document", "imported", language), importance=60,
             now_epoch_ms=max(0, int(time.time() * 1000))
         )
-        return self.repository.upsert(record)
+        return self._repository.upsert(record)
 
     def remember_knowledge_note(self, title: str, content: str, *, source: str,
                                 category: str = "conversation_knowledge",
                                 explicitly_approved: bool = False) -> bool:
         """Save a selected knowledge item, never an unreviewed raw conversation."""
-        if not explicitly_approved:
+        if not explicitly_approved or not self._storage_ready():
             return False
         clean_title = str(title).strip()[:300]
         clean_content = str(content).strip()[:10_000]
@@ -134,10 +145,15 @@ class OrionMemoryService:
             source=clean_source, tags=("knowledge", "approved", "conversation"),
             importance=70, now_epoch_ms=max(0, int(time.time() * 1000)),
         )
-        return self.repository.upsert(record)
+        return self._repository.upsert(record)
 
-    def remember_calculation(self, expression: str, result: str, *, method: str = "local_deterministic") -> bool:
-        """Persist a deterministic calculation with its method and provenance."""
+    def remember_calculation(
+        self, expression: str, result: str, *, method: str = "local_deterministic",
+        explicitly_approved: bool = False,
+    ) -> bool:
+        """Persist only after explicit approval or a separate knowledge auto-save opt-in."""
+        if not self._storage_ready() or not (explicitly_approved or self.knowledge_auto_save_enabled):
+            return False
         clean_expression = str(expression).strip()[:300]
         clean_result = str(result).strip()[:300]
         clean_method = re.sub(r"[^a-z0-9_.-]", "_", str(method).casefold())[:48]
@@ -154,9 +170,15 @@ class OrionMemoryService:
             tags=("calculation", "deterministic", "local"), importance=75,
             now_epoch_ms=max(0, int(time.time() * 1000)),
         )
-        return self.repository.upsert(record)
+        return self._repository.upsert(record)
 
-    def save_conversation_turn(self, role: str, content: str, *, now_epoch_ms: int | None = None) -> bool:
+    def save_conversation_turn(
+        self, role: str, content: str, *, explicitly_requested: bool = False,
+        now_epoch_ms: int | None = None,
+    ) -> bool:
+        if (not self.conversation_memory_enabled or not explicitly_requested or
+                not self._storage_ready()):
+            return False
         if role not in {"user", "assistant"}:
             return False
         clean = content.strip()
@@ -171,12 +193,12 @@ class OrionMemoryService:
             importance=55 if role == "user" else 45,
             now_epoch_ms=max(0, now_epoch_ms if now_epoch_ms is not None else int(time.time() * 1000))
         )
-        return self.repository.upsert(record)
+        return self._repository.upsert(record)
 
     def recent_conversations(self, limit: int = 50) -> list[MemoryRecord]:
-        if not 1 <= limit <= 200:
+        if not self.conversation_memory_enabled or not self._storage_ready() or not 1 <= limit <= 200:
             return []
-        records = self.repository.search(domains={"CONVERSATION"}, limit=10_000)
+        records = self._repository.search(domains={"CONVERSATION"}, limit=10_000)
         # If both halves of a turn share the same millisecond timestamp,
         # keep the user's message before the assistant's response.
         records.sort(key=lambda item: (
@@ -191,9 +213,13 @@ class OrionMemoryService:
         allowed_domains: Iterable[str] = ("KNOWLEDGE", "DOCUMENT", "TASK"),
         include_personal: bool = False
     ) -> list[MemoryRecord]:
-        if not 1 <= limit <= 20:
+        if not self._storage_ready() or not 1 <= limit <= 20:
             return []
         domains = set(allowed_domains)
+        if "PERSONAL" in domains and not (include_personal and self.personal_memory_enabled):
+            domains.discard("PERSONAL")
+        if "CONVERSATION" in domains and not self.conversation_memory_enabled:
+            domains.discard("CONVERSATION")
         if include_personal and self.personal_memory_enabled:
             domains.add("PERSONAL")
         if not domains or not domains.issubset({"PERSONAL", "KNOWLEDGE", "CONVERSATION", "DOCUMENT", "TASK", "SYSTEM"}):
@@ -203,7 +229,7 @@ class OrionMemoryService:
             return []
         # The repository is authoritative. This bounded scan is deliberately
         # independent of the optional search index, which can always be rebuilt.
-        candidates = self.repository.search(domains=domains, limit=10_000)
+        candidates = self._repository.search(domains=domains, limit=10_000)
         ranked = []
         for record in candidates:
             subject = self._tokens(record.subject)
@@ -217,20 +243,41 @@ class OrionMemoryService:
         return [row[3] for row in ranked[:limit]]
 
     def backup_memory(self) -> dict:
-        if self.memory_cipher is None:
-            raise RuntimeError("Activez d'abord le chiffrement mémoire.")
-        return self.memory_cipher.create_backup(self.repository)
+        if not self._storage_ready():
+            raise RuntimeError("Chiffrement et intégrité mémoire vérifiés requis avant sauvegarde.")
+        return self.memory_cipher.create_backup(self._repository)
 
     def restore_memory_backup(self, backup_directory: str | Path) -> dict:
-        if self.memory_cipher is None:
-            raise RuntimeError("Déverrouillez d'abord le chiffrement mémoire.")
-        return self.memory_cipher.restore_backup(self.repository, backup_directory)
+        if not self._storage_ready():
+            raise RuntimeError("Chiffrement et intégrité mémoire vérifiés requis avant restauration.")
+        return self.memory_cipher.restore_backup(self._repository, backup_directory)
 
     def integrity_report(self) -> dict:
-        return self.repository.inspect_integrity()
+        if self.memory_cipher is None or self._repository is None:
+            return {"available": False, "fully_encrypted": False}
+        report = self.memory_cipher.encryption_report(self._repository)
+        report["repository"] = self._repository.inspect_integrity()
+        report["available"] = True
+        return report
 
-    def recover_corrupt_records(self) -> dict:
-        return self.repository.recover_corrupt_records()
+    def recover_corrupt_records(self, *, explicitly_requested: bool = False) -> dict:
+        if (not explicitly_requested or self.memory_cipher is None or self._repository is None or
+                not self.memory_cipher.unlocked):
+            return {"recovered": 0, "blocked": True}
+        return self._repository.recover_corrupt_records()
 
     def count(self, domain: str | None = None) -> int:
-        return self.repository.count(domain)
+        if not self._storage_ready() or self._repository is None:
+            return 0
+        if domain == "PERSONAL" and not self.personal_memory_enabled:
+            return 0
+        if domain == "CONVERSATION" and not self.conversation_memory_enabled:
+            return 0
+        if domain is not None:
+            return self._repository.count(domain)
+        visible = {"KNOWLEDGE", "DOCUMENT", "TASK", "SYSTEM"}
+        if self.personal_memory_enabled:
+            visible.add("PERSONAL")
+        if self.conversation_memory_enabled:
+            visible.add("CONVERSATION")
+        return sum(self._repository.count(item) for item in visible)
