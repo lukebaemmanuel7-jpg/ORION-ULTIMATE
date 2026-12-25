@@ -21,7 +21,7 @@ class ServerConfig:
     port: int
     profile: str
     model_url: str | None
-    model_mode: str
+    model_mode: str = "static"
 
     @classmethod
     def from_environment(cls) -> "ServerConfig":
