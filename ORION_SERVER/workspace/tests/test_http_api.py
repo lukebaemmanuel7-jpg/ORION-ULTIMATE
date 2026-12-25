@@ -207,6 +207,22 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(payload["result"]["result"], "4")
 
+    def test_task_accepts_separate_bounded_context(self):
+        status, payload = self.request(
+            "POST", "/v1/tasks",
+            body={"input": "2+2", "context": {"memories": [{"title": "x", "content": "y"}]}},
+            token=self.token,
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["result"]["result"], "4")
+
+    def test_task_rejects_non_object_context(self):
+        status, payload = self.request(
+            "POST", "/v1/tasks", body={"input": "2+2", "context": []}, token=self.token
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(payload, {"error": "INVALID_CONTEXT"})
+
     def test_rejects_extra_request_fields(self):
         status, _ = self.request("POST", "/v1/tasks", {"input": "2+2", "shell": "whoami"}, self.token)
         self.assertEqual(status, 400)
