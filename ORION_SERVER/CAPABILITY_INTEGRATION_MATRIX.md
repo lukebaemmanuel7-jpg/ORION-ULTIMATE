@@ -56,7 +56,7 @@ The APK is not yet a proven 100% autonomous product: the GGUF weights are not bu
 
 ## Termux background operation
 
-The server has guarded start/stop scripts, a process health check, an explicit Termux:Boot hook installer and optional Termux:API wake-lock acquire/release. This is not yet proof of durable Android background operation. Required device gates: install Termux:Boot/Termux:API on the actual device, foreground notification behavior where applicable, battery-optimization settings, wake-lock lifecycle, process death/restart, screen-off duration, low-memory pressure and recovery without corrupting DATA.
+The server has guarded start/stop scripts, a process health check, an explicit Termux:Boot hook installer with bounded retry after process exit, a manual-stop marker, and optional Termux:API wake-lock acquire/release. This is not yet proof of durable Android background operation. Required device gates: install Termux:Boot/Termux:API on the actual device, foreground notification behavior where applicable, battery-optimization settings, wake-lock lifecycle, process death/restart, screen-off duration, low-memory pressure and recovery without corrupting DATA.
 
 ## Release rule
 
