@@ -137,7 +137,12 @@ class OrionAccessibilityService : AccessibilityService() {
                 }
                 node.recycle()
             }
+            val searchTruncated = stack.isNotEmpty()
             recycleRemaining(stack)
+            if (searchTruncated) {
+                matches.forEach { it.recycle() }
+                return@onServiceThread failure("ACCESSIBILITY_TREE_LIMIT_REACHED")
+            }
             if (matches.size != 1) {
                 matches.forEach { it.recycle() }
                 return@onServiceThread failure(if (matches.isEmpty()) "TARGET_NOT_FOUND" else "TARGET_AMBIGUOUS")
@@ -203,7 +208,12 @@ class OrionAccessibilityService : AccessibilityService() {
                 }
                 if (!retainOriginal) node.recycle()
             }
+            val searchTruncated = stack.isNotEmpty()
             recycleRemaining(stack)
+            if (searchTruncated) {
+                matches.forEach { it.recycle() }
+                return@onServiceThread failure("ACCESSIBILITY_TREE_LIMIT_REACHED")
+            }
             if (matches.size != 1) {
                 matches.forEach { it.recycle() }
                 return@onServiceThread failure(
@@ -252,7 +262,12 @@ class OrionAccessibilityService : AccessibilityService() {
                 }
                 if (!retained) node.recycle()
             }
+            val searchTruncated = stack.isNotEmpty()
             recycleRemaining(stack)
+            if (searchTruncated) {
+                scrollable.forEach { it.recycle() }
+                return@onServiceThread failure("ACCESSIBILITY_TREE_LIMIT_REACHED")
+            }
             if (scrollable.size != 1) {
                 scrollable.forEach { it.recycle() }
                 return@onServiceThread failure(if (scrollable.isEmpty()) "SCROLL_TARGET_NOT_FOUND" else "SCROLL_TARGET_AMBIGUOUS")
