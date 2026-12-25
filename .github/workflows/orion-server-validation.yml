@@ -44,11 +44,7 @@ jobs:
           temp_home="$(mktemp -d)"
           trap 'rm -rf "$temp_home"' EXIT
           ORION_SERVER_HOME="$temp_home/server" bash ORION_SERVER/install_orion_server.sh
-          PYTHONPATH="$temp_home/server/current/app" \\
-          ORION_HOME="$temp_home/server" \\
-          ORION_DATA_DIR="$temp_home/server/data" \\
-          ORION_BRIDGE_DATA_ROOT="$temp_home/server/data" \\
-          python - <<'PY'
+          PYTHONPATH="$temp_home/server/current/app" ORION_HOME="$temp_home/server" ORION_DATA_DIR="$temp_home/server/data" ORION_BRIDGE_DATA_ROOT="$temp_home/server/data" python - <<'PY'
           from server.app import build
           from server.config import ServerConfig
           config = ServerConfig.from_environment()
