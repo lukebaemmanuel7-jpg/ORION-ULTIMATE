@@ -50,6 +50,11 @@ class AndroidOrionCapabilityPermissionChecker(
         // Only navigation among ORION-owned screens is granted here.
         OrionCapabilityPermission.ORION_NAVIGATION -> true
 
+        OrionCapabilityPermission.ACCESSIBILITY_CONTROL ->
+            OrionAccessibilityService.isEnabled(appContext) && OrionAccessibilityService.isConnected()
+
+        OrionCapabilityPermission.APP_LAUNCH -> true
+
         OrionCapabilityPermission.DEVICE_ACTION,
         OrionCapabilityPermission.READ_FILES,
         OrionCapabilityPermission.WRITE_FILES,
