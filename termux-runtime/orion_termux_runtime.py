@@ -2142,11 +2142,11 @@ class OrionTermuxRuntime:
         finally:
             try:
                 self.lock_sync_journal()
-        finally:
-            try:
-                self.kiwix_catalog.close_reader()
             finally:
-                self.skills.cancel()
+                try:
+                    self.kiwix_catalog.close_reader()
+                finally:
+                    self.skills.cancel()
 
     @_core_route("federation.revocation.https.server.create", heavy=True)
     def create_federation_revocation_https_server(
