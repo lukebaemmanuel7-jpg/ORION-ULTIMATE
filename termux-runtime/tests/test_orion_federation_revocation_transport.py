@@ -162,5 +162,24 @@ class FederationRevocationHttpsTransportTests(unittest.TestCase):
         self.assertIsNone(self.server.address)
 
 
+    def test_duplicate_authorization_headers_are_rejected_before_handler(self):
+        connection = http.client.HTTPSConnection(
+            self.host, self.port, context=self.client_context, timeout=3
+        )
+        try:
+            connection.putrequest("POST", REVOCATION_PATH)
+            connection.putheader("Authorization", "Bearer " + "A" * 43)
+            connection.putheader("Authorization", "Bearer " + "B" * 43)
+            connection.putheader("Content-Type", REQUEST_CONTENT_TYPE)
+            connection.putheader("Content-Length", "2")
+            connection.endheaders()
+            response = connection.getresponse()
+            self.assertEqual(response.status, 401)
+            response.read()
+        finally:
+            connection.close()
+        self.assertEqual(self.calls, [])
+
+
 if __name__ == "__main__":
     unittest.main()
