@@ -43,7 +43,8 @@ class AndroidEncryptedOrionDataRepositoryTest {
                 File(knowledgeDir, "knowledge.enc"),
                 File(historyDir, "history.enc"),
                 legacyKnowledge,
-                legacyHistory
+                legacyHistory,
+                conversationMemoryEnabled = true
             )
 
             assertEquals("LEGACY_PRESENT", repository.legacyMigrationStatus())
@@ -79,7 +80,8 @@ class AndroidEncryptedOrionDataRepositoryTest {
 
             val restored = AndroidEncryptedOrionDataRepository(
                 File(knowledgeDir, "knowledge.enc"),
-                File(historyDir, "history.enc")
+                File(historyDir, "history.enc"),
+                conversationMemoryEnabled = true
             )
             assertEquals("Contenu confidentiel", restored.search("confidentiel", 5).single().content)
             assertEquals(listOf("Utilisateur: conversation confidentielle"), restored.loadConversationHistory())
@@ -153,7 +155,7 @@ class AndroidEncryptedOrionDataRepositoryTest {
         val history = File(root, "history.enc")
         try {
             val repository = AndroidEncryptedOrionDataRepository(knowledge, history)
-            assertTrue(repository.save(OrionKnowledgeItem("Titre", "Texte privé", "test")))
+            assertTrue(repository.saveExplicitly(OrionKnowledgeItem("Titre", "Texte privé", "test"), explicitlyApproved = true))
             val bytes = knowledge.readBytes()
             bytes[bytes.lastIndex] = (bytes.last().toInt() xor 0x01).toByte()
             knowledge.writeBytes(bytes)
@@ -173,8 +175,8 @@ class AndroidEncryptedOrionDataRepositoryTest {
         val history = File(root, "history.enc")
         val memory = File(root, "memory/facts.enc")
         try {
-            val data = AndroidEncryptedOrionDataRepository(knowledge, history)
-            assertTrue(data.saveConversationHistory(listOf("Historique privé")))
+            val data = AndroidEncryptedOrionDataRepository(knowledge, history, conversationMemoryEnabled = true)
+            assertTrue(data.saveConversationHistory(listOf("Historique privé"), explicitlyApproved = true))
             val historyBytes = history.readBytes()
             historyBytes[historyBytes.lastIndex] = (historyBytes.last().toInt() xor 0x01).toByte()
             history.writeBytes(historyBytes)
@@ -198,6 +200,30 @@ class AndroidEncryptedOrionDataRepositoryTest {
             assertThrows(Exception::class.java) {
                 AndroidEncryptedOrionMemoryRepository(memory)
             }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+
+    @Test
+    fun persistentKnowledgeAndConversationWritesRequireExplicitConsent() {
+        val root = File(context.cacheDir, "orion-data-consent-${System.nanoTime()}")
+        val knowledge = File(root, "knowledge.enc")
+        val history = File(root, "history.enc")
+        try {
+            val disabled = AndroidEncryptedOrionDataRepository(knowledge, history)
+            val item = OrionKnowledgeItem("Titre", "Contenu")
+            assertFalse(disabled.save(item))
+            assertFalse(disabled.saveExplicitly(item, explicitlyApproved = false))
+            assertFalse(disabled.saveConversationHistory(listOf("Question"), explicitlyApproved = true))
+            assertTrue(disabled.loadConversationHistory().isEmpty())
+            assertTrue(disabled.listConversationIds().isEmpty())
+
+            val enabled = AndroidEncryptedOrionDataRepository(knowledge, history, conversationMemoryEnabled = true)
+            assertTrue(enabled.saveExplicitly(item, explicitlyApproved = true))
+            assertTrue(enabled.saveConversationHistory(listOf("Question"), explicitlyApproved = true))
+            assertEquals(listOf("Question"), enabled.loadConversationHistory())
         } finally {
             root.deleteRecursively()
         }
@@ -257,19 +283,19 @@ class AndroidEncryptedOrionDataRepositoryTest {
         val knowledge = File(root, "knowledge.enc")
         val history = File(root, "history.enc")
         try {
-            val first = AndroidEncryptedOrionDataRepository(knowledge, history)
-            assertTrue(first.saveConversationHistory("session_empty", emptyList()))
-            assertTrue(first.saveConversationHistory("session_alpha", listOf("MOI: sujet alpha")))
-            assertTrue(first.saveConversationHistory("session_beta", listOf("MOI: sujet beta")))
+            val first = AndroidEncryptedOrionDataRepository(knowledge, history, conversationMemoryEnabled = true)
+            assertTrue(first.saveConversationHistory("session_empty", emptyList(), explicitlyApproved = true))
+            assertTrue(first.saveConversationHistory("session_alpha", listOf("MOI: sujet alpha"), explicitlyApproved = true))
+            assertTrue(first.saveConversationHistory("session_beta", listOf("MOI: sujet beta"), explicitlyApproved = true))
             assertTrue(first.saveConversationHistory("session_alpha", listOf(
                 "MOI: sujet alpha", "ORION: réponse alpha"
-            )))
+            ), explicitlyApproved = true))
             assertEquals(listOf("MOI: sujet alpha", "ORION: réponse alpha"),
                 first.loadConversationHistory("session_alpha"))
             assertEquals(listOf("MOI: sujet beta"), first.loadConversationHistory("session_beta"))
             assertEquals(setOf("session_alpha", "session_beta", "session_empty"), first.listConversationIds().toSet())
 
-            val restored = AndroidEncryptedOrionDataRepository(knowledge, history)
+            val restored = AndroidEncryptedOrionDataRepository(knowledge, history, conversationMemoryEnabled = true)
             assertEquals(listOf("ORION: réponse alpha"), restored.loadConversationHistory("session_alpha", 1))
             assertEquals(listOf("MOI: sujet beta"), restored.loadConversationHistory("session_beta"))
             assertTrue(restored.listConversationIds().contains("session_empty"))
@@ -278,7 +304,7 @@ class AndroidEncryptedOrionDataRepositoryTest {
             assertTrue(restored.loadConversationHistory("session_alpha").isEmpty())
             assertEquals(listOf("MOI: sujet beta"), restored.loadConversationHistory("session_beta"))
 
-            val afterDeletion = AndroidEncryptedOrionDataRepository(knowledge, history)
+            val afterDeletion = AndroidEncryptedOrionDataRepository(knowledge, history, conversationMemoryEnabled = true)
             assertFalse(afterDeletion.listConversationIds().contains("session_alpha"))
             assertEquals(listOf("MOI: sujet beta"), afterDeletion.loadConversationHistory("session_beta"))
             assertFalse(afterDeletion.saveConversationHistory("../escape", listOf("invalid id")))
@@ -293,20 +319,20 @@ class AndroidEncryptedOrionDataRepositoryTest {
         val knowledge = File(root, "knowledge.enc")
         val history = File(root, "history.enc")
         try {
-            val uiRepository = AndroidEncryptedOrionDataRepository(knowledge, history)
-            val workerRepository = AndroidEncryptedOrionDataRepository(knowledge, history)
+            val uiRepository = AndroidEncryptedOrionDataRepository(knowledge, history, conversationMemoryEnabled = true)
+            val workerRepository = AndroidEncryptedOrionDataRepository(knowledge, history, conversationMemoryEnabled = true)
 
-            assertTrue(uiRepository.save(OrionKnowledgeItem("Alpha", "Connaissance Alpha")))
-            assertTrue(workerRepository.save(OrionKnowledgeItem("Beta", "Connaissance Beta")))
-            assertTrue(uiRepository.save(OrionKnowledgeItem("Gamma", "Connaissance Gamma")))
+            assertTrue(uiRepository.saveExplicitly(OrionKnowledgeItem("Alpha", "Connaissance Alpha"), explicitlyApproved = true))
+            assertTrue(workerRepository.saveExplicitly(OrionKnowledgeItem("Beta", "Connaissance Beta"), explicitlyApproved = true))
+            assertTrue(uiRepository.saveExplicitly(OrionKnowledgeItem("Gamma", "Connaissance Gamma"), explicitlyApproved = true))
 
-            assertTrue(uiRepository.saveConversationHistory("session_ui", listOf("UI: première entrée")))
-            assertTrue(workerRepository.saveConversationHistory("session_worker", listOf("Worker: résultat SESHAT")))
+            assertTrue(uiRepository.saveConversationHistory("session_ui", listOf("UI: première entrée"), explicitlyApproved = true))
+            assertTrue(workerRepository.saveConversationHistory("session_worker", listOf("Worker: résultat SESHAT"), explicitlyApproved = true))
             assertTrue(uiRepository.saveConversationHistory("session_ui", listOf(
                 "UI: première entrée", "UI: seconde entrée"
-            )))
+            ), explicitlyApproved = true))
 
-            val restored = AndroidEncryptedOrionDataRepository(knowledge, history)
+            val restored = AndroidEncryptedOrionDataRepository(knowledge, history, conversationMemoryEnabled = true)
             assertEquals(setOf("Alpha", "Beta", "Gamma"), restored.listKnowledge().map { it.title }.toSet())
             assertEquals(setOf("session_ui", "session_worker"), restored.listConversationIds().toSet())
             assertEquals(
@@ -328,18 +354,18 @@ class AndroidEncryptedOrionDataRepositoryTest {
         val knowledge = File(root, "knowledge.enc")
         val history = File(root, "history.enc")
         try {
-            val repository = AndroidEncryptedOrionDataRepository(knowledge, history)
-            assertFalse(repository.save(OrionKnowledgeItem("x".repeat(301), "Contenu valide")))
-            assertFalse(repository.save(OrionKnowledgeItem("Titre valide", "x".repeat(8_001))))
-            assertFalse(repository.save(OrionKnowledgeItem("Titre valide", "Contenu valide", "x".repeat(2_001))))
-            assertFalse(repository.saveConversationHistory("oversized", listOf("x".repeat(8_001))))
+            val repository = AndroidEncryptedOrionDataRepository(knowledge, history, conversationMemoryEnabled = true)
+            assertFalse(repository.saveExplicitly(OrionKnowledgeItem("x".repeat(301), "Contenu valide"), explicitlyApproved = true))
+            assertFalse(repository.saveExplicitly(OrionKnowledgeItem("Titre valide", "x".repeat(8_001)), explicitlyApproved = true))
+            assertFalse(repository.saveExplicitly(OrionKnowledgeItem("Titre valide", "Contenu valide", "x".repeat(2_001)), explicitlyApproved = true))
+            assertFalse(repository.saveConversationHistory("oversized", listOf("x".repeat(8_001)), explicitlyApproved = true))
 
             repeat(50) { index ->
-                assertTrue(repository.saveConversationHistory("session_$index", listOf("Entrée $index")))
+                assertTrue(repository.saveConversationHistory("session_$index", listOf("Entrée $index"), explicitlyApproved = true))
             }
-            assertFalse(repository.saveConversationHistory("session_51", listOf("Au-delà de la limite")))
+            assertFalse(repository.saveConversationHistory("session_51", listOf("Au-delà de la limite"), explicitlyApproved = true))
 
-            val restored = AndroidEncryptedOrionDataRepository(knowledge, history)
+            val restored = AndroidEncryptedOrionDataRepository(knowledge, history, conversationMemoryEnabled = true)
             assertEquals(50, restored.listConversationIds().size)
             assertTrue(restored.loadConversationHistory("session_49").contains("Entrée 49"))
             assertFalse(restored.listConversationIds().contains("session_51"))
