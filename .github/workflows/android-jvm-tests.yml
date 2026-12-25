@@ -1,0 +1,53 @@
+name: ORION Android JVM tests
+
+on:
+  push:
+    branches:
+      - fix/v10-kotlin-core-test-failures-20261225
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: orion-android-jvm-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-jvm-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK components
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;27.2.12479018"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Run Android JVM unit tests
+        run: gradle :android-app:app:testDebugUnitTest --no-daemon --console=plain
+
+      - name: Upload Android JVM test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: orion-android-jvm-test-reports
+          path: |
+            **/build/test-results/testDebugUnitTest/
+            **/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: warn
