@@ -1027,11 +1027,13 @@ export class OrionCore {
         definition,
       };
     });
+    const missingCount = 32 - mainDomainDefinitions.length;
     const missingMainDomains = {
       expectedCount: 32,
       recoveredCount: mainDomainDefinitions.length,
-      missingCount: 32 - mainDomainDefinitions.length,
+      missingCount,
       missingSlots: mainDomainSlots32.filter((slot) => slot.definition === null).map((slot) => slot.id),
+      note: missingCount === 0 ? 'Toutes les spécifications sont récupérées.' : `${missingCount} spécification(s) restent à récupérer.`,
     };
     return {
       families: OFFICIAL_FUNCTIONAL_FAMILIES,
