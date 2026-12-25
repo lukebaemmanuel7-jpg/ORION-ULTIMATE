@@ -26,12 +26,13 @@ class OrionServerModelGatewayTest {
 
     @Test
     fun documentUploadIsBoundedAndRequiresARealFileName() {
-        assertEquals(true, OrionServerModelGateway.isValidDocumentUpload("notes.txt", 1))
-        assertEquals(false, OrionServerModelGateway.isValidDocumentUpload("", 1))
-        assertEquals(false, OrionServerModelGateway.isValidDocumentUpload("notes.txt", 0))
+        val gateway = OrionServerModelGateway()
+        assertEquals(true, gateway.isValidDocumentUpload("notes.txt", 1))
+        assertEquals(false, gateway.isValidDocumentUpload("", 1))
+        assertEquals(false, gateway.isValidDocumentUpload("notes.txt", 0))
         assertEquals(
             false,
-            OrionServerModelGateway.isValidDocumentUpload(
+            gateway.isValidDocumentUpload(
                 "notes.txt", OrionServerModelGateway.MAX_DOCUMENT_UPLOAD_BYTES + 1
             )
         )
