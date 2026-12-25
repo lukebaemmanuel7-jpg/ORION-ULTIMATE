@@ -4194,11 +4194,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             setText(securePrefs.getString("termux_bridge_token", "") ?: "")
         }
+        val bridgeTlsTrust = AndroidTermuxBridgeTlsTrust(securePrefs)
         val certificatePinField = EditText(this).apply {
             hint = "Empreinte SHA-256 TLS (64 caractères hexadécimaux, facultative)"
             setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setText(bridgeTlsTrust.certificateFingerprint() ?: "")
         }
         val fields = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
@@ -4233,7 +4235,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     ).show()
                     return@setPositiveButton
                 }
-                val trust = AndroidTermuxBridgeTlsTrust(securePrefs)
+                val trust = bridgeTlsTrust
                 val persist = {
                     if (pin.isEmpty()) {
                         trust.clear()
