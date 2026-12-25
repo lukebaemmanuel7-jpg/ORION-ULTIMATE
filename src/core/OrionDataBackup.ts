@@ -213,7 +213,7 @@ export async function exportEncryptedDataArchive(
  * entries or allocates decompressed buffers. This deliberately supports classic,
  * single-disk ZIP only; ZIP64 and ambiguous layouts are rejected.
  */
-function preflightZipArchive(bytes: Uint8Array): void {
+function preflightZipArchive(bytes: Uint8Array): Map<string, number> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const minEocd = Math.max(0, bytes.byteLength - 22 - 0xffff);
   let eocd = -1;
@@ -265,6 +265,7 @@ function preflightZipArchive(bytes: Uint8Array): void {
   const decoder = new TextDecoder('utf-8', { fatal: true });
   const seen = new Set<string>();
   let expandedBytes = 0;
+  const declaredSizes = new Map<string, number>();
   let cursor = centralOffset;
 
   for (let index = 0; index < totalEntries; index++) {
@@ -319,6 +320,7 @@ function preflightZipArchive(bytes: Uint8Array): void {
       if (!Number.isSafeInteger(expandedBytes) || expandedBytes > MAX_PLAINTEXT_BYTES) {
         throw new Error('La sauvegarde décompressée dépasse la taille maximale autorisée.');
       }
+      declaredSizes.set(name, uncompressedSize);
     }
 
     if (localOffset + 30 > centralOffset || view.getUint32(localOffset, true) !== 0x04034b50) {
@@ -342,6 +344,7 @@ function preflightZipArchive(bytes: Uint8Array): void {
   if (cursor !== centralOffset + centralSize) {
     throw new Error('Taille du répertoire central ZIP incohérente.');
   }
+  return declaredSizes;
 }
 
 /**
@@ -354,7 +357,7 @@ export async function importEncryptedDataArchive(
   conflictPolicy: BackupConflictPolicy = 'REJECT_EXISTING'
 ): Promise<{ importedFiles: number; payload: OrionBackupPayload }> {
   const zipBytes = await decryptOrionBackup(envelope, passphrase);
-  preflightZipArchive(zipBytes);
+  const declaredSizes = preflightZipArchive(zipBytes);
   const zip = await JSZip.loadAsync(zipBytes);
 
   const fileKeys = Object.keys(zip.files).filter((name) => !zip.files[name].dir);
@@ -365,41 +368,9 @@ export async function importEncryptedDataArchive(
     throw new Error('La sauvegarde contient trop de fichiers.');
   }
 
-  const allowedFiles = new Set([
-    'data/memory/facts.json',
-    'data/knowledge/knowledge.json',
-    'data/conversations/history.json',
-    'data/tasks/tasks.json',
-    'data/memory/experiential.json',
-    'data/memory/private_vault.json',
-    'data/preferences/settings.json',
-  ]);
-  let declaredExpandedBytes = 0;
-
   for (const name of fileKeys) {
-    const entry = zip.files[name];
-    const unixMode = typeof entry.unixPermissions === 'number' ? entry.unixPermissions : 0;
-    const isSymlink = (unixMode & 0o170000) === 0o120000;
-    if (isSymlink || !allowedFiles.has(name)) {
+    if (!declaredSizes.has(name)) {
       throw new Error(`Entrée non autorisée dans la sauvegarde ORION : ${name}`);
-    }
-
-    // JSZip exposes the central-directory size on its compressed object.
-    // Check it before calling async(), which would allocate the expanded entry.
-    const compressedData = (entry as unknown as {
-      _data?: { uncompressedSize?: unknown };
-    })._data;
-    const declaredSize = compressedData?.uncompressedSize;
-    if (
-      typeof declaredSize !== 'number' ||
-      !Number.isSafeInteger(declaredSize) ||
-      declaredSize < 0
-    ) {
-      throw new Error(`Taille déclarée invalide dans la sauvegarde : ${name}`);
-    }
-    declaredExpandedBytes += declaredSize;
-    if (declaredExpandedBytes > MAX_PLAINTEXT_BYTES) {
-      throw new Error('La sauvegarde décompressée dépasse la taille maximale autorisée.');
     }
   }
 
@@ -426,25 +397,16 @@ export async function importEncryptedDataArchive(
     return true;
   };
 
-  let totalExpandedBytes = 0;
-  const readEntrySafely = async (entry: JSZip.JSZipObject): Promise<string> => {
-    const declaredSize = (entry as unknown as {
-      _data?: { uncompressedSize?: unknown };
-    })._data?.uncompressedSize;
-    if (
-      typeof declaredSize !== 'number' ||
-      !Number.isSafeInteger(declaredSize) ||
-      declaredSize < 0 ||
-      totalExpandedBytes + declaredSize > MAX_PLAINTEXT_BYTES
-    ) {
-      throw new Error('La sauvegarde décompressée dépasse la taille maximale autorisée.');
+  const readEntrySafely = async (entry: JSZip.JSZipObject, name: string): Promise<string> => {
+    const declaredSize = declaredSizes.get(name);
+    if (declaredSize === undefined) {
+      throw new Error('Taille déclarée absente du contrôle ZIP préalable.');
     }
 
     const raw = await entry.async('uint8array');
     if (raw.byteLength !== declaredSize) {
       throw new Error('Taille décompressée incohérente dans la sauvegarde.');
     }
-    totalExpandedBytes += raw.byteLength;
     try {
       return new TextDecoder('utf-8', { fatal: true }).decode(raw);
     } catch {
@@ -457,7 +419,7 @@ export async function importEncryptedDataArchive(
 
   const memoryFile = zip.file('data/memory/facts.json');
   if (memoryFile && checkConflict('data/memory/facts.json', current.memories.length > 0)) {
-    const parsed: unknown = JSON.parse(await readEntrySafely(memoryFile));
+    const parsed: unknown = JSON.parse(await readEntrySafely(memoryFile, 'data/memory/facts.json'));
     if (!Array.isArray(parsed)) {
       throw new Error('Format invalide pour data/memory/facts.json.');
     }
@@ -501,7 +463,7 @@ export async function importEncryptedDataArchive(
 
   const knowledgeFile = zip.file('data/knowledge/knowledge.json');
   if (knowledgeFile && checkConflict('data/knowledge/knowledge.json', current.knowledge.length > 0)) {
-    const parsed: unknown = JSON.parse(await readEntrySafely(knowledgeFile));
+    const parsed: unknown = JSON.parse(await readEntrySafely(knowledgeFile, 'data/knowledge/knowledge.json'));
     if (!Array.isArray(parsed)) {
       throw new Error('Format invalide pour data/knowledge/knowledge.json.');
     }
@@ -529,7 +491,7 @@ export async function importEncryptedDataArchive(
 
   const historyFile = zip.file('data/conversations/history.json');
   if (historyFile && checkConflict('data/conversations/history.json', current.history.length > 0)) {
-    const parsed: unknown = JSON.parse(await readEntrySafely(historyFile));
+    const parsed: unknown = JSON.parse(await readEntrySafely(historyFile, 'data/conversations/history.json'));
     if (!Array.isArray(parsed)) {
       throw new Error('Format invalide pour data/conversations/history.json.');
     }
@@ -539,7 +501,7 @@ export async function importEncryptedDataArchive(
 
   const tasksFile = zip.file('data/tasks/tasks.json');
   if (tasksFile && checkConflict('data/tasks/tasks.json', (current.tasks?.length ?? 0) > 0)) {
-    const parsed: unknown = JSON.parse(await readEntrySafely(tasksFile));
+    const parsed: unknown = JSON.parse(await readEntrySafely(tasksFile, 'data/tasks/tasks.json'));
     if (!Array.isArray(parsed)) {
       throw new Error('Format invalide pour data/tasks/tasks.json.');
     }
@@ -581,7 +543,7 @@ export async function importEncryptedDataArchive(
 
   const prefsFile = zip.file('data/preferences/settings.json');
   if (prefsFile) {
-    const parsed: unknown = JSON.parse(await readEntrySafely(prefsFile));
+    const parsed: unknown = JSON.parse(await readEntrySafely(prefsFile, 'data/preferences/settings.json'));
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       throw new Error('Format invalide pour data/preferences/settings.json.');
     }
@@ -631,13 +593,13 @@ export async function importEncryptedDataArchive(
 
   const expFile = zip.file('data/memory/experiential.json');
   if (expFile && checkConflict('data/memory/experiential.json', (current.experiential?.length ?? 0) > 0)) {
-    next.experiential = parseSpaceRecords(JSON.parse(await readEntrySafely(expFile)), 'experiential');
+    next.experiential = parseSpaceRecords(JSON.parse(await readEntrySafely(expFile, 'data/memory/experiential.json')), 'experiential');
     importedFiles++;
   }
 
   const vaultFile = zip.file('data/memory/private_vault.json');
   if (vaultFile && checkConflict('data/memory/private_vault.json', (current.privateVault?.length ?? 0) > 0)) {
-    next.privateVault = parseSpaceRecords(JSON.parse(await readEntrySafely(vaultFile)), 'private_vault');
+    next.privateVault = parseSpaceRecords(JSON.parse(await readEntrySafely(vaultFile, 'data/memory/private_vault.json')), 'private_vault');
     importedFiles++;
   }
 
