@@ -20,6 +20,8 @@ class OrionApplication : Application() {
         private set
     lateinit var nativeGgufModelGateway: NativeGgufModelGateway
         private set
+    lateinit var serverModelGateway: OrionServerModelGateway
+        private set
     lateinit var agentRuntime: AndroidOrionAgentRuntime
         private set
     lateinit var structuredMemoryRepository: AndroidEncryptedOrionMemoryRepository
@@ -97,11 +99,26 @@ class OrionApplication : Application() {
         )
         val runtimeProbe = AndroidOrionRuntimeProbe(applicationContext)
         nativeGgufModelGateway = NativeGgufModelGateway(applicationContext)
+        serverModelGateway = OrionServerModelGateway(
+            bridgeTokenProvider = { securePrefs.getString("termux_bridge_token", null) },
+            pinnedRuntimeIdProvider = { securePrefs.getString("termux_runtime_id", null) },
+            pinRuntimeId = { runtimeId -> securePrefs.putString("termux_runtime_id", runtimeId) }
+        )
         val localModelGateway = TermuxQwenModelGateway(
             bridgeTokenProvider = { securePrefs.getString("termux_bridge_token", null) }
         )
         modelRouter = OrionModelGatewayRouter(
             candidates = listOf(
+                OrionModelCandidate(
+                    id = "orion-server-core",
+                    gateway = serverModelGateway,
+                    requirements = OrionModelRequirements(
+                        minimumAvailableRamBytes = 0L,
+                        minimumCpuCores = 1,
+                        localOnly = true,
+                        preferred = true
+                    )
+                ),
                 OrionModelCandidate(
                     id = "android-native-gguf",
                     gateway = nativeGgufModelGateway,
