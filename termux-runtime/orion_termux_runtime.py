@@ -440,6 +440,7 @@ class OrionTermuxRuntime:
         Trust roots and signing capabilities are injected by the deployment;
         this method never promotes an ordinary sync peer to an administrator.
         """
+        self.stop_federation_revocation_https_server()
         self._federation_bridge_authenticator = None
         from orion_federation_revocation_https_handler import OrionFederationRevocationHttpsHandler
         handler = OrionFederationRevocationHttpsHandler(
@@ -526,6 +527,7 @@ class OrionTermuxRuntime:
         loads the already installed policy for restart recovery. No trust policy
         is silently created when the store is empty or invalid.
         """
+        self.stop_federation_revocation_https_server()
         self._federation_bridge_authenticator = None
         # Fail closed before even loading the external root fingerprint: a
         # failed reconfiguration must never leave a previously active handler.
