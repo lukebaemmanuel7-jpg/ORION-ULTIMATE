@@ -29,7 +29,7 @@ class ServerConfig:
     def from_environment(cls) -> "ServerConfig":
         home = _path_env("ORION_HOME", Path.home() / ".orion-server")
         host = os.environ.get("ORION_HOST", "127.0.0.1").strip()
-        if host not in {"127.0.0.1", "localhost", "::1"}:
+        if host != "127.0.0.1":
             raise ValueError("Le serveur reste limité à loopback dans cette version.")
         try:
             port = int(os.environ.get("ORION_PORT", "8004"))
