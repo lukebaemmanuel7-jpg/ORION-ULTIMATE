@@ -1,6 +1,15 @@
 import tempfile, unittest
 from pathlib import Path
 from services.capabilities import CapabilityRegistry
+from core.orchestrator import OrionServerCore
+from orion_web_research import SearchHit
+
+class FakeModel:
+    available = False
+
+    def generate(self, _prompt):
+        raise AssertionError("model must not be used for explicit web research")
+
 
 class PreservedCapabilityIntegrationTests(unittest.TestCase):
     def test_existing_calculator_is_loaded_from_immutable_source_mirror(self):
@@ -12,6 +21,31 @@ class PreservedCapabilityIntegrationTests(unittest.TestCase):
             self.assertIsNotNone(result)
             self.assertEqual(result["result"], "4")
             self.assertTrue(result["verified"])
+    def test_explicit_web_research_is_routed_through_core_without_network_fixture(self):
+        root = Path(__file__).resolve().parents[2]
+        runtime = root / "source" / "termux-runtime"
+
+        class Provider:
+            provider_id = "offline-test"
+            def search(self, query, limit):
+                self.query = query
+                self.limit = limit
+                return [SearchHit(
+                    "https://example.org/5g", "5G networks",
+                    "Technical information about 5G networks.", self.provider_id
+                )]
+
+        with tempfile.TemporaryDirectory() as data:
+            provider = Provider()
+            registry = CapabilityRegistry(runtime, Path(data), web_research_provider=provider)
+            core = OrionServerCore(registry, FakeModel())
+            result = core.execute("cherche sur le web : 5G en Afrique")
+        self.assertEqual(result["status"], "COMPLETED")
+        self.assertEqual(result["capability"], "web.research")
+        self.assertEqual(result["result"]["query"], "5G en Afrique")
+        self.assertEqual(result["result"]["results"][0]["canonical_url"], "https://example.org/5g")
+        self.assertEqual(provider.limit, 5)
+
     def test_existing_knowledge_library_status_adapter(self):
         root = Path(__file__).resolve().parents[2]
         runtime = root / "source" / "termux-runtime"
