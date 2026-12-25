@@ -1,6 +1,10 @@
 """Optional localhost-only OpenAI-compatible Qwen gateway."""
 from __future__ import annotations
 import json
+import os
+import re
+import stat
+from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
@@ -12,9 +16,11 @@ class ModelUnavailable(RuntimeError):
     pass
 
 class LocalModelGateway:
-    def __init__(self, base_url: str | None, timeout: float = 45.0):
+    def __init__(self, base_url: str | None, timeout: float = 45.0,
+                 api_key_file: Path | str | None = None):
         self.base_url = None
         self.timeout = timeout
+        self.api_key_file = Path(api_key_file).expanduser() if api_key_file else None
         if not base_url:
             return
         try:
@@ -27,6 +33,27 @@ class LocalModelGateway:
             or parsed.path not in {"", "/"} or (port is not None and not 1 <= port <= 65535)):
             raise ValueError("Le moteur linguistique doit être hébergé sur localhost.")
         self.base_url = base_url.rstrip("/")
+    def _auth_headers(self) -> dict[str, str]:
+        if self.api_key_file is None:
+            return {}
+        path = self.api_key_file
+        try:
+            if path.is_symlink() or not path.is_file():
+                raise ModelUnavailable("Fichier de clé Qwen absent ou non sûr.")
+            metadata = path.stat()
+            if not stat.S_ISREG(metadata.st_mode) or metadata.st_mode & 0o077:
+                raise ModelUnavailable("Le fichier de clé Qwen doit être privé (0600).")
+            if hasattr(os, "getuid") and metadata.st_uid != os.getuid():
+                raise ModelUnavailable("Le fichier de clé Qwen appartient à un autre utilisateur.")
+            key = path.read_text(encoding="ascii").strip()
+        except ModelUnavailable:
+            raise
+        except Exception:
+            raise ModelUnavailable("Impossible de lire le fichier de clé Qwen.") from None
+        if not re.fullmatch(r"[A-Za-z0-9_-]{40,128}", key):
+            raise ModelUnavailable("Clé API Qwen invalide.")
+        return {"Authorization": "Bearer " + key}
+
     @property
     def available(self) -> bool:
         return self.base_url is not None
@@ -39,9 +66,10 @@ class LocalModelGateway:
                          {"role": "user", "content": prompt[:12000]}],
             "temperature": 0.2, "max_tokens": 1200, "stream": False,
         }).encode("utf-8")
+        headers = {"Content-Type": "application/json", "Accept": "application/json"}
+        headers.update(self._auth_headers())
         request = Request(self.base_url + "/v1/chat/completions", data=body,
-                          headers={"Content-Type": "application/json", "Accept": "application/json"},
-                          method="POST")
+                          headers=headers, method="POST")
         try:
             with build_opener(_NoRedirect()).open(request, timeout=self.timeout) as response:
                 if response.status != 200:
