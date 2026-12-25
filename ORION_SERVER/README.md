@@ -27,7 +27,7 @@
 ## Start the development server
 `PYTHONPATH=ORION_SERVER/workspace python ORION_SERVER/workspace/run_server.py`
 
-Default binding is 127.0.0.1:8002. API token is stored locally at `ORION_HOME/secrets/api.token`; it is never printed or committed.
+Default binding is 127.0.0.1:8004. API token is stored locally at `ORION_HOME/secrets/api.token`; it is never printed or committed.
 
 ## Important limitation
 This remains an evolving server foundation, not a completed ORION release. Research, encrypted memory, durable conversations, document workflows, Kiwix acquisition, agents, sync, full web client and APK wiring, deployment automation and clean-install validation remain pending. Wheel packaging and PC/Termux deployment are not yet release-ready.
