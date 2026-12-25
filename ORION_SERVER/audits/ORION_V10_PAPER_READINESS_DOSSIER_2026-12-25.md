@@ -486,7 +486,7 @@ Les tests doivent vérifier les refus autant que les succès. Un refus correct e
 | Lot | Livrable | Condition de clôture |
 |---|---|---|
 | 1 — Référentiel canonique | Inventaire des sources, versions et contradictions | Toutes les sources maîtresses identifiées et les divergences consignées |
-| 2 — Traçabilité exhaustive | Mapping 64 capacités ↔ 32 domaines ↔ familles ↔ modules | Chaque ligne possède un lien justifié ou un statut « mapping à arbitrer » |
+| 2 — Traçabilité exhaustive | Matrice provisoire 64→32 créée ; revue et liens code/preuves à compléter | Chaque ligne est revue, justifiée, reliée aux modules et possède un statut d'audit fondé sur des preuves |
 | 3 — Contrats techniques | Interfaces, données, permissions, dépendances, ressources, erreurs | Tous les domaines/capacités ont le contrat standard rempli |
 | 4 — Parité plateforme | Matrice APK / Termux / PC / Web | Chaque capacité indique où elle doit fonctionner et son repli |
 | 5 — Validation papier | Scénarios, tests, preuves attendues, risques | Aucun domaine sans critères d'acceptation et preuve attendue |
@@ -519,7 +519,7 @@ Le dossier ne pourra être déclaré complet que si :
 - aucun service non implémenté n'est présenté comme existant ;
 - le périmètre est gelé avec une liste explicite des exclusions.
 
-**Conclusion actuelle :** le socle documentaire est substantiel, mais le résultat 100 % sur papier n'est pas encore atteint. Les écarts majeurs sont le mapping 64↔32, la revue utilisateur des 32 missions et des regroupements, le remplissage détaillé des contrats par capacité, la parité plateforme et l'arbitrage des contrats mémoire/DATA. Le présent document constitue la base de consolidation et non une déclaration de clôture.
+**Conclusion actuelle :** le socle documentaire est substantiel, mais le résultat 100 % sur papier n'est pas encore atteint. Les écarts majeurs sont la validation de la matrice provisoire 64↔32 et ses liens code/preuves, la revue utilisateur des 32 missions et des regroupements, le remplissage détaillé des contrats par capacité, la parité plateforme et l'arbitrage des contrats mémoire/DATA. Le présent document constitue la base de consolidation et non une déclaration de clôture.
 
 ---
 
@@ -531,5 +531,6 @@ Le dossier ne pourra être déclaré complet que si :
 - `docs/architecture/ORION_MASTER_ARCHITECTURE_IMPLEMENTATION.md`, `ORION_DOMAIN_RUNTIME_ADAPTERS.md`, `ORION_RUNTIME_ARCHITECTURE_CONSOLIDATION.md` — branche d'architecture.
 - `ORION_SERVER/CAPABILITY_INTEGRATION_MATRIX.md`, `ARCHITECTURE.md`, `CORE_DECISION.md`, `DEPENDENCIES.md`, `INTEGRATION_PLAN.md`, `INTEGRATION_RISKS.md`, `MODULE_MAP.md`, `PORTABILITY.md`, `SECURITY.md`, `VALIDATION.md`, `SOURCE_INDEX.md` — candidat serveur PR #86.
 - `ORION_SERVER/audits/ORION_V10_MEMORY_CONSOLIDATION_AUDIT_2026-12-25.md` et `ORION_V10_MEMORY_INTEGRATION_CONTRACT_2026-12-25.md` — branches d'audit mémoire.
+- `ORION_SERVER/audits/ORION_V10_CAPABILITY_TRACEABILITY_64_TO_32_2026-12-25.md` — proposition de rattachement des 64 capacités historiques aux 32 domaines.
 
 **Limite de preuve :** ce dossier consolide les sources documentaires et les inspections statiques référencées. Il ne prétend pas avoir exécuté les tests de tous ces modules ni validé l'appareil ou le PC.
