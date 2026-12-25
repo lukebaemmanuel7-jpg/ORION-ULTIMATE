@@ -1,0 +1,91 @@
+from pathlib import Path
+import os
+import subprocess
+import tempfile
+import unittest
+
+
+SCRIPT = Path(__file__).resolve().parents[2] / "bin" / "install_termux_boot.sh"
+MARKER = "# ORION-TERMUX-BOOT v1"
+
+
+class TermuxBootInstallerTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.home = self.root / "home"
+        self.home.mkdir()
+        self.server_home = self.home / "orion-server"
+        start = self.server_home / "current" / "bin" / "start.sh"
+        start.parent.mkdir(parents=True)
+        start.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+        start.chmod(0o700)
+        self.prefix = self.root / "data" / "com.termux" / "files" / "usr"
+        self.prefix.mkdir(parents=True)
+        self.env = {
+            **os.environ,
+            "HOME": str(self.home),
+            "PREFIX": str(self.prefix),
+            "ORION_SERVER_HOME": str(self.server_home),
+        }
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def run_installer(self):
+        return subprocess.run(
+            ["bash", str(SCRIPT)],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+
+    def test_installs_private_termux_boot_hook_and_is_idempotent(self):
+        first = self.run_installer()
+        self.assertEqual(first.returncode, 0, first.stderr)
+        target = self.home / ".termux" / "boot" / "ORION-server"
+        self.assertTrue(target.is_file())
+        self.assertEqual(target.stat().st_mode & 0o777, 0o700)
+        content = target.read_text(encoding="utf-8")
+        self.assertIn(MARKER, content)
+        self.assertIn(str(self.server_home), content)
+        second = self.run_installer()
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertIn(MARKER, target.read_text(encoding="utf-8"))
+
+    def test_refuses_to_replace_unmanaged_boot_script(self):
+        boot = self.home / ".termux" / "boot"
+        boot.mkdir(parents=True)
+        target = boot / "ORION-server"
+        target.write_text("# custom user boot hook\n", encoding="utf-8")
+        result = self.run_installer()
+        self.assertEqual(result.returncode, 75)
+        self.assertEqual(target.read_text(encoding="utf-8"), "# custom user boot hook\n")
+
+    def test_refuses_symlinked_termux_configuration_directory(self):
+        external = self.root / "external"
+        external.mkdir()
+        (self.home / ".termux").symlink_to(external, target_is_directory=True)
+        result = self.run_installer()
+        self.assertEqual(result.returncode, 73)
+
+    def test_refuses_symlinked_target(self):
+        boot = self.home / ".termux" / "boot"
+        boot.mkdir(parents=True)
+        target = boot / "ORION-server"
+        sentinel = self.root / "sentinel"
+        sentinel.write_text("keep", encoding="utf-8")
+        target.symlink_to(sentinel)
+        result = self.run_installer()
+        self.assertEqual(result.returncode, 73)
+        self.assertEqual(sentinel.read_text(encoding="utf-8"), "keep")
+
+    def test_refuses_non_termux_environment(self):
+        self.env["PREFIX"] = "/usr"
+        result = self.run_installer()
+        self.assertEqual(result.returncode, 64)
+
+
+if __name__ == "__main__":
+    unittest.main()
