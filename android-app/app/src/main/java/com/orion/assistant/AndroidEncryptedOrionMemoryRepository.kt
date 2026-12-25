@@ -224,7 +224,7 @@ class AndroidEncryptedOrionMemoryRepository(
     }
 
     /** Reload after an authenticated DATA archive restore. */
-    fun reload() = synchronized(lock) { reloadFromDiskAndMigrate() }
+    fun reload() = synchronized(lock) { reloadFromDisk() }
 
     /*
      * Universal CORE adapter. The encrypted journal remains the single durable

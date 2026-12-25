@@ -29,7 +29,9 @@ class AndroidEncryptedOrionDataRepository(
     private val knowledgeJournal: File,
     private val historyJournal: File,
     private val legacyKnowledgeJournal: File? = null,
-    private val legacyHistoryJournal: File? = null
+    private val legacyHistoryJournal: File? = null,
+    private val conversationMemoryEnabled: Boolean = false,
+    private val knowledgeAutoSaveEnabled: Boolean = false
 ) : OrionKnowledgeRepository {
     private val lock = AndroidOrionDataRepositoryLock.lock
     private val random = SecureRandom()
@@ -68,7 +70,13 @@ class AndroidEncryptedOrionDataRepository(
             ).take(limit).map { it.second.second }
         }
 
-    override fun save(item: OrionKnowledgeItem): Boolean = synchronized(lock) {
+    override fun save(item: OrionKnowledgeItem): Boolean =
+        knowledgeAutoSaveEnabled && saveInternal(item)
+
+    fun saveExplicitly(item: OrionKnowledgeItem, explicitlyApproved: Boolean): Boolean =
+        explicitlyApproved && saveInternal(item)
+
+    private fun saveInternal(item: OrionKnowledgeItem): Boolean = synchronized(lock) {
         loadFromDisk()
         val title = item.title.trim()
         val content = item.content.trim()
@@ -112,11 +120,13 @@ class AndroidEncryptedOrionDataRepository(
     fun loadConversationHistory(limit: Int = 200): List<String> =
         loadConversationHistory(DEFAULT_CONVERSATION_ID, limit)
 
-    fun saveConversationHistory(entries: List<String>, limit: Int = 200): Boolean =
-        saveConversationHistory(DEFAULT_CONVERSATION_ID, entries, limit)
+    fun saveConversationHistory(
+        entries: List<String>, limit: Int = 200, explicitlyApproved: Boolean = false
+    ): Boolean = saveConversationHistory(DEFAULT_CONVERSATION_ID, entries, limit, explicitlyApproved)
 
     fun loadConversationHistory(conversationId: String, limit: Int = 200): List<String> =
         synchronized(lock) {
+            if (!conversationMemoryEnabled) return@synchronized emptyList()
             loadFromDisk()
             requireValidConversationId(conversationId)
             if (limit <= 0) emptyList()
@@ -126,8 +136,10 @@ class AndroidEncryptedOrionDataRepository(
     fun saveConversationHistory(
         conversationId: String,
         entries: List<String>,
-        limit: Int = 200
+        limit: Int = 200,
+        explicitlyApproved: Boolean = false
     ): Boolean = synchronized(lock) {
+        if (!conversationMemoryEnabled || !explicitlyApproved) return@synchronized false
         loadFromDisk()
         if (!isValidConversationId(conversationId)) return@synchronized false
         if (limit !in 1..MAX_CONVERSATION_ENTRIES) return@synchronized false
@@ -146,6 +158,7 @@ class AndroidEncryptedOrionDataRepository(
     }
 
     fun listConversationIds(): List<String> = synchronized(lock) {
+        if (!conversationMemoryEnabled) return@synchronized emptyList()
         loadFromDisk()
         conversations.keys.toList()
     }
@@ -165,8 +178,7 @@ class AndroidEncryptedOrionDataRepository(
         }
     }
 
-    fun clearConversationHistory(): Boolean =
-        saveConversationHistory(DEFAULT_CONVERSATION_ID, emptyList())
+    fun clearConversationHistory(): Boolean = deleteConversation(DEFAULT_CONVERSATION_ID)
 
     fun clearAllConversationHistory(): Boolean = synchronized(lock) {
         loadFromDisk()
@@ -199,6 +211,9 @@ class AndroidEncryptedOrionDataRepository(
             val legacyKnowledgeFile = legacyKnowledgeJournal?.takeIf { it.exists() }?.also(::ensureSafeFile)
             val legacyHistoryFile = legacyHistoryJournal?.takeIf { it.exists() }?.also(::ensureSafeFile)
             if (legacyKnowledgeFile == null && legacyHistoryFile == null) return@synchronized "NOT_REQUIRED"
+            if (legacyHistoryFile != null && !conversationMemoryEnabled) {
+                return@synchronized "CONVERSATION_MEMORY_DISABLED"
+            }
 
             val beforeKnowledge = knowledge.toList()
             val beforeConversations = conversations.mapValues { it.value.toMutableList() }
