@@ -2270,6 +2270,17 @@ class OrionTermuxRuntime:
             raise PermissionError("La politique de révocation n'est plus activée.")
         return server.start()
 
+    @_core_route("federation.revocation.https.server.endpoint", heavy=False)
+    def federation_revocation_https_endpoint(self) -> str:
+        """Publish the exact local endpoint only after the listener is bound."""
+        server = self._federation_revocation_https_server
+        if server is None:
+            raise RuntimeError("Aucun serveur HTTPS de révocation n'est créé.")
+        endpoint = server.endpoint
+        if endpoint is None:
+            raise RuntimeError("Le listener HTTPS n'est pas actif sur une adresse IPv4 loopback.")
+        return endpoint
+
     def _stop_federation_revocation_https_server(self) -> None:
         server = self._federation_revocation_https_server
         self._federation_revocation_https_server = None
