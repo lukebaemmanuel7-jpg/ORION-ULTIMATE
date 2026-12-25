@@ -2212,6 +2212,8 @@ class OrionTermuxRuntime:
         host: str = "127.0.0.1", port: int = 0,
     ):
         """Shared fail-closed constructor; never starts the listener."""
+        if host != "127.0.0.1":
+            raise PermissionError("Le listener de révocation doit être lié exactement à 127.0.0.1.")
         handler = self._validate_federation_revocation_https_server_authority(
             bridge_authenticator
         )
@@ -2268,6 +2270,11 @@ class OrionTermuxRuntime:
             raise RuntimeError("Créez d'abord le serveur HTTPS de révocation.")
         if self.federation_revocation_handler is None:
             raise PermissionError("La politique de révocation n'est plus activée.")
+        # Revalidate the exact persisted authority policy and authenticator at
+        # bind time; the manifest may have changed after server construction.
+        self._validate_federation_revocation_https_server_authority(
+            self._federation_bridge_authenticator
+        )
         return server.start()
 
     @_core_route("federation.revocation.https.server.endpoint", heavy=False)
