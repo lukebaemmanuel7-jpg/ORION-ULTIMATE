@@ -65,7 +65,7 @@ class AndroidTermuxBridgeTlsTrustTest {
 
     @Test
     fun nonCanonicalBase64TokenIsRejected() {
-        val token = "A".repeat(43)
+        val token = "A".repeat(42) + "B"
         assertThrows(IllegalArgumentException::class.java) {
             store().provision(token, "ef".repeat(32))
         }
