@@ -170,17 +170,26 @@ class DataLayout:
                 state = "not_initialized"
             elif self.root.is_symlink() or not self.root.is_dir():
                 state = "degraded"
-            elif not self.manifest.exists():
-                state = "not_initialized"
             else:
-                self._reject_link_or_wrong_type(self.manifest, directory=False)
+                self._reject_symlink_components(self.metadata)
+                self._reject_link_or_wrong_type(self.metadata, directory=True)
+                if not self.metadata.is_dir():
+                    state = "not_initialized"
+                else:
+                    self._reject_link_or_wrong_type(self.manifest, directory=False)
+                    if not self.manifest.exists():
+                        state = "not_initialized"
+                    else:
+                        state = "validate_manifest"
+                if state == "validate_manifest":
                 if self.manifest.stat().st_size > MAX_MANIFEST_BYTES:
                     raise DataLayoutError("Manifeste DATA trop volumineux.")
                 current = json.loads(self.manifest.read_text(encoding="utf-8"))
                 if not isinstance(current, dict):
                     raise DataLayoutError("Manifeste DATA invalide.")
                 observed_version = current.get("schema_version")
-                if (current.get("format") != "ORION-SERVER-DATA" or
+                if (isinstance(observed_version, bool) or not isinstance(observed_version, int) or
+                        current.get("format") != "ORION-SERVER-DATA" or
                         observed_version != SCHEMA_VERSION or
                         current.get("directories") != list(DATA_DIRECTORIES)):
                     raise DataLayoutError("Manifeste DATA incompatible.")

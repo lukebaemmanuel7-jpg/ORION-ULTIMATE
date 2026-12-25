@@ -83,6 +83,16 @@ class DataLayoutTests(unittest.TestCase):
             layout.manifest.write_text("{broken", encoding="utf-8")
             self.assertEqual(layout.status()["status"], "degraded")
 
+
+    def test_status_rejects_boolean_schema_version(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            layout = DataLayout(Path(temporary) / "data")
+            layout.initialize()
+            manifest = json.loads(layout.manifest.read_text(encoding="utf-8"))
+            manifest["schema_version"] = True
+            layout.manifest.write_text(json.dumps(manifest), encoding="utf-8")
+            self.assertEqual(layout.status()["status"], "degraded")
+
     def test_rejected_migration_does_not_create_new_data_areas(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "data"
