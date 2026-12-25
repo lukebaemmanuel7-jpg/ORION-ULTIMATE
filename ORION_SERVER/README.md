@@ -7,7 +7,7 @@
 - Authenticated, loopback-only API with bounded JSON input, request-framing checks and non-disclosing errors.
 - Versioned `orion.server.v1` handshake shared by Android APK, web and Termux-local clients.
 - Read-only host resource profile (memory, CPU, disk and load) exposed to clients and CORE status.
-- Connected capabilities: deterministic calculator and knowledge-library status; optional localhost-only Qwen gateway.
+- Connected capabilities: deterministic calculator and knowledge-library status; optional localhost-only Qwen gateway, including an explicit lazy mode that reuses ORION's existing single-model adaptive Qwen manager.
 - V2 DATA FABRIC foundation: configurable persistent root, schema v1 manifest, separated data areas, atomic manifest creation, restrictive permissions, symlink checks and process locking. Existing content is preserved; unsupported schema migrations fail closed.
 - The new client handshake and resource profile are a foundation, not a claim that every domain service is integrated.
 
