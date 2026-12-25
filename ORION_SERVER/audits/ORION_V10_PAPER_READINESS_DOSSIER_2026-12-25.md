@@ -487,9 +487,9 @@ Les tests doivent vérifier les refus autant que les succès. Un refus correct e
 |---|---|---|
 | 1 — Référentiel canonique | Inventaire des sources, versions et contradictions | Toutes les sources maîtresses identifiées et les divergences consignées |
 | 2 — Traçabilité exhaustive | Matrice et contrats JSON 64→32 créés ; revue métier et liens code/preuves à compléter | Chaque ligne est revue, justifiée, reliée aux modules et possède un statut d'audit fondé sur des preuves |
-| 3 — Contrats techniques | Interfaces, données, permissions, dépendances, ressources, erreurs | Tous les domaines/capacités ont le contrat standard rempli |
+| 3 — Contrats techniques | Contrats JSON de base créés pour 32 domaines et 64 capacités ; détail des API, erreurs, budgets et contrats par capacité à revoir | Tous les domaines/capacités ont un contrat standard complet, cohérent avec le code et validé |
 | 4 — Parité plateforme | Matrice initiale 32 domaines × 4 environnements créée ; audit fin et preuves par capacité à compléter | Chaque capacité indique où elle doit fonctionner, son repli, ses permissions et les preuves par environnement |
-| 5 — Validation papier | Scénarios nominaux et contrôles négatifs initiaux pour 32 domaines et 64 capacités ; liens vers tests et revue encore requis | Aucun domaine/capacité sans scénario, contrôle négatif, test automatisé associé ou lacune explicitement suivie |
+| 5 — Validation papier | 96 scénarios proposés ; 32 suites isolées identifiées et 77 déclarations de tests statiques ; aucun test E2E CORE ni test direct des 64 IDs historiques identifié | Aucun domaine/capacité sans scénario, contrôle négatif, test automatisé associé ou lacune explicitement suivie |
 | 6 — Gel documentaire | Dossier maître, registre JSON, décisions ouvertes | Contradictions résolues ou explicitement arbitrées ; couverture 100 % du périmètre gelé |
 
 ## 19. Décisions et questions ouvertes à arbitrer avant le gel
@@ -519,7 +519,7 @@ Le dossier ne pourra être déclaré complet que si :
 - aucun service non implémenté n'est présenté comme existant ;
 - le périmètre est gelé avec une liste explicite des exclusions.
 
-**Conclusion actuelle :** le résultat 100 % sur papier n'est pas encore atteint. Le premier lot de contrats détaillés, la couverture par plateforme, les scénarios et la matrice de preuves sont désormais créés. Restent la revue métier/utilisateur des rattachements 64→32 et des missions, la preuve de correspondance entre capacités historiques et handlers, les contrats mémoire/DATA, les décisions de parité et les tests d'intégration à spécifier. Six livrables sont regroupés dans cette branche : dossier maître, matrice 64→32, contrats JSON des 64 capacités, couverture 32 domaines × 4 environnements, scénarios d'acceptation 32+64 et matrice des sources/tests. Le présent document constitue une base d'audit évolutive, pas une déclaration de clôture.
+**Conclusion actuelle :** le résultat 100 % sur papier n'est pas encore atteint. Le premier lot de contrats détaillés, la couverture par plateforme, les scénarios et la matrice de preuves sont désormais créés. Restent la revue métier/utilisateur des rattachements 64→32 et des missions, la preuve de correspondance entre capacités historiques et handlers, les contrats mémoire/DATA, les décisions de parité et les tests d'intégration à spécifier. Sept livrables sont regroupés dans cette branche : dossier maître, matrice 64→32, contrats JSON des 64 capacités, contrats JSON des 32 domaines, couverture 32 domaines × 4 environnements, scénarios d'acceptation 32+64 et matrice des sources/tests. Le présent document constitue une base d'audit évolutive, pas une déclaration de clôture.
 
 ---
 
@@ -528,8 +528,10 @@ Le dossier ne pourra être déclaré complet que si :
 - Dossier maître : 32 lignes de domaines retrouvées et vérifiées dans le tableau d'inventaire.
 - Matrice de traçabilité : 64 lignes historiques présentes (50 P1 + 14 P2), toutes conservées au statut source `audit_pending`.
 - Registre historique d'origine : les 64 entrées ont initialement des tableaux `evidence` et `tests` vides. Le JSON de contrats leur ajoute des chemins candidats de modules et de tests, mais les marque explicitement comme références de recherche et non comme preuves directes ; aucun des 64 IDs n'a encore de test historique dédié identifié.
-- Contrats JSON : 64 entrées uniques, 50 P1 + 14 P2, 64/64 rattachées provisoirement à au moins un domaine, sans identifiant de domaine hors plage 01–32 ; les contrats restent proposés et non validés.
+- Contrats JSON 64 : 64 entrées uniques, 50 P1 + 14 P2, 64/64 rattachées provisoirement à au moins un domaine, sans identifiant de domaine hors plage 01–32 ; références candidates séparées des preuves directes ; 0 test individuel historique identifié.
+- Contrats JSON 32 : 32 entrées uniques ; les 11 champs du catalogue sont présents dans chaque fiche ; 32/32 ont une factory et une suite de tests isolés associées ; 77 déclarations de tests au total ; 8 domaines nécessitent des adaptateurs hôte ; 0 domaine E2E CORE testé identifié.
 - Couverture plateforme : 32 lignes, une par domaine, sur Android APK, Termux/serveur, Linux PC et Web/PWA.
+- Provenance code/tests : 45 chemins uniques de sources et de tests candidats vérifiés présents sur les révisions épinglées ; aucun chemin candidat absent. Les fichiers candidats ne sont pas des preuves que chaque capacité historique est directement testée.
 - Scénarios d'acceptation : 32 scénarios de domaines et 64 scénarios de capacités, avec contrôles négatifs proposés ; aucun test n'est déclaré exécuté par ces documents.
 - Catalogue source : les 32 identifiants `main-domain-01` à `main-domain-32` sont uniques ; répartition vérifiée de quatre domaines par famille ; les 11 champs de contrat (nom, mission, responsabilités, capacités, entrées, sorties, dépendances, permissions, actions interdites, activation, politique mémoire) sont présents pour chaque domaine. Les contrats runtime demeurent `ROUTE_PREPARED` et `PENDING_USER_REVIEW`.
 - Référentiels transversaux : 12 groupes A/B/C, 10 identifiants spécialisés, 11 rôles, 6 espaces mémoire et 12 connexions sont présents dans les sources inspectées. La définition des registres n'établit pas à elle seule leur raccordement opérationnel.
@@ -588,7 +590,8 @@ Ne pas activer le service mémoire dans le serveur tant que ce verrou, le contra
 - `ORION_SERVER/CAPABILITY_INTEGRATION_MATRIX.md`, `ARCHITECTURE.md`, `CORE_DECISION.md`, `DEPENDENCIES.md`, `INTEGRATION_PLAN.md`, `INTEGRATION_RISKS.md`, `MODULE_MAP.md`, `PORTABILITY.md`, `SECURITY.md`, `VALIDATION.md`, `SOURCE_INDEX.md` — candidat serveur PR #86.
 - `ORION_SERVER/audits/ORION_V10_MEMORY_CONSOLIDATION_AUDIT_2026-12-25.md` et `ORION_V10_MEMORY_INTEGRATION_CONTRACT_2026-12-25.md` — branches d'audit mémoire.
 - `ORION_SERVER/audits/ORION_V10_CAPABILITY_TRACEABILITY_64_TO_32_2026-12-25.md` — proposition de rattachement des 64 capacités historiques aux 32 domaines.
-- `ORION_SERVER/audits/ORION_V10_CAPABILITY_CONTRACTS_64_2026-12-25.json` — contrats structurés proposés pour les 64 capacités (entrées/sorties, dépendances, permissions, tests et statut non vérifié).
+- `ORION_SERVER/audits/ORION_V10_CAPABILITY_CONTRACTS_64_2026-12-25.json` — contrats structurés proposés pour les 64 capacités (entrées/sorties, dépendances, permissions, références candidates et statut non vérifié).
+- `ORION_SERVER/audits/ORION_V10_DOMAIN_CONTRACTS_32_2026-12-25.json` — fiches structurées des 32 domaines, extraites du catalogue source, avec handlers/tests candidats et statut `SPECIFICATION_ONLY`.
 - `ORION_SERVER/audits/ORION_V10_PLATFORM_COVERAGE_MATRIX_2026-12-25.md` — couverture documentaire initiale des 32 domaines sur APK, Termux, Linux PC et Web/PWA.
 - `ORION_SERVER/audits/ORION_V10_ACCEPTANCE_SCENARIOS_32_64_2026-12-25.md` — scénarios nominaux et contrôles négatifs proposés pour les 32 domaines et 64 capacités.
 - `ORION_SERVER/audits/ORION_V10_SOURCE_EVIDENCE_MATRIX_32_64_2026-12-25.md` — correspondance des 32 domaines aux fichiers handlers/tests et état de la preuve pour les 64 capacités.
