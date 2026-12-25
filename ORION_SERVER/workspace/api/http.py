@@ -206,6 +206,8 @@ def make_handler(core, token, bridge_authenticator=None):
             request_path = urlsplit(self.path).path
             if request_path not in {"/v1/tasks", "/v1/documents/parse"}:
                 return self._send(404, {"error": "NOT_FOUND"})
+            if self.headers.get("Expect"):
+                return self._send(417, {"error": "EXPECTATION_NOT_SUPPORTED"})
             if not self._authorized():
                 return
             if self.headers.get_all("Transfer-Encoding"):
