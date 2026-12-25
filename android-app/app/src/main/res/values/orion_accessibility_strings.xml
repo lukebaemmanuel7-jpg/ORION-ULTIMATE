@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="orion_accessibility_service_label">ORION — contrôle Android</string>
-    <string name="orion_accessibility_service_description">Permet à ORION, uniquement après activation explicite, de lire ponctuellement la fenêtre visible et d&apos;exécuter les actions d'interface demandées. Les champs de mot de passe et fenêtres système sensibles sont ignorés. Aucun historique d&apos;écran n'est collecté automatiquement.</string>
+    <string name="orion_accessibility_service_description">Permet à ORION, uniquement après activation explicite, de lire ponctuellement la fenêtre visible et d&apos;exécuter les actions d&apos;interface demandées. Les champs de mot de passe et fenêtres système sensibles sont ignorés. Aucun historique d&apos;écran n&apos;est collecté automatiquement.</string>
 </resources>
