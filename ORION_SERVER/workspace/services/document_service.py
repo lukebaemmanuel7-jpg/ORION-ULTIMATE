@@ -1,7 +1,6 @@
 """Bounded, read-only document parsing adapter over preserved ORION primitives."""
 from __future__ import annotations
 
-from dataclasses import asdict, is_dataclass
 from pathlib import Path
 
 
