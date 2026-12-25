@@ -8,7 +8,7 @@ Open `http://127.0.0.1:8004` for the local web console. In another Termux sessio
 `PYTHONPATH=ORION_SERVER/workspace python ORION_SERVER/workspace/orion_server_cli.py`
 The terminal client reads the private API token from `ORION_HOME/secrets/api.token`; it never accepts a token on the command line.
 
-Defaults: loopback only, port 8004. Data/configuration paths are controlled by `ORION_HOME`, `ORION_DATA_DIR`, `ORION_BRIDGE_DATA_ROOT`, `ORION_MODELS_DIR`, `ORION_CACHE_DIR`, `ORION_LOG_DIR`, `ORION_HOST`, `ORION_PORT`, `ORION_PROFILE`, and optional `ORION_MODEL_URL`.
+Defaults: loopback only, port 8004. Data/configuration paths are controlled by `ORION_HOME`, `ORION_DATA_DIR`, `ORION_BRIDGE_DATA_ROOT`, `ORION_MODELS_DIR`, `ORION_CACHE_DIR`, `ORION_LOG_DIR`, `ORION_HOST`, `ORION_PORT`, `ORION_PROFILE`, and optional `ORION_MODEL_URL` and `ORION_QWEN_API_KEY_FILE`.
 
 The API token is generated once at `ORION_HOME/secrets/api.token` (mode 0600 where supported). The existing Termux bridge authenticator is also reused: set `ORION_BRIDGE_DATA_ROOT` to the exact same data root passed to the Termux runtime, then pair the APK with the existing `--show-bridge-pairing` flow. The server accepts either its private local API token or the paired bridge bearer; neither is printed or committed.
 
@@ -30,8 +30,8 @@ The host monitor reads memory, CPU count, disk availability and load average wit
 ## Connected now
 - Existing deterministic calculator, imported from the preserved Termux source.
 - Existing knowledge-library status adapter, imported lazily from the preserved Termux source.
-- Optional localhost-only OpenAI-compatible model gateway; configure `ORION_MODEL_URL=http://127.0.0.1:8080`.
-- Optional managed adaptive Qwen lifecycle; set `ORION_MODEL_MODE=adaptive` and provide `ORION_LLAMA_SERVER`, `ORION_GGUF_MODEL_1_5B`, `ORION_GGUF_SHA256_1_5B`, `ORION_GGUF_MODEL_0_5B`, and `ORION_GGUF_SHA256_0_5B`. The existing adaptive manager selects one model from current available memory, can fall back to the smaller model, and is closed with the server. Model startup is lazy: it occurs only when CORE routes a language request. Static URL mode and adaptive managed mode are mutually exclusive.
+- Optional localhost-only OpenAI-compatible model gateway; configure `ORION_MODEL_URL=http://127.0.0.1:8080`. If the local Qwen endpoint requires a bearer key, set `ORION_QWEN_API_KEY_FILE` to its private (0600) key file.
+- Optional managed adaptive Qwen lifecycle; set `ORION_MODEL_MODE=adaptive` and provide `ORION_LLAMA_SERVER`, `ORION_GGUF_MODEL_1_5B`, `ORION_GGUF_SHA256_1_5B`, `ORION_GGUF_MODEL_0_5B`, and `ORION_GGUF_SHA256_0_5B`. The existing adaptive manager selects one model from current available memory, can fall back to the smaller model, reads the same optional `ORION_QWEN_API_KEY_FILE`, and is closed with the server. Model startup is lazy: it occurs only when CORE routes a language request. Static URL mode and adaptive managed mode are mutually exclusive.
 
 ## Not connected yet
 Personal memory writes, encrypted vault, web fetching, document parsing, Kiwix acquisition, agents, shell/automation, microphone/camera and remote synchronization remain unavailable until their adapters, permissions, persistence and tests are completed. The capability manifest reports these limits rather than pretending they are ready.
