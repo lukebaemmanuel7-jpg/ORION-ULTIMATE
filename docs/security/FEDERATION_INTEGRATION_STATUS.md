@@ -373,3 +373,18 @@ approuvée, utiliser un endpoint Termux local de confiance et être couvert par
 des tests de refus HTTP, redirection, certificat, hôte non autorisé, délai et
 réponse trop volumineuse. Aucune activation réseau n'est effectuée par ce
 constat.
+
+
+### Épinglage de l'hôte du transport Android — 25 décembre 2026
+
+Le transport de révocation Android exige maintenant un nom d'hôte Termux
+explicitement fourni depuis la configuration de confiance. L'URL doit être en
+HTTPS, viser exactement cet hôte, ne contenir ni identifiants, ni requête, ni
+fragment, et utiliser le chemin de révocation attendu. La destination est
+validée **avant** l'appel au fournisseur du jeton bridge. Des tests unitaires
+couvrent l'hôte approuvé, un hôte distant, les variantes d'URL interdites et
+le fait que le jeton n'est pas demandé pour une destination non approuvée.
+**Tests ajoutés, non exécutés.**
+
+Cette protection prépare une future intégration sûre; elle ne raccorde pas
+encore le transport au CORE ou à une action de révocation dans l'interface.
