@@ -529,7 +529,8 @@ Le dossier ne pourra être déclaré complet que si :
 - Matrice de traçabilité : 64 lignes historiques présentes (50 P1 + 14 P2), toutes conservées au statut source `audit_pending`.
 - Couverture plateforme : 32 lignes, une par domaine, sur Android APK, Termux/serveur, Linux PC et Web/PWA.
 - Scénarios d'acceptation : 32 scénarios de domaines et 64 scénarios de capacités, avec contrôles négatifs proposés ; aucun test n'est déclaré exécuté par ces documents.
-- Catalogue source : les identifiants `main-domain-01` à `main-domain-32` sont présents ; les contrats runtime demeurent `ROUTE_PREPARED` et `PENDING_USER_REVIEW`.
+- Catalogue source : les 32 identifiants `main-domain-01` à `main-domain-32` sont uniques ; répartition vérifiée de quatre domaines par famille ; les 11 champs de contrat (nom, mission, responsabilités, capacités, entrées, sorties, dépendances, permissions, actions interdites, activation, politique mémoire) sont présents pour chaque domaine. Les contrats runtime demeurent `ROUTE_PREPARED` et `PENDING_USER_REVIEW`.
+- Référentiels transversaux : 12 groupes A/B/C, 10 identifiants spécialisés, 11 rôles, 6 espaces mémoire et 12 connexions sont présents dans les sources inspectées. La définition des registres n'établit pas à elle seule leur raccordement opérationnel.
 - État PR #86 : workflow serveur de la tête actuelle terminé avec succès ; l'installation physique reste à valider.
 - État PR #85 : aucun workflow n'a été retrouvé pour la tête actuelle au moment de la consultation ; un ancien succès sur un commit antérieur ne valide pas cette tête.
 
