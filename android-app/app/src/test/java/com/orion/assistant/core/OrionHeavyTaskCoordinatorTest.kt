@@ -66,7 +66,7 @@ class OrionHeavyTaskCoordinatorTest {
             assertTrue(entered.await(2,TimeUnit.SECONDS))
             val waiterGate = OrionHeavyTaskCoordinator()
             val overflowGate = OrionHeavyTaskCoordinator()
-            val waiter=pool.submit { waiterGate.execute("waiter") { "ok" } }
+            val waiter=pool.submit<String> { waiterGate.execute("waiter") { "ok" } }
             val deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(2)
             while ((gate.status()["waiting"] as Int)==0 && System.nanoTime()<deadline) Thread.sleep(5)
             assertEquals(1,gate.status()["waiting"])
