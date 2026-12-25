@@ -549,8 +549,18 @@ Le composant ORION SERVER conserve son chantier et sa branche de développement 
 
 ### 9.4 État de départ de la livraison
 - Branche fonctionnelle : `orion-ultimate-remix1`.
-- Commit de départ inspecté pour la préparation des livraisons : `2aad70956b4b278dbbd6df44808b79a894d5dea5`.
-- État : V2 produit est la référence stable confirmée sur Termux par l'utilisateur ; son commit exact reste à réconcilier.
-- Prochain jalon : V3 — Mémoire et connaissances.
-- Stratégie : développer en avance les incréments V3 à V10 dans le dépôt, en conservant les dépendances, les commits candidats et les statuts de validation distincts.
+- V2 produit est la référence stable confirmée sur Termux par l'utilisateur ; son commit exact reste à réconcilier.
+- V3 reste le prochain jalon produit à stabiliser ; le développement anticipé V3–V10 est autorisé.
 - Aucune version V3 à V10 n'est déclarée STABLE ou FROZEN avant ses contrôles et validations réels.
+
+### 9.5 Avancement vérifié de la préparation V3–V10 — 2026-12-25
+- **V3 :** protections de consentement mémoire et fermeture sûre de l'espace privé renforcées ; backend durable chiffré complet non démontré.
+- **V4 :** normalisation des accents, canonicalisation des URL et filtrage des résultats non pertinents renforcés.
+- **V5 :** agrégations statistiques plus robustes aux débordements et aux pertes de précision.
+- **V6 :** domaine 17 « Ingénierie logicielle » déjà présent dans le catalogue, raccordé au constructeur CORE et autorisé par CORE. Le gestionnaire actuel transmet le contexte au moteur linguistique pour produire des propositions ; il ne modifie pas le dépôt, n'exécute pas de commandes et ne lance pas de tests. Garde de réponse du moteur renforcée et tests ajoutés pour la limite d'entrée et l'annulation avant appel. Ces tests restent à exécuter.
+- **V7 :** parcours XML imbriqué rendu itératif pour éviter la récursion profonde ; test DOCX ajouté, non exécuté.
+- **V8 :** confirmation vocale refusée lorsque le microphone n'est pas explicitement activé ; tests ajoutés, non exécutés.
+- **V9 :** validation stricte des horodatages et limites d'exécution des automatisations ; tests ajoutés, non exécutés.
+- **V10 :** tests de consentement de synchronisation renforcés. Audit statique du commit `1baa96d317f1f8ffbb1b08a281405ad18999cb63` a toutefois révélé des bloqueurs avant toute utilisation réelle : transport TypeScript qui renvoie un succès simulé sans requête réseau, vérificateur ACK TypeScript qui ne vérifie pas cryptographiquement la signature ni les octets du payload, stockage en mémoire présenté comme un stockage Android Keystore, secrets par défaut codés en dur, et contrôle du jeton Python qui accepte tout jeton suffisamment long. Le sous-système de révocation/synchronisation doit rester **NON VALIDÉ / BLOQUÉ POUR DÉPLOIEMENT** jusqu'à remplacement par des mécanismes cryptographiques et de persistance réels et à une revue indépendante des tests.
+- **Validation globale :** les modifications et tests ci-dessus sont présents dans GitHub ; cette passe n'a exécuté ni tests locaux, ni build, ni Termux, ni Android. Aucune GitHub Action n'a été lancée et aucun APK n'a été compilé.
+- **Priorité suivante :** traiter les bloqueurs V10 sans élargir la surface d'attaque, poursuivre l'audit des outils V6 existants, puis exécuter les tests dans le flux contrôlé du projet.
