@@ -53,8 +53,24 @@ class TermuxBootInstallerTests(unittest.TestCase):
         self.assertIn('while [[ ! -e "$STOP_MARKER" ]]', content)
         self.assertIn('BACKOFF < 300', content)
         self.assertIn('STOP_MARKER="$RUN_DIR/boot.disabled"', content)
+        self.assertIn('CURRENT_DIR="$SERVER_HOME/current"', content)
+        self.assertIn('BIN_DIR="$CURRENT_DIR/bin"', content)
         syntax = subprocess.run(["bash", "-n", str(target)], capture_output=True, text=True, timeout=5)
         self.assertEqual(syntax.returncode, 0, syntax.stderr)
+        # Execute the generated hook with its stop marker already present.
+        # This exercises strict-mode variable expansion without entering the retry loop.
+        run_dir = self.server_home / "run"
+        run_dir.mkdir()
+        (run_dir / "boot.disabled").write_text("test stop\\n", encoding="utf-8")
+        execution = subprocess.run(
+            ["bash", str(target)],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        self.assertEqual(execution.returncode, 0, execution.stderr)
+        self.assertTrue((self.server_home / "logs").is_dir())
         second = self.run_installer()
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertIn(MARKER, target.read_text(encoding="utf-8"))
