@@ -86,6 +86,8 @@ class VoicePrivacyPolicy:
 
     def enable_microphone(self, explicitly_requested: bool) -> bool:
         self.microphone_enabled = bool(explicitly_requested)
+        if not self.microphone_enabled:
+            self.pending_action = None
         return self.microphone_enabled
 
     def request_action(self, action_id: str, description: str, timeout_seconds: float = 30.0) -> str:
