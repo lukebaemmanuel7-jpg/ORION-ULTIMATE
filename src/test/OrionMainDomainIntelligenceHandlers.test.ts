@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createOrionMainDomain01Handlers, createOrionMainDomain02Handlers, createOrionMainDomain03Handlers, createOrionMainDomain04Handlers, createOrionMainDomain05Handlers } from '../core/OrionMainDomainIntelligenceHandlers';
 import { ORION_MAIN_DOMAIN_DEFINITIONS } from '../core/OrionMainDomainCatalog';
+import type { OrionModelGateway } from '../core/types';
 
 describe('main domain 01 — linguistic capabilities', () => {
   const domain = ORION_MAIN_DOMAIN_DEFINITIONS[0];
@@ -17,7 +18,7 @@ describe('main domain 01 — linguistic capabilities', () => {
   });
 
   it('routes each capability through the language gateway without memory injection', async () => {
-    const generate = vi.fn(async () => ({
+    const generate = vi.fn(async (_input: Parameters<OrionModelGateway['generate']>[0]) => ({
       answer: 'Langue : français. Intention : demander une explication.',
       provider: 'mock-qwen',
       model: 'mock-model',
@@ -46,7 +47,7 @@ describe('main domain 01 — linguistic capabilities', () => {
 
   it('provides and executes every reasoning capability of main domain 02', async () => {
     const reasoningDomain = ORION_MAIN_DOMAIN_DEFINITIONS[1];
-    const generate = vi.fn(async () => ({
+    const generate = vi.fn(async (_input: Parameters<OrionModelGateway['generate']>[0]) => ({
       answer: 'Démarche structurée avec hypothèses et limites.',
       provider: 'mock-qwen',
       model: 'mock-model',
@@ -71,7 +72,7 @@ describe('main domain 01 — linguistic capabilities', () => {
 
   it('provides and executes every decision-analysis capability of main domain 03', async () => {
     const decisionDomain = ORION_MAIN_DOMAIN_DEFINITIONS[2];
-    const generate = vi.fn(async () => ({
+    const generate = vi.fn(async (_input: Parameters<OrionModelGateway['generate']>[0]) => ({
       answer: 'Comparaison conditionnelle, hypothèses explicites et limites.',
       provider: 'mock-qwen',
       model: 'mock-model',
@@ -97,7 +98,7 @@ describe('main domain 01 — linguistic capabilities', () => {
 
   it('provides and executes every contextual-intelligence capability of main domain 04', async () => {
     const contextDomain = ORION_MAIN_DOMAIN_DEFINITIONS[3];
-    const generate = vi.fn(async () => ({
+    const generate = vi.fn(async (_input: Parameters<OrionModelGateway['generate']>[0]) => ({
       answer: 'Contexte analysé avec incertitudes explicites.',
       provider: 'mock-qwen',
       model: 'mock-model',
@@ -122,7 +123,7 @@ describe('main domain 01 — linguistic capabilities', () => {
 
   it('provides and executes every communication capability of main domain 05', async () => {
     const communicationDomain = ORION_MAIN_DOMAIN_DEFINITIONS[4];
-    const generate = vi.fn(async () => ({
+    const generate = vi.fn(async (_input: Parameters<OrionModelGateway['generate']>[0]) => ({
       answer: 'Réponse présentée clairement sans ajout de faits.',
       provider: 'mock-qwen',
       model: 'mock-model',
