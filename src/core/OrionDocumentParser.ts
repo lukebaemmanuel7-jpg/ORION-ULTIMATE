@@ -184,7 +184,10 @@ async function recognizeImage(file: File): Promise<string> {
 async function extractPdf(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const task = pdfjsLib.getDocument({ data: bytes, useSystemFonts: false });
-  const pdf = await task.promise;
+  const pdf = await task.promise.catch((error: unknown) => {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error('PDF_PARSE_FAILED: ' + detail);
+  });
   let worker: Awaited<ReturnType<typeof createLocalOcrWorker>> | null = null;
   const lines: string[] = [];
   try {
