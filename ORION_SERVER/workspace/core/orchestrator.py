@@ -18,6 +18,7 @@ class OrionServerCore:
             "calculator.simple": self._calculator,
             "knowledge.status": self._knowledge_status,
             "web.research": self._web_research,
+            "capability.unavailable": self._capability_unavailable,
             "language.generate": self._language,
         }
 
@@ -28,6 +29,8 @@ class OrionServerCore:
         web_query = self.capabilities.plan_web_research(text)
         if web_query is not None:
             return "web.research"
+        if self._unavailable_domain(text) is not None:
+            return "capability.unavailable"
         normalized = " ".join(text.casefold().split())
         status_queries = (
             "statut de la bibliothèque", "statut de la bibliotheque",
@@ -49,6 +52,58 @@ class OrionServerCore:
     def _knowledge_status(self, text: str) -> dict:
         return {"status": "COMPLETED", "capability": "knowledge.library",
                 "result": self.capabilities.knowledge_status(), "orchestration_owner": "CORE"}
+
+    @staticmethod
+    def _unavailable_domain(text: str) -> tuple[str, str] | None:
+        normalized = " ".join(text.casefold().split())
+        groups = (
+            ("knowledge.kiwix_search", (
+                "cherche dans kiwix", "recherche dans kiwix",
+                "cherche dans la bibliothèque hors ligne", "recherche dans la bibliothèque hors ligne",
+                "search the offline library",
+            ), "La recherche locale Kiwix n'est pas encore raccordée au serveur."),
+            ("documents.parse", (
+                "lis le document", "analyse ce document", "résume ce document",
+                "analyse le fichier", "ouvre le fichier", "read my document",
+                "summarize this document",
+            ), "Le parseur de documents n'est pas encore raccordé à cette API."),
+            ("memory.private_vault", (
+                "rappelle-toi", "rappelle moi", "cherche dans ma mémoire",
+                "retrouve dans ma mémoire", "que sais-tu de moi", "what do you remember",
+            ), "La mémoire privée est désactivée tant que le coffre chiffré et le consentement ne sont pas opérationnels."),
+            ("federation.sync", (
+                "synchronise mes appareils", "synchronise mes données",
+                "sync my devices", "sync my data",
+            ), "La synchronisation fédérée n'est pas activée."),
+            ("federation.revocation", (
+                "révoque la confiance", "révoque ce pair", "révoque le pair",
+                "revoke this peer", "revoke peer",
+            ), "La révocation fédérée distante reste désactivée jusqu'à validation de l'autorité et du registre."),
+            ("agents.execute", (
+                "lance un agent", "démarre un agent", "exécute un agent",
+                "run an agent", "start an agent",
+            ), "L'exécution d'agents n'est pas encore raccordée à la politique CORE du serveur."),
+            ("automation.termux", (
+                "exécute cette commande", "exécute une commande", "ouvre whatsapp",
+                "lance whatsapp", "ouvre l'application", "execute shell", "run shell",
+            ), "L'automatisation système n'est pas exposée par cette API."),
+        )
+        for capability, prefixes, message in groups:
+            if any(normalized.startswith(prefix) for prefix in prefixes):
+                return capability, message
+        return None
+
+    def _capability_unavailable(self, text: str) -> dict:
+        unavailable = self._unavailable_domain(text)
+        if unavailable is None:
+            raise ValueError("Capacité indisponible non identifiée.")
+        capability, message = unavailable
+        return {
+            "status": "CAPABILITY_UNAVAILABLE",
+            "capability": capability,
+            "message": message,
+            "orchestration_owner": "CORE",
+        }
 
     def _web_research(self, text: str) -> dict:
         query = self.capabilities.plan_web_research(text)
