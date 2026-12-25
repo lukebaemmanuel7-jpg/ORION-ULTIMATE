@@ -62,10 +62,17 @@ class OrionServerCore:
         try:
             return self.resources.snapshot()
         except Exception:
-            return {
-                "execution_profile": "unknown",
-                "sampling": "unavailable",
-            }
+            return {"execution_profile": "unknown", "sampling": "unavailable"}
+
+    def model_status(self) -> dict:
+        status = getattr(self.model, "status", None)
+        if not callable(status):
+            return {"configured": bool(getattr(self.model, "available", False))}
+        try:
+            return status()
+        except Exception:
+            return {"configured": bool(getattr(self.model, "available", False)),
+                    "healthy": False, "status": "unavailable"}
 
     def execute(self, text: str) -> dict:
         if not isinstance(text, str) or not text.strip() or len(text) > 12000:
@@ -75,7 +82,12 @@ class OrionServerCore:
         with self.coordinator.slot(route, priority=0 if route == "calculator.simple" else 1):
             return handler(text)
 
+    def close(self) -> None:
+        close = getattr(self.model, "close", None)
+        if callable(close):
+            close()
+
     def status(self) -> dict:
         return {"authority": "ORION_SERVER_CORE", "legacy_core_instantiated": False,
                 "routes": sorted(self._routes), "scheduler": self.coordinator.status(),
-                "resources": self.resource_snapshot()}
+                "resources": self.resource_snapshot(), "model": self.model_status()}
