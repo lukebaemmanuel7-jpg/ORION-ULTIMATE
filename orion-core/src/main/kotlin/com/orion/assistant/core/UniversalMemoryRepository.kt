@@ -118,10 +118,18 @@ class UniversalMemoryCoordinator(
     fun search(request: MemorySearchRequest): List<MemoryRecord> {
         val query = request.query.trim()
         if (query.isBlank() || request.limit !in 1..100 || request.domains.isEmpty()) return emptyList()
+        // Enforce the personal-memory opt-out centrally, even when a caller
+        // explicitly requests PERSONAL in its domain filter.
+        val allowedDomains = if (personalMemoryEnabled()) {
+            request.domains
+        } else {
+            request.domains - MemoryDomain.PERSONAL
+        }
+        if (allowedDomains.isEmpty()) return emptyList()
         val tokens = tokenize(query).toSet()
         if (tokens.isEmpty()) return emptyList()
-        return repository.search(request.copy(limit = 10_000)).asSequence()
-            .filter { it.domain in request.domains }
+        return repository.search(request.copy(domains = allowedDomains, limit = 10_000)).asSequence()
+            .filter { it.domain in allowedDomains }
             .map { it to score(it, tokens) }
             .filter { it.second > 0 }
             .sortedWith(compareByDescending<Pair<MemoryRecord, Int>> { it.second }
