@@ -558,6 +558,27 @@ Les risques ci-dessous proviennent de l'inspection statique du candidat serveur.
 
 Chaque risque doit être associé à un propriétaire, une étape d'intégration, un test de non-régression et une preuve de clôture. Les sources préservées ne doivent pas être modifiées silencieusement ; les corrections passent par un adaptateur ou un espace de travail serveur avec provenance.
 
+## 23. Verrou de confidentialité supplémentaire — mémoire V3
+
+Inspection de `fix/v3-memory-contract-20261225` (service V3, chiffrement et tests) :
+
+- `OrionMemoryEncryption.decrypt_record()` déchiffre les enregistrements portant l'enveloppe ORION, mais retourne volontairement les octets d'un ancien enregistrement en clair. Ce comportement permet une migration redémarrable où des fichiers chiffrés et non chiffrés coexistent.
+- `OrionMemoryService.search_context()` autorise les domaines personnels si `personal_memory_enabled` et `memory_cipher is not None`. Il ne vérifie pas le résultat `encryption_report(...)["fully_encrypted"]`.
+- `recent_conversations()` applique également opt-in + présence du cipher, mais ne vérifie pas l'état de migration.
+- Le rapport `encryption_report()` sait pourtant détecter les enregistrements en clair, invalides et les anciennes sources `data/memory.json`, `data/history.json` et `data/knowledge/orion_knowledge.db`.
+
+**Risque à fermer avant toute activation :** avec un cipher déverrouillé et un opt-in actif, un dépôt encore mixte peut potentiellement exposer des enregistrements personnels historiques par les chemins de lecture, car le déchiffreur accepte le format historique en clair. Ce constat est une faiblesse de barrière dans le candidat source, pas la preuve d'une exposition sur un appareil déployé.
+
+**Contrat requis :**
+1. Introduire une propriété de disponibilité privée calculée après inspection d'intégrité/migration ; elle doit rester fausse tant que les domaines personnels/conversationnels ou les sources legacy personnelles ne sont pas complètement migrés.
+2. Faire dépendre `search_context()` et `recent_conversations()` de cette propriété, avec refus fail-closed.
+3. Conserver la compatibilité de migration dans le déchiffreur, mais ne jamais la confondre avec l'autorisation de lecture utilisateur.
+4. Définir si la condition porte sur tout le dépôt ou seulement sur les domaines personnels/conversationnels et leurs sources legacy ; la décision doit être explicite et testée.
+5. Ajouter des tests avec dépôt mixte (personnel en clair + chiffré), conversations historiques en clair, source legacy présente, archive invalide et migration terminée. Avant migration : aucune donnée personnelle retournée. Après migration complète et rapport valide : lecture autorisée selon opt-in.
+6. Vérifier aussi les écritures : une migration incomplète ne doit pas permettre à un autre adaptateur ou chemin d'accès de contourner la barrière de lecture.
+
+Ne pas activer le service mémoire dans le serveur tant que ce verrou, le contrat DATA, la gestion de clés et l'interopérabilité Kotlin/Python ne sont pas validés.
+
 ## Sources de référence examinées
 
 - `src/core/OrionMainDomainCatalog.ts` — branche `feat/orion-32-main-domains-v1-20261222`.
