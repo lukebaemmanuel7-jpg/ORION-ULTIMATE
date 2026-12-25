@@ -423,7 +423,9 @@ La frontière d'approbation Android affiche l'événement, le répondant, l'empr
 - le jeton et son empreinte restent uniquement en mémoire du processus Android;
 - l'expiration utilise l'horloge monotone `SystemClock.elapsedRealtime()`, et non l'horloge civile modifiable;
 - chaque tentative consomme le jeton avant la vérification de son empreinte ou de son expiration;
+- le nombre d'approbations en attente est plafonné à 16 et les entrées expirées sont purgées lors d'une nouvelle émission;
 - un arrêt ou redémarrage du processus invalide toutes les approbations en attente, ce qui est volontairement fail-closed;
+- la livraison refuse l'exécution sur le thread UI, car le transport HTTPS est bloquant; l'approbation n'est pas consommée par ce refus;
 - la fabrique applicative et le coordinateur ont été ajustés pour supprimer toute dépendance au stockage persistant d'approbation.
 
 **Non terminé :** aucun écran Paramètres ne déclenche encore `confirmAndIssue`; aucun endpoint Termux de révocation HTTPS ni sa configuration TLS de confiance n'est provisionné dans l'application. Aucun agent ou modèle n'a accès à cette capacité. Aucun test, build Gradle, test instrumenté, test Termux ou test E2E n'a été exécuté dans cette passe. L'envoi réel demeure désactivé tant que le provisioning et l'interface humaine ne sont pas raccordés.
