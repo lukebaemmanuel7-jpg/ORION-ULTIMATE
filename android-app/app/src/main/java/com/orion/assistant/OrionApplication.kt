@@ -79,6 +79,9 @@ class OrionApplication : Application() {
 
     fun countMemory(domain: MemoryDomain? = null): Long = memoryCoordinator.count(domain)
 
+    fun deleteMemory(id: String, explicitlyConfirmed: Boolean): Boolean =
+        memoryCoordinator.delete(id, explicitlyConfirmed)
+
     fun deleteMemoryDomain(domain: MemoryDomain, explicitlyConfirmed: Boolean): Int =
         memoryCoordinator.deleteDomain(domain, explicitlyConfirmed)
 

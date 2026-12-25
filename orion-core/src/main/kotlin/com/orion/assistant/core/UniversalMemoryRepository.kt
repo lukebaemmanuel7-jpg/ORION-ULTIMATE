@@ -179,6 +179,9 @@ class UniversalMemoryCoordinator(
     }
 
     /** Explicitly confirmed partition deletion; no cascading to other domains. */
+    fun delete(id: String, explicitlyConfirmed: Boolean = false): Boolean =
+        explicitlyConfirmed && repository.delete(id)
+
     fun deleteDomain(domain: MemoryDomain, explicitlyConfirmed: Boolean = false): Int =
         if (explicitlyConfirmed) repository.deleteDomain(domain) else 0
 

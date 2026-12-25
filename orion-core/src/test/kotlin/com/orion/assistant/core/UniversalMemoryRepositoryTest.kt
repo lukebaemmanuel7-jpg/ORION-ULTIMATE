@@ -47,7 +47,7 @@ class UniversalMemoryRepositoryTest {
             taskMemoryEnabled = { false }
         )
         val conversation = MemoryWriteRequest(
-            MemoryDomain.CONVERSATION, "chat", "Question", "Secret exchange",
+            MemoryDomain.CONVERSATION, "chat", "Question", "Secret exchange context",
             explicitlyRequested = true, nowEpochMillis = 1
         )
         val task = MemoryWriteRequest(
@@ -183,7 +183,8 @@ class UniversalMemoryRepositoryTest {
         val saved = assertIs<MemoryWriteResult.Stored>(memory.remember(
             MemoryWriteRequest(MemoryDomain.KNOWLEDGE, "general", "A", "Content", nowEpochMillis = 1)
         ))
-        assertTrue(repository.delete(saved.record.id))
+        assertFalse(memory.delete(saved.record.id))
+        assertTrue(memory.delete(saved.record.id, explicitlyConfirmed = true))
         assertEquals(0L, repository.count())
         assertFalse(repository.delete(saved.record.id))
     }
