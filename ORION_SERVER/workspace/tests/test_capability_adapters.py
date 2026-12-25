@@ -46,6 +46,17 @@ class PreservedCapabilityIntegrationTests(unittest.TestCase):
         self.assertEqual(result["result"]["results"][0]["canonical_url"], "https://example.org/5g")
         self.assertEqual(provider.limit, 5)
 
+    def test_empty_explicit_web_search_does_not_fall_through_to_language_model(self):
+        root = Path(__file__).resolve().parents[2]
+        runtime = root / "source" / "termux-runtime"
+        with tempfile.TemporaryDirectory() as data:
+            registry = CapabilityRegistry(runtime, Path(data))
+            core = OrionServerCore(registry, FakeModel())
+            result = core.execute("cherche sur le web")
+        self.assertEqual(result["status"], "CAPABILITY_UNAVAILABLE")
+        self.assertEqual(result["capability"], "web.research")
+        self.assertIn("Précise le sujet", result["message"])
+
     def test_capability_manifest_does_not_overstate_unwired_domains(self):
         root = Path(__file__).resolve().parents[2]
         runtime = root / "source" / "termux-runtime"
