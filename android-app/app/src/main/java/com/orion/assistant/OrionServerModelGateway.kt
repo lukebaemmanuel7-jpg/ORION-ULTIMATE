@@ -52,9 +52,16 @@ class OrionServerModelGateway(
         val response = postJson(
             "/v1/tasks", token, JSONObject().put("input", buildInput(request))
         ) ?: return null
+        val capability = response.optString("capability", "server.task")
+        if (response.optString("status") == "CAPABILITY_UNAVAILABLE") {
+            if (capability == "language.local_model") return null
+            val message = response.optString("message").ifBlank {
+                "Cette capacité ORION n'est pas disponible; aucune action n'a été simulée."
+            }
+            return OrionModelResult(message, "ORION SERVER CORE", capability)
+        }
         if (response.optString("status") != "COMPLETED") return null
 
-        val capability = response.optString("capability", "server.task")
         val answer = response.optString("answer").takeIf { it.isNotBlank() }
             ?: formatDeterministicResult(capability, response)
             ?: response.optJSONObject("result")?.toString(2)
