@@ -413,3 +413,16 @@ déclenche la révocation. Aucun agent/modèle n'obtient l'accès à cette méth
 Le déclenchement UI doit être construit avec un écran de confirmation dédié,
 après provisionnement d'un endpoint TLS Termux vérifié hors bande. Tests et
 compilation non exécutés.
+
+## Étape suivante — approbation humaine à usage unique pour la livraison — 25 décembre 2026
+
+Une frontière d'approbation dédiée a été ajoutée pour les envois de révocation Android :
+- `AndroidHumanFederationRevocationApprovalStore` affiche l'événement, le répondant, l'empreinte de sa clé et la destination HTTPS exacte avant toute autorisation;
+- l'approbation émise après le bouton positif est aléatoire, liée par empreinte SHA-256 à l'événement, au matériel de clé du répondant et à l'endpoint, et expire après deux minutes;
+- le jeton est consommé de manière persistante avant comparaison, donc une tentative erronée, expirée ou rejouée ne peut pas réutiliser l'approbation;
+- `AndroidOrionFederationRevocationDeliveryCoordinator.confirmAndIssue` refuse de présenter la confirmation si l'identité locale, le pair épinglé ou l'événement en outbox ne sont pas présents;
+- la destination est validée contre l'hôte exact et le chemin HTTPS attendu avant l'affichage de la confirmation et avant la consommation du jeton; l'envoi revérifie ensuite l'identité et l'outbox.
+
+Le booléen d'approbation libre a été supprimé de l'API de livraison : celle-ci exige désormais le jeton à usage unique issu du dialogue. Aucun agent ou modèle ne peut créer ce jeton.
+
+**Non terminé :** aucun écran Paramètres ne déclenche encore `confirmAndIssue`; aucun endpoint Termux de révocation HTTPS ni sa configuration TLS de confiance n'est provisionné dans l'application. La fabrique reste volontairement sans valeur par défaut. Aucun test, build Gradle, test instrumenté, test Termux ou test E2E n'a été exécuté dans cette étape. L'envoi réel demeure désactivé tant que le provisioning et l'interface humaine ne sont pas raccordés.
