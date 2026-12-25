@@ -592,3 +592,14 @@ Le runtime CORE dispose de la route `federation.revocation.https.server.create_p
 Neuf tests de provisionnement et trois tests runtime correspondants sont présents, mais **non exécutés**. Aucun test, build, synchronisation Termux ou essai Android n'a été effectué dans cette passe. Le provisionnement ne génère pas automatiquement de certificat au démarrage et ne transmet aucune donnée de confiance à Android.
 
 **État :** primitive TLS raccordée à une fabrique CORE fail-closed; activation persistante au démarrage, appairage Android hors bande, interface humaine et validation E2E restent ouverts. Pas de statut déployable, STABLE ou FROZEN.
+
+
+##### V10 — appairage manuel du pin TLS Android–Termux (25 décembre 2026)
+
+Le provisionnement est désormais accessible par deux opérations explicites du launcher Termux : `--provision-federation-tls` (création locale sans démarrage du serveur, sans écrasement) et `--show-federation-tls-pairing` (affichage explicite du jeton bridge privé et du pin SHA-256 public pour transfert manuel). Le résumé vérifie la paire certificat/clé, le P-256, les SAN loopback, l'EKU serveur et la validité avant d'afficher le pin.
+
+L'écran Paramètres Android > Liaison Android–Termux accepte le jeton et le pin recopiés depuis la session Termux locale, valide leurs formats, demande une confirmation explicite du pin et les conserve ensemble dans les préférences chiffrées Android Keystore. Le pin préexistant est prérempli; la dissociation efface maintenant les deux éléments. Le trust manager valide l'encodage canonique du jeton et compare l'empreinte SHA-256 du certificat présenté; la vérification du nom d'hôte HTTPS reste active.
+
+Dix tests Python de provisionnement/résumé, trois tests runtime et sept tests JVM de confiance Android sont présents mais **non exécutés**. Aucun certificat n'a été créé dans les données réelles, aucun jeton n'a été transféré, aucun serveur démarré et aucune validation Termux/Android E2E n'a été effectuée.
+
+**État :** transfert manuel du pin raccordé à l'interface existante, mais appairage non encore validé en conditions réelles. La rotation du certificat, l'activation persistante de la politique au démarrage, le démarrage contrôlé du listener et la validation E2E restent ouverts. Pas de statut déployable, STABLE ou FROZEN.
