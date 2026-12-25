@@ -1,8 +1,8 @@
 # ORION V10 — audit du contrat Android APK ↔ serveur CORE
 
-**Date :** 26 décembre 2026  
-**Périmètre :** PR #85 Android gateway / PR #86 serveur  
-**Statut des PR :** ouvertes, brouillons, non fusionnées lors du contrôle  
+**Date :** 26 décembre 2026
+**Périmètre :** PR #85 Android gateway / PR #86 serveur
+**Statut des PR :** ouvertes, brouillons, non fusionnées lors du contrôle
 **Statut du présent document :** audit d'interfaces, aucun merge ni lancement d'Actions
 
 ## 1. État des PR au moment du contrôle
