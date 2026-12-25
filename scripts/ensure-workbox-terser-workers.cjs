@@ -51,4 +51,4 @@ if (!/terser\(\{\s*maxWorkers:\s*1\s*,/.test(fs.readFileSync(bundlePath, 'utf8')
   throw new Error('Workbox Terser worker patch verification failed.');
 }
 
-process.stdout.write('Applied Termux-safe Workbox Terser worker limit (1).\\n');
+process.stdout.write('Applied Termux-safe Workbox Terser worker limit (1).\n');
