@@ -104,9 +104,10 @@ class OrionServerModelGateway(
             byteCount in 1..MAX_DOCUMENT_UPLOAD_BYTES
 
     internal fun parseDocumentResponse(response: JSONObject?): String? {
-        if (response?.optString("status") != "COMPLETED") return null
-        if (response.optString("capability") != "documents.parse") return null
-        val parsed = response.optJSONObject("result") ?: return null
+        val envelope = response ?: return null
+        if (envelope.optString("status") != "COMPLETED") return null
+        if (envelope.optString("capability") != "documents.parse") return null
+        val parsed = envelope.optJSONObject("result") ?: return null
         if (parsed.optString("status") != "extracted") return null
         val text = parsed.optString("text")
         return text.takeIf { it.isNotBlank() && it.length <= 500_000 }
