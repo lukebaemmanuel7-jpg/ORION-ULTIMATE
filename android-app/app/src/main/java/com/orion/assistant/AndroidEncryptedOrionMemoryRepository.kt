@@ -18,7 +18,7 @@ import javax.crypto.spec.GCMParameterSpec
 /**
  * Android Keystore-backed encrypted persistence for structured ORION memory.
  * The encryption key is non-exportable and bound to this Android installation.
- * Portable transfers must use OrionDataBackupManager's passphrase-encrypted archive.
+ * Legacy plaintext sources are never read or deleted automatically; migration is explicit.
  */
 data class AndroidPortableMemoryImportResult(
     val status: String,
@@ -44,7 +44,7 @@ class AndroidEncryptedOrionMemoryRepository(
         private set
 
     init {
-        synchronized(lock) { reloadFromDiskAndMigrate() }
+        synchronized(lock) { reloadFromDisk() }
     }
 
     override fun remember(
@@ -429,56 +429,109 @@ class AndroidEncryptedOrionMemoryRepository(
             .joinToString("") { "%02x".format(it) }
     }
 
-    private fun reloadFromDiskAndMigrate() {
+    /** Legacy source presence is reported without reading its contents. */
+    fun legacyMigrationStatus(): String = synchronized(lock) {
+        if (legacyFiles().isEmpty()) "NONE" else "LEGACY_PRESENT"
+    }
+
+    /**
+     * Migrate legacy records only after explicit approval. A verified encrypted
+     * backup is created first; plaintext originals are preserved for a separate
+     * explicit purge action.
+     */
+    fun migrateLegacyMemory(explicitlyApproved: Boolean): String {
+        if (!explicitlyApproved) return "APPROVAL_REQUIRED"
+        return synchronized(lock) {
+            reloadFromDisk()
+            val sources = legacyFiles()
+            if (sources.isEmpty()) return@synchronized "NOT_REQUIRED"
+            val before = memory.snapshot()
+            try {
+                legacyPlainJournal?.takeIf { it.exists() }?.also(::ensureSafeFile)?.let { file ->
+                    val legacyFacts = decodeFacts(file.readLines(Charsets.UTF_8).joinToString("\n"))
+                    memory.restore((memory.snapshot() + legacyFacts).distinctBy { it.id })
+                }
+
+                legacySimpleMemoryJournal?.takeIf { it.exists() }?.also(::ensureSafeFile)?.let { file ->
+                    file.readLines(Charsets.UTF_8).filter { it.isNotBlank() }.forEach { line ->
+                        val fields = line.split('\t')
+                        require(fields.size == 4) {
+                            "Ancien journal mémoire malformé ; migration interrompue."
+                        }
+                        val title = decodeLegacyField(fields[1])
+                        val content = decodeLegacyField(fields[2])
+                        val source = decodeLegacyField(fields[3]).ifBlank { "legacy-migration" }
+                        require(title.isNotBlank() && content.isNotBlank()) {
+                            "Ancien élément mémoire invalide ; migration interrompue."
+                        }
+                        memory.remember(
+                            subject = "Utilisateur",
+                            predicate = title,
+                            value = content,
+                            content = content,
+                            source = source,
+                            confidence = 0.5,
+                            tags = setOf("legacy", "migration")
+                        )
+                    }
+                }
+
+                sources.forEach(::backupLegacyJournal)
+                persist()
+                val verifiedFacts = decodeFacts(decrypt(encryptedJournal.readBytes()))
+                check(verifiedFacts == memory.snapshot()) {
+                    "Vérification après migration mémoire échouée ; sources legacy conservées."
+                }
+                "VERIFIED_PENDING_PURGE"
+            } catch (failure: Exception) {
+                memory.restore(before)
+                lastPersistenceFailure = "${failure.javaClass.simpleName}: ${failure.message.orEmpty()}"
+                throw failure
+            }
+        }
+    }
+
+    /** Delete legacy plaintext only after a second explicit approval and backup verification. */
+    fun purgeLegacyPlaintextSources(explicitlyApproved: Boolean): Boolean {
+        if (!explicitlyApproved) return false
+        return synchronized(lock) {
+            val status = migrateLegacyMemory(explicitlyApproved = true)
+            if (status == "NOT_REQUIRED") return@synchronized true
+            if (status != "VERIFIED_PENDING_PURGE") return@synchronized false
+            val sources = legacyFiles()
+            sources.forEach { source ->
+                val backup = File(source.parentFile, source.name + ".pre-encryption.bak.enc")
+                ensureSafeFile(backup)
+                check(backup.isFile && decrypt(backup.readBytes())
+                    .toByteArray(StandardCharsets.UTF_8).contentEquals(source.readBytes())) {
+                    "Sauvegarde chiffrée absente ou incohérente : ${source.name}"
+                }
+            }
+            sources.all { !it.exists() || it.delete() }
+        }
+    }
+
+    private fun legacyFiles(): List<File> =
+        listOfNotNull(legacyPlainJournal, legacySimpleMemoryJournal)
+            .filter { it.exists() || java.nio.file.Files.isSymbolicLink(it.toPath()) }
+            .onEach(::ensureSafeFile)
+
+    private fun ensureSafeFile(file: File) {
+        require(!java.nio.file.Files.isSymbolicLink(file.toPath())) {
+            "Fichier mémoire symbolique refusé : ${file.name}"
+        }
+        require(!file.exists() || file.isFile) {
+            "Type de fichier mémoire invalide : ${file.name}"
+        }
+    }
+
+    /** Startup loads only the authenticated journal; legacy sources are untouched. */
+    private fun reloadFromDisk() {
+        ensureSafeFile(encryptedJournal)
         val existing = if (encryptedJournal.isFile) {
             decodeFacts(decrypt(encryptedJournal.readBytes()))
         } else emptyList()
-        val legacyFacts = legacyPlainJournal?.takeIf { it.isFile }?.let { file ->
-            decodeFacts(file.readLines(Charsets.UTF_8).joinToString("\n"))
-        }.orEmpty()
-        memory.restore((existing + legacyFacts).distinctBy { it.id })
-
-        var migrated = legacyFacts.isNotEmpty()
-        legacySimpleMemoryJournal?.takeIf { it.isFile }?.let { file ->
-            file.readLines(Charsets.UTF_8).filter { it.isNotBlank() }.forEach { line ->
-                val fields = line.split('\t')
-                require(fields.size == 4) { "Ancien journal mémoire malformé ; migration interrompue." }
-                val title = decodeLegacyField(fields[1])
-                val content = decodeLegacyField(fields[2])
-                val source = decodeLegacyField(fields[3]).ifBlank { "legacy-migration" }
-                require(title.isNotBlank() && content.isNotBlank()) {
-                    "Ancien élément mémoire invalide ; migration interrompue."
-                }
-                memory.remember(
-                    subject = "Utilisateur",
-                    predicate = title,
-                    value = content,
-                    content = content,
-                    source = source,
-                    confidence = 0.5,
-                    tags = setOf("legacy", "migration")
-                )
-                migrated = true
-            }
-        }
-
-        val legacyFiles = listOfNotNull(
-            legacyPlainJournal?.takeIf { it.isFile },
-            legacySimpleMemoryJournal?.takeIf { it.isFile }
-        )
-        legacyFiles.forEach(::backupLegacyJournal)
-        if (migrated || legacyFiles.isNotEmpty()) {
-            persist()
-            val verifiedFacts = decodeFacts(decrypt(encryptedJournal.readBytes()))
-            check(verifiedFacts == memory.snapshot()) {
-                "Vérification après migration mémoire échouée ; sources legacy conservées."
-            }
-        }
-        legacyFiles.forEach { legacy ->
-            check(legacy.delete()) {
-                "Mémoire chiffrée et vérifiée, mais l'ancien journal ${legacy.name} n'a pas pu être supprimé."
-            }
-        }
+        memory.restore(existing)
     }
 
     private fun decodeLegacyField(value: String): String =
@@ -502,7 +555,9 @@ class AndroidEncryptedOrionMemoryRepository(
      * The recovery copy is encrypted with the same Keystore key and authenticated format.
      */
     private fun backupLegacyJournal(source: File) {
+        ensureSafeFile(source)
         val backup = File(source.parentFile, source.name + ".pre-encryption.bak.enc")
+        ensureSafeFile(backup)
         if (!backup.exists()) {
             val sealed = encrypt(source.readBytes())
             val temporary = File(backup.parentFile, backup.name + ".tmp")
