@@ -15,6 +15,12 @@ class FakeCapabilities:
     def knowledge_status(self):
         return {"available": True, "knowledge_files": 0}
 
+    def describe(self, model_available):
+        return [
+            {"id": "calculator.simple", "status": "ready"},
+            {"id": "web_research", "status": "not_connected"},
+        ]
+
 
 class FakeModel:
     available = False
