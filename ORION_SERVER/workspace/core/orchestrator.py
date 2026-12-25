@@ -1,19 +1,24 @@
 """Canonical server-side CORE; the preserved multi-lane legacy CORE is not instantiated."""
 from __future__ import annotations
+from pathlib import Path
 from adapters.model_gateway import LocalModelGateway, ModelUnavailable
+from adapters.resource_monitor import HostResourceMonitor
 from core.coordinator import BoundedCoordinator
 from services.capabilities import CapabilityRegistry
 
+
 class OrionServerCore:
-    def __init__(self, capabilities: CapabilityRegistry, model: LocalModelGateway):
+    def __init__(self, capabilities: CapabilityRegistry, model: LocalModelGateway, resources=None):
         self.coordinator = BoundedCoordinator()
         self.capabilities = capabilities
         self.model = model
+        self.resources = resources or HostResourceMonitor(Path.cwd())
         self._routes = {
             "calculator.simple": self._calculator,
             "knowledge.status": self._knowledge_status,
             "language.generate": self._language,
         }
+
     def classify(self, text: str) -> str:
         result = self.capabilities.calculate(text)
         if result is not None:
@@ -28,15 +33,18 @@ class OrionServerCore:
         if any(term in normalized for term in status_queries):
             return "knowledge.status"
         return "language.generate"
+
     def _calculator(self, text: str) -> dict:
         result = self.capabilities.calculate(text)
         if result is None:
             raise ValueError("Expression arithmétique non reconnue.")
         return {"status": "COMPLETED", "capability": "calculator.simple", "result": result,
                 "verified": result.get("verified") is True, "orchestration_owner": "CORE"}
+
     def _knowledge_status(self, text: str) -> dict:
         return {"status": "COMPLETED", "capability": "knowledge.library",
                 "result": self.capabilities.knowledge_status(), "orchestration_owner": "CORE"}
+
     def _language(self, text: str) -> dict:
         if not getattr(self.model, "available", False):
             return {"status": "CAPABILITY_UNAVAILABLE", "capability": "language.local_model",
@@ -49,6 +57,16 @@ class OrionServerCore:
         except ModelUnavailable as exc:
             return {"status": "CAPABILITY_UNAVAILABLE", "capability": "language.local_model",
                     "message": str(exc), "orchestration_owner": "CORE"}
+
+    def resource_snapshot(self) -> dict:
+        try:
+            return self.resources.snapshot()
+        except Exception:
+            return {
+                "execution_profile": "unknown",
+                "sampling": "unavailable",
+            }
+
     def execute(self, text: str) -> dict:
         if not isinstance(text, str) or not text.strip() or len(text) > 12000:
             raise ValueError("Le champ input doit contenir de 1 à 12000 caractères.")
@@ -56,6 +74,8 @@ class OrionServerCore:
         handler = self._routes[route]
         with self.coordinator.slot(route, priority=0 if route == "calculator.simple" else 1):
             return handler(text)
+
     def status(self) -> dict:
         return {"authority": "ORION_SERVER_CORE", "legacy_core_instantiated": False,
-                "routes": sorted(self._routes), "scheduler": self.coordinator.status()}
+                "routes": sorted(self._routes), "scheduler": self.coordinator.status(),
+                "resources": self.resource_snapshot()}
