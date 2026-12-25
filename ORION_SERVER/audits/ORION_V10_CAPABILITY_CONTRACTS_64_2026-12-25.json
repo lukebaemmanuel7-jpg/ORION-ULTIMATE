@@ -1,0 +1,2616 @@
+{
+  "schema_version": "1.0.0",
+  "title": "ORION V10 — contrats documentaires des 64 capacités historiques",
+  "status": "PROPOSAL_PENDING_REVIEW",
+  "date": "2026-12-25",
+  "source_register": "docs/coordination/ORION_CAPABILITY_REGISTER_64.json @ feat/orion-32-main-domains-v1-20261222",
+  "mapping_source": "ORION_SERVER/audits/ORION_V10_CAPABILITY_TRACEABILITY_64_TO_32_2026-12-25.md",
+  "acceptance_source": "ORION_SERVER/audits/ORION_V10_ACCEPTANCE_SCENARIOS_32_64_2026-12-25.md",
+  "policy": "Ces contrats sont des propositions documentaires dérivées des modules et libellés historiques. Ils ne constituent pas une preuve d'implémentation. Les rattachements de domaines restent à valider. CORE conserve les permissions et la validation finale.",
+  "counts": {
+    "total": 64,
+    "phase1": 50,
+    "phase2": 14,
+    "source_status_counts": {
+      "audit_pending": 64
+    }
+  },
+  "common_rules": [
+    "CORE est l'unique autorité d'orchestration, de permission et de validation finale.",
+    "Les moteurs linguistiques ne reçoivent que le contexte autorisé.",
+    "Aucune écriture durable sans opt-in explicite et politique mémoire correspondante.",
+    "Aucune action externe ou sur appareil sans permission distincte et confirmation requise.",
+    "Les erreurs, incertitudes et absences de preuve doivent être restituées sans fabrication.",
+    "Le statut source ne change qu'après inspection du code, preuve de raccordement et tests exécutés."
+  ],
+  "capabilities": [
+    {
+      "id": 1,
+      "phase": 1,
+      "name": "Compréhension du langage naturel",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "01"
+      ],
+      "mapping_rationale": "Intention, entités et contraintes de la demande.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Paraphrases équivalentes doivent conserver intention et contraintes.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 2,
+      "phase": 1,
+      "name": "Compréhension des phrases complexes",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "01",
+        "02"
+      ],
+      "mapping_rationale": "Analyse syntaxique et logique de formulations imbriquées.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Une phrase à subordonnées multiples doit être décomposée sans perdre la négation.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 3,
+      "phase": 1,
+      "name": "Synonymes et formulations équivalentes",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "01"
+      ],
+      "mapping_rationale": "Normalisation sémantique sans perte d'intention.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Remplacer des termes par synonymes doit préserver le sens dans le contexte fourni.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 4,
+      "phase": 1,
+      "name": "Langage familier",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "01"
+      ],
+      "mapping_rationale": "Compréhension des variantes non formelles.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Une formulation familière doit être comprise sans surinterprétation.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 5,
+      "phase": 1,
+      "name": "Tolérance aux fautes de frappe et de langue",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "01"
+      ],
+      "mapping_rationale": "Robustesse linguistique et signalement d'ambiguïté.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Corriger une faute probable ; demander précision si plusieurs sens restent plausibles.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 6,
+      "phase": 1,
+      "name": "Compréhension d'instructions complexes",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "01",
+        "04"
+      ],
+      "mapping_rationale": "Extraction des consignes, priorités et contraintes.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Extraire toutes les consignes et signaler les conflits.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 7,
+      "phase": 1,
+      "name": "Reconnaissance des intentions",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "01"
+      ],
+      "mapping_rationale": "Classification d'intention proposée à CORE.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Classer la demande et distinguer l'intention des actions autorisées.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 8,
+      "phase": 1,
+      "name": "Compréhension des demandes implicites",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "01",
+        "04"
+      ],
+      "mapping_rationale": "Inférence prudente, clarification en cas d'incertitude.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Inférer prudemment ; demander confirmation avant toute action.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 9,
+      "phase": 1,
+      "name": "Interprétation contextuelle du sens",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "04",
+        "01"
+      ],
+      "mapping_rationale": "Résolution selon contexte autorisé.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Comparer la même phrase dans deux contextes et expliquer le sens retenu.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 10,
+      "phase": 1,
+      "name": "Compréhension multilingue",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "01"
+      ],
+      "mapping_rationale": "Traitement linguistique multilingue.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Comprendre une demande dans une langue prise en charge et conserver les contraintes.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 11,
+      "phase": 1,
+      "name": "Traduction entre langues",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "01",
+        "21"
+      ],
+      "mapping_rationale": "Transformation linguistique et rédaction.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Traduire un texte fourni sans ajouter de faits ni modifier le niveau de certitude.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 12,
+      "phase": 1,
+      "name": "Conservation du contexte conversationnel",
+      "module": "ORION_CONTEXT",
+      "proposed_domain_ids": [
+        "05",
+        "04"
+      ],
+      "mapping_rationale": "Continuité de dialogue, sans persistance implicite.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_CONTEXT",
+      "inputs": [
+        "tour_courant",
+        "contexte_conversationnel_autorise",
+        "politique_acces_memoire"
+      ],
+      "outputs": [
+        "references_de_contexte_pertinentes",
+        "etat_du_sujet",
+        "demande_de_clarification_si_necessaire"
+      ],
+      "dependencies": [
+        "CORE",
+        "gestionnaire_de_session",
+        "facade_memoire_si_activee"
+      ],
+      "permissions": [
+        "lecture_du_contexte_de_session",
+        "lecture_memoire_personnelle_uniquement_si_opt_in"
+      ],
+      "forbidden_actions": [
+        "lecture_memoire_privee_non_autorisee",
+        "persistance_implicite",
+        "transmission_externe_du_contexte"
+      ],
+      "acceptance_scenario": "Répondre en utilisant uniquement le contexte de session autorisé.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 13,
+      "phase": 1,
+      "name": "Prise en compte des messages précédents",
+      "module": "ORION_CONTEXT",
+      "proposed_domain_ids": [
+        "05",
+        "04"
+      ],
+      "mapping_rationale": "Réutilisation du contexte conversationnel autorisé.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_CONTEXT",
+      "inputs": [
+        "tour_courant",
+        "contexte_conversationnel_autorise",
+        "politique_acces_memoire"
+      ],
+      "outputs": [
+        "references_de_contexte_pertinentes",
+        "etat_du_sujet",
+        "demande_de_clarification_si_necessaire"
+      ],
+      "dependencies": [
+        "CORE",
+        "gestionnaire_de_session",
+        "facade_memoire_si_activee"
+      ],
+      "permissions": [
+        "lecture_du_contexte_de_session",
+        "lecture_memoire_personnelle_uniquement_si_opt_in"
+      ],
+      "forbidden_actions": [
+        "lecture_memoire_privee_non_autorisee",
+        "persistance_implicite",
+        "transmission_externe_du_contexte"
+      ],
+      "acceptance_scenario": "Résoudre une référence à un message antérieur présent dans le contexte.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 14,
+      "phase": 1,
+      "name": "Résolution des références implicites",
+      "module": "ORION_CONTEXT",
+      "proposed_domain_ids": [
+        "04",
+        "01"
+      ],
+      "mapping_rationale": "Résolution des pronoms et référents.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_CONTEXT",
+      "inputs": [
+        "tour_courant",
+        "contexte_conversationnel_autorise",
+        "politique_acces_memoire"
+      ],
+      "outputs": [
+        "references_de_contexte_pertinentes",
+        "etat_du_sujet",
+        "demande_de_clarification_si_necessaire"
+      ],
+      "dependencies": [
+        "CORE",
+        "gestionnaire_de_session",
+        "facade_memoire_si_activee"
+      ],
+      "permissions": [
+        "lecture_du_contexte_de_session",
+        "lecture_memoire_personnelle_uniquement_si_opt_in"
+      ],
+      "forbidden_actions": [
+        "lecture_memoire_privee_non_autorisee",
+        "persistance_implicite",
+        "transmission_externe_du_contexte"
+      ],
+      "acceptance_scenario": "Résoudre un pronom ambigu ou demander lequel est visé.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 15,
+      "phase": 1,
+      "name": "Suivi du sujet",
+      "module": "ORION_CONTEXT",
+      "proposed_domain_ids": [
+        "05",
+        "04"
+      ],
+      "mapping_rationale": "Suivi du fil conversationnel.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_CONTEXT",
+      "inputs": [
+        "tour_courant",
+        "contexte_conversationnel_autorise",
+        "politique_acces_memoire"
+      ],
+      "outputs": [
+        "references_de_contexte_pertinentes",
+        "etat_du_sujet",
+        "demande_de_clarification_si_necessaire"
+      ],
+      "dependencies": [
+        "CORE",
+        "gestionnaire_de_session",
+        "facade_memoire_si_activee"
+      ],
+      "permissions": [
+        "lecture_du_contexte_de_session",
+        "lecture_memoire_personnelle_uniquement_si_opt_in"
+      ],
+      "forbidden_actions": [
+        "lecture_memoire_privee_non_autorisee",
+        "persistance_implicite",
+        "transmission_externe_du_contexte"
+      ],
+      "acceptance_scenario": "Conserver le fil d'une discussion et identifier la question courante.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 16,
+      "phase": 1,
+      "name": "Gestion des changements de sujet",
+      "module": "ORION_CONTEXT",
+      "proposed_domain_ids": [
+        "05",
+        "04"
+      ],
+      "mapping_rationale": "Détection de rupture et réinitialisation du contexte utile.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_CONTEXT",
+      "inputs": [
+        "tour_courant",
+        "contexte_conversationnel_autorise",
+        "politique_acces_memoire"
+      ],
+      "outputs": [
+        "references_de_contexte_pertinentes",
+        "etat_du_sujet",
+        "demande_de_clarification_si_necessaire"
+      ],
+      "dependencies": [
+        "CORE",
+        "gestionnaire_de_session",
+        "facade_memoire_si_activee"
+      ],
+      "permissions": [
+        "lecture_du_contexte_de_session",
+        "lecture_memoire_personnelle_uniquement_si_opt_in"
+      ],
+      "forbidden_actions": [
+        "lecture_memoire_privee_non_autorisee",
+        "persistance_implicite",
+        "transmission_externe_du_contexte"
+      ],
+      "acceptance_scenario": "Détecter le changement et ne pas injecter d'éléments hors sujet.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 17,
+      "phase": 1,
+      "name": "Conversations longues",
+      "module": "ORION_CONTEXT",
+      "proposed_domain_ids": [
+        "05",
+        "04"
+      ],
+      "mapping_rationale": "Gestion du contexte étendu et des limites de fenêtre.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_CONTEXT",
+      "inputs": [
+        "tour_courant",
+        "contexte_conversationnel_autorise",
+        "politique_acces_memoire"
+      ],
+      "outputs": [
+        "references_de_contexte_pertinentes",
+        "etat_du_sujet",
+        "demande_de_clarification_si_necessaire"
+      ],
+      "dependencies": [
+        "CORE",
+        "gestionnaire_de_session",
+        "facade_memoire_si_activee"
+      ],
+      "permissions": [
+        "lecture_du_contexte_de_session",
+        "lecture_memoire_personnelle_uniquement_si_opt_in"
+      ],
+      "forbidden_actions": [
+        "lecture_memoire_privee_non_autorisee",
+        "persistance_implicite",
+        "transmission_externe_du_contexte"
+      ],
+      "acceptance_scenario": "Résumer le contexte utile sans altérer les décisions et incertitudes.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 18,
+      "phase": 1,
+      "name": "Adaptation au contexte",
+      "module": "ORION_CONTEXT",
+      "proposed_domain_ids": [
+        "04"
+      ],
+      "mapping_rationale": "Adaptation à l'objectif, contraintes et ressources.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_CONTEXT",
+      "inputs": [
+        "tour_courant",
+        "contexte_conversationnel_autorise",
+        "politique_acces_memoire"
+      ],
+      "outputs": [
+        "references_de_contexte_pertinentes",
+        "etat_du_sujet",
+        "demande_de_clarification_si_necessaire"
+      ],
+      "dependencies": [
+        "CORE",
+        "gestionnaire_de_session",
+        "facade_memoire_si_activee"
+      ],
+      "permissions": [
+        "lecture_du_contexte_de_session",
+        "lecture_memoire_personnelle_uniquement_si_opt_in"
+      ],
+      "forbidden_actions": [
+        "lecture_memoire_privee_non_autorisee",
+        "persistance_implicite",
+        "transmission_externe_du_contexte"
+      ],
+      "acceptance_scenario": "Adapter le format à une contrainte de tâche modifiée.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 19,
+      "phase": 1,
+      "name": "Préférences mémorisées",
+      "module": "ORION_CONTEXT",
+      "proposed_domain_ids": [
+        "04",
+        "12"
+      ],
+      "mapping_rationale": "Lecture mémoire personnelle uniquement selon opt-in.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_CONTEXT",
+      "inputs": [
+        "tour_courant",
+        "contexte_conversationnel_autorise",
+        "politique_acces_memoire"
+      ],
+      "outputs": [
+        "references_de_contexte_pertinentes",
+        "etat_du_sujet",
+        "demande_de_clarification_si_necessaire"
+      ],
+      "dependencies": [
+        "CORE",
+        "gestionnaire_de_session",
+        "facade_memoire_si_activee"
+      ],
+      "permissions": [
+        "lecture_du_contexte_de_session",
+        "lecture_memoire_personnelle_uniquement_si_opt_in"
+      ],
+      "forbidden_actions": [
+        "lecture_memoire_privee_non_autorisee",
+        "persistance_implicite",
+        "transmission_externe_du_contexte"
+      ],
+      "acceptance_scenario": "Lire une préférence seulement si mémoire activée et espace autorisé.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 20,
+      "phase": 1,
+      "name": "Demandes de précisions",
+      "module": "ORION_CONTEXT",
+      "proposed_domain_ids": [
+        "01",
+        "04"
+      ],
+      "mapping_rationale": "Clarification ciblée avant action ambiguë.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_CONTEXT",
+      "inputs": [
+        "tour_courant",
+        "contexte_conversationnel_autorise",
+        "politique_acces_memoire"
+      ],
+      "outputs": [
+        "references_de_contexte_pertinentes",
+        "etat_du_sujet",
+        "demande_de_clarification_si_necessaire"
+      ],
+      "dependencies": [
+        "CORE",
+        "gestionnaire_de_session",
+        "facade_memoire_si_activee"
+      ],
+      "permissions": [
+        "lecture_du_contexte_de_session",
+        "lecture_memoire_personnelle_uniquement_si_opt_in"
+      ],
+      "forbidden_actions": [
+        "lecture_memoire_privee_non_autorisee",
+        "persistance_implicite",
+        "transmission_externe_du_contexte"
+      ],
+      "acceptance_scenario": "Poser la question minimale qui débloque une demande sous-spécifiée.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 21,
+      "phase": 1,
+      "name": "Raisonnement logique",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "02"
+      ],
+      "mapping_rationale": "Chaînes logiques vérifiables.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Valider une implication logique et identifier un contre-exemple.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 22,
+      "phase": 1,
+      "name": "Raisonnement en plusieurs étapes",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "02",
+        "11"
+      ],
+      "mapping_rationale": "Décomposition et séquençage d'une tâche.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Résoudre un problème séquentiel et exposer les étapes vérifiables.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 23,
+      "phase": 1,
+      "name": "Résolution de problèmes",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "02"
+      ],
+      "mapping_rationale": "Analyse et résolution avec limites explicites.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Traiter un problème avec données suffisantes et qualifier les limites.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 24,
+      "phase": 1,
+      "name": "Décomposition des problèmes",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "02",
+        "11"
+      ],
+      "mapping_rationale": "Sous-problèmes, dépendances et ordre.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Transformer une tâche en sous-tâches ordonnées et dépendances.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 25,
+      "phase": 1,
+      "name": "Analyse de situations",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "02",
+        "03"
+      ],
+      "mapping_rationale": "Analyse de contexte et critères.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Séparer faits, hypothèses, contraintes et inconnues.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 26,
+      "phase": 1,
+      "name": "Comparaison de possibilités",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "03"
+      ],
+      "mapping_rationale": "Comparaison multi-critères.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Comparer des options avec critères homogènes.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 27,
+      "phase": 1,
+      "name": "Identification des relations",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "02"
+      ],
+      "mapping_rationale": "Relations logiques, causales ou structurelles.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Identifier les relations explicites sans inventer de causalité.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 28,
+      "phase": 1,
+      "name": "Formulation et examen d'hypothèses",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "02",
+        "14"
+      ],
+      "mapping_rationale": "Hypothèses, preuves, réfutation et incertitude.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Formuler puis tester une hypothèse contre les données fournies.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 29,
+      "phase": 1,
+      "name": "Raisonnement causal",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "02",
+        "14"
+      ],
+      "mapping_rationale": "Distinction corrélation/causalité et conditions.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Distinguer corrélation et causalité et indiquer les facteurs confondants.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 30,
+      "phase": 1,
+      "name": "Vérification de cohérence",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "02",
+        "31"
+      ],
+      "mapping_rationale": "Contrôle logique et cohérence des données.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Détecter une incohérence interne dans un raisonnement.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 31,
+      "phase": 1,
+      "name": "Détection de contradictions",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "02",
+        "31"
+      ],
+      "mapping_rationale": "Détection et qualification de contradictions.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Repérer deux affirmations incompatibles et demander une source/arbitrage.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 32,
+      "phase": 1,
+      "name": "Révision après nouvelles informations",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "02",
+        "04"
+      ],
+      "mapping_rationale": "Mise à jour contrôlée des conclusions.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Mettre à jour la conclusion après une nouvelle donnée et montrer ce qui change.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 33,
+      "phase": 1,
+      "name": "Réponses structurées",
+      "module": "ORION_CORE",
+      "proposed_domain_ids": [],
+      "mapping_rationale": "Format de restitution sous contrôle CORE.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_CORE",
+      "inputs": [
+        "intention_qualifiee",
+        "resultats_capacites",
+        "preuves_et_sources",
+        "politique_et_permissions"
+      ],
+      "outputs": [
+        "reponse_structuree",
+        "explication_ou_recommandation_conditionnelle",
+        "limites_et_incertitudes"
+      ],
+      "dependencies": [
+        "CORE",
+        "registre_capacites",
+        "validateur_de_resultats"
+      ],
+      "permissions": [
+        "validation_finale_CORE",
+        "lecture_des_resultats_autorises"
+      ],
+      "forbidden_actions": [
+        "delegation_de_l_autorite_CORE",
+        "validation_sans_preuve",
+        "contournement_du_consentement"
+      ],
+      "acceptance_scenario": "Restituer une réponse selon le format demandé et un schéma stable.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 34,
+      "phase": 1,
+      "name": "Explication de concepts complexes",
+      "module": "ORION_CORE",
+      "proposed_domain_ids": [
+        "21"
+      ],
+      "mapping_rationale": "Synthèse explicative et adaptation du contenu.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_CORE",
+      "inputs": [
+        "intention_qualifiee",
+        "resultats_capacites",
+        "preuves_et_sources",
+        "politique_et_permissions"
+      ],
+      "outputs": [
+        "reponse_structuree",
+        "explication_ou_recommandation_conditionnelle",
+        "limites_et_incertitudes"
+      ],
+      "dependencies": [
+        "CORE",
+        "registre_capacites",
+        "validateur_de_resultats"
+      ],
+      "permissions": [
+        "validation_finale_CORE",
+        "lecture_des_resultats_autorises"
+      ],
+      "forbidden_actions": [
+        "delegation_de_l_autorite_CORE",
+        "validation_sans_preuve",
+        "contournement_du_consentement"
+      ],
+      "acceptance_scenario": "Expliquer un concept complexe en étapes sans perdre la précision.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 35,
+      "phase": 1,
+      "name": "Adaptation du niveau de détail",
+      "module": "ORION_CORE",
+      "proposed_domain_ids": [
+        "05"
+      ],
+      "mapping_rationale": "Politique de présentation selon demande.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_CORE",
+      "inputs": [
+        "intention_qualifiee",
+        "resultats_capacites",
+        "preuves_et_sources",
+        "politique_et_permissions"
+      ],
+      "outputs": [
+        "reponse_structuree",
+        "explication_ou_recommandation_conditionnelle",
+        "limites_et_incertitudes"
+      ],
+      "dependencies": [
+        "CORE",
+        "registre_capacites",
+        "validateur_de_resultats"
+      ],
+      "permissions": [
+        "validation_finale_CORE",
+        "lecture_des_resultats_autorises"
+      ],
+      "forbidden_actions": [
+        "delegation_de_l_autorite_CORE",
+        "validation_sans_preuve",
+        "contournement_du_consentement"
+      ],
+      "acceptance_scenario": "Produire une version concise puis détaillée à la demande.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 36,
+      "phase": 1,
+      "name": "Présentation de plusieurs solutions",
+      "module": "ORION_CORE",
+      "proposed_domain_ids": [
+        "05"
+      ],
+      "mapping_rationale": "Restitution de plusieurs options comparables.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_CORE",
+      "inputs": [
+        "intention_qualifiee",
+        "resultats_capacites",
+        "preuves_et_sources",
+        "politique_et_permissions"
+      ],
+      "outputs": [
+        "reponse_structuree",
+        "explication_ou_recommandation_conditionnelle",
+        "limites_et_incertitudes"
+      ],
+      "dependencies": [
+        "CORE",
+        "registre_capacites",
+        "validateur_de_resultats"
+      ],
+      "permissions": [
+        "validation_finale_CORE",
+        "lecture_des_resultats_autorises"
+      ],
+      "forbidden_actions": [
+        "delegation_de_l_autorite_CORE",
+        "validation_sans_preuve",
+        "contournement_du_consentement"
+      ],
+      "acceptance_scenario": "Présenter plusieurs voies sans les confondre ni imposer un choix.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 37,
+      "phase": 1,
+      "name": "Avantages/inconvénients",
+      "module": "ORION_CORE",
+      "proposed_domain_ids": [],
+      "mapping_rationale": "Présentation des compromis.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_CORE",
+      "inputs": [
+        "intention_qualifiee",
+        "resultats_capacites",
+        "preuves_et_sources",
+        "politique_et_permissions"
+      ],
+      "outputs": [
+        "reponse_structuree",
+        "explication_ou_recommandation_conditionnelle",
+        "limites_et_incertitudes"
+      ],
+      "dependencies": [
+        "CORE",
+        "registre_capacites",
+        "validateur_de_resultats"
+      ],
+      "permissions": [
+        "validation_finale_CORE",
+        "lecture_des_resultats_autorises"
+      ],
+      "forbidden_actions": [
+        "delegation_de_l_autorite_CORE",
+        "validation_sans_preuve",
+        "contournement_du_consentement"
+      ],
+      "acceptance_scenario": "Présenter pour chaque option des avantages et limites symétriques.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 38,
+      "phase": 1,
+      "name": "Recommandations",
+      "module": "ORION_CORE",
+      "proposed_domain_ids": [],
+      "mapping_rationale": "Recommandation conditionnelle soumise à validation CORE.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_CORE",
+      "inputs": [
+        "intention_qualifiee",
+        "resultats_capacites",
+        "preuves_et_sources",
+        "politique_et_permissions"
+      ],
+      "outputs": [
+        "reponse_structuree",
+        "explication_ou_recommandation_conditionnelle",
+        "limites_et_incertitudes"
+      ],
+      "dependencies": [
+        "CORE",
+        "registre_capacites",
+        "validateur_de_resultats"
+      ],
+      "permissions": [
+        "validation_finale_CORE",
+        "lecture_des_resultats_autorises"
+      ],
+      "forbidden_actions": [
+        "delegation_de_l_autorite_CORE",
+        "validation_sans_preuve",
+        "contournement_du_consentement"
+      ],
+      "acceptance_scenario": "Justifier une recommandation par critères et incertitudes explicites.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 39,
+      "phase": 1,
+      "name": "Justification des recommandations",
+      "module": "ORION_CORE",
+      "proposed_domain_ids": [
+        "03"
+      ],
+      "mapping_rationale": "Traçabilité des critères et arguments.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_CORE",
+      "inputs": [
+        "intention_qualifiee",
+        "resultats_capacites",
+        "preuves_et_sources",
+        "politique_et_permissions"
+      ],
+      "outputs": [
+        "reponse_structuree",
+        "explication_ou_recommandation_conditionnelle",
+        "limites_et_incertitudes"
+      ],
+      "dependencies": [
+        "CORE",
+        "registre_capacites",
+        "validateur_de_resultats"
+      ],
+      "permissions": [
+        "validation_finale_CORE",
+        "lecture_des_resultats_autorises"
+      ],
+      "forbidden_actions": [
+        "delegation_de_l_autorite_CORE",
+        "validation_sans_preuve",
+        "contournement_du_consentement"
+      ],
+      "acceptance_scenario": "Relier chaque recommandation aux faits et critères utilisés.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 40,
+      "phase": 1,
+      "name": "Reconnaissance des limites",
+      "module": "ORION_CORE",
+      "proposed_domain_ids": [
+        "05"
+      ],
+      "mapping_rationale": "Signalement des limites et dépendances absentes.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_CORE",
+      "inputs": [
+        "intention_qualifiee",
+        "resultats_capacites",
+        "preuves_et_sources",
+        "politique_et_permissions"
+      ],
+      "outputs": [
+        "reponse_structuree",
+        "explication_ou_recommandation_conditionnelle",
+        "limites_et_incertitudes"
+      ],
+      "dependencies": [
+        "CORE",
+        "registre_capacites",
+        "validateur_de_resultats"
+      ],
+      "permissions": [
+        "validation_finale_CORE",
+        "lecture_des_resultats_autorises"
+      ],
+      "forbidden_actions": [
+        "delegation_de_l_autorite_CORE",
+        "validation_sans_preuve",
+        "contournement_du_consentement"
+      ],
+      "acceptance_scenario": "Nommer les données, outils ou validations manquants.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 41,
+      "phase": 1,
+      "name": "Reconnaissance de l'incertitude",
+      "module": "ORION_CORE",
+      "proposed_domain_ids": [
+        "31"
+      ],
+      "mapping_rationale": "Qualification de l'incertitude et des preuves.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_CORE",
+      "inputs": [
+        "intention_qualifiee",
+        "resultats_capacites",
+        "preuves_et_sources",
+        "politique_et_permissions"
+      ],
+      "outputs": [
+        "reponse_structuree",
+        "explication_ou_recommandation_conditionnelle",
+        "limites_et_incertitudes"
+      ],
+      "dependencies": [
+        "CORE",
+        "registre_capacites",
+        "validateur_de_resultats"
+      ],
+      "permissions": [
+        "validation_finale_CORE",
+        "lecture_des_resultats_autorises"
+      ],
+      "forbidden_actions": [
+        "delegation_de_l_autorite_CORE",
+        "validation_sans_preuve",
+        "contournement_du_consentement"
+      ],
+      "acceptance_scenario": "Distinguer fait établi, estimation et hypothèse.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 42,
+      "phase": 1,
+      "name": "Correction des erreurs détectées",
+      "module": "ORION_CORE",
+      "proposed_domain_ids": [
+        "31"
+      ],
+      "mapping_rationale": "Correction avec conservation de la provenance.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_CORE",
+      "inputs": [
+        "intention_qualifiee",
+        "resultats_capacites",
+        "preuves_et_sources",
+        "politique_et_permissions"
+      ],
+      "outputs": [
+        "reponse_structuree",
+        "explication_ou_recommandation_conditionnelle",
+        "limites_et_incertitudes"
+      ],
+      "dependencies": [
+        "CORE",
+        "registre_capacites",
+        "validateur_de_resultats"
+      ],
+      "permissions": [
+        "validation_finale_CORE",
+        "lecture_des_resultats_autorises"
+      ],
+      "forbidden_actions": [
+        "delegation_de_l_autorite_CORE",
+        "validation_sans_preuve",
+        "contournement_du_consentement"
+      ],
+      "acceptance_scenario": "Corriger une erreur détectée sans masquer la correction.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 43,
+      "phase": 1,
+      "name": "Profondeur adaptative",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "04",
+        "02"
+      ],
+      "mapping_rationale": "Ajustement du niveau d'analyse aux enjeux.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Choisir une profondeur proportionnée au risque et à la demande.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 44,
+      "phase": 1,
+      "name": "Réponses rapides",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "05",
+        "04"
+      ],
+      "mapping_rationale": "Réponse courte lorsque les règles le permettent.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Répondre brièvement à une question simple sans analyse superflue.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 45,
+      "phase": 1,
+      "name": "Analyse approfondie",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "02",
+        "03"
+      ],
+      "mapping_rationale": "Analyse approfondie avec ressources bornées.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Approfondir une question complexe en gardant les limites de ressources.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 46,
+      "phase": 1,
+      "name": "Gestion de plusieurs consignes",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "01",
+        "04",
+        "11"
+      ],
+      "mapping_rationale": "Extraction et hiérarchisation des consignes.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Vérifier qu'aucune consigne compatible n'est omise.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 47,
+      "phase": 1,
+      "name": "Gestion de demandes multi-objectifs",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "03",
+        "11",
+        "09"
+      ],
+      "mapping_rationale": "Arbitrage objectifs, dépendances et planification.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Identifier compromis et ordre des objectifs.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 48,
+      "phase": 1,
+      "name": "Adaptation du style",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "05",
+        "21"
+      ],
+      "mapping_rationale": "Présentation et rédaction adaptées.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Changer le style sans altérer les faits ni les contraintes.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 49,
+      "phase": 1,
+      "name": "Adaptation au niveau de connaissance",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "04",
+        "05"
+      ],
+      "mapping_rationale": "Ajustement pédagogique.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Adapter le vocabulaire à un niveau explicitement donné.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 50,
+      "phase": 1,
+      "name": "Amélioration à partir des corrections reçues",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "04",
+        "05"
+      ],
+      "mapping_rationale": "Application dans la session ; apprentissage durable interdit sans autorisation.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Appliquer une correction dans la tâche courante sans mémorisation durable implicite.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 51,
+      "phase": 2,
+      "name": "Compréhension du langage naturel renforcée",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "01"
+      ],
+      "mapping_rationale": "Extension de la capacité 01, même domaine principal.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Réussir un ensemble plus difficile de formulations équivalentes et ambiguës.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 52,
+      "phase": 2,
+      "name": "Compréhension contextuelle approfondie",
+      "module": "ORION_CONTEXT",
+      "proposed_domain_ids": [
+        "04",
+        "05"
+      ],
+      "mapping_rationale": "Extension de contexte et dialogue.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_CONTEXT",
+      "inputs": [
+        "tour_courant",
+        "contexte_conversationnel_autorise",
+        "politique_acces_memoire"
+      ],
+      "outputs": [
+        "references_de_contexte_pertinentes",
+        "etat_du_sujet",
+        "demande_de_clarification_si_necessaire"
+      ],
+      "dependencies": [
+        "CORE",
+        "gestionnaire_de_session",
+        "facade_memoire_si_activee"
+      ],
+      "permissions": [
+        "lecture_du_contexte_de_session",
+        "lecture_memoire_personnelle_uniquement_si_opt_in"
+      ],
+      "forbidden_actions": [
+        "lecture_memoire_privee_non_autorisee",
+        "persistance_implicite",
+        "transmission_externe_du_contexte"
+      ],
+      "acceptance_scenario": "Résoudre une référence multi-tours en préservant les limites de confidentialité.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 53,
+      "phase": 2,
+      "name": "Reconnaissance avancée des intentions et formulations",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "01",
+        "04"
+      ],
+      "mapping_rationale": "Extension de l'analyse d'intention.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Distinguer demandes proches mais aux effets/permissions différents.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 54,
+      "phase": 2,
+      "name": "Gestion avancée des conversations longues",
+      "module": "ORION_CONTEXT",
+      "proposed_domain_ids": [
+        "05",
+        "04"
+      ],
+      "mapping_rationale": "Fenêtrage, résumé contrôlé et reprise.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_CONTEXT",
+      "inputs": [
+        "tour_courant",
+        "contexte_conversationnel_autorise",
+        "politique_acces_memoire"
+      ],
+      "outputs": [
+        "references_de_contexte_pertinentes",
+        "etat_du_sujet",
+        "demande_de_clarification_si_necessaire"
+      ],
+      "dependencies": [
+        "CORE",
+        "gestionnaire_de_session",
+        "facade_memoire_si_activee"
+      ],
+      "permissions": [
+        "lecture_du_contexte_de_session",
+        "lecture_memoire_personnelle_uniquement_si_opt_in"
+      ],
+      "forbidden_actions": [
+        "lecture_memoire_privee_non_autorisee",
+        "persistance_implicite",
+        "transmission_externe_du_contexte"
+      ],
+      "acceptance_scenario": "Retrouver décisions et contraintes dans un long historique de test.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 55,
+      "phase": 2,
+      "name": "Raisonnement et résolution de problèmes renforcés",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "02"
+      ],
+      "mapping_rationale": "Extension du raisonnement.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Résoudre un problème multi-étapes plus complexe avec vérification.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 56,
+      "phase": 2,
+      "name": "Analyse des situations complexes",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "02",
+        "03"
+      ],
+      "mapping_rationale": "Analyse multidimensionnelle.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Analyser plusieurs variables et expliciter les dépendances.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 57,
+      "phase": 2,
+      "name": "Comparaison approfondie de plusieurs solutions",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "03"
+      ],
+      "mapping_rationale": "Analyse multicritère approfondie.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Effectuer une comparaison multi-critères avec analyse de sensibilité.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 58,
+      "phase": 2,
+      "name": "Argumentation et explication",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "02",
+        "05"
+      ],
+      "mapping_rationale": "Arguments, justification et restitution.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Construire une argumentation cohérente et séparer prémisses/conclusion.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 59,
+      "phase": 2,
+      "name": "Détection avancée des contradictions",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "02",
+        "31"
+      ],
+      "mapping_rationale": "Contradictions entre sources, hypothèses et résultats.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Détecter contradictions entre sources et signaler les différences de date.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 60,
+      "phase": 2,
+      "name": "Autocorrection",
+      "module": "ORION_INTELLIGENCE",
+      "proposed_domain_ids": [
+        "02",
+        "04"
+      ],
+      "mapping_rationale": "Révision contrôlée sans masquer l'historique d'erreur.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_INTELLIGENCE",
+      "inputs": [
+        "message_utilisateur",
+        "contraintes_de_tache",
+        "contexte_autorise"
+      ],
+      "outputs": [
+        "interpretation_ou_resultat_de_raisonnement",
+        "incertitudes_et_limites"
+      ],
+      "dependencies": [
+        "CORE",
+        "moteur_linguistique_interchangeable"
+      ],
+      "permissions": [
+        "traitement_du_message_courant",
+        "lecture_du_contexte_autorise"
+      ],
+      "forbidden_actions": [
+        "persistance_sans_consentement",
+        "action_externe_non_autorisee",
+        "hypothese_presentee_comme_fait"
+      ],
+      "acceptance_scenario": "Détecter une sortie incohérente, la corriger et préserver la traçabilité.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 61,
+      "phase": 2,
+      "name": "Réflexion adaptative",
+      "module": "ORION_LEARNING",
+      "proposed_domain_ids": [
+        "04",
+        "02"
+      ],
+      "mapping_rationale": "Ajustement du raisonnement ; aucune modification durable automatique.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_LEARNING",
+      "inputs": [
+        "retour_utilisateur",
+        "resultat_de_tache",
+        "contexte_de_session"
+      ],
+      "outputs": [
+        "strategie_de_raisonnement_adaptee_pour_la_session"
+      ],
+      "dependencies": [
+        "CORE",
+        "mecanisme_de_retour"
+      ],
+      "permissions": [
+        "utilisation_du_retour_dans_la_tache_courante"
+      ],
+      "forbidden_actions": [
+        "modification_durable_sans_opt_in",
+        "entrainement_automatique",
+        "changement_de_politique"
+      ],
+      "acceptance_scenario": "Adapter la méthode à un retour sans changer les paramètres durables.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 62,
+      "phase": 2,
+      "name": "Questions de clarification intelligentes",
+      "module": "ORION_CONTEXT",
+      "proposed_domain_ids": [
+        "01",
+        "04"
+      ],
+      "mapping_rationale": "Question minimale utile pour lever l'ambiguïté.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_CONTEXT",
+      "inputs": [
+        "tour_courant",
+        "contexte_conversationnel_autorise",
+        "politique_acces_memoire"
+      ],
+      "outputs": [
+        "references_de_contexte_pertinentes",
+        "etat_du_sujet",
+        "demande_de_clarification_si_necessaire"
+      ],
+      "dependencies": [
+        "CORE",
+        "gestionnaire_de_session",
+        "facade_memoire_si_activee"
+      ],
+      "permissions": [
+        "lecture_du_contexte_de_session",
+        "lecture_memoire_personnelle_uniquement_si_opt_in"
+      ],
+      "forbidden_actions": [
+        "lecture_memoire_privee_non_autorisee",
+        "persistance_implicite",
+        "transmission_externe_du_contexte"
+      ],
+      "acceptance_scenario": "Choisir la question de clarification la plus déterminante.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 63,
+      "phase": 2,
+      "name": "Initiatives et suggestions pertinentes",
+      "module": "ORION_TASK",
+      "proposed_domain_ids": [
+        "12"
+      ],
+      "mapping_rationale": "Suggestion seulement ; aucune action externe implicite.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_TASK",
+      "inputs": [
+        "demande_de_tache",
+        "priorite",
+        "echeance",
+        "etat_de_file"
+      ],
+      "outputs": [
+        "plan_de_tache_borne",
+        "etat_admission_file",
+        "proposition_de_priorite"
+      ],
+      "dependencies": [
+        "CORE",
+        "ordonnanceur",
+        "gestionnaire_de_taches"
+      ],
+      "permissions": [
+        "admission_dans_la_file_CORE",
+        "lecture_des_metadonnees_de_tache"
+      ],
+      "forbidden_actions": [
+        "depassement_de_la_limite_de_file",
+        "execution_externe_sans_permission",
+        "action_irreversible_sans_confirmation"
+      ],
+      "acceptance_scenario": "Proposer une suggestion contextuelle sans exécuter l'action.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    },
+    {
+      "id": 64,
+      "phase": 2,
+      "name": "Gestion avancée de demandes multiples",
+      "module": "ORION_TASK",
+      "proposed_domain_ids": [
+        "11"
+      ],
+      "mapping_rationale": "File, priorité et séquencement gouvernés par CORE.",
+      "governance_owner": "CORE",
+      "functional_owner_module": "ORION_TASK",
+      "inputs": [
+        "demande_de_tache",
+        "priorite",
+        "echeance",
+        "etat_de_file"
+      ],
+      "outputs": [
+        "plan_de_tache_borne",
+        "etat_admission_file",
+        "proposition_de_priorite"
+      ],
+      "dependencies": [
+        "CORE",
+        "ordonnanceur",
+        "gestionnaire_de_taches"
+      ],
+      "permissions": [
+        "admission_dans_la_file_CORE",
+        "lecture_des_metadonnees_de_tache"
+      ],
+      "forbidden_actions": [
+        "depassement_de_la_limite_de_file",
+        "execution_externe_sans_permission",
+        "action_irreversible_sans_confirmation"
+      ],
+      "acceptance_scenario": "Admettre une tâche active et une attente maximum ; refuser la suivante selon contrat.",
+      "negative_scenario": "Refus/contrôle : permission, données ou ressource hors contrat → refus explicite et état inchangé.",
+      "source_status": "audit_pending",
+      "audit_evidence": [],
+      "implementation_status": "UNVERIFIED_PENDING_AUDIT"
+    }
+  ]
+}
