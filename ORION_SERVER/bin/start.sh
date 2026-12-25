@@ -88,12 +88,12 @@ nohup env \
   "$PYTHON" "$APP_DIR/run_server.py" \
   >> "$LOG_FILE" 2>&1 < /dev/null &
 PID=$!
-acquire_wake_lock
 
 TEMP_PID="$PID_FILE.tmp.$$"
 printf '%s\n' "$PID" > "$TEMP_PID"
 chmod 600 "$TEMP_PID"
 mv "$TEMP_PID" "$PID_FILE"
+acquire_wake_lock
 
 if ORION_PORT="$PORT" "$PYTHON" - <<'PY'
 import json
