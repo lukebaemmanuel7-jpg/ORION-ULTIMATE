@@ -1,14 +1,20 @@
 """Loopback-first, bounded HTTP API; no shell or arbitrary path endpoints."""
 from __future__ import annotations
+import base64
+import binascii
 import json
 from pathlib import Path
 import signal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import BoundedSemaphore
 from urllib.parse import parse_qs, urlsplit
 from api.auth import valid_bearer
 from core.coordinator import QueueFull
 
 MAX_BODY = 16 * 1024
+MAX_DOCUMENT_BYTES = 12 * 1024 * 1024
+MAX_DOCUMENT_BODY = 17 * 1024 * 1024
+MAX_REQUEST_WORKERS = 8
 API_PROTOCOL = "orion.server.v1"
 SUPPORTED_CLIENTS = ("android-apk", "web", "termux-local")
 WEB_ROOT = Path(__file__).resolve().parents[1] / "web"
@@ -20,10 +26,50 @@ WEB_ASSETS = {
 }
 
 
+class BoundedThreadingHTTPServer(ThreadingHTTPServer):
+    """Caps unauthenticated connection fan-out before request handlers are spawned."""
+
+    daemon_threads = False
+    block_on_close = True
+
+    def __init__(self, server_address, RequestHandlerClass, *, max_workers=MAX_REQUEST_WORKERS):
+        if not 1 <= max_workers <= 32:
+            raise ValueError("Limite de workers HTTP invalide.")
+        self._request_slots = BoundedSemaphore(max_workers)
+        super().__init__(server_address, RequestHandlerClass)
+
+    def process_request(self, request, client_address):
+        if not self._request_slots.acquire(blocking=False):
+            try:
+                request.sendall(
+                    b"HTTP/1.1 503 Service Unavailable\r\n"
+                    b"Connection: close\r\nContent-Length: 0\r\n\r\n"
+                )
+            except OSError:
+                pass
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._request_slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._request_slots.release()
+
+
 def make_handler(core, token, bridge_authenticator=None):
     class Handler(BaseHTTPRequestHandler):
         server_version = "ORION-Server/0.3.0"
         sys_version = ""
+
+        def setup(self):
+            self.request.settimeout(15)
+            super().setup()
 
         def log_message(self, fmt, *args):
             return
@@ -139,7 +185,8 @@ def make_handler(core, token, bridge_authenticator=None):
             return self._send(405, {"error": "METHOD_NOT_ALLOWED"})
 
         def do_POST(self):
-            if urlsplit(self.path).path != "/v1/tasks":
+            request_path = urlsplit(self.path).path
+            if request_path not in {"/v1/tasks", "/v1/documents/parse"}:
                 return self._send(404, {"error": "NOT_FOUND"})
             if not self._authorized():
                 return
@@ -154,7 +201,8 @@ def make_handler(core, token, bridge_authenticator=None):
             if not length_text.isascii() or not length_text.isdigit():
                 return self._send(400, {"error": "INVALID_CONTENT_LENGTH"})
             length = int(length_text)
-            if length > MAX_BODY:
+            body_limit = MAX_BODY if request_path == "/v1/tasks" else MAX_DOCUMENT_BODY
+            if length > body_limit:
                 return self._send(413, {"error": "REQUEST_TOO_LARGE"})
             if length < 1:
                 return self._send(400, {"error": "INVALID_REQUEST"})
@@ -165,13 +213,34 @@ def make_handler(core, token, bridge_authenticator=None):
                 if len(raw_body) != length:
                     return self._send(400, {"error": "INVALID_REQUEST"})
                 payload = json.loads(raw_body.decode("utf-8"))
-                if (not isinstance(payload, dict) or "input" not in payload
-                    or set(payload) - {"input", "context"}):
+                if not isinstance(payload, dict):
                     raise ValueError
-                if "context" in payload and not isinstance(payload["context"], dict):
-                    return self._send(400, {"error": "INVALID_CONTEXT"})
-                result = core.execute(payload["input"], context=payload.get("context"))
-                return self._send(200, result)
+                if request_path == "/v1/tasks":
+                    if "input" not in payload or set(payload) - {"input", "context"}:
+                        raise ValueError
+                    if "context" in payload and not isinstance(payload["context"], dict):
+                        return self._send(400, {"error": "INVALID_CONTEXT"})
+                    result = core.execute(payload["input"], context=payload.get("context"))
+                    return self._send(200, result)
+
+                if (not {"file_name", "data_base64"}.issubset(payload)
+                    or set(payload) - {"file_name", "data_base64", "mime_type"}):
+                    raise ValueError
+                file_name = payload["file_name"]
+                encoded = payload["data_base64"]
+                mime_type = payload.get("mime_type")
+                encoded_limit = ((MAX_DOCUMENT_BYTES + 2) // 3) * 4
+                if (not isinstance(file_name, str) or not file_name.strip() or len(file_name) > 120
+                    or not isinstance(encoded, str) or len(encoded) > encoded_limit
+                    or (mime_type is not None and (not isinstance(mime_type, str) or len(mime_type) > 120))):
+                    raise ValueError
+                try:
+                    document_bytes = base64.b64decode(encoded, validate=True)
+                except (binascii.Error, ValueError):
+                    raise ValueError from None
+                if not document_bytes or len(document_bytes) > MAX_DOCUMENT_BYTES:
+                    raise ValueError
+                return self._send(200, core.parse_document(file_name, document_bytes, mime_type))
             except QueueFull:
                 return self._send(429, {"error": "CORE_QUEUE_FULL"})
             except TimeoutError:
@@ -185,7 +254,7 @@ def make_handler(core, token, bridge_authenticator=None):
 
 
 def serve(config, core, token):
-    server = ThreadingHTTPServer(
+    server = BoundedThreadingHTTPServer(
         (config.host, config.port),
         make_handler(core, token, getattr(core, "bridge_authenticator", None)),
     )
