@@ -488,7 +488,7 @@ Les tests doivent vérifier les refus autant que les succès. Un refus correct e
 | 1 — Référentiel canonique | Inventaire des sources, versions et contradictions | Toutes les sources maîtresses identifiées et les divergences consignées |
 | 2 — Traçabilité exhaustive | Matrice provisoire 64→32 créée ; revue et liens code/preuves à compléter | Chaque ligne est revue, justifiée, reliée aux modules et possède un statut d'audit fondé sur des preuves |
 | 3 — Contrats techniques | Interfaces, données, permissions, dépendances, ressources, erreurs | Tous les domaines/capacités ont le contrat standard rempli |
-| 4 — Parité plateforme | Matrice APK / Termux / PC / Web | Chaque capacité indique où elle doit fonctionner et son repli |
+| 4 — Parité plateforme | Matrice initiale 32 domaines × 4 environnements créée ; audit fin et preuves par capacité à compléter | Chaque capacité indique où elle doit fonctionner, son repli, ses permissions et les preuves par environnement |
 | 5 — Validation papier | Scénarios, tests, preuves attendues, risques | Aucun domaine sans critères d'acceptation et preuve attendue |
 | 6 — Gel documentaire | Dossier maître, registre JSON, décisions ouvertes | Contradictions résolues ou explicitement arbitrées ; couverture 100 % du périmètre gelé |
 
