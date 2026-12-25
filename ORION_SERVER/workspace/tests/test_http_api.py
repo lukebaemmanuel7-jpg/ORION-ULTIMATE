@@ -19,7 +19,7 @@ class FakeCapabilities:
         return None
 
     def parse_document(self, file_name, data, mime_type=None):
-        return {"status": "COMPLETED", "capability": "documents.parse",
+        return {"status": "extracted", "capability": "documents.parse",
                 "result": {"file_name": file_name, "text": data.decode("utf-8"),
                            "mime_type": mime_type, "persisted": False}}
 
