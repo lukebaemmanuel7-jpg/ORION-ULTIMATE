@@ -138,3 +138,6 @@ def serve(config, core, token):
         server.serve_forever(poll_interval=0.5)
     finally:
         server.server_close()
+        close = getattr(core, "close", None)
+        if callable(close):
+            close()
