@@ -47,7 +47,7 @@ if (matches.length !== 1) {
 const patched = source.replace(pattern, 'plugin_terser_1.default)({ maxWorkers: 1, ');
 fs.writeFileSync(bundlePath, patched, 'utf8');
 
-if (!/terser\(\{\s*maxWorkers:\s*1\s*,/.test(fs.readFileSync(bundlePath, 'utf8'))) {
+if (!/plugin_terser_1\.default\)\(\{\s*maxWorkers:\s*1\s*,/.test(fs.readFileSync(bundlePath, 'utf8'))) {
   throw new Error('Workbox Terser worker patch verification failed.');
 }
 
