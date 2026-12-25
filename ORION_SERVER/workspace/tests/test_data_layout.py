@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from persistence.data_layout import DATA_DIRECTORIES, DataLayout, DataLayoutError, SCHEMA_VERSION
+from persistence.data_layout import DATA_DIRECTORIES, LEGACY_V1_DATA_DIRECTORIES, DataLayout, DataLayoutError, SCHEMA_VERSION
 from server.app import build
 from server.config import ServerConfig
 
@@ -107,6 +107,37 @@ class DataLayoutTests(unittest.TestCase):
             with self.assertRaisesRegex(DataLayoutError, "Migration DATA requise"):
                 DataLayout(root).initialize()
             self.assertFalse((root / "memory").exists())
+
+
+    def test_schema_v1_migration_requires_explicit_approval_and_preserves_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "data"
+            for name in LEGACY_V1_DATA_DIRECTORIES:
+                (root / name).mkdir(parents=True, exist_ok=True)
+                (root / name).chmod(0o700)
+            sentinel = root / "memory" / "keep.json"
+            sentinel.write_text("private user data", encoding="utf-8")
+            manifest = {
+                "format": "ORION-SERVER-DATA",
+                "schema_version": 1,
+                "created_at_ms": 1,
+                "directories": list(LEGACY_V1_DATA_DIRECTORIES),
+            }
+            (root / "metadata" / "data_schema.json").write_text(json.dumps(manifest), encoding="utf-8")
+            layout = DataLayout(root)
+            with self.assertRaisesRegex(DataLayoutError, "Migration DATA requise"):
+                layout.initialize()
+            self.assertFalse((root / "tasks").exists())
+            with self.assertRaisesRegex(DataLayoutError, "Approbation explicite"):
+                layout.migrate_schema()
+            self.assertFalse((root / "tasks").exists())
+            result = layout.migrate_schema(explicitly_approved=True)
+            self.assertEqual("ready", result["status"])
+            self.assertEqual(2, result["schema_version"])
+            self.assertEqual("private user data", sentinel.read_text(encoding="utf-8"))
+            self.assertTrue((root / "tasks").is_dir())
+            self.assertTrue((root / "security").is_dir())
+            self.assertTrue((root / "settings").is_dir())
 
     def test_server_build_initializes_and_advertises_data_fabric(self):
         with tempfile.TemporaryDirectory() as temporary:
