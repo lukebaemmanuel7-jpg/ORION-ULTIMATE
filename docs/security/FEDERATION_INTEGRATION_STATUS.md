@@ -536,6 +536,20 @@ Si l'utilisateur ne renseigne pas de pin, le bridge HTTP existant peut rester ap
 
 **Limites restantes :** appairage manuel seulement; pas de QR ni de canal d'approbation distant; le serveur TLS n'est toujours pas démarré; l'activation persistante de la politique fédérée au démarrage Termux reste à raccorder; aucune livraison de révocation réelle n'est autorisée.
 
+### Parcours opérateur CORE et couverture du cycle de vie — 25 décembre 2026
+
+Le parcours d'activation reste une séquence d'opérations CORE explicites, sans démarrage implicite :
+1. `federation.revocation.configure_persistent_bridge` reçoit le registre de pairs, le vérificateur de signature, l'authentificateur bridge existant, l'empreinte de racine provisionnée hors bande et, si nécessaire, le manifeste signé.
+2. `federation.revocation.https.server.create_provisioned` vérifie de nouveau la politique persistante et charge l'identité TLS provisionnée, sans bind ni démarrage.
+3. `federation.revocation.https.server.start` revalide désormais la politique persistante, son empreinte et l'authentificateur au moment exact du bind, puis impose l'adresse IPv4 loopback canonique `127.0.0.1`.
+4. `federation.revocation.https.server.endpoint` ne publie l'URL qu'après le bind réussi; elle renvoie le port effectivement lié.
+5. `federation.revocation.https.server.stop` libère le listener. La fermeture du runtime fait de même.
+
+Le démarrage échoue si la politique a changé entre création et bind, si le handler ou l'authentificateur n'est plus actif, ou si le port est occupé. Aucun fallback vers un autre port n'est effectué. L'endpoint reste une valeur locale à transférer manuellement; aucun envoi automatique vers Android n'est ajouté. Le CORE fournit donc les étapes opérateur, mais pas encore un écran Android qui orchestre la livraison ni un transfert automatique de l'endpoint.
+
+**Tests ajoutés (non exécutés)** : trois tests transport couvrent publication après bind, conflit de port sans fuite de listener et démarrage strictement explicite; deux tests runtime couvrent la séquence démarrage/publication/arrêt, le refus de démarrer sans handler, l'arrêt à la fermeture du runtime, le rejet d'une adresse non canonique et le refus si la politique persistante change après création. Les tests précédents de transport et de provisionnement restent présents. Aucun GitHub Actions, test local, test Termux, build Gradle ou E2E n'a été lancé dans cette passe.
+
+
 ### Cycle de vie explicite et publication de l'endpoint HTTPS (25 décembre 2026)
 
 Le CORE Termux expose trois opérations distinctes : création du serveur à partir de l'identité TLS provisionnée, démarrage explicite, puis arrêt explicite. La création ne bind aucun socket. Le démarrage renvoie l'adresse réellement liée par le système; l'arrêt, la reconfiguration de la politique et la fermeture du runtime ferment le listener existant. Le démarrage normal ne crée ni ne démarre ce serveur.
