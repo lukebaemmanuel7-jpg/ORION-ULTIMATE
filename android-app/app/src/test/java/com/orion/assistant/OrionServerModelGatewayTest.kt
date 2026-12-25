@@ -3,7 +3,6 @@ package com.orion.assistant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
-import org.json.JSONObject
 
 class OrionServerModelGatewayTest {
     @Test
@@ -40,25 +39,28 @@ class OrionServerModelGatewayTest {
 
     @Test
     fun onlyAnExtractedDocumentResultIsAcceptedFromServer() {
-        val response = JSONObject()
-            .put("status", "COMPLETED")
-            .put("capability", "documents.parse")
-            .put("result", JSONObject().put("status", "extracted").put("text", "Texte extrait"))
-        assertEquals("Texte extrait", OrionServerModelGateway().parseDocumentResponse(response))
+        assertEquals(
+            "Texte extrait",
+            OrionServerModelGateway.parseDocumentFields(
+                "COMPLETED", "documents.parse", "extracted", "Texte extrait"
+            )
+        )
     }
 
     @Test
     fun unavailableOrUnsupportedServerDocumentResultFallsBackToLocalParser() {
-        val unsupported = JSONObject()
-            .put("status", "DOCUMENT_NOT_EXTRACTED")
-            .put("capability", "documents.parse")
-            .put("result", JSONObject().put("status", "unsupported").put("text", ""))
-        assertEquals(null, OrionServerModelGateway().parseDocumentResponse(unsupported))
-        val wrongCapability = JSONObject()
-            .put("status", "COMPLETED")
-            .put("capability", "calculator.simple")
-            .put("result", JSONObject().put("status", "extracted").put("text", "not a document"))
-        assertEquals(null, OrionServerModelGateway().parseDocumentResponse(wrongCapability))
+        assertEquals(
+            null,
+            OrionServerModelGateway.parseDocumentFields(
+                "DOCUMENT_NOT_EXTRACTED", "documents.parse", "unsupported", ""
+            )
+        )
+        assertEquals(
+            null,
+            OrionServerModelGateway.parseDocumentFields(
+                "COMPLETED", "calculator.simple", "extracted", "not a document"
+            )
+        )
     }
 
     @Test
