@@ -1163,6 +1163,61 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 runtime.close()
 
 
+
+    def test_provisioned_federation_tls_factory_fails_closed_before_loading_identity(self):
+        from orion_bridge_auth import OrionBridgeAuthenticator
+
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})(),
+            )
+            try:
+                bridge = OrionBridgeAuthenticator(root)
+                runtime._federation_bridge_authenticator = bridge
+                runtime.federation_revocation_handler = object()
+                with patch(
+                    "orion_federation_tls_provisioning.load_local_tls_server_context"
+                ) as load_context:
+                    with self.assertRaises(PermissionError):
+                        runtime.create_federation_revocation_https_server_from_provisioned_identity(
+                            bridge_authenticator=bridge
+                        )
+                    load_context.assert_not_called()
+                self.assertIsNone(runtime._federation_revocation_https_server)
+            finally:
+                runtime.close()
+
+    def test_provisioned_federation_tls_factory_creates_but_does_not_start_listener(self):
+        from orion_bridge_auth import OrionBridgeAuthenticator
+        from orion_federation_tls_provisioning import provision_local_tls_identity
+
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})(),
+            )
+            try:
+                bridge = OrionBridgeAuthenticator(root)
+                runtime._federation_bridge_authenticator = bridge
+                runtime.federation_revocation_handler = type(
+                    "Handler", (), {"_handle_authenticated": lambda _self, raw: None}
+                )()
+                runtime._federation_authority_manifest_version = 1
+                runtime._federation_authority_manifest_sha256 = "a" * 64
+                provision_local_tls_identity(root)
+                server = runtime.create_federation_revocation_https_server_from_provisioned_identity(
+                    bridge_authenticator=bridge, port=0
+                )
+                self.assertIs(server, runtime._federation_revocation_https_server)
+                self.assertIsNone(server.address)
+                self.assertIn(
+                    "federation.revocation.https.server.create_provisioned",
+                    runtime.core.status()["routes"],
+                )
+            finally:
+                runtime.close()
+
     def test_core_routes_registered_services_and_rejects_unknown_routes(self):
         with tempfile.TemporaryDirectory() as root:
             runtime = OrionTermuxRuntime(
