@@ -13,6 +13,14 @@ class VoiceAdapterTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             adapter.listen_once()
 
+    def test_microphone_consent_rejects_coerced_values(self):
+        adapter = self.adapter()
+        for invalid in ("false", "true", 0, 1, None):
+            with self.subTest(value=invalid):
+                with self.assertRaises(TypeError):
+                    adapter.set_microphone_enabled(invalid)
+                self.assertFalse(adapter.microphone_enabled)
+
     def test_auto_recognition_works_without_language_flag(self):
         calls = []
         def runner(command, **kwargs):
