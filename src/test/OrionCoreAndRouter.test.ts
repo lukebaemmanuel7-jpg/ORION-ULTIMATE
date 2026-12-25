@@ -119,7 +119,10 @@ describe('OrionCore', () => {
     expect(overview.runtimeArchitecture.groupings).toHaveLength(11);
     expect(overview.runtimeArchitecture.memories).toHaveLength(6);
     expect(overview.runtimeArchitecture.connections).toHaveLength(12);
-    expect(overview.runtimeArchitecture.memoryFacadeComplete).toBe(true);
+    expect(overview.runtimeArchitecture.memoryFacadeComplete).toBe(false);
+    expect(
+      overview.runtimeArchitecture.memoryBackendCoverage.find((entry) => entry.space === 'private_vault')
+    ).toMatchObject({ connected: false, owner: 'ENCRYPTED_DURABLE_BACKEND_NOT_BOUND' });
     expect(overview.runtimeArchitecture.memoryAccessRoutedByCore).toBe(false);
     expect(overview.lifecycle.filter((item) => item.componentId.startsWith('main-domain:'))).toHaveLength(32);
     expect(overview.lifecycle.filter((item) => item.componentId.startsWith('connection:'))).toHaveLength(12);
