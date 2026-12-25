@@ -181,6 +181,29 @@ def persist_root_key_once(data_root: str | os.PathLike[str], pem: bytes, fingerp
     if not isinstance(fingerprint, str) or re.fullmatch(r"[0-9a-f]{64}", fingerprint) is None:
         raise ValueError("Empreinte racine invalide.")
 
+    # Validate the pair at this persistence boundary as well as at the CLI.
+    # Otherwise a caller could permanently pin a mismatched fingerprint or a
+    # non-P256 key and poison the write-once slot before normal verification.
+    try:
+        root_key = serialization.load_pem_public_key(pem)
+    except (TypeError, ValueError):
+        raise ValueError("Clé publique racine PEM invalide.") from None
+    if not isinstance(root_key, ec.EllipticCurvePublicKey) or not isinstance(root_key.curve, ec.SECP256R1):
+        raise ValueError("La racine d'autorité doit être une clé publique ECDSA P-256.")
+    canonical_pem = root_key.public_bytes(
+        serialization.Encoding.PEM,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    )
+    canonical_der = root_key.public_bytes(
+        serialization.Encoding.DER,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    )
+    actual_fingerprint = hashlib.sha256(canonical_der).hexdigest()
+    if canonical_pem != pem:
+        raise ValueError("La clé racine PEM doit être au format canonique SubjectPublicKeyInfo.")
+    if not __import__("hmac").compare_digest(actual_fingerprint, fingerprint):
+        raise PermissionError("L'empreinte SHA-256 ne correspond pas à la clé racine fournie.")
+
     root = Path(data_root).expanduser()
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     directories = (
