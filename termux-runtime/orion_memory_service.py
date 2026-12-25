@@ -209,8 +209,14 @@ class OrionMemoryService:
         if not 1 <= limit <= 20:
             return []
         domains = set(allowed_domains)
-        if include_personal and self.personal_memory_enabled:
-            domains.add("PERSONAL")
+        personal_storage_available = self.personal_memory_enabled and self.memory_cipher is not None
+        if personal_storage_available:
+            if include_personal:
+                domains.add("PERSONAL")
+        else:
+            # Callers cannot bypass the privacy gate by passing PERSONAL or
+            # CONVERSATION directly in allowed_domains. Both contain personal data.
+            domains.difference_update({"PERSONAL", "CONVERSATION"})
         if not domains or not domains.issubset({"PERSONAL", "KNOWLEDGE", "CONVERSATION", "DOCUMENT", "TASK", "SYSTEM"}):
             return []
         query_tokens = self._tokens(query)
