@@ -413,6 +413,7 @@ class OrionTermuxRuntime:
         self._peer_trust_store = None
         self.federation_revocation_handler = None
         self._federation_revocation_https_server = None
+        self._federation_bridge_authenticator = None
         self._federation_authority_manifest_version = None
         self._federation_authority_manifest_sha256 = None
 
@@ -435,6 +436,7 @@ class OrionTermuxRuntime:
         publish=True,
     ):
         """Build an explicitly provisioned revocation handler.
+        self._federation_bridge_authenticator = None
 
         Trust roots and signing capabilities are injected by the deployment;
         this method never promotes an ordinary sync peer to an administrator.
@@ -524,6 +526,7 @@ class OrionTermuxRuntime:
         loads the already installed policy for restart recovery. No trust policy
         is silently created when the store is empty or invalid.
         """
+        self._federation_bridge_authenticator = None
         # Fail closed before even loading the external root fingerprint: a
         # failed reconfiguration must never leave a previously active handler.
         self.federation_revocation_handler = None
@@ -2163,7 +2166,7 @@ class OrionTermuxRuntime:
         from orion_bridge_auth import OrionBridgeAuthenticator
         if not isinstance(bridge_authenticator, OrionBridgeAuthenticator):
             raise TypeError("Authentificateur bridge Termux requis.")
-        return self.configure_federation_revocation_handler_from_persistent_manifest(
+        handler = self.configure_federation_revocation_handler_from_persistent_manifest(
             registry=registry,
             verify_signature=verify_signature,
             authenticate_request=lambda: False,
@@ -2173,6 +2176,8 @@ class OrionTermuxRuntime:
             display_name=display_name,
             now_seconds=now_seconds,
         )
+        self._federation_bridge_authenticator = bridge_authenticator
+        return handler
 
     @_core_route("federation.revocation.https.server.create", heavy=True)
     def create_federation_revocation_https_server(
@@ -2192,6 +2197,8 @@ class OrionTermuxRuntime:
         from orion_bridge_auth import OrionBridgeAuthenticator
         if not isinstance(bridge_authenticator, OrionBridgeAuthenticator):
             raise TypeError("Authentificateur bridge Termux requis.")
+        if bridge_authenticator is not self._federation_bridge_authenticator:
+            raise PermissionError("L'authentificateur doit être celui lié à l'activation CORE.")
         from orion_federation_revocation_transport import OrionFederationRevocationHttpsServer
         if self._federation_revocation_https_server is not None:
             raise RuntimeError("Le serveur de révocation existe déjà; arrêtez-le avant de le recréer.")
