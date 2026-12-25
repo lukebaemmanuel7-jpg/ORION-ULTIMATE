@@ -8,6 +8,7 @@ RUN_DIR="$SERVER_HOME/run"
 LOG_DIR="$SERVER_HOME/logs"
 PID_FILE="$RUN_DIR/server.pid"
 LOG_FILE="$LOG_DIR/server.log"
+BOOT_DISABLED="$RUN_DIR/boot.disabled"
 PYTHON="${PYTHON:-python3}"
 
 acquire_wake_lock() {
@@ -21,7 +22,7 @@ release_wake_lock() {
   fi
 }
 
-if [[ -L "$SERVER_HOME" || -L "$CURRENT_DIR" || -L "$APP_DIR" || -L "$RUN_DIR" || -L "$LOG_DIR" || -L "$PID_FILE" ]]; then
+if [[ -L "$SERVER_HOME" || -L "$CURRENT_DIR" || -L "$APP_DIR" || -L "$RUN_DIR" || -L "$LOG_DIR" || -L "$PID_FILE" || -L "$LOG_FILE" || -L "$BOOT_DISABLED" || -L "$RUN_DIR/control.lock" ]]; then
   echo "Chemin ORION SERVER symbolique refusé." >&2
   exit 73
 fi
@@ -31,6 +32,11 @@ if [[ ! -f "$APP_DIR/run_server.py" ]]; then
 fi
 mkdir -p "$RUN_DIR" "$LOG_DIR"
 chmod 700 "$RUN_DIR" "$LOG_DIR"
+if [[ ( -e "$PID_FILE" && ! -f "$PID_FILE" ) || ( -e "$LOG_FILE" && ! -f "$LOG_FILE" ) || ( -e "$BOOT_DISABLED" && ! -f "$BOOT_DISABLED" ) ]]; then
+  echo "Fichier de contrôle ORION SERVER non régulier refusé." >&2
+  exit 73
+fi
+if [[ -f "$BOOT_DISABLED" ]]; then rm -- "$BOOT_DISABLED"; fi
 LOCK_DIR="$RUN_DIR/control.lock"
 if ! mkdir "$LOCK_DIR" 2>/dev/null; then
   echo "Une opération ORION SERVER est déjà en cours." >&2
@@ -89,10 +95,10 @@ nohup env \
   >> "$LOG_FILE" 2>&1 < /dev/null &
 PID=$!
 
-TEMP_PID="$PID_FILE.tmp.$$"
-printf '%s\n' "$PID" > "$TEMP_PID"
+TEMP_PID="$(mktemp "$RUN_DIR/.server.pid.XXXXXX")"
+printf '%s\\n' "$PID" > "$TEMP_PID"
 chmod 600 "$TEMP_PID"
-mv "$TEMP_PID" "$PID_FILE"
+mv -f -- "$TEMP_PID" "$PID_FILE"
 acquire_wake_lock
 
 if ORION_PORT="$PORT" "$PYTHON" - <<'PY'
