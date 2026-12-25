@@ -70,9 +70,23 @@ class PreservedCapabilityIntegrationTests(unittest.TestCase):
         self.assertEqual(manifest["calculator.simple"]["status"], "ready")
         self.assertEqual(manifest["web_research"]["status"], "ready")
         self.assertEqual(manifest["memory.private_vault"]["status"], "disabled")
-        self.assertEqual(manifest["documents.parse"]["status"], "source_found_not_wired")
+        self.assertEqual(manifest["documents.parse"]["status"], "ready")
         self.assertEqual(manifest["knowledge.kiwix_search"]["status"], "source_found_not_wired")
         self.assertEqual(manifest["federation.revocation"]["status"], "disabled")
+
+
+    def test_preserved_document_processor_is_exposed_through_capability_registry(self):
+        root = Path(__file__).resolve().parents[2]
+        runtime = root / "source" / "termux-runtime"
+        with tempfile.TemporaryDirectory() as data:
+            registry = CapabilityRegistry(runtime, Path(data))
+            result = registry.parse_document("notes.txt", "Bonjour, le réseau fonctionne.".encode("utf-8"), "text/plain")
+        self.assertEqual(result["status"], "extracted")
+        self.assertEqual(result["format"], "txt")
+        self.assertEqual(result["execution"], "in_memory_read_only")
+        self.assertFalse(result["persisted"])
+        self.assertTrue(result["chunks"])
+        self.assertEqual(result["text"], "Bonjour, le réseau fonctionne.")
 
     def test_existing_knowledge_library_status_adapter(self):
         root = Path(__file__).resolve().parents[2]
