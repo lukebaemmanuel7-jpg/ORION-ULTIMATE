@@ -2181,21 +2181,19 @@ class OrionTermuxRuntime:
         self._federation_bridge_authenticator = bridge_authenticator
         return handler
 
-    @_core_route("federation.revocation.https.server.create", heavy=True)
-    def create_federation_revocation_https_server(
+    def _create_federation_revocation_https_server(
         self, *, ssl_context, bridge_authenticator,
         host: str = "127.0.0.1", port: int = 0,
     ):
-        """Create, but never start, the authenticated loopback revocation HTTPS server.
-
-        The authority manifest and revocation handler must already be explicitly
-        provisioned. TLS certificate material and the bridge authenticator are
-        supplied by the host; this method creates neither. The returned server
-        starts only after its owner explicitly calls start().
-        """
+        """Shared fail-closed constructor; never starts the listener."""
         handler = self.federation_revocation_handler
         if handler is None:
             raise PermissionError("La politique de révocation n'est pas activée.")
+        if (type(self._federation_authority_manifest_version) is not int
+                or self._federation_authority_manifest_version <= 0
+                or not isinstance(self._federation_authority_manifest_sha256, str)
+                or len(self._federation_authority_manifest_sha256) != 64):
+            raise PermissionError("Une politique persistante vérifiée est obligatoire avant la création du serveur.")
         from orion_bridge_auth import OrionBridgeAuthenticator
         if not isinstance(bridge_authenticator, OrionBridgeAuthenticator):
             raise TypeError("Authentificateur bridge Termux requis.")
@@ -2213,6 +2211,33 @@ class OrionTermuxRuntime:
         self._federation_revocation_https_server = server
         return server
 
+    @_core_route("federation.revocation.https.server.create", heavy=True)
+    def create_federation_revocation_https_server(
+        self, *, ssl_context, bridge_authenticator,
+        host: str = "127.0.0.1", port: int = 0,
+    ):
+        """Create but never start the HTTPS listener using caller-supplied TLS material."""
+        return self._create_federation_revocation_https_server(
+            ssl_context=ssl_context,
+            bridge_authenticator=bridge_authenticator,
+            host=host,
+            port=port,
+        )
+
+    @_core_route("federation.revocation.https.server.create_provisioned", heavy=True)
+    def create_federation_revocation_https_server_from_provisioned_identity(
+        self, *, bridge_authenticator,
+        host: str = "127.0.0.1", port: int = 0,
+    ):
+        """Load the explicitly provisioned local TLS identity and create, but never start, the listener."""
+        from orion_federation_tls_provisioning import load_local_tls_server_context
+        ssl_context = load_local_tls_server_context(self.data_root)
+        return self._create_federation_revocation_https_server(
+            ssl_context=ssl_context,
+            bridge_authenticator=bridge_authenticator,
+            host=host,
+            port=port,
+        )
 
     @_core_route("federation.revocation.https.server.start", heavy=True)
     def start_federation_revocation_https_server(self):
