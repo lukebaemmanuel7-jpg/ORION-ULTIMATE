@@ -110,6 +110,16 @@ class FederationTests(unittest.TestCase):
                          verify_pairing(invite, challenge, verifier=lambda *_: True,
                                         trust_store=trust, explicit_approval=True, now=1301).status)
 
+    def test_pairing_invitation_rejects_malformed_initiator_without_raising(self):
+        invitation = PairingInvitation(
+            initiator=None,
+            invitation_id="b9d5c8e1-1a8e-4e23-9b6e-5e9f2c1f4b2a",
+            nonce=b"x" * 32,
+            created_at=100,
+            expires_at=200,
+        )
+        self.assertFalse(invitation.valid(now=150))
+
     def test_pairing_invitation_rejects_coerced_time_values(self):
         a = device("device-A-001")
         for invalid in (True, False, 1.5, "1000", 0, -1):
