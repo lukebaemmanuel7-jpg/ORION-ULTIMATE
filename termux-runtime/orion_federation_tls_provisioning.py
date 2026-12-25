@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import os
 import ssl
+import stat
 import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -29,17 +30,30 @@ def _safe_directory(data_root: str | os.PathLike[str]) -> Path:
     if root.is_symlink():
         raise PermissionError("La racine de données ORION ne peut pas être un lien symbolique.")
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    root_info = root.lstat()
+    if not stat.S_ISDIR(root_info.st_mode):
+        raise PermissionError("La racine de données ORION doit être un répertoire réel.")
+    if hasattr(os, "getuid") and root_info.st_uid != os.getuid():
+        raise PermissionError("La racine de données ORION doit appartenir à l'utilisateur courant.")
+    if root_info.st_mode & 0o022:
+        raise PermissionError("La racine de données ORION ne doit pas être modifiable par groupe/autrui.")
     root = root.resolve(strict=True)
     security = root / "data" / "security" / "federation"
     current = root
-    for part in ("data", "security", "federation"):
+    for index, part in enumerate(("data", "security", "federation")):
         current = current / part
-        if current.exists() and current.is_symlink():
-            raise PermissionError("Un composant du dossier TLS est un lien symbolique.")
-        current.mkdir(mode=0o700, exist_ok=True)
-        if not current.is_dir():
-            raise NotADirectoryError("Le dossier TLS doit être un répertoire.")
-    os.chmod(security, 0o700)
+        try:
+            info = current.lstat()
+        except FileNotFoundError:
+            current.mkdir(mode=0o700)
+            info = current.lstat()
+        if not stat.S_ISDIR(info.st_mode):
+            raise PermissionError("Un composant du dossier TLS est un lien symbolique ou n'est pas un répertoire.")
+        if hasattr(os, "getuid") and info.st_uid != os.getuid():
+            raise PermissionError("Chaque répertoire TLS doit appartenir à l'utilisateur courant.")
+        # Intermediate directories must not be writable by others; the leaf is private.
+        if info.st_mode & (0o077 if index == 2 else 0o022):
+            raise PermissionError("Permissions trop ouvertes sur un répertoire du chemin TLS.")
     return security
 
 
@@ -112,17 +126,21 @@ def provision_local_tls_identity(
     temp_key = _write_temp(directory, key_bytes, 0o600)
     temp_cert = _write_temp(directory, cert_bytes, 0o644)
     key_created = False
+    cert_created = False
     try:
         # Hard-link publication is atomic and refuses to replace any existing path.
         os.link(temp_key, key_path, follow_symlinks=False)
         key_created = True
         os.link(temp_cert, cert_path, follow_symlinks=False)
-        directory_fd = os.open(directory, os.O_RDONLY)
+        cert_created = True
+        directory_fd = os.open(directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
         try:
             os.fsync(directory_fd)
         finally:
             os.close(directory_fd)
     except Exception:
+        if cert_created:
+            cert_path.unlink(missing_ok=True)
         if key_created:
             key_path.unlink(missing_ok=True)
         raise
@@ -135,7 +153,7 @@ def provision_local_tls_identity(
         "certificate_path": str(cert_path),
         "private_key_path": str(key_path),
         "certificate_sha256": fingerprint,
-        "valid_until_utc": certificate.not_valid_after_utc.isoformat(),
+        "valid_until_utc": certificate.not_valid_after.replace(tzinfo=timezone.utc).isoformat(),
     }
 
 
@@ -145,10 +163,19 @@ def load_local_tls_server_context(data_root: str | os.PathLike[str]) -> ssl.SSLC
     cert_path = directory / CERTIFICATE_RELATIVE_PATH.name
     key_path = directory / PRIVATE_KEY_RELATIVE_PATH.name
     for path in (cert_path, key_path):
-        if path.is_symlink() or not path.is_file():
-            raise FileNotFoundError("Identité TLS locale absente ou non sûre.")
-    if key_path.stat().st_mode & 0o077:
+        try:
+            metadata = path.lstat()
+        except FileNotFoundError as exc:
+            raise FileNotFoundError("Identité TLS locale absente ou non sûre.") from exc
+        if not stat.S_ISREG(metadata.st_mode):
+            raise PermissionError("Les fichiers TLS doivent être des fichiers réguliers, sans lien symbolique.")
+        if hasattr(os, "getuid") and metadata.st_uid != os.getuid():
+            raise PermissionError("Les fichiers TLS doivent appartenir à l'utilisateur courant.")
+    key_mode = key_path.lstat().st_mode & 0o777
+    if key_mode != 0o600:
         raise PermissionError("La clé privée TLS doit être strictement en mode 0600.")
+    if cert_path.lstat().st_mode & 0o022:
+        raise PermissionError("Le certificat TLS ne doit pas être modifiable par groupe/autrui.")
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(str(cert_path), str(key_path))
