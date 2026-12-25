@@ -175,7 +175,8 @@ describe('Encrypted data archive export/import & conflict policies', () => {
       )
     ).rejects.toThrow(/non autorisée/);
   });
-\n  it('rejects malformed non-array JSON inside an encrypted backup', async () => {
+
+  it('rejects malformed non-array JSON inside an encrypted backup', async () => {
     const badZip = new JSZip();
     badZip.file('data/memory/facts.json', JSON.stringify({ not: 'an-array' }));
     const encrypted = await encryptOrionBackup(
