@@ -442,3 +442,22 @@ L'inspection croisée de `start_orion_termux.py`, `orion_termux_runtime.py` et `
 - la route `/api/federation/revocations` est protégée par le jeton bridge et répond explicitement 503 tant que le handler n'a pas été configuré.
 
 **Conclusion :** même après installation et vérification du manifeste, la révocation n'est pas activée automatiquement. Le serveur web local existant ne doit pas être présenté comme un endpoint TLS compatible avec le transport Android. Il manque un adaptateur HTTPS dédié, un certificat et une confiance client provisionnés hors bande, ainsi qu'un mécanisme de démarrage explicite qui réinjecte les dépendances vérifiées sans élargir l'autorité du bridge. Aucune activation ni écoute réseau supplémentaire n'a été effectuée.
+
+
+### Adaptateur HTTPS dédié de révocation — 25 décembre 2026
+
+Le raccordement de transport a maintenant une implémentation source dans termux-runtime/orion_federation_revocation_transport.py :
+
+- serveur HTTPS dédié, distinct de la console HTTP et du transport mTLS de synchronisation;
+- écoute limitée à une adresse loopback (127.0.0.1 ou localhost), sans option LAN;
+- TLS 1.2 minimum; le contexte serveur et le certificat/clé restent fournis par l'hôte, sans génération ni remplacement automatique;
+- authentification du jeton bridge avant l'appel au handler;
+- route POST unique /api/federation/revocations, type MIME strict, longueur explicite et bornée, refus de Transfer-Encoding, des redirections implicites et des chemins avec query;
+- quatre emplacements de traitement simultanés au maximum, délais socket bornés, réponses et journaux sans corps ni secret;
+- arrêt explicite et démarrage explicite; aucune écoute automatique.
+
+Le handler de révocation sépare maintenant son entrée authentifiée interne de son entrée autonome. Le runtime CORE expose une fabrique qui refuse de créer le serveur si la politique de révocation n'est pas déjà activée et exige un véritable OrionBridgeAuthenticator. Cette fabrique crée le serveur mais ne le démarre pas; son propriétaire doit appeler start().
+
+**Limites toujours ouvertes :** le démarrage normal Termux ne provisionne ni ne réactive encore automatiquement la politique d'autorité; aucun certificat serveur ni ancre de confiance correspondante n'est installé pour Android; le jeton bridge n'est pas encore provisionné dans le stockage Android; aucun écran utilisateur n'orchestre la création, le démarrage et l'arrêt du serveur. Le canal reste donc non déployable et aucun envoi réel n'est autorisé.
+
+Un jeu de tests unitaires d'intégration TLS local a été ajouté pour le transport (certificat temporaire de test, jeton valide/invalide, route, type MIME, limite loopback et cycle de vie). **Ces tests ont été écrits mais pas exécutés**; aucun test Gradle, Termux, E2E ou build n'a été exécuté dans cette passe.
