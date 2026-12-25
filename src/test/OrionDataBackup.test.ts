@@ -10,6 +10,16 @@ import {
 
 const PASS = 'une-phrase-secrete-solide-2026';
 
+function patchCentralDirectoryUncompressedSize(bytes: Uint8Array, size: number): boolean {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  for (let offset = 0; offset <= bytes.byteLength - 46; offset++) {
+    if (view.getUint32(offset, true) !== 0x02014b50) continue;
+    view.setUint32(offset + 24, size, true);
+    return true;
+  }
+  return false;
+}
+
 describe('ORIONBK1 encrypted backup cipher', () => {
   it('round-trips plaintext with PBKDF2-SHA256 + AES-256-GCM and ORIONBK1 header', async () => {
     const plain = new TextEncoder().encode('Données sensibles ORION');
@@ -127,7 +137,7 @@ describe('Encrypted data archive export/import & conflict policies', () => {
         { memories: [], knowledge: [], history: [] },
         'REPLACE_EXISTING'
       )
-    ).rejects.toThrow(/invalide/);
+    ).rejects.toThrow(/non autorisée/);
   });
 
 
