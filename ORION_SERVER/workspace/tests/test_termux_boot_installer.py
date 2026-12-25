@@ -95,7 +95,7 @@ class TermuxBootInstallerTests(unittest.TestCase):
         start = self.server_home / "current" / "bin" / "start.sh"
         start.unlink()
         external = self.root / "external-start.sh"
-        external.write_text("#!/usr/bin/env bash\\nexit 0\\n", encoding="utf-8")
+        external.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
         external.chmod(0o700)
         start.symlink_to(external)
         result = self.run_installer()
