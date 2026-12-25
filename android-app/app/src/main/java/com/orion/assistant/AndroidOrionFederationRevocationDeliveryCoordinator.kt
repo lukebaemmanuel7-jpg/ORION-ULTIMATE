@@ -1,6 +1,7 @@
 package com.orion.assistant
 
 import android.app.Activity
+import android.os.Looper
 import com.orion.assistant.core.AndroidOrionFederationIdentityService
 import com.orion.assistant.core.OrionFederatedDevice
 import com.orion.assistant.core.OrionFederationRevocationDeliveryResult
@@ -35,6 +36,7 @@ class AndroidOrionFederationRevocationDeliveryCoordinator(
 
     enum class Result {
         HUMAN_APPROVAL_REQUIRED,
+        BACKGROUND_EXECUTION_REQUIRED,
         LOCAL_IDENTITY_UNAVAILABLE,
         RESPONDER_NOT_PINNED,
         EVENT_NOT_QUEUED_FOR_RESPONDER,
@@ -92,6 +94,10 @@ class AndroidOrionFederationRevocationDeliveryCoordinator(
         oneTimeHumanApprovalId: String,
         nowEpochSeconds: Long = Instant.now().epochSecond
     ): Result {
+        // The CORE delivery coordinator performs blocking HTTPS I/O.
+        // Refuse main-thread invocation before consuming the one-shot approval.
+        if (Looper.myLooper() == Looper.getMainLooper())
+            return Result.BACKGROUND_EXECUTION_REQUIRED
         if (runCatching { transport.validateEndpoint(endpoint) }.isFailure)
             return Result.INVALID_ENDPOINT
         if (!humanApprovals.consume(oneTimeHumanApprovalId, eventId, responder, endpoint))
