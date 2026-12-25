@@ -12,6 +12,7 @@ from orion_federation_tls_provisioning import (
     PRIVATE_KEY_RELATIVE_PATH,
     load_local_tls_server_context,
     provision_local_tls_identity,
+    read_local_tls_identity_summary,
 )
 
 
@@ -39,6 +40,14 @@ class FederationTlsProvisioningTests(unittest.TestCase):
         eku = cert.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value
         self.assertIn(ExtendedKeyUsageOID.SERVER_AUTH, eku)
         self.assertEqual(len(result["certificate_sha256"]), 64)
+
+
+    def test_public_pairing_summary_matches_provisioned_certificate_fingerprint(self):
+        provisioned = provision_local_tls_identity(self.root)
+        summary = read_local_tls_identity_summary(self.root)
+        self.assertEqual(summary["certificate_sha256"], provisioned["certificate_sha256"])
+        self.assertEqual(summary["valid_until_utc"], provisioned["valid_until_utc"])
+        self.assertNotIn("private_key", summary)
 
     def test_loads_tls_server_context_with_tls12_minimum(self):
         provision_local_tls_identity(self.root)
