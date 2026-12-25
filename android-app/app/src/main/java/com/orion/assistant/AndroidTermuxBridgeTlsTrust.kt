@@ -24,6 +24,12 @@ class AndroidTermuxBridgeTlsTrust(
         require(TOKEN_PATTERN.matches(pairingToken)) {
             "Jeton bridge Termux invalide."
         }
+        val decodedToken = runCatching { java.util.Base64.getUrlDecoder().decode(pairingToken) }
+            .getOrElse { throw IllegalArgumentException("Jeton bridge Termux Base64 invalide.") }
+        require(decodedToken.size == 32 &&
+            java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(decodedToken) == pairingToken) {
+            "Jeton bridge Termux non canonique."
+        }
         val normalizedFingerprint = serverCertificateSha256.lowercase()
         require(FINGERPRINT_PATTERN.matches(normalizedFingerprint)) {
             "Empreinte SHA-256 du certificat Termux invalide."
