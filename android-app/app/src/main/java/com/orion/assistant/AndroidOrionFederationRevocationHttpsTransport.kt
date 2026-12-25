@@ -17,6 +17,8 @@ import javax.net.ssl.SSLSocketFactory
  * enabled; redirects and non-HTTPS URLs are rejected.
  */
 class AndroidOrionFederationRevocationHttpsTransport(
+    /** Exact host provisioned from the trusted local Termux pairing/configuration. */
+    private val allowedEndpointHost: String,
     private val sslSocketFactory: SSLSocketFactory,
     private val bridgeTokenProvider: () -> String,
     private val connectTimeoutMillis: Int = DEFAULT_TIMEOUT_MILLIS,
@@ -24,6 +26,14 @@ class AndroidOrionFederationRevocationHttpsTransport(
 ) : OrionFederationRevocationTransport {
 
     init {
+        require(allowedEndpointHost.isNotBlank() &&
+            allowedEndpointHost == allowedEndpointHost.trim() &&
+            allowedEndpointHost.matches(Regex("[A-Za-z0-9.-]{1,253}")) &&
+            !allowedEndpointHost.startsWith(".") &&
+            !allowedEndpointHost.endsWith(".") &&
+            !allowedEndpointHost.contains("..")) {
+            "Hôte Termux de confiance absent ou invalide."
+        }
         require(connectTimeoutMillis in 1..MAX_TIMEOUT_MILLIS)
         require(readTimeoutMillis in 1..MAX_TIMEOUT_MILLIS)
     }
@@ -82,10 +92,13 @@ class AndroidOrionFederationRevocationHttpsTransport(
         }
     }
 
-    private fun validateEndpoint(endpoint: String): URI {
+    internal fun validateEndpoint(endpoint: String): URI {
         val uri = URI(endpoint)
         require(uri.scheme.equals("https", ignoreCase = true))
         require(!uri.host.isNullOrBlank() && uri.userInfo == null)
+        require(uri.host.equals(allowedEndpointHost, ignoreCase = true)) {
+            "L'endpoint ne correspond pas à l'hôte Termux approuvé."
+        }
         require(uri.query == null && uri.fragment == null)
         require(uri.path == PATH)
         require(uri.port == -1 || uri.port in 1..65535)
