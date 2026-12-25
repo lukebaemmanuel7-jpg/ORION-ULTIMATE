@@ -27,7 +27,7 @@
 - [x] Add optional localhost-only Qwen gateway as subordinate language capability.
 - [x] Integrate bounded web search via the preserved fixed-origin provider, with URL normalization, source ranking and evidence/freshness metadata; no linked pages are fetched and no knowledge is auto-saved.
 - [ ] Add bounded full-page retrieval/content extraction and CORE synthesis with source verification.
-- [ ] Integrate document parsing and consent-aware memory after dependencies and security contracts are covered.
+- [x] Integrate a bounded, authenticated, in-memory document parsing endpoint through canonical CORE (TXT/Markdown/CSV/JSON/HTML/DOCX/ODT; optional PDF; OCR disabled).\n- [ ] Connect APK document attachment transport and local parser parity.\n- [ ] Integrate consent-aware encrypted memory after key-custody and security contracts are covered.
 - [ ] Integrate Kiwix acquisition with explicit confirmation and integrity gates.
 
 ## Stage 3 — V2 DATA FABRIC
@@ -38,7 +38,7 @@
 - [ ] Connect portable memory repository and service through a consent-aware CORE adapter.
 - [ ] Add passphrase/key-custody lifecycle and encrypted-at-rest operation with declared optional dependencies.
 - [ ] Connect durable conversation history with explicit persistence policy and bounded retrieval.
-- [ ] Connect knowledge/document import, parsing, indexing and export without bypassing CORE.
+- [ ] Connect knowledge/document indexing, explicit chunk selection, durable import and export without bypassing CORE.
 - [ ] Add verified backup, restore, integrity inspection and recovery workflows.
 
 ## Stage 4 — advanced capabilities
