@@ -43,6 +43,7 @@ class AndroidTermuxBridgeTlsTrustTest {
         trust.provision(token, pin)
         assertTrue(trust.isProvisioned())
         assertEquals(token, trust.bridgeTokenProvider().invoke())
+        assertEquals(pin, trust.certificateFingerprint())
     }
 
     @Test
@@ -53,6 +54,7 @@ class AndroidTermuxBridgeTlsTrustTest {
         trust.provision(token, "cd".repeat(32))
         trust.clear()
         assertFalse(trust.isProvisioned())
+        assertEquals(null, trust.certificateFingerprint())
         assertThrows(IllegalStateException::class.java) {
             trust.bridgeTokenProvider().invoke()
         }
