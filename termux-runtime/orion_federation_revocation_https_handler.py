@@ -82,13 +82,27 @@ class OrionFederationRevocationHttpsHandler:
         self.now_seconds = now_seconds or (lambda: int(time.time()))
 
     def handle(self, raw_body: bytes) -> RevocationHttpResponse:
-        if not isinstance(raw_body, bytes) or not raw_body or len(raw_body) > MAX_REVOCATION_REQUEST_BYTES:
-            return self._error(413 if isinstance(raw_body, bytes) and len(raw_body) > MAX_REVOCATION_REQUEST_BYTES else 400)
+        if (not isinstance(raw_body, bytes) or not raw_body or
+                len(raw_body) > MAX_REVOCATION_REQUEST_BYTES):
+            return self._error(
+                413 if isinstance(raw_body, bytes) and
+                len(raw_body) > MAX_REVOCATION_REQUEST_BYTES else 400
+            )
         try:
             if self.authenticate_request() is not True:
                 return self._error(401)
         except Exception:
             return self._error(401)
+        return self._handle_authenticated(raw_body)
+
+    def _handle_authenticated(self, raw_body: bytes) -> RevocationHttpResponse:
+        """Internal transport entry after the HTTPS adapter verifies its bearer token."""
+        if (not isinstance(raw_body, bytes) or not raw_body or
+                len(raw_body) > MAX_REVOCATION_REQUEST_BYTES):
+            return self._error(
+                413 if isinstance(raw_body, bytes) and
+                len(raw_body) > MAX_REVOCATION_REQUEST_BYTES else 400
+            )
         try:
             event = decode_revocation(raw_body)
             now = self.now_seconds()
