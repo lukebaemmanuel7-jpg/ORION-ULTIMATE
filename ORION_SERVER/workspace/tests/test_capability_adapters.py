@@ -46,6 +46,19 @@ class PreservedCapabilityIntegrationTests(unittest.TestCase):
         self.assertEqual(result["result"]["results"][0]["canonical_url"], "https://example.org/5g")
         self.assertEqual(provider.limit, 5)
 
+    def test_capability_manifest_does_not_overstate_unwired_domains(self):
+        root = Path(__file__).resolve().parents[2]
+        runtime = root / "source" / "termux-runtime"
+        with tempfile.TemporaryDirectory() as data:
+            registry = CapabilityRegistry(runtime, Path(data))
+            manifest = {item["id"]: item for item in registry.describe(model_available=False)}
+        self.assertEqual(manifest["calculator.simple"]["status"], "ready")
+        self.assertEqual(manifest["web_research"]["status"], "ready")
+        self.assertEqual(manifest["memory.private_vault"]["status"], "disabled")
+        self.assertEqual(manifest["documents.parse"]["status"], "source_found_not_wired")
+        self.assertEqual(manifest["knowledge.kiwix_search"]["status"], "source_found_not_wired")
+        self.assertEqual(manifest["federation.revocation"]["status"], "disabled")
+
     def test_existing_knowledge_library_status_adapter(self):
         root = Path(__file__).resolve().parents[2]
         runtime = root / "source" / "termux-runtime"
