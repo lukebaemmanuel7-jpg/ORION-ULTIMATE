@@ -36,7 +36,9 @@ class TermuxVoiceAdapter:
         return self._microphone_enabled
 
     def set_microphone_enabled(self, explicitly_requested: bool) -> None:
-        self._microphone_enabled = bool(explicitly_requested)
+        if type(explicitly_requested) is not bool:
+            raise TypeError("L'activation du microphone exige un booléen explicite.")
+        self._microphone_enabled = explicitly_requested
 
     def supports_recognition_language(self) -> bool:
         """Detect whether the installed CLI advertises -l; older releases do not."""
