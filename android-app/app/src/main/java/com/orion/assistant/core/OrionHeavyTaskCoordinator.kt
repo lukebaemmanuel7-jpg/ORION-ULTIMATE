@@ -1,6 +1,7 @@
 package com.orion.assistant.core
 
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 
 /** Process-wide gate: one active heavy operation and at most one waiting operation. */
@@ -18,19 +19,27 @@ class OrionHeavyTaskCoordinator {
     fun <T> execute(name: String, operation: () -> T): T {
         val taskName = name.trim().take(80).ifBlank { "unnamed" }
         val reentrant = lock.isHeldByCurrentThread
-        if (!reentrant) synchronized(stateLock) {
-            if (waiting >= MAX_WAITING_TASKS) throw RejectedExecutionException("ORION CORE heavy-task queue is full.")
-            waiting += 1
-        }
+        var queued = false
         try {
-            lock.lockInterruptibly()
+            if (reentrant) {
+                lock.lockInterruptibly()
+            } else if (!lock.tryLock(0, TimeUnit.NANOSECONDS)) {
+                synchronized(stateLock) {
+                    if (waiting >= MAX_WAITING_TASKS) {
+                        throw RejectedExecutionException("ORION CORE heavy-task queue is full.")
+                    }
+                    waiting += 1
+                    queued = true
+                }
+                lock.lockInterruptibly()
+            }
         } catch (interrupted: InterruptedException) {
-            if (!reentrant) synchronized(stateLock) { waiting = (waiting - 1).coerceAtLeast(0) }
+            if (queued) synchronized(stateLock) { waiting = (waiting - 1).coerceAtLeast(0) }
             Thread.currentThread().interrupt()
             throw interrupted
         }
         val previous = synchronized(stateLock) {
-            if (!reentrant) waiting = (waiting - 1).coerceAtLeast(0)
+            if (queued) waiting = (waiting - 1).coerceAtLeast(0)
             val current = activeTask
             activeTask = taskName
             current
