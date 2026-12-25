@@ -317,3 +317,31 @@ de contenu de même longueur. Ils sont ajoutés mais non exécutés.
 Le chemin de configuration depuis le manifeste persistant a été renforcé : le handler est maintenant construit avec `publish=False`. Le manifeste est relu après validation cryptographique, puis relu une seconde fois après l'initialisation de l'identité. Le handler et son état de version/digest ne sont publiés qu'après concordance des deux lectures. Toute exception réinitialise l'état d'activation. Cela ferme la fenêtre où une erreur de lecture finale pouvait laisser une route de révocation active après un échec de configuration.
 
 Un test injecte les échecs de lecture avant et après la construction du candidat et vérifie que le handler reste absent, y compris pendant la seconde lecture. **Test ajouté, non exécuté.** Cette protection ne fournit pas de compteur matériel anti-rollback et ne supprime pas la nécessité de tests Android–Termux de bout en bout.
+
+
+---
+
+## État consolidé après audit de la branche cible — 25 décembre 2026
+
+Cette section prévaut sur les listes historiques plus anciennes lorsqu'elles se contredisent. Audit effectué sur `orion-ultimate-remix1`, sans exécution de tests ni activation de service.
+
+### Contrôles de code confirmés
+- **Identité et appairage :** clés privées Android conservées dans Android Keystore; identité Termux isolée dans son magasin de clés; appairage fondé sur des preuves de possession et une approbation explicite.
+- **Autorités Termux :** `OrionFederationAuthorityPolicy` exige une autorité épinglée, une capacité strictement limitée à `federation:revoke`, une fenêtre de validité et la concordance de l'identifiant et de l'empreinte SHA-256 de la clé publique.
+- **Manifeste :** enveloppe signée par une racine P-256 fournie hors bande; champs et clés JSON stricts; limite de taille; stockage privé, verrouillage, écriture atomique et versions monotones.
+- **Démarrage :** `configure_federation_revocation_handler_from_persistent_manifest` désactive d'abord le handler, vérifie le manifeste persistant, initialise l'identité, relit les octets du manifeste et ne publie le handler qu'après concordance. Une exception laisse le handler désactivé.
+- **Android :** outbox dédiée chiffrée par Android Keystore, écriture atomique, événements immuables, transitions d'état vérifiées et récupération des leases; le vérificateur ACK consulte le pair épinglé et un magasin anti-rejeu persistant.
+- **Transport Android :** HTTPS uniquement, jeton bridge fourni par un fournisseur injecté, vérification du nom d'hôte, redirections désactivées, délais et tailles de messages bornés.
+- **Diagnostic :** le statut de démarrage est explicitement passif et ne se présente pas comme une nouvelle vérification cryptographique.
+
+### Limites et conditions avant activation réelle
+1. Le provisioning de la clé racine et du manifeste reste une opération administrative hors bande; aucune clé ni empreinte ne doit être inventée par le runtime.
+2. La configuration du handler Termux est une opération explicite. Le simple démarrage du runtime ne suffit pas à prouver que le registre, l'autorité, l'authentificateur bridge et les callbacks de signature ont été fournis et validés.
+3. Le launcher expose le diagnostic et les commandes de provisioning/vérification; il ne doit pas être décrit comme activant automatiquement la révocation.
+4. Les tests Python, instrumentés Android et E2E Android↔Termux doivent être exécutés sur les environnements prévus avant toute qualification STABLE ou activation de production.
+5. Le stockage logiciel Termux ne protège pas contre la restauration complète d'une ancienne copie de tout le répertoire de données. La limite anti-rollback matérielle ou externe demeure à traiter séparément.
+
+### Correction de périmètre d'audit
+Un prototype TypeScript de fédération trouvé dans le commit `1baa96d317f1f8ffbb1b08a281405ad18999cb63` appartient à une ligne divergente et n'est pas le code de fédération présent sur la branche cible auditée ici. Ses défauts ne sont donc pas attribués à l'implémentation Android/Termux de cette branche.
+
+**Statut global :** implémentation substantielle présente, démarrage conditionnel et fail-closed; provisioning et validation sur appareils encore requis. Aucun test, build, déploiement ou activation n'est attesté par cet audit.
