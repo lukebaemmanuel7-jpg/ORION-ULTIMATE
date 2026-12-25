@@ -51,14 +51,19 @@ describe('ORION runtime architecture consolidation', () => {
     )).toBe(true);
   });
 
-  it('connects all six memory spaces through the facade without opening the private vault', () => {
+  it('reports partial memory backend coverage while the private vault has no durable encrypted backend', () => {
     const manager = new OrionMemorySpacesManager();
     const emptyBackend = { search: () => [] };
     manager.bindBackend('personal', 'test-personal', emptyBackend);
     manager.bindBackend('operational', 'test-operational', emptyBackend);
     manager.bindBackend('knowledge', 'test-knowledge', emptyBackend);
     manager.bindBackend('system', 'test-system', emptyBackend);
-    expect(manager.hasCompleteBackendCoverage()).toBe(true);
+    expect(manager.hasCompleteBackendCoverage()).toBe(false);
+    expect(manager.getBackendCoverage().find((entry) => entry.space === 'private_vault')).toEqual({
+      space: 'private_vault',
+      connected: false,
+      owner: 'ENCRYPTED_DURABLE_BACKEND_NOT_BOUND',
+    });
     expect(manager.searchSpace('private_vault', '', 'llm')).toEqual([]);
     expect(manager.searchSpace('personal', '', 'core', { personalMemoryEnabled: false })).toEqual([]);
     expect(manager.searchSpace('system', '', 'external_search')).toEqual([]);
