@@ -66,6 +66,23 @@ class CoreTests(unittest.TestCase):
     def test_knowledge_explanation_is_not_misrouted_to_status(self):
         core=OrionServerCore(FakeCapabilities(),FakeModel())
         self.assertEqual(core.classify("Explique le fonctionnement de la bibliothèque Kiwix"),"language.generate")
+    def test_unconnected_domains_fail_closed_without_model_fallback(self):
+        core=OrionServerCore(FakeCapabilities(),FakeModel())
+        cases = {
+            "cherche dans kiwix : astronomie": "knowledge.kiwix_search",
+            "lis le document joint": "documents.parse",
+            "rappelle-toi ce que je t'ai dit": "memory.private_vault",
+            "synchronise mes appareils": "federation.sync",
+            "révoque le pair distant": "federation.revocation",
+            "lance un agent de recherche": "agents.execute",
+            "ouvre whatsapp": "automation.termux",
+        }
+        for prompt, capability in cases.items():
+            with self.subTest(prompt=prompt):
+                result = core.execute(prompt)
+                self.assertEqual(result["status"], "CAPABILITY_UNAVAILABLE")
+                self.assertEqual(result["capability"], capability)
+
     def test_legacy_core_not_instantiated(self):
         core=OrionServerCore(FakeCapabilities(),FakeModel())
         self.assertFalse(core.status()["legacy_core_instantiated"])
