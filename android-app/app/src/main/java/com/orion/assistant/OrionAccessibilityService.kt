@@ -3,7 +3,6 @@ package com.orion.assistant
 import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Context
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -121,8 +120,8 @@ class OrionAccessibilityService : AccessibilityService() {
                 val labelMatches = !sensitive && node.isVisibleToUser &&
                     (node.text?.toString()?.trim()?.equals(targetText.trim(), ignoreCase = true) == true ||
                      node.contentDescription?.toString()?.trim()?.equals(targetText.trim(), ignoreCase = true) == true)
-                val retained = labelMatches && node.isClickable && node.isEnabled
-                if (retained && matches.size < 2) matches.add(node)
+                val retained = labelMatches && node.isClickable && node.isEnabled && matches.size < 2
+                if (retained) matches.add(node)
                 if (!sensitive && node.isVisibleToUser && depth < MAX_DEPTH) {
                     for (index in 0 until node.childCount) {
                         val child = runCatching { node.getChild(index) }.getOrNull() ?: continue
@@ -161,8 +160,9 @@ class OrionAccessibilityService : AccessibilityService() {
                 val (node, depth) = stack.removeLast()
                 visited++
                 val sensitive = isSensitiveNode(node)
-                val retained = !sensitive && node.isVisibleToUser && node.isScrollable && node.isEnabled
-                if (retained && scrollable.size < 2) scrollable.add(node)
+                val retained = !sensitive && node.isVisibleToUser && node.isScrollable &&
+                    node.isEnabled && scrollable.size < 2
+                if (retained) scrollable.add(node)
                 if (!sensitive && node.isVisibleToUser && depth < MAX_DEPTH) {
                     for (index in 0 until node.childCount) {
                         val child = runCatching { node.getChild(index) }.getOrNull() ?: continue
