@@ -1,7 +1,7 @@
 # ORION V10 — audit de cohérence de l'architecture transversale
 
-**Date :** 26 décembre 2026  
-**Révision source :** `feat/orion-architecture-contracts-20261222`  
+**Date :** 26 décembre 2026
+**Révision source :** `feat/orion-architecture-contracts-20261222`
 **Statut :** audit documentaire ; contrats non approuvés définitivement
 
 ## 1. Résultat de cohérence structurelle
