@@ -25,6 +25,8 @@ class OrionServerModelGateway(
         private const val CONNECT_TIMEOUT_MS = 1_800
         private const val READ_TIMEOUT_MS = 75_000
         private const val MAX_RESPONSE_BYTES = 256 * 1024
+        internal const val MAX_DOCUMENT_UPLOAD_BYTES = 10 * 1024 * 1024
+        private const val MAX_DOCUMENT_RESPONSE_BYTES = 2 * 1024 * 1024
 
         internal fun normalizeLocalBaseUrl(address: String): String {
             val parsed = runCatching { URL(address) }
@@ -69,6 +71,45 @@ class OrionServerModelGateway(
             ?: response.optJSONObject("result")?.toString(2)
             ?: return null
         return OrionModelResult(answer, "ORION SERVER CORE", capability)
+    }
+
+    /** Uses the Termux parser when the server advertises the compatible API; callers retain a local fallback. */
+    fun parseDocument(fileName: String, mimeType: String?, bytes: ByteArray): String? {
+        if (!isValidDocumentUpload(fileName, bytes.size)) return null
+        val token = bridgeTokenProvider()?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{43}")) }
+            ?: return null
+        if (!authenticateRuntime(token)) return null
+        val handshake = getJson(
+            "/v1/handshake", token, mapOf("X-ORION-Client" to "android-apk")
+        ) ?: return null
+        if (handshake.optString("protocol") != "orion.server.v1") return null
+        val clients = handshake.optJSONArray("supported_clients") ?: return null
+        if ((0 until clients.length()).none { clients.optString(it) == "android-apk" }) return null
+
+        val payload = JSONObject()
+            .put("file_name", fileName)
+            .put("data_base64", Base64.getEncoder().encodeToString(bytes))
+        mimeType?.takeIf { it.isNotBlank() && it.length <= 120 }?.let {
+            payload.put("mime_type", it)
+        }
+        val response = postJson(
+            "/v1/documents/parse", token, payload,
+            maxResponseBytes = MAX_DOCUMENT_RESPONSE_BYTES
+        ) ?: return null
+        return parseDocumentResponse(response)
+    }
+
+    internal fun isValidDocumentUpload(fileName: String, byteCount: Int): Boolean =
+        fileName.isNotBlank() && fileName.length <= 120 &&
+            byteCount in 1..MAX_DOCUMENT_UPLOAD_BYTES
+
+    internal fun parseDocumentResponse(response: JSONObject?): String? {
+        if (response?.optString("status") != "COMPLETED") return null
+        if (response.optString("capability") != "documents.parse") return null
+        val parsed = response.optJSONObject("result") ?: return null
+        if (parsed.optString("status") != "extracted") return null
+        val text = parsed.optString("text")
+        return text.takeIf { it.isNotBlank() && it.length <= 500_000 }
     }
 
     private fun authenticateRuntime(token: String): Boolean = runCatching {
@@ -131,7 +172,7 @@ class OrionServerModelGateway(
     ): JSONObject? {
         val connection = open(path, "GET", bearerToken, headers) ?: return null
         return try {
-            if (connection.responseCode !in 200..299) null else readJson(connection)
+            if (connection.responseCode !in 200..299) null else readJson(connection, maxResponseBytes)
         } catch (_: Exception) {
             null
         } finally {
@@ -139,7 +180,7 @@ class OrionServerModelGateway(
         }
     }
 
-    private fun postJson(path: String, bearerToken: String, body: JSONObject): JSONObject? {
+    private fun postJson(\n        path: String,\n        bearerToken: String,\n        body: JSONObject,\n        maxResponseBytes: Int = MAX_RESPONSE_BYTES\n    ): JSONObject? {
         val connection = open(path, "POST", bearerToken) ?: return null
         return try {
             connection.doOutput = true
@@ -163,7 +204,7 @@ class OrionServerModelGateway(
             while (true) {
                 val count = input.read(buffer)
                 if (count < 0) break
-                if (bytes.size() + count > MAX_RESPONSE_BYTES) return null
+                if (bytes.size() + count > maxBytes) return null
                 bytes.write(buffer, 0, count)
             }
         }
