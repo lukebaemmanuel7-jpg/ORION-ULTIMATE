@@ -5,14 +5,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class AndroidTermuxBridgeTlsTrustTest {
-    private fun store() = AndroidTermuxBridgeTlsTrust(
-        AndroidEncryptedOrionPreferences(
-            File(System.getProperty("java.io.tmpdir"), "orion-bridge-trust-test-${System.nanoTime()}.enc")
-        )
-    )
+    private class MemoryPreferences : OrionBridgeTrustPreferences {
+        private val values = linkedMapOf<String, String>()
+        override fun getString(name: String, defaultValue: String?): String? =
+            values[name] ?: defaultValue
+        override fun putStrings(updates: Map<String, String>) { values.putAll(updates) }
+        override fun removeStrings(names: Set<String>) { names.forEach(values::remove) }
+    }
+
+    private fun store() = AndroidTermuxBridgeTlsTrust(MemoryPreferences())
 
     @Test
     fun bridgePairingIsNotProvisionedByDefault() {
