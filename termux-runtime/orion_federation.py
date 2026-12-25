@@ -76,12 +76,18 @@ class PairingInvitation:
     def create(cls, device: FederatedDevice, now: int | None = None):
         if not device.valid():
             raise ValueError("Invalid local device identity")
-        timestamp = int(time.time()) if now is None else int(now)
+        if now is not None and (
+            isinstance(now, bool) or not isinstance(now, int) or now <= 0
+        ):
+            raise ValueError("Invalid invitation timestamp")
+        timestamp = int(time.time()) if now is None else now
         return cls(device, str(uuid.uuid4()), secrets.token_bytes(NONCE_BYTES),
                    timestamp, timestamp + MAX_INVITATION_SECONDS)
 
     def valid(self, now: int | None = None) -> bool:
-        timestamp = int(time.time()) if now is None else int(now)
+        if now is not None and (isinstance(now, bool) or not isinstance(now, int) or now < 0):
+            return False
+        timestamp = int(time.time()) if now is None else now
         try:
             uuid.UUID(self.invitation_id)
         except (ValueError, TypeError, AttributeError):
