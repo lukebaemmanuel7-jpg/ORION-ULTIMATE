@@ -46,11 +46,12 @@ class AndroidOrionFederationRevocationHttpsTransport(
             exactEventBytes.size <= MAX_EVENT_BYTES) {
             "Événement de révocation vide ou trop volumineux."
         }
+        // Validate the destination before even retrieving the bearer credential.
+        val uri = validateEndpoint(endpoint)
         val token = bridgeTokenProvider()
         require(token.matches(Regex("[A-Za-z0-9_-]{43}"))) {
             "Jeton bridge absent ou invalide."
         }
-        val uri = validateEndpoint(endpoint)
         val connection = (URL(uri.toASCIIString()).openConnection() as? HttpsURLConnection)
             ?: throw IOException("Endpoint de révocation non HTTPS.")
         try {
