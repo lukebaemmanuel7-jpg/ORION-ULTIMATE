@@ -41,8 +41,10 @@ class OrionStatisticsEngine(
         val sum = sorted.fold(BigDecimal.ZERO) { acc, value -> acc.add(value, mathContext) }
         val mean = sum.divide(count, mathContext)
         val median = median(sorted)
-        val lower = if (sorted.size == 1) sorted else sorted.subList(0, sorted.size / 2)
-        val upper = if (sorted.size == 1) sorted else sorted.subList((sorted.size + 1) / 2, sorted.size)
+        // Tukey's hinges: for odd samples the median belongs to both halves;
+        // for even samples the two halves meet between the middle observations.
+        val lower = if (sorted.size == 1) sorted else sorted.subList(0, (sorted.size + 1) / 2)
+        val upper = if (sorted.size == 1) sorted else sorted.subList(sorted.size / 2, sorted.size)
         val variance = sorted.fold(BigDecimal.ZERO) { acc, value ->
             val delta = value.subtract(mean, mathContext)
             acc.add(delta.multiply(delta, mathContext), mathContext)
