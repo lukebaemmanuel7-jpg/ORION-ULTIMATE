@@ -1,7 +1,9 @@
 package com.orion.assistant
 
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -28,6 +30,42 @@ class AndroidTermuxBridgeTlsTrustTest {
     fun invalidCertificateFingerprintIsRejectedBeforePersistence() {
         assertThrows(IllegalArgumentException::class.java) {
             store().provision("A".repeat(43), "not-a-sha256-fingerprint")
+        }
+    }
+
+
+    @Test
+    fun explicitPairingPersistsTokenAndCertificatePinTogether() {
+        val trust = store()
+        val token = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(ByteArray(32) { it.toByte() })
+        val pin = "ab".repeat(32)
+        trust.provision(token, pin)
+        assertTrue(trust.isProvisioned())
+        assertEquals(token, trust.bridgeTokenProvider().invoke())
+    }
+
+    @Test
+    fun clearingPairingRemovesBothTokenAndCertificatePin() {
+        val trust = store()
+        val token = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(ByteArray(32) { it.toByte() })
+        trust.provision(token, "cd".repeat(32))
+        trust.clear()
+        assertFalse(trust.isProvisioned())
+        assertThrows(IllegalStateException::class.java) {
+            trust.bridgeTokenProvider().invoke()
+        }
+        assertThrows(IllegalStateException::class.java) {
+            trust.sslSocketFactory()
+        }
+    }
+
+    @Test
+    fun nonCanonicalBase64TokenIsRejected() {
+        val token = "A".repeat(43)
+        assertThrows(IllegalArgumentException::class.java) {
+            store().provision(token, "ef".repeat(32))
         }
     }
 
