@@ -36,7 +36,7 @@ describe('parseImportedDocument', () => {
     ).rejects.toThrow(/UTF-8/);
     await expect(
       parseImportedDocument(makeFile('%PDF-1.4 mock', 'scan.pdf', 'application/pdf'))
-    ).rejects.toThrow(/ML Kit/);
+    ).rejects.toThrow(/PDF_PARSE_FAILED/);
   });
 
   it('extracts paragraphs from DOCX, slides from PPTX, and cells from XLSX', async () => {
