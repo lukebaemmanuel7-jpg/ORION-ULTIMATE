@@ -80,7 +80,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 2,
@@ -134,7 +150,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 3,
@@ -187,7 +219,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 4,
@@ -240,7 +288,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 5,
@@ -293,7 +357,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 6,
@@ -347,7 +427,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 7,
@@ -400,7 +496,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 8,
@@ -454,7 +566,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 9,
@@ -508,7 +636,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 10,
@@ -561,7 +705,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 11,
@@ -617,7 +777,25 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainRemainingHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainRemainingHandlers.test.ts"
+      ]
     },
     {
       "id": 12,
@@ -675,7 +853,23 @@
       "evidence_scope": "SESSION_CONTEXT_AND_MEMORY_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionIntelligentMemory.ts",
+        "src/core/OrionMasterAgent.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionIntelligentMemory.test.ts",
+        "src/test/OrionMasterAgent.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 13,
@@ -733,7 +927,23 @@
       "evidence_scope": "SESSION_CONTEXT_AND_MEMORY_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionIntelligentMemory.ts",
+        "src/core/OrionMasterAgent.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionIntelligentMemory.test.ts",
+        "src/test/OrionMasterAgent.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 14,
@@ -791,7 +1001,23 @@
       "evidence_scope": "SESSION_CONTEXT_AND_MEMORY_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionIntelligentMemory.ts",
+        "src/core/OrionMasterAgent.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionIntelligentMemory.test.ts",
+        "src/test/OrionMasterAgent.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 15,
@@ -849,7 +1075,23 @@
       "evidence_scope": "SESSION_CONTEXT_AND_MEMORY_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionIntelligentMemory.ts",
+        "src/core/OrionMasterAgent.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionIntelligentMemory.test.ts",
+        "src/test/OrionMasterAgent.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 16,
@@ -907,7 +1149,23 @@
       "evidence_scope": "SESSION_CONTEXT_AND_MEMORY_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionIntelligentMemory.ts",
+        "src/core/OrionMasterAgent.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionIntelligentMemory.test.ts",
+        "src/test/OrionMasterAgent.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 17,
@@ -965,7 +1223,23 @@
       "evidence_scope": "SESSION_CONTEXT_AND_MEMORY_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionIntelligentMemory.ts",
+        "src/core/OrionMasterAgent.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionIntelligentMemory.test.ts",
+        "src/test/OrionMasterAgent.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 18,
@@ -1022,7 +1296,23 @@
       "evidence_scope": "SESSION_CONTEXT_AND_MEMORY_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionIntelligentMemory.ts",
+        "src/core/OrionMasterAgent.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionIntelligentMemory.test.ts",
+        "src/test/OrionMasterAgent.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 19,
@@ -1082,7 +1372,25 @@
       "evidence_scope": "SESSION_CONTEXT_AND_MEMORY_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionIntelligentMemory.ts",
+        "src/core/OrionMasterAgent.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionIntelligentMemory.test.ts",
+        "src/test/OrionMasterAgent.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainAssistanceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainAssistanceHandlers.test.ts"
+      ]
     },
     {
       "id": 20,
@@ -1140,7 +1448,23 @@
       "evidence_scope": "SESSION_CONTEXT_AND_MEMORY_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionIntelligentMemory.ts",
+        "src/core/OrionMasterAgent.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionIntelligentMemory.test.ts",
+        "src/test/OrionMasterAgent.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 21,
@@ -1193,7 +1517,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 22,
@@ -1249,7 +1589,25 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainProjectHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainProjectHandlers.test.ts"
+      ]
     },
     {
       "id": 23,
@@ -1302,7 +1660,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 24,
@@ -1358,7 +1732,25 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainProjectHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainProjectHandlers.test.ts"
+      ]
     },
     {
       "id": 25,
@@ -1412,7 +1804,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 26,
@@ -1465,7 +1873,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 27,
@@ -1518,7 +1942,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 28,
@@ -1574,7 +2014,25 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainScientificHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainScientificHandlers.test.ts"
+      ]
     },
     {
       "id": 29,
@@ -1630,7 +2088,25 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainScientificHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainScientificHandlers.test.ts"
+      ]
     },
     {
       "id": 30,
@@ -1686,7 +2162,25 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainRemainingHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainRemainingHandlers.test.ts"
+      ]
     },
     {
       "id": 31,
@@ -1742,7 +2236,25 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainRemainingHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainRemainingHandlers.test.ts"
+      ]
     },
     {
       "id": 32,
@@ -1796,7 +2308,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 33,
@@ -1854,7 +2382,23 @@
       "evidence_scope": "CORE_AND_ARCHITECTURE_LEVEL_E2E_EXECUTOR_PATH_NOT_TESTED",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMainDomainExecutors.ts",
+        "src/core/OrionArchitectureRuntime.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterArchitecture.test.ts",
+        "src/test/OrionArchitectureRuntime.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 34,
@@ -1915,7 +2459,25 @@
       "evidence_scope": "CORE_AND_ARCHITECTURE_LEVEL_E2E_EXECUTOR_PATH_NOT_TESTED",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMainDomainExecutors.ts",
+        "src/core/OrionArchitectureRuntime.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterArchitecture.test.ts",
+        "src/test/OrionArchitectureRuntime.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainRemainingHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainRemainingHandlers.test.ts"
+      ]
     },
     {
       "id": 35,
@@ -1974,7 +2536,23 @@
       "evidence_scope": "CORE_AND_ARCHITECTURE_LEVEL_E2E_EXECUTOR_PATH_NOT_TESTED",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMainDomainExecutors.ts",
+        "src/core/OrionArchitectureRuntime.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterArchitecture.test.ts",
+        "src/test/OrionArchitectureRuntime.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 36,
@@ -2033,7 +2611,23 @@
       "evidence_scope": "CORE_AND_ARCHITECTURE_LEVEL_E2E_EXECUTOR_PATH_NOT_TESTED",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMainDomainExecutors.ts",
+        "src/core/OrionArchitectureRuntime.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterArchitecture.test.ts",
+        "src/test/OrionArchitectureRuntime.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 37,
@@ -2091,7 +2685,23 @@
       "evidence_scope": "CORE_AND_ARCHITECTURE_LEVEL_E2E_EXECUTOR_PATH_NOT_TESTED",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMainDomainExecutors.ts",
+        "src/core/OrionArchitectureRuntime.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterArchitecture.test.ts",
+        "src/test/OrionArchitectureRuntime.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 38,
@@ -2149,7 +2759,23 @@
       "evidence_scope": "CORE_AND_ARCHITECTURE_LEVEL_E2E_EXECUTOR_PATH_NOT_TESTED",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMainDomainExecutors.ts",
+        "src/core/OrionArchitectureRuntime.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterArchitecture.test.ts",
+        "src/test/OrionArchitectureRuntime.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 39,
@@ -2208,7 +2834,23 @@
       "evidence_scope": "CORE_AND_ARCHITECTURE_LEVEL_E2E_EXECUTOR_PATH_NOT_TESTED",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMainDomainExecutors.ts",
+        "src/core/OrionArchitectureRuntime.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterArchitecture.test.ts",
+        "src/test/OrionArchitectureRuntime.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 40,
@@ -2267,7 +2909,23 @@
       "evidence_scope": "CORE_AND_ARCHITECTURE_LEVEL_E2E_EXECUTOR_PATH_NOT_TESTED",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMainDomainExecutors.ts",
+        "src/core/OrionArchitectureRuntime.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterArchitecture.test.ts",
+        "src/test/OrionArchitectureRuntime.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 41,
@@ -2328,7 +2986,25 @@
       "evidence_scope": "CORE_AND_ARCHITECTURE_LEVEL_E2E_EXECUTOR_PATH_NOT_TESTED",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMainDomainExecutors.ts",
+        "src/core/OrionArchitectureRuntime.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterArchitecture.test.ts",
+        "src/test/OrionArchitectureRuntime.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainRemainingHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainRemainingHandlers.test.ts"
+      ]
     },
     {
       "id": 42,
@@ -2389,7 +3065,25 @@
       "evidence_scope": "CORE_AND_ARCHITECTURE_LEVEL_E2E_EXECUTOR_PATH_NOT_TESTED",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMainDomainExecutors.ts",
+        "src/core/OrionArchitectureRuntime.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterArchitecture.test.ts",
+        "src/test/OrionArchitectureRuntime.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainRemainingHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainRemainingHandlers.test.ts"
+      ]
     },
     {
       "id": 43,
@@ -2443,7 +3137,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 44,
@@ -2497,7 +3207,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 45,
@@ -2551,7 +3277,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 46,
@@ -2608,7 +3350,25 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainProjectHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainProjectHandlers.test.ts"
+      ]
     },
     {
       "id": 47,
@@ -2667,7 +3427,27 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainProjectHandlers.ts",
+        "src/core/OrionMainDomainTaskHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainProjectHandlers.test.ts",
+        "src/test/OrionMainDomainTaskHandlers.test.ts"
+      ]
     },
     {
       "id": 48,
@@ -2723,7 +3503,25 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainRemainingHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainRemainingHandlers.test.ts"
+      ]
     },
     {
       "id": 49,
@@ -2777,7 +3575,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 50,
@@ -2831,7 +3645,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 51,
@@ -2884,7 +3714,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 52,
@@ -2942,7 +3788,23 @@
       "evidence_scope": "SESSION_CONTEXT_AND_MEMORY_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionIntelligentMemory.ts",
+        "src/core/OrionMasterAgent.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionIntelligentMemory.test.ts",
+        "src/test/OrionMasterAgent.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 53,
@@ -2996,7 +3858,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 54,
@@ -3054,7 +3932,23 @@
       "evidence_scope": "SESSION_CONTEXT_AND_MEMORY_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionIntelligentMemory.ts",
+        "src/core/OrionMasterAgent.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionIntelligentMemory.test.ts",
+        "src/test/OrionMasterAgent.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 55,
@@ -3107,7 +4001,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 56,
@@ -3161,7 +4071,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 57,
@@ -3214,7 +4140,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 58,
@@ -3268,7 +4210,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 59,
@@ -3324,7 +4282,25 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts",
+        "src/core/OrionMainDomainRemainingHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts",
+        "src/test/OrionMainDomainRemainingHandlers.test.ts"
+      ]
     },
     {
       "id": 60,
@@ -3378,7 +4354,23 @@
       "evidence_scope": "ENGINE_AND_HANDLER_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 61,
@@ -3426,7 +4418,15 @@
       "evidence_scope": "NO_DEDICATED_LEARNING_MODULE_OR_TEST_IDENTIFIED",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [],
+      "module_test_paths": [],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 62,
@@ -3484,7 +4484,23 @@
       "evidence_scope": "SESSION_CONTEXT_AND_MEMORY_LEVEL_NOT_DIRECT_PER_HISTORICAL_ID",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionCore.ts",
+        "src/core/OrionIntelligentMemory.ts",
+        "src/core/OrionMasterAgent.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionIntelligentMemory.test.ts",
+        "src/test/OrionMasterAgent.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainIntelligenceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainIntelligenceHandlers.test.ts"
+      ]
     },
     {
       "id": 63,
@@ -3543,7 +4559,25 @@
       "evidence_scope": "TASK_MANAGER_AND_AGENT_PLAN_LEVEL_GLOBAL_QUEUE_POLICY_NOT_PROVEN",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionTaskManager.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainTaskHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainTaskHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainTaskHandlers.ts",
+        "src/core/OrionMainDomainAssistanceHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainTaskHandlers.test.ts",
+        "src/test/OrionMainDomainAssistanceHandlers.test.ts"
+      ]
     },
     {
       "id": 64,
@@ -3602,7 +4636,25 @@
       "evidence_scope": "TASK_MANAGER_AND_AGENT_PLAN_LEVEL_GLOBAL_QUEUE_POLICY_NOT_PROVEN",
       "direct_historical_capability_test_identified": false,
       "core_end_to_end_test_identified": false,
-      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement."
+      "audit_note": "Références candidates au niveau module/domaine. Aucune ne vaut preuve directe de cette capacité historique tant qu'un test dédié ne l'exerce pas explicitement.",
+      "module_source_paths": [
+        "src/core/OrionTaskManager.ts",
+        "src/core/OrionMasterAgent.ts",
+        "src/core/OrionMainDomainTaskHandlers.ts"
+      ],
+      "module_test_paths": [
+        "src/test/OrionCoreAndRouter.test.ts",
+        "src/test/OrionMasterAgent.test.ts",
+        "src/test/OrionMainDomainTaskHandlers.test.ts"
+      ],
+      "related_domain_handler_paths": [
+        "src/core/OrionMainDomainTaskHandlers.ts",
+        "src/core/OrionMainDomainProjectHandlers.ts"
+      ],
+      "related_domain_test_paths": [
+        "src/test/OrionMainDomainTaskHandlers.test.ts",
+        "src/test/OrionMainDomainProjectHandlers.test.ts"
+      ]
     }
   ],
   "evidence_policy": {
