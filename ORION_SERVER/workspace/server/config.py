@@ -23,6 +23,7 @@ class ServerConfig:
     model_url: str | None
     model_mode: str = "static"
     bridge_data_root: Path | None = None
+    model_api_key_file: Path | None = None
 
     @classmethod
     def from_environment(cls) -> "ServerConfig":
@@ -54,6 +55,10 @@ class ServerConfig:
             host=host, port=port, profile=profile,
             model_url=model_url, model_mode=model_mode,
             bridge_data_root=_path_env("ORION_BRIDGE_DATA_ROOT", _path_env("ORION_DATA_DIR", home / "data")),
+            model_api_key_file=(
+                _path_env("ORION_QWEN_API_KEY_FILE", home / "secrets" / "qwen-api.token")
+                if os.environ.get("ORION_QWEN_API_KEY_FILE") else None
+            ),
         )
 
     def prepare(self) -> None:
