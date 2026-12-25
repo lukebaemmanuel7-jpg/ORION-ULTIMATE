@@ -374,7 +374,7 @@ export interface OrionOfficialInterfaceContract {
   readonly existingViews: readonly string[];
   readonly requiredLivePanels: readonly string[];
   readonly interactionRules: readonly string[];
-  readonly architectureDashboardStatus: 'DEDICATED_DASHBOARD_PARTIAL_HEALTH_AND_CONTROL_PANELS_PENDING';
+  readonly architectureDashboardStatus: 'DEDICATED_DASHBOARD_PRESENT_VISUAL_REFINEMENT_PENDING';
 }
 
 export const ORION_OFFICIAL_INTERFACE_CONTRACT: OrionOfficialInterfaceContract = {
