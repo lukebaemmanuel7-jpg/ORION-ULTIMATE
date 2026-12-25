@@ -105,7 +105,7 @@ export const MEMORY_SPACE_POLICIES: Record<OrionMemorySpaceId, OrionMemorySpaceP
     allowExternalSearch: false,
     requiresProvenance: true,
     retentionRule: 'Verrouillé par défaut ; jamais transmis à Qwen ni aux moteurs distants.',
-    backingStore: 'OrionMemorySpacesManager (vault isolé)',
+    backingStore: 'BACKEND_CHIFFRÉ_DURABLE_NON_RACCORDÉ',
   },
 };
 
@@ -131,7 +131,6 @@ export class OrionMemorySpacesManager {
 
   constructor() {
     this.records.set('experiential', []);
-    this.records.set('private_vault', []);
   }
 
   listPolicies(): OrionMemorySpacePolicy[] {
@@ -145,8 +144,11 @@ export class OrionMemorySpacesManager {
 
   getBackendCoverage(): OrionMemoryBackendCoverage[] {
     return (Object.keys(MEMORY_SPACE_POLICIES) as OrionMemorySpaceId[]).map((space) => {
-      if (space === 'experiential' || space === 'private_vault') {
-        return { space, connected: this.records.has(space), owner: 'OrionMemorySpacesManager' };
+      if (space === 'experiential') {
+        return { space, connected: this.records.has(space), owner: 'OrionMemorySpacesManager (mémoire volatile)' };
+      }
+      if (space === 'private_vault') {
+        return { space, connected: false, owner: 'ENCRYPTED_DURABLE_BACKEND_NOT_BOUND' };
       }
       const binding = this.backends.get(space);
       return {
@@ -169,7 +171,14 @@ export class OrionMemorySpacesManager {
     if (unlocked && !explicitUserAction) {
       return { allowed: false, reason: 'Le déverrouillage du coffre privé exige une action explicite.' };
     }
-    this.vaultUnlocked = unlocked;
+    if (unlocked) {
+      this.vaultUnlocked = false;
+      return {
+        allowed: false,
+        reason: 'Coffre privé indisponible : aucun backend durable chiffré n’est raccordé.',
+      };
+    }
+    this.vaultUnlocked = false;
     return { allowed: true };
   }
 
