@@ -96,7 +96,8 @@ class PairingInvitation:
             isinstance(self.nonce, bytes)
             and isinstance(self.created_at, int) and not isinstance(self.created_at, bool)
             and isinstance(self.expires_at, int) and not isinstance(self.expires_at, bool)
-            and self.initiator.valid() and len(self.nonce) == NONCE_BYTES
+            and isinstance(self.initiator, FederatedDevice) and self.initiator.valid()
+            and len(self.nonce) == NONCE_BYTES
             and self.created_at > 0 and self.expires_at > self.created_at
             and self.expires_at - self.created_at <= MAX_INVITATION_SECONDS
             and self.created_at <= timestamp <= self.expires_at
