@@ -3,6 +3,7 @@ package com.orion.assistant
 import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Context
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -120,15 +121,18 @@ class OrionAccessibilityService : AccessibilityService() {
                 val labelMatches = !sensitive && node.isVisibleToUser &&
                     (node.text?.toString()?.trim()?.equals(targetText.trim(), ignoreCase = true) == true ||
                      node.contentDescription?.toString()?.trim()?.equals(targetText.trim(), ignoreCase = true) == true)
-                val retained = labelMatches && node.isClickable && node.isEnabled && matches.size < 2
-                if (retained) matches.add(node)
+                val clickable = if (labelMatches) clickableAncestor(node) else null
+                val retained = clickable != null && matches.size < 2 &&
+                    matches.none { existing -> existing == clickable }
+                if (retained) matches.add(clickable!!)
+                else clickable?.recycle()
                 if (!sensitive && node.isVisibleToUser && depth < MAX_DEPTH) {
                     for (index in 0 until node.childCount) {
                         val child = runCatching { node.getChild(index) }.getOrNull() ?: continue
                         stack.add(child to depth + 1)
                     }
                 }
-                if (!retained) node.recycle()
+                node.recycle()
             }
             if (matches.size != 1) {
                 matches.forEach { it.recycle() }
@@ -142,6 +146,72 @@ class OrionAccessibilityService : AccessibilityService() {
                 "package" to packageName.orEmpty(),
                 "target" to targetText
             ) else failure("CLICK_REJECTED")
+        } ?: failure("ACCESSIBILITY_SERVICE_TIMEOUT")
+    }
+
+    private fun clickableAncestor(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        var candidate = runCatching { AccessibilityNodeInfo.obtain(node) }.getOrNull() ?: return null
+        repeat(MAX_CLICK_ANCESTOR_DEPTH + 1) {
+            if (candidate.isClickable && candidate.isEnabled) return candidate
+            val parent = runCatching { candidate.parent }.getOrNull()
+            candidate.recycle()
+            candidate = parent ?: return null
+        }
+        candidate.recycle()
+        return null
+    }
+
+    private fun typeIntoFocusedField(
+        expectedPackage: String,
+        content: String
+    ): Map<String, String> {
+        if (!validPackage(expectedPackage) || content.isBlank() ||
+            content.length > MAX_TYPED_CHARS || content.contains('\u0000')) {
+            return failure("INVALID_REQUEST")
+        }
+        return onServiceThread {
+            val (root, packageName) = activeRoot(expectedPackage)
+            if (root == null) return@onServiceThread failure("ACTIVE_APP_CHANGED")
+            val matches = ArrayList<AccessibilityNodeInfo>()
+            val stack = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
+            stack.add(root to 0)
+            var visited = 0
+            while (stack.isNotEmpty() && visited < MAX_NODES) {
+                val (node, depth) = stack.removeLast()
+                visited++
+                val sensitive = isSensitiveNode(node)
+                val editable = !sensitive && node.isVisibleToUser && node.isEditable &&
+                    node.isEnabled && node.isFocused
+                if (editable && matches.size < 2) {
+                    matches.add(runCatching { AccessibilityNodeInfo.obtain(node) }.getOrNull() ?: node)
+                }
+                if (!sensitive && node.isVisibleToUser && depth < MAX_DEPTH) {
+                    for (index in 0 until node.childCount) {
+                        val child = runCatching { node.getChild(index) }.getOrNull() ?: continue
+                        stack.add(child to depth + 1)
+                    }
+                }
+                node.recycle()
+            }
+            if (matches.size != 1) {
+                matches.forEach { it.recycle() }
+                return@onServiceThread failure(
+                    if (matches.isEmpty()) "FOCUSED_TEXT_FIELD_NOT_FOUND" else "FOCUSED_TEXT_FIELD_AMBIGUOUS"
+                )
+            }
+            val arguments = Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, content)
+            }
+            val changed = runCatching {
+                matches.single().performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)
+            }.getOrDefault(false)
+            matches.single().recycle()
+            if (changed) mapOf(
+                "status" to "SUCCESS",
+                "message" to "Texte placé dans le champ actif; aucun envoi n'a été effectué.",
+                "package" to packageName.orEmpty(),
+                "characters" to content.length.toString()
+            ) else failure("TEXT_ENTRY_REJECTED")
         } ?: failure("ACCESSIBILITY_SERVICE_TIMEOUT")
     }
 
@@ -241,6 +311,8 @@ class OrionAccessibilityService : AccessibilityService() {
         const val MAX_DEPTH = 20
         const val MAX_TEXT_CHARS = 8_000
         const val MAX_TARGET_CHARS = 120
+        const val MAX_TYPED_CHARS = 2_000
+        private const val MAX_CLICK_ANCESTOR_DEPTH = 3
         private val mainHandler = Handler(Looper.getMainLooper())
         private val BLOCKED_PACKAGES = setOf(
             "com.android.systemui",
@@ -271,6 +343,12 @@ class OrionAccessibilityService : AccessibilityService() {
 
         fun click(expectedPackage: String, targetText: String): Map<String, String> =
             connectedService?.clickByText(expectedPackage, targetText) ?: mapOf(
+                "status" to "ACCESSIBILITY_DISABLED",
+                "message" to "Active le service d'accessibilité ORION dans les paramètres Android."
+            )
+
+        fun typeText(expectedPackage: String, content: String): Map<String, String> =
+            connectedService?.typeIntoFocusedField(expectedPackage, content) ?: mapOf(
                 "status" to "ACCESSIBILITY_DISABLED",
                 "message" to "Active le service d'accessibilité ORION dans les paramètres Android."
             )
