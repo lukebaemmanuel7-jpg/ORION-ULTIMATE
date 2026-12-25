@@ -165,9 +165,12 @@ def make_handler(core, token, bridge_authenticator=None):
                 if len(raw_body) != length:
                     return self._send(400, {"error": "INVALID_REQUEST"})
                 payload = json.loads(raw_body.decode("utf-8"))
-                if not isinstance(payload, dict) or set(payload) != {"input"}:
+                if (not isinstance(payload, dict) or "input" not in payload
+                    or set(payload) - {"input", "context"}):
                     raise ValueError
-                result = core.execute(payload["input"])
+                if "context" in payload and not isinstance(payload["context"], dict):
+                    return self._send(400, {"error": "INVALID_CONTEXT"})
+                result = core.execute(payload["input"], context=payload.get("context"))
                 return self._send(200, result)
             except QueueFull:
                 return self._send(429, {"error": "CORE_QUEUE_FULL"})
