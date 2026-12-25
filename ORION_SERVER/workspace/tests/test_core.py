@@ -12,6 +12,8 @@ class FakeCapabilities:
         return None
     def knowledge_status(self): return {"available":True,"knowledge_files":0}
     def plan_web_research(self, text): return None
+    def parse_document(self, file_name, data, mime_type=None):
+        return {"status":"extracted","file_name":file_name,"text":data.decode("utf-8"),"persisted":False}
 class FakeModel:
     available = False
     def generate(self, text): raise AssertionError("not configured")
@@ -106,6 +108,15 @@ class CoreTests(unittest.TestCase):
                 result = core.execute(prompt)
                 self.assertEqual(result["status"], "CAPABILITY_UNAVAILABLE")
                 self.assertEqual(result["capability"], capability)
+
+
+    def test_document_parsing_is_admitted_by_the_same_core_scheduler(self):
+        core = OrionServerCore(FakeCapabilities(), FakeModel())
+        result = core.parse_document("notes.txt", b"ORION document", "text/plain")
+        self.assertEqual(result["status"], "COMPLETED")
+        self.assertEqual(result["capability"], "documents.parse")
+        self.assertEqual(result["result"]["text"], "ORION document")
+        self.assertEqual(core.coordinator.status()["completed"], 1)
 
     def test_legacy_core_not_instantiated(self):
         core=OrionServerCore(FakeCapabilities(),FakeModel())
