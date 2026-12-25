@@ -123,7 +123,7 @@ describe('OrionCore', () => {
     expect(overview.runtimeArchitecture.memoryAccessRoutedByCore).toBe(false);
     expect(overview.lifecycle.filter((item) => item.componentId.startsWith('main-domain:'))).toHaveLength(32);
     expect(overview.lifecycle.filter((item) => item.componentId.startsWith('connection:'))).toHaveLength(12);
-    expect(core.getMainDomainRuntimeContract('main-domain-01')?.executionStatus).toBe('SPECIFICATION_ONLY');
+    expect(core.getMainDomainRuntimeContract('main-domain-01')?.executionStatus).toBe('ROUTE_PREPARED');
     expect(core.getFunctionalGroupingRuntimeContract(1)?.responsibilities.length).toBeGreaterThan(0);
 
     personalMemoryEnabled = false;
