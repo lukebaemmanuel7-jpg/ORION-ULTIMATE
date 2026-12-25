@@ -243,7 +243,9 @@ class EncryptedFileOrionAgentTaskStoreTest {
 
     @Test fun leafCompletionReconcilesEveryWaitingAncestorInOneTransaction() {
         val root = Files.createTempDirectory("orion-agent-nested-parent")
-        val store = EncryptedFileOrionAgentTaskStore(root, key())
+        val store = EncryptedFileOrionAgentTaskStore(
+            root, key(), nowEpochMillis = { 1_800_000_000_600L }
+        )
         assertTrue(store.enqueue(task("task-root")))
         val rootTask = assertNotNull(store.claimNext(1_800_000_000_100L))
 
