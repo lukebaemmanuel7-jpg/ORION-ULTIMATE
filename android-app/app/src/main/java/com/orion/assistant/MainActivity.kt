@@ -3827,7 +3827,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val result = orionCore.executeCapability(
                 OrionCapabilityRequest(OrionAndroidAutomationCapabilities.READ_SCREEN_ID, emptyMap())
             )
-            val output = if (result.success) {
+            val output = if (result.status == com.orion.assistant.core.OrionCapabilityStatus.SUCCESS) {
                 val packageName = result.data["package"].orEmpty()
                 val visibleText = result.data["text"].orEmpty()
                 if (visibleText.isBlank()) {
@@ -3878,7 +3878,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val screen = orionCore.executeCapability(
                 OrionCapabilityRequest(OrionAndroidAutomationCapabilities.READ_SCREEN_ID, emptyMap())
             )
-            if (!screen.success) {
+            if (screen.status != com.orion.assistant.core.OrionCapabilityStatus.SUCCESS) {
                 finishAssistantTurn(
                     screen.message + " Active le service dans Paramètres > Contrôle Android.",
                     conversationId = conversationId,
