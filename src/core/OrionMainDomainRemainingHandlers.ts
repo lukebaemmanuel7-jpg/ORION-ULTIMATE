@@ -1,6 +1,10 @@
 import type { OrionMainDomainCapabilityHandlers } from './OrionMainDomainExecutors';
 import type { OrionModelGateway } from './types';
 
+function normalizeCalculatedNumber(value: number): number {
+  return Number(value.toPrecision(15));
+}
+
 const PROMPTS: Record<string, string> = {
   'Rédaction': 'Rédige un contenu original à partir du brief. Respecte les contraintes et ne reproduis pas de longs passages protégés.',
   'Édition': 'Révise le contenu fourni en préservant son sens. Explique les changements importants et ne prétends pas avoir publié le texte.',
@@ -252,8 +256,8 @@ export function createOrionMainDomain23Handlers(model: OrionModelGateway): Orion
       for (let index = 1; index <= steps; index++) {
         const previous = values[index - 1];
         values.push(modelType === 'compound-growth'
-          ? previous * (1 + ratePerStep)
-          : previous + ratePerStep);
+          ? normalizeCalculatedNumber(previous * (1 + ratePerStep))
+          : normalizeCalculatedNumber(previous + ratePerStep));
       }
       return {
         modelType, initialValue, ratePerStep, steps, values,
@@ -274,7 +278,7 @@ export function createOrionMainDomain23Handlers(model: OrionModelGateway): Orion
       if (rateVariations.some((rate) => !Number.isFinite(rate) || Math.abs(rate) > 10)) throw new Error('SENSITIVITY_RATES_INVALID');
       const scenarios = rateVariations.map((ratePerStep) => ({
         ratePerStep,
-        finalValue: initialValue + ratePerStep * steps,
+        finalValue: normalizeCalculatedNumber(initialValue + ratePerStep * steps),
       }));
       return {
         modelType: 'linear-growth',
@@ -373,8 +377,8 @@ export function createOrionMainDomain29Handlers(model: OrionModelGateway): Orion
         if (typeof item.amount !== 'number' || !Number.isFinite(item.amount) || typeof item.label !== 'string') throw new Error('BUDGET_ITEM_INVALID');
         return { label: item.label.slice(0, 160), amount: item.amount, category: typeof item.category === 'string' ? item.category : 'other' };
       });
-      const total = items.reduce((sum, item) => sum + item.amount, 0);
-      const byCategory = Object.fromEntries([...new Set(items.map((item) => item.category))].map((category) => [category, items.filter((item) => item.category === category).reduce((sum, item) => sum + item.amount, 0)]));
+      const total = normalizeCalculatedNumber(items.reduce((sum, item) => sum + item.amount, 0));
+      const byCategory = Object.fromEntries([...new Set(items.map((item) => item.category))].map((category) => [category, normalizeCalculatedNumber(items.filter((item) => item.category === category).reduce((sum, item) => sum + item.amount, 0))]));
       return { total, byCategory, currency: typeof input.currency === 'string' ? input.currency : null, transactionPerformed: false, requiresCoreValidation: true };
     },
     'main-domain-29:Calcul financier': (input) => {
@@ -382,8 +386,8 @@ export function createOrionMainDomain29Handlers(model: OrionModelGateway): Orion
       const rate = Number(input.annualRate);
       const years = Number(input.years);
       if (![principal, rate, years].every(Number.isFinite) || principal < 0 || principal > 1e15 || rate < 0 || rate > 10 || years < 0 || years > 100) throw new Error('FINANCIAL_PARAMETERS_INVALID');
-      const simple = principal * (1 + rate * years);
-      const compound = principal * Math.pow(1 + rate, years);
+      const simple = normalizeCalculatedNumber(principal * (1 + rate * years));
+      const compound = normalizeCalculatedNumber(principal * Math.pow(1 + rate, years));
       return { principal, annualRate: rate, years, simpleInterestTotal: simple, compoundTotal: compound, assumptions: 'Rate entered as decimal; annual compounding; no fees or taxes.', transactionPerformed: false, requiresCoreValidation: true };
     },
     'main-domain-29:Analyse économique': async (input, context) => {
