@@ -625,6 +625,51 @@ Le contrat actuel constitue une bonne base mais reste volontairement générique
 
 **État :** contrat cible proposé à partir des interfaces existantes ; les champs absents et les schémas spécifiques doivent être arbitrés avant gel documentaire.
 
+## 25. Contrat ressources et sélection des modèles
+
+### Termux / Qwen adaptatif
+
+Le gestionnaire source `orion_adaptive_qwen.py` définit deux profils :
+- primaire 1.5B : contexte 1 024, 2 threads ;
+- secours 0.5B : contexte 2 048, 3 threads ;
+- sélection initiale du primaire à partir de 1 536 Mio de RAM disponible ;
+- rétrogradation si le modèle primaire est actif et la RAM disponible passe sous 900 Mio ;
+- remontée vers le primaire à partir de 1 792 Mio ;
+- un seul modèle chargé à la fois ; repli après échec de démarrage ou d'inférence, avec récupération bornée.
+
+Les seuils 900/1 536/1 792 Mio forment une hystérésis. Ils sont des paramètres de ce gestionnaire Termux, pas des seuils universels à imposer à tous les appareils.
+
+### Serveur portable Linux / Termux
+
+`HostResourceMonitor` effectue une mesure hôte en lecture seule et classe le profil :
+- `minimal` : moins de 768 Mio disponibles ou moins de 2 cœurs CPU ;
+- `constrained` : moins de 1 536 Mio disponibles ou moins de 4 cœurs ;
+- `balanced` : moins de 4 096 Mio disponibles ou moins de 6 cœurs ;
+- `high_capacity` : au-dessus de ces seuils ;
+- `unknown` si la mémoire ne peut pas être mesurée.
+
+La sonde donne une capacité grossière ; chaque adaptateur doit encore imposer ses propres limites avant allocation. Elle ne modifie pas les paramètres système.
+
+### Android APK autonome
+
+Le contrat `OrionRuntimeProfile` sait représenter RAM disponible/totale, stockage libre, cœurs CPU, ABI, batterie, état thermique et réseau. `OrionModelSelectionPolicy` filtre les modèles incompatibles et favorise les candidats locaux/préférés ; si le profil est inconnu, elle conserve l'ordre configuré au lieu d'inventer des mesures.
+
+Limites constatées :
+- la politique de sélection existe, mais la sonde Android réelle n'est pas raccordée dans l'audit de référence ;
+- `NativeLlamaEngine` expose le chargement d'un modèle par chemin, contexte et nombre de threads ; le code natif seul ne garantit pas un choix sûr du modèle ;
+- aucun GGUF n'est fourni automatiquement dans l'APK candidat ; un modèle compatible doit être importé ;
+- les contraintes de chauffe, batterie, durée d'inférence, stockage libre, mémoire native et arrêt propre doivent être testées sur l'appareil cible.
+
+### Décisions encore nécessaires
+
+1. Définir des profils de capacité cibles (Android bas/moyen/haut, Termux contraint, Linux PC) sans confondre mesures observées et garanties.
+2. Associer à chaque moteur un coût mémoire/CPU, un budget d'entrée/sortie, une durée maximale et un comportement de dégradation.
+3. Définir les seuils d'arrêt sûr pour batterie/thermique et l'état inconnu.
+4. Maintenir un seul modèle local lourd actif ; les calculs déterministes et lectures bornées restent soumis à leurs propres limites.
+5. Ajouter des tests de pression mémoire, stockage faible, modèle absent/corrompu, changement de profil, interruption et reprise.
+
+Les valeurs et politiques ci-dessus sont des références existantes, pas une preuve de stabilité physique ni une validation de performances.
+
 ## Sources de référence examinées
 
 - `src/core/OrionMainDomainCatalog.ts` — branche `feat/orion-32-main-domains-v1-20261222`, commit `b6720687435b3bc8471b10eacf4c411b523748f0`.
