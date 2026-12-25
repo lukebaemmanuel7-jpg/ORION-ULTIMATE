@@ -535,3 +535,11 @@ Si l'utilisateur ne renseigne pas de pin, le bridge HTTP existant peut rester ap
 **Tests ajoutés mais non exécutés :** dix tests Python de provisionnement/résumé TLS, trois tests runtime de fabrique CORE et sept tests JVM de stockage/pinning Android. Aucun test, build, démarrage de listener, synchronisation Termux, validation Android ou E2E n'a été exécuté dans cette passe.
 
 **Limites restantes :** appairage manuel seulement; pas de QR ni de canal d'approbation distant; le serveur TLS n'est toujours pas démarré; l'activation persistante de la politique fédérée au démarrage Termux reste à raccorder; aucune livraison de révocation réelle n'est autorisée.
+
+### Cycle de vie explicite et publication de l'endpoint HTTPS (25 décembre 2026)
+
+Le CORE Termux expose trois opérations distinctes : création du serveur à partir de l'identité TLS provisionnée, démarrage explicite, puis arrêt explicite. La création ne bind aucun socket. Le démarrage renvoie l'adresse réellement liée par le système; l'arrêt, la reconfiguration de la politique et la fermeture du runtime ferment le listener existant. Le démarrage normal ne crée ni ne démarre ce serveur.
+
+Une route CORE séparée, federation.revocation.https.server.endpoint, ne publie l'URL qu'après le bind réussi. Elle renvoie l'URL HTTPS exacte construite à partir de l'adresse IPv4 loopback effectivement liée et du port réellement attribué, avec le chemin de révocation fixe. Elle refuse de publier un endpoint si le listener n'est pas actif ou si l'adresse liée n'est pas une IPv4 loopback. L'URL ne contient aucun jeton ni secret. Le transport conserve le contrôle de l'hôte et du chemin côté Android.
+
+Cette publication est une donnée de configuration locale destinée à un transfert humain contrôlé; elle n'effectue aucun appairage automatique et ne pousse rien vers Android. Aucun démarrage CLI ou automatique n'est ajouté : l'activation de la politique d'autorité, du handler et de l'authentificateur reste une opération explicitement provisionnée par l'hôte. Aucun envoi de révocation réel ni essai E2E n'est autorisé ou revendiqué. Les tests du point 4 de la demande de développement n'ont pas été ajoutés dans cette passe.
