@@ -43,18 +43,33 @@ object OrionMemoryCapabilities {
             }
             val limit = arguments["limit"]?.toIntOrNull() ?: 5
             require(limit in 1..maxResults) { "Limite de résultats mémoire invalide." }
-            val universalHits = universalCoordinator?.search(
-                MemorySearchRequest(query = query, limit = limit)
-            )
-            val hits = if (universalHits != null) {
-                universalHits.map { OrionKnowledgeItem(
-                    title = "${it.subject} — ${it.category}",
-                    content = it.content,
-                    source = it.source
-                ) }
+            // The privacy switch governs reads as well as writes. A disabled
+            // personal-memory setting must never leak PERSONAL records through search.
+            val personalEnabled = personalMemoryEnabled()
+            val allowedDomains = if (personalEnabled) {
+                MemoryDomain.entries.toSet()
             } else {
-                repository.search(query, limit)
-            }.filter { it.title.isNotBlank() && it.content.isNotBlank() }.take(limit)
+                MemoryDomain.entries.filterNot { it == MemoryDomain.PERSONAL }.toSet()
+            }
+            val universalHits = universalCoordinator?.search(
+                MemorySearchRequest(query = query, domains = allowedDomains, limit = limit)
+            )
+            val sourceHits = when {
+                universalCoordinator != null -> universalHits.orEmpty().map { record ->
+                    OrionKnowledgeItem(
+                        title = "${record.subject} — ${record.category}",
+                        content = record.content,
+                        source = record.source
+                    )
+                }
+                personalEnabled -> repository.search(query, limit)
+                // The legacy repository has no domain metadata, so it cannot safely
+                // exclude PERSONAL records. Fail closed until a scoped adapter exists.
+                else -> emptyList()
+            }
+            val hits = sourceHits.filter {
+                it.title.isNotBlank() && it.content.isNotBlank()
+            }.take(limit)
             buildMap {
                 put("count", hits.size.toString())
                 hits.forEachIndexed { index, item ->
