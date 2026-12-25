@@ -39,7 +39,11 @@ class OrionMemoryService:
 
     def remember_explicit_personal(self, fact: str, *, explicitly_requested: bool) -> bool:
         """Personal data is rejected unless both explicit intent and setting are true."""
-        if not explicitly_requested or not self.personal_memory_enabled:
+        if (
+            not explicitly_requested
+            or not self.personal_memory_enabled
+            or self.memory_cipher is None
+        ):
             return False
         clean = fact.strip()
         if not clean:
@@ -157,7 +161,13 @@ class OrionMemoryService:
         return self.repository.upsert(record)
 
     def save_conversation_turn(self, role: str, content: str, *, now_epoch_ms: int | None = None) -> bool:
-        if role not in {"user", "assistant"}:
+        # Do not persist conversation text unless the user opted in and the
+        # repository is backed by the authenticated-encryption adapter.
+        if (
+            not self.personal_memory_enabled
+            or self.memory_cipher is None
+            or role not in {"user", "assistant"}
+        ):
             return False
         clean = content.strip()
         if not clean or len(clean.encode("utf-16-be", errors="strict")) // 2 > 10_000:
@@ -174,7 +184,12 @@ class OrionMemoryService:
         return self.repository.upsert(record)
 
     def recent_conversations(self, limit: int = 50) -> list[MemoryRecord]:
-        if not 1 <= limit <= 200:
+        # Conversation history is personal data: require opt-in and encrypted storage.
+        if (
+            not self.personal_memory_enabled
+            or self.memory_cipher is None
+            or not 1 <= limit <= 200
+        ):
             return []
         records = self.repository.search(domains={"CONVERSATION"}, limit=10_000)
         # If both halves of a turn share the same millisecond timestamp,
