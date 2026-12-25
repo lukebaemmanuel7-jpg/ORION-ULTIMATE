@@ -1,8 +1,8 @@
 # ORION V10 — audit du contexte, de la mémoire et de l'orchestration
 
-**Date :** 26 décembre 2026  
-**Branche :** `audit/orion-v10-paper-readiness-20261225`  
-**Révision source principale :** `feat/orion-architecture-contracts-20261222`  
+**Date :** 26 décembre 2026
+**Branche :** `audit/orion-v10-paper-readiness-20261225`
+**Révision source principale :** `feat/orion-architecture-contracts-20261222`
 **Statut :** audit documentaire, aucune activation opérationnelle
 
 ## 1. Résumé
