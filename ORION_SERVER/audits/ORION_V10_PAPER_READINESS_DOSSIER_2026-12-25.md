@@ -727,7 +727,7 @@ Le CORE serveur V2 classe actuellement un ensemble borné de routes : calculatri
 - `ORION_SERVER/audits/ORION_V10_PLATFORM_COVERAGE_MATRIX_2026-12-25.md` — couverture documentaire initiale des 32 domaines sur APK, Termux, Linux PC et Web/PWA.
 - `ORION_SERVER/audits/ORION_V10_ACCEPTANCE_SCENARIOS_32_64_2026-12-25.md` — scénarios nominaux et contrôles négatifs proposés pour les 32 domaines et 64 capacités.
 - `ORION_SERVER/audits/ORION_V10_SOURCE_EVIDENCE_MATRIX_32_64_2026-12-25.md` — correspondance des 32 domaines aux fichiers handlers/tests et état de la preuve pour les 64 capacités.
-- `ORION_SERVER/audits/ORION_V10_DECISION_REGISTER_2026-12-25.md` — registre de 17 arbitrages d'architecture, de confidentialité, de plateformes et de périmètre.
+- `ORION_SERVER/audits/ORION_V10_DECISION_REGISTER_2026-12-25.md` — registre de 29 arbitrages d'architecture, de confidentialité, de plateformes et de périmètre.
 - `ORION_SERVER/source/termux-runtime/orion_adaptive_qwen.py` et tests, `ORION_SERVER/workspace/adapters/resource_monitor.py` et tests, `android-app/.../OrionRuntimeProfile.kt`, `OrionModelSelectionPolicyTest.kt`, `NativeLlamaEngine.kt`, `TermuxQwenModelGateway.kt` — ressources et sélection des modèles sur le candidat serveur.
 
 **Limite de preuve :** ce dossier consolide les sources documentaires et les inspections statiques référencées. Il ne prétend pas avoir exécuté les tests de tous ces modules ni validé l'appareil ou le PC.
@@ -744,7 +744,7 @@ Le constat reste prudent : plusieurs handlers linguistiques et de raisonnement s
 
 Le contrôle détaillé est consigné dans `ORION_SERVER/audits/ORION_V10_CONTEXT_MEMORY_ORCHESTRATION_AUDIT_2026-12-26.md`. Le pipeline conversationnel CORE récupère réellement les tours précédents, borne le contexte, recherche mémoire et connaissances, puis transmet ces éléments au moteur. Les six espaces mémoire et leurs politiques sont définis. L'orchestration DAG et la limite de ressources 1 tâche lourde active + 1 en attente sont également présentes.
 
-Le statut reste toutefois PARTIEL : CORE déclare encore `memoryAccessRoutedByCore: false`; le repli vers un backend mémoire externe à la façade doit être contrôlé ; la migration/chiffrement V3 n'est pas une preuve d'intégrité complète ; le coffre privé doit être vérifié sur tous les chemins ; certains agents spécialisés appellent le modèle avec contexte et mémoire vides. Les mesures du navigateur sont estimatives et ne remplacent pas une validation matérielle Android. Les blocages M01–M05 interdisent de certifier l'activation générale de la mémoire personnelle/conversationnelle.
+Le statut reste PARTIEL. La branche `repair/orion-v10-memory-consent-hardening-20261226` corrige le routage mémoire CORE, bloque le repli non cloisonné, impose un vérificateur d'intégrité de migration (absent par défaut), et désactive l'export/restauration du coffre tant que le chiffrement authentifié n'est pas raccordé. `memoryAccessRoutedByCore` est désormais vrai dans ce candidat, mais la connexion `memory-to-core` reste `DEGRADE` tant que chiffrement au repos, migration et récupération chiffrée ne sont pas prouvés. Le contrat de contexte des agents spécialisés reste incomplet. Les tests ajoutés ne sont pas exécutés ; aucune certification E2E, validation Android physique ou PC n'est revendiquée.
 
 ## 31. Audit du contrat Android APK ↔ serveur CORE
 
@@ -755,3 +755,11 @@ Gaps à traiter : classification encore fondée sur règles/préfixes, contexte 
 ## 32. Audit de cohérence transversale
 
 Le rapport `ORION_SERVER/audits/ORION_V10_ARCHITECTURE_COHERENCE_AUDIT_2026-12-26.md` confirme la cohérence structurelle des volumes : 8 familles, 32 domaines (4 par famille), 11 regroupements couvrant les 32 domaines via 47 affectations, 11 rôles, 12 groupes (A4/B5/C3), 6 espaces mémoire, 14 états lifecycle, 35 entités, 12 règles de gouvernance, 10 scénarios et 12 politiques exceptionnelles. Le validateur TypeScript encode ces invariants, mais il n'a pas été exécuté dans ce contrôle. Les contrats structurels ne prouvent pas l'exécution : les 32 domaines restent SPECIFICATION_ONLY et les tests E2E CORE→autorisation→handler→adaptateur→validation manquent.
+
+## 33. Remédiation du premier lot — mémoire et autorité CORE
+
+Le premier lot de corrections est isolé sur `repair/orion-v10-memory-consent-hardening-20261226`, jusqu'au commit `5a5140f0a4fb4af99d1483eb5dc80139e53db694` au moment de cette mise à jour. Il couvre le consentement explicite, le refus par défaut sans preuve d'intégrité de migration, le routage du spécialiste mémoire par CORE, la suppression du repli non gouverné, l'immutabilité des objets exposés et la désactivation du faux export chiffré du coffre.
+
+Le coffre privé est désormais décrit comme volatil et non chiffré au repos dans ce candidat. Les sauvegardes/restaurations restent bloquées jusqu'à l'intégration d'un adaptateur de chiffrement authentifié et de clés propres à chaque plateforme. Le registre de connexion ne peut afficher `OK` que si la façade, le routage, le chiffrement, l'intégrité de migration et la récupération sont tous vérifiés.
+
+Des tests ciblés ont été ajoutés, mais ils n'ont pas été exécutés : l'environnement de travail ne dispose pas d'accès réseau à GitHub et aucun lancement d'Actions n'est autorisé. Ce lot reste donc **CODE MODIFIÉ — TESTS EN ATTENTE — NON CERTIFIÉ**.

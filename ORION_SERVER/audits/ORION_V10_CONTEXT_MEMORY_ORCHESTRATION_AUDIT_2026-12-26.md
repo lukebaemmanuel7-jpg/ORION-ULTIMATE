@@ -1,9 +1,9 @@
 # ORION V10 — audit du contexte, de la mémoire et de l'orchestration
 
 **Date :** 26 décembre 2026
-**Branche :** `audit/orion-v10-paper-readiness-20261225`
-**Révision source principale :** `feat/orion-architecture-contracts-20261222`
-**Statut :** audit documentaire, aucune activation opérationnelle
+**Branche de remédiation :** `repair/orion-v10-memory-consent-hardening-20261226`
+**Révision vérifiée :** `5a5140f0a4fb4af99d1483eb5dc80139e53db694`
+**Statut :** correctifs de code préparés ; validation automatisée et E2E en attente
 
 ## 1. Résumé
 
@@ -11,12 +11,14 @@ Le code examiné démontre un pipeline conversationnel CORE réel : récupérati
 
 Il démontre également des politiques de six espaces mémoire, des contrôles d'accès, un coffre privé verrouillé par défaut et une orchestration séquentielle de tâches dépendantes.
 
-Cela ne suffit pas à déclarer la mémoire et le contexte entièrement sûrs ou complets :
-- CORE expose explicitement `memoryAccessRoutedByCore: false` dans son instantané d'architecture.
-- Les backends personnel/opérationnel ne sont liés à la façade que si `intelligentMemory` est fourni.
-- Lorsque ce service n'est pas fourni, le chemin de recherche mémoire retombe sur `params.searchMemory`, dont le respect des politiques doit être garanti par l'adaptateur appelant.
-- Le constat de migration mémoire V3 reste bloquant : la compatibilité avec les anciens enregistrements en clair ne doit pas être confondue avec un état intégralement chiffré.
-- Le registre de connexion classe la mémoire en dégradé si la façade unifiée ou le routage de tous les accès n'est pas confirmé.
+Une première série de remédiations a été appliquée sur la branche de réparation : les chemins de lecture/écriture passent par CORE, le spécialiste mémoire reçoit son fournisseur depuis CORE, les adaptateurs non cloisonnés sont ignorés et le consentement personnel est refusé par défaut sans preuve d'intégrité de migration.
+
+La mémoire n'est toutefois pas certifiée :
+- `memoryAccessRoutedByCore` est maintenant vrai dans le candidat, mais les nouveaux tests n'ont pas encore été exécutés.
+- `verifyPersonalMemoryIntegrity` est absent par défaut et retourne donc un refus ; aucun adaptateur V3 n'a encore fourni de preuve réelle.
+- `private_vault` est explicitement déclaré volatile ; chiffrement au repos, export et restauration restent désactivés.
+- Le statut de connexion mémoire reste `DEGRADE` jusqu'à preuve du chiffrement, de l'intégrité de migration et de la récupération chiffrée.
+- Le spécialiste de synthèse et certains chemins de génération n'ont toujours pas de contrat de contexte commun.
 
 ## 2. Preuves positives dans le code
 
@@ -65,33 +67,33 @@ Cependant, les espaces expérientiel et coffre privé sont actuellement des coll
 
 ## 3. Lacunes et risques à fermer
 
-### M01 — Routage mémoire global non certifié (bloquant)
+### M01 — Routage mémoire global (correctif de code appliqué ; validation en attente)
 
-L'instantané d'architecture de CORE indique explicitement `memoryAccessRoutedByCore: false`. Le registre de connexion dit que les politiques mémoire sont présentes, mais que tous les chemins d'accès ne les utilisent pas nécessairement.
+Sur la branche de remédiation, `getMemorySpacesManager()` n'expose plus que des méthodes d'observation. Les opérations de mémoire personnelle, opérationnelle, expérientielle et du coffre passent par des méthodes CORE. `OrionMasterAgent` reçoit le fournisseur mémoire depuis `OrionCore.orchestrateRequest()` ; un plan contenant une tâche mémoire sans fournisseur CORE est refusé avec `memory_access_not_routed_by_core`. L'instantané expose désormais `memoryAccessRoutedByCore: true`.
 
-**Décision technique recommandée :** aucun point d'entrée mémoire ne doit appeler directement un backend sans passer par une façade CORE unique. Le statut de disponibilité doit être calculé à partir du routage réel, pas d'une simple présence de gestionnaire.
+**Reste à faire :** exécuter les tests ajoutés, rechercher les intégrations externes qui contournent encore CORE et réaliser un test E2E de tous les points d'entrée. Le statut n'est pas certifié avant ces vérifications.
 
-### M02 — Repli vers un backend mémoire externe à la façade (bloquant)
+### M02 — Repli mémoire non cloisonné (correctif de code appliqué ; validation en attente)
 
-Lorsque `intelligentMemory` n'est pas fourni, le chemin `searchMemory` délègue à `params.searchMemory`. Cet adaptateur peut être correct, mais le CORE ne peut pas inférer qu'il applique les mêmes règles de consentement, de cloisonnement et de provenance.
+Le chemin `searchMemory` n'appelle plus `params.searchMemory` lorsque `intelligentMemory` est absent : il renvoie une mémoire vide. Le spécialiste mémoire utilise exclusivement le fournisseur transmis par CORE dans les parcours orchestrés. `OrionMasterAgent` refuse une tâche mémoire autonome sans ce fournisseur. Le mode sans mémoire reste disponible.
 
-**Décision :** exiger un adaptateur explicitement typé et testé avec les mêmes contrôles, ou désactiver la mémoire personnelle en mode fail-closed si la façade ne peut pas vérifier la politique. Le mode sans mémoire doit rester fonctionnel.
+**Reste à faire :** vérifier les autres appels directs au modèle et les adaptateurs des surfaces Android, serveur, Termux et Web ; exécuter les tests de non-régression.
 
 ### M03 — Migration et chiffrement mémoire V3 (bloquant)
 
 L'audit de la branche `fix/v3-memory-contract-20261225` a relevé que le déchiffreur legacy peut restituer les anciens enregistrements en clair pendant la migration. La présence d'un adaptateur de chiffrement n'établit donc pas à elle seule que toute la mémoire est chiffrée.
 
-**Décision :** avant d'autoriser la lecture personnelle/conversationnelle, exiger une preuve d'intégrité et de migration complète, ou une garantie équivalente limitée aux espaces concernés. Ajouter des tests mélangeant entrées legacy en clair et entrées chiffrées, migration interrompue, reprise, clé absente et corruption. Ne pas activer la mémoire serveur personnelle avant cette fermeture.
+**Décision :** `OrionCore` accepte maintenant un vérificateur `verifyPersonalMemoryIntegrity` ; absent ou en erreur, il retourne `false`. L'accès personnel exige à la fois le consentement utilisateur et ce vérificateur. Le défaut est donc fail-closed. Aucun vérificateur V3 réel n'est encore raccordé : la mémoire personnelle demeure désactivée dans le candidat normal. Ajouter les tests mélangeant entrées legacy en clair et chiffrées, migration interrompue, reprise, clé absente et corruption. Ne pas activer la mémoire personnelle serveur avant cette fermeture.
 
 ### M04 — Cloisonnement du coffre privé à démontrer de bout en bout
 
-La politique du coffre est correcte au niveau du gestionnaire : verrouillage initial, déverrouillage explicite, refus des appels LLM/recherche externe. Il faut cependant tester tous les chemins d'import, d'export, de sauvegarde, de restauration, de recherche et d'interface pour prouver qu'aucun chemin secondaire ne contourne le contrôle.
+La politique du coffre reste partielle. Le stockage est désormais nommé honnêtement `Coffre privé volatile` : il réside en mémoire vive, sans preuve de chiffrement au repos ni persistance. Les fonctions nommées sauvegarde chiffrée renvoient volontairement un résultat vide/refusé tant qu'un adaptateur de chiffrement authentifié et la gestion des clés par plateforme ne sont pas raccordés. Le verrouillage et l'exclusion LLM/recherche externe sont conservés. L'export/restauration E2E reste bloquant.
 
 ### M05 — Contexte et mémoire dans les agents spécialisés
 
-Le pipeline principal de conversation transmet contexte et mémoire au modèle. En revanche, `createBuiltInSpecialists()` dans `OrionMasterAgent.ts` appelle le moteur de conversation avec `conversation: []` et `memories: []`, en ne transmettant que les artefacts des tâches dépendantes comme connaissances.
+Le spécialiste mémoire est maintenant alimenté par CORE, mais le spécialiste de synthèse `conversationAgent` appelle encore le modèle avec `conversation: []` et `memories: []`. Le chemin d'analyse locale de domaine dans `OrionCore` transmet également des listes vides. Les artefacts dépendants sont injectés comme connaissances, sans historique commun ni provenance de contexte.
 
-**Décision :** définir un contrat de contexte commun. Tout chemin qui ne dispose pas de contexte doit l'indiquer explicitement et ne pas être considéré comme équivalent au pipeline conversationnel principal.
+**Décision :** définir un contrat de contexte commun (historique borné, mémoire autorisée, connaissances sourcées, provenance, budget et marqueur de troncature) pour tous les chemins de génération. Tout chemin sans contexte doit le déclarer explicitement.
 
 ### M06 — Construction de plan fondée sur des mots-clés
 
@@ -136,7 +138,7 @@ Le garde-fou propose des modes NORMAL, ECO_LOCAL et DEGRADED_SAFE, recommande un
 
 ## 6. Critères de fermeture
 
-Les blocages M01 à M05 doivent être clos avant l'activation de la mémoire personnelle/conversationnelle dans les parcours Android/serveur. M06 doit être couvert par des tests linguistiques avant de revendiquer une compréhension générale des intentions. M07 doit être traité dans le tableau de bord et les rapports d'état.
+M01 et M02 disposent de correctifs de code dans la branche de remédiation, mais restent en attente d'exécution des tests et d'une preuve E2E. M03 et M04 restent bloquants : aucun accès personnel sans vérificateur réel, aucun export/restauration du coffre avant chiffrement authentifié. M05 reste bloquant pour la cohérence du contexte des agents. M06 doit être couvert par des tests linguistiques avant toute revendication de compréhension générale ; M07 doit rester fondé sur des preuves et des statuts de connexion dégradés tant que les garanties manquent.
 
 Aucune migration de données, modification de Termux, compilation APK ou activation de service n'est autorisée par ce document. Les modifications futures doivent être préparées dans le dépôt, testées localement et synchronisées selon le flux ORION défini.
 
@@ -144,4 +146,17 @@ Aucune migration de données, modification de Termux, compilation APK ou activat
 
 ORION dispose d'une base réelle pour le contexte conversationnel, les six espaces mémoire, l'orchestration séquentielle et la sélection de ressources. Le pipeline conversationnel principal est plus avancé que ne le laissait entendre un audit limité aux handlers isolés.
 
-Le point faible n'est pas l'absence totale de conception : c'est l'uniformité des contrôles, la preuve de migration/chiffrement, la propagation cohérente du contexte à tous les chemins, et les tests end-to-end. Le statut reste **PARTIEL — NON CERTIFIÉ** tant que ces critères ne sont pas satisfaits.
+Les correctifs réduisent les contournements mémoire, mais ne prouvent ni la migration V3, ni le chiffrement du coffre, ni la propagation complète du contexte. Le statut reste **PARTIEL — NON CERTIFIÉ** ; les tests ajoutés n'ont pas été exécutés dans cet environnement.
+
+## 8. Remédiations techniques post-audit
+
+Branche : `repair/orion-v10-memory-consent-hardening-20261226`.
+
+- `705c4ca` — consentement personnel fail-closed, façade CORE en lecture seule et contrôles d'accès ;
+- `674b1b1` — snapshots détachés pour éviter la mutation indirecte des enregistrements ;
+- `9182451` et `e8fdf22` — spécialiste mémoire raccordé au fournisseur CORE et refus des tâches mémoire sans fournisseur gouverné ;
+- `5ac4eaf` — coffre déclaré volatil, export/restauration désactivés sans chiffrement authentifié ;
+- `8af6414` — vérificateur d'intégrité de migration obligatoire pour tout accès personnel, absent par défaut ;
+- `5a5140f` — statut de connexion mémoire conditionné aux preuves de chiffrement, migration et récupération.
+
+Des tests unitaires ciblent les refus sans consentement, les adaptateurs non gouvernés, les tâches mémoire spécialisées, l'isolation du coffre et les statuts dégradés. **Ils n'ont pas encore été exécutés.** Aucun workflow GitHub Actions n'a été lancé ; aucun merge, build APK ou changement Termux n'a été effectué.
