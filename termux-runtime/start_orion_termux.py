@@ -229,6 +229,9 @@ def main() -> int:
         return 0
 
     if args.show_federation_tls_pairing:
+        if not sys.stdout.isatty():
+            print("Affichage du secret refusé hors d'un terminal interactif local.", file=sys.stderr)
+            return 2
         from orion_bridge_auth import OrionBridgeAuthenticator
         from orion_federation_tls_provisioning import read_local_tls_identity_summary
         try:
