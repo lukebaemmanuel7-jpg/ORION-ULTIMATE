@@ -130,7 +130,42 @@ describe('Encrypted data archive export/import & conflict policies', () => {
     ).rejects.toThrow(/invalide/);
   });
 
-  it('rejects malformed non-array JSON inside an encrypted backup', async () => {
+
+  it('rejects declared ZIP expansion above the limit before extracting an entry', async () => {
+    const zip = new JSZip();
+    zip.file('data/memory/facts.json', '[]');
+    const bytes = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+    expect(patchCentralDirectoryUncompressedSize(bytes, 64 * 1024 * 1024 + 1)).toBe(true);
+    const encrypted = await encryptOrionBackup(bytes, PASS);
+
+    await expect(
+      importEncryptedDataArchive(
+        encrypted,
+        PASS,
+        { memories: [], knowledge: [], history: [] },
+        'REPLACE_EXISTING'
+      )
+    ).rejects.toThrow(/taille maximale/);
+  });
+
+  it('rejects files outside the ORION backup manifest', async () => {
+    const zip = new JSZip();
+    zip.file('data/unknown/payload.json', '{}');
+    const encrypted = await encryptOrionBackup(
+      await zip.generateAsync({ type: 'uint8array' }),
+      PASS
+    );
+
+    await expect(
+      importEncryptedDataArchive(
+        encrypted,
+        PASS,
+        { memories: [], knowledge: [], history: [] },
+        'REPLACE_EXISTING'
+      )
+    ).rejects.toThrow(/non autorisée/);
+  });
+\n  it('rejects malformed non-array JSON inside an encrypted backup', async () => {
     const badZip = new JSZip();
     badZip.file('data/memory/facts.json', JSON.stringify({ not: 'an-array' }));
     const encrypted = await encryptOrionBackup(
