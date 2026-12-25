@@ -489,7 +489,7 @@ Les tests doivent vérifier les refus autant que les succès. Un refus correct e
 | 2 — Traçabilité exhaustive | Matrice provisoire 64→32 créée ; revue et liens code/preuves à compléter | Chaque ligne est revue, justifiée, reliée aux modules et possède un statut d'audit fondé sur des preuves |
 | 3 — Contrats techniques | Interfaces, données, permissions, dépendances, ressources, erreurs | Tous les domaines/capacités ont le contrat standard rempli |
 | 4 — Parité plateforme | Matrice initiale 32 domaines × 4 environnements créée ; audit fin et preuves par capacité à compléter | Chaque capacité indique où elle doit fonctionner, son repli, ses permissions et les preuves par environnement |
-| 5 — Validation papier | Scénarios, tests, preuves attendues, risques | Aucun domaine sans critères d'acceptation et preuve attendue |
+| 5 — Validation papier | Scénarios nominaux et contrôles négatifs initiaux pour 32 domaines et 64 capacités ; liens vers tests et revue encore requis | Aucun domaine/capacité sans scénario, contrôle négatif, test automatisé associé ou lacune explicitement suivie |
 | 6 — Gel documentaire | Dossier maître, registre JSON, décisions ouvertes | Contradictions résolues ou explicitement arbitrées ; couverture 100 % du périmètre gelé |
 
 ## 19. Décisions et questions ouvertes à arbitrer avant le gel
@@ -533,5 +533,6 @@ Le dossier ne pourra être déclaré complet que si :
 - `ORION_SERVER/audits/ORION_V10_MEMORY_CONSOLIDATION_AUDIT_2026-12-25.md` et `ORION_V10_MEMORY_INTEGRATION_CONTRACT_2026-12-25.md` — branches d'audit mémoire.
 - `ORION_SERVER/audits/ORION_V10_CAPABILITY_TRACEABILITY_64_TO_32_2026-12-25.md` — proposition de rattachement des 64 capacités historiques aux 32 domaines.
 - `ORION_SERVER/audits/ORION_V10_PLATFORM_COVERAGE_MATRIX_2026-12-25.md` — couverture documentaire initiale des 32 domaines sur APK, Termux, Linux PC et Web/PWA.
+- `ORION_SERVER/audits/ORION_V10_ACCEPTANCE_SCENARIOS_32_64_2026-12-25.md` — scénarios nominaux et contrôles négatifs proposés pour les 32 domaines et 64 capacités.
 
 **Limite de preuve :** ce dossier consolide les sources documentaires et les inspections statiques référencées. Il ne prétend pas avoir exécuté les tests de tous ces modules ni validé l'appareil ou le PC.
