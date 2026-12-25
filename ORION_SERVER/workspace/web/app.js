@@ -55,7 +55,9 @@ async function refreshStatus() {
     (r.disk_free_mib == null ? "inconnu" : r.disk_free_mib + " Mio");
   const model = status.model || {};
   $("model-status").textContent = model.active_model ||
-    (model.configured ? "configuré, démarrage à la demande" : "non configuré");
+    (model.healthy ? "en ligne" :
+      (model.status === "unavailable" ? "configuré mais indisponible" :
+        (model.configured ? "configuré, démarrage à la demande" : "non configuré")));
   renderCapabilities(capabilities.capabilities);
   const active = scheduler.active || 0;
   $("core-status").textContent += " · tâches actives " + active +
