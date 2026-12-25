@@ -1712,7 +1712,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 arguments = mapOf("id" to task.id),
                                 summary = "Terminer la tâche « ${task.title.take(100)} ».",
                                 onCompleted = { result ->
-                                    if (result.status == com.orion.assistant.core.OrionCapabilityStatus.SUCCESS) {
+                                    if (isAndroidCapabilitySuccess(result)) {
                                         task.reminderId?.let { reminderId ->
                                             runCatching { OrionReminderScheduler(this@MainActivity).cancel(reminderId) }
                                         }
@@ -2245,8 +2245,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 confirmationToken = confirmationToken
             )
         )
-        val details = result.data.entries.take(5).joinToString("\n") { "${it.key} : ${it.value}" }
-        val message = if (details.isBlank()) result.message else result.message + "\n" + details
+        val details = result.data.entries
+            .filterNot { it.key == "status" || it.key == "message" }
+            .take(5)
+            .joinToString("\n") { "${it.key} : ${it.value.take(300)}" }
+        val baseMessage = capabilityResultMessage(result)
+        val message = if (details.isBlank()) baseMessage else baseMessage + "\n" + details
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         return result
     }
@@ -3812,6 +3816,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // PARAMÈTRES
     // ------------------------------------------------
 
+    private fun isAndroidCapabilitySuccess(
+        result: com.orion.assistant.core.OrionCapabilityResult
+    ): Boolean =
+        result.status == com.orion.assistant.core.OrionCapabilityStatus.SUCCESS &&
+            result.data["status"] == "SUCCESS"
+
+    private fun capabilityResultMessage(
+        result: com.orion.assistant.core.OrionCapabilityResult
+    ): String =
+        result.data["message"]?.takeIf { it.isNotBlank() } ?: result.message
+
     private fun handleAndroidAutomationCommand(
         message: String,
         conversationId: String,
@@ -3836,7 +3851,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     "Contenu visible dans $packageName :\n$visibleText"
                 }
             } else {
-                result.message + " Active le service dans Paramètres > Contrôle Android."
+                capabilityResultMessage(result) + " Active le service dans Paramètres > Contrôle Android."
             }
             finishAssistantTurn(output, conversationId = conversationId, speakResponse = speakResponse)
             return true
@@ -3860,7 +3875,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 mapOf("package_name" to packageName),
                 "ORION va ouvrir ${launchMatch.groupValues[1]}. Confirme pour continuer."
             ) { result ->
-                finishAssistantTurn(result.message, conversationId = conversationId, speakResponse = speakResponse)
+                finishAssistantTurn(capabilityResultMessage(result), conversationId = conversationId, speakResponse = speakResponse)
             }
             return true
         }
@@ -3878,9 +3893,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val screen = orionCore.executeCapability(
                 OrionCapabilityRequest(OrionAndroidAutomationCapabilities.READ_SCREEN_ID, emptyMap())
             )
-            if (screen.status != com.orion.assistant.core.OrionCapabilityStatus.SUCCESS) {
+            if (!isAndroidCapabilitySuccess(screen)) {
                 finishAssistantTurn(
-                    screen.message + " Active le service dans Paramètres > Contrôle Android.",
+                    capabilityResultMessage(screen) + " Active le service dans Paramètres > Contrôle Android.",
                     conversationId = conversationId,
                     speakResponse = speakResponse
                 )
@@ -3892,7 +3907,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 mapOf("expected_package" to packageName, "content" to content),
                 "ORION va remplacer le contenu du champ actif dans $packageName. Aucun message ne sera envoyé automatiquement."
             ) { result ->
-                finishAssistantTurn(result.message, conversationId = conversationId, speakResponse = speakResponse)
+                finishAssistantTurn(capabilityResultMessage(result), conversationId = conversationId, speakResponse = speakResponse)
             }
             return true
         }
