@@ -3914,6 +3914,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 )
                 .setNegativeButton("Annuler", null)
                 .setPositiveButton("Dissocier") { _, _ ->
+                    AndroidTermuxBridgeTlsTrust(securePrefs).clear()
                     securePrefs.putString("termux_bridge_token", "")
                     securePrefs.putString("termux_runtime_id", "")
                     refreshTermuxRuntime()
