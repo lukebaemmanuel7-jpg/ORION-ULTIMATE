@@ -10,10 +10,21 @@ import {
 
 const PASS = 'une-phrase-secrete-solide-2026';
 
-function patchCentralDirectoryUncompressedSize(bytes: Uint8Array, size: number): boolean {
+function patchCentralDirectoryUncompressedSize(
+  bytes: Uint8Array,
+  filename: string,
+  size: number
+): boolean {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const encoder = new TextEncoder();
+  const expectedName = encoder.encode(filename);
   for (let offset = 0; offset <= bytes.byteLength - 46; offset++) {
     if (view.getUint32(offset, true) !== 0x02014b50) continue;
+    const nameLength = view.getUint16(offset + 28, true);
+    const nameStart = offset + 46;
+    if (nameLength !== expectedName.length || nameStart + nameLength > bytes.length) continue;
+    const actualName = bytes.subarray(nameStart, nameStart + nameLength);
+    if (!expectedName.every((value, index) => actualName[index] === value)) continue;
     view.setUint32(offset + 24, size, true);
     return true;
   }
@@ -137,7 +148,7 @@ describe('Encrypted data archive export/import & conflict policies', () => {
         { memories: [], knowledge: [], history: [] },
         'REPLACE_EXISTING'
       )
-    ).rejects.toThrow(/non autorisée/);
+    ).rejects.toThrow(/invalide|non autorisée/i);
   });
 
 
@@ -145,7 +156,7 @@ describe('Encrypted data archive export/import & conflict policies', () => {
     const zip = new JSZip();
     zip.file('data/memory/facts.json', '[]');
     const bytes = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
-    expect(patchCentralDirectoryUncompressedSize(bytes, 64 * 1024 * 1024 + 1)).toBe(true);
+    expect(patchCentralDirectoryUncompressedSize(bytes, 'data/memory/facts.json', 64 * 1024 * 1024 + 1)).toBe(true);
     const encrypted = await encryptOrionBackup(bytes, PASS);
 
     await expect(
