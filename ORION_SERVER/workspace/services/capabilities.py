@@ -1,5 +1,6 @@
 """First capability adapters. Side effects are deliberately absent by default."""
 from __future__ import annotations
+import importlib
 import sys
 from pathlib import Path
 from threading import Lock
@@ -8,9 +9,16 @@ from threading import Lock
 class CapabilityRegistry:
     def __init__(self, source_runtime: Path, data_dir: Path, data_layout=None,
                  web_research_provider=None):
-        runtime = str(source_runtime.resolve())
-        if runtime not in sys.path:
-            sys.path.insert(0, runtime)
+        runtime_path = Path(source_runtime).expanduser().resolve(strict=True)
+        if not runtime_path.is_dir():
+            raise ValueError("Miroir source ORION invalide.")
+        runtime = str(runtime_path)
+        # The preserved runtime is trusted code; keep it ahead of the working directory
+        # so an unrelated module with the same name cannot shadow a capability adapter.
+        while runtime in sys.path:
+            sys.path.remove(runtime)
+        sys.path.insert(0, runtime)
+        self._trusted_runtime = runtime_path
         self._lock = Lock()
         self._calculator = None
         self._knowledge = None
@@ -21,10 +29,20 @@ class CapabilityRegistry:
         self.data_layout = data_layout
         self._source_runtime = source_runtime
 
+    def _source_module(self, name: str):
+        cached = sys.modules.get(name)
+        origin = getattr(cached, "__file__", None) if cached is not None else None
+        if origin is not None:
+            try:
+                if Path(origin).resolve().parent != self._trusted_runtime:
+                    raise RuntimeError("Module ORION déjà chargé depuis une source non approuvée.")
+            except OSError:
+                raise RuntimeError("Origine du module ORION impossible à vérifier.") from None
+        return importlib.import_module(name)
+
     def _load_calculator(self):
         if self._calculator is None:
-            from orion_calculator import calculate_simple
-            self._calculator = calculate_simple
+            self._calculator = self._source_module("orion_calculator").calculate_simple
         return self._calculator
 
     def calculate(self, text: str):
@@ -32,7 +50,7 @@ class CapabilityRegistry:
 
     def _load_knowledge(self):
         if self._knowledge is None:
-            from orion_knowledge_library import OrionKnowledgeLibrary
+            OrionKnowledgeLibrary = self._source_module("orion_knowledge_library").OrionKnowledgeLibrary
             self._knowledge = OrionKnowledgeLibrary(self.data_dir)
         return self._knowledge
 
@@ -42,9 +60,9 @@ class CapabilityRegistry:
 
     def _load_web_research(self):
         if self._web_research is None:
-            from orion_web_research import DuckDuckGoHtmlProvider, WebResearchService
-            provider = self._web_research_provider or DuckDuckGoHtmlProvider()
-            self._web_research = WebResearchService(provider, max_results=5)
+            source = self._source_module("orion_web_research")
+            provider = self._web_research_provider or source.DuckDuckGoHtmlProvider()
+            self._web_research = source.WebResearchService(provider, max_results=5)
         return self._web_research
 
     def web_research(self, query: str):
@@ -62,9 +80,8 @@ class CapabilityRegistry:
         )
         if not any(normalized.startswith(prefix) for prefix in prefixes):
             return None
-        from orion_web_research import plan_query
         try:
-            query = plan_query(raw)
+            query = self._source_module("orion_web_research").plan_query(raw)
             return query if query is not None else ""
         except ValueError:
             return ""
