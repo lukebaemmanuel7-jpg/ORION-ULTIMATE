@@ -4,13 +4,14 @@
 From repository root:
 `PYTHONPATH=ORION_SERVER/workspace python ORION_SERVER/workspace/run_server.py`
 
-Defaults: loopback only, port 8004. Data/configuration paths are controlled by `ORION_HOME`, `ORION_DATA_DIR`, `ORION_MODELS_DIR`, `ORION_CACHE_DIR`, `ORION_LOG_DIR`, `ORION_HOST`, `ORION_PORT`, `ORION_PROFILE`, and optional `ORION_MODEL_URL`.
+Defaults: loopback only, port 8004. Data/configuration paths are controlled by `ORION_HOME`, `ORION_DATA_DIR`, `ORION_BRIDGE_DATA_ROOT`, `ORION_MODELS_DIR`, `ORION_CACHE_DIR`, `ORION_LOG_DIR`, `ORION_HOST`, `ORION_PORT`, `ORION_PROFILE`, and optional `ORION_MODEL_URL`.
 
-The API token is generated once at `ORION_HOME/secrets/api.token` (mode 0600 where supported). Read it locally to call protected routes. The token is not printed or committed.
+The API token is generated once at `ORION_HOME/secrets/api.token` (mode 0600 where supported). The existing Termux bridge authenticator is also reused: set `ORION_BRIDGE_DATA_ROOT` to the exact same data root passed to the Termux runtime, then pair the APK with the existing `--show-bridge-pairing` flow. The server accepts either its private local API token or the paired bridge bearer; neither is printed or committed.
 
 ## Versioned client contract — `orion.server.v1`
 All private endpoints require `Authorization: Bearer <token>`.
 - `GET /health` — local liveness only; no sensitive data.
+- `GET /v1/auth/challenge?nonce=<client_nonce>` — public nonce-bound HMAC identity challenge; it reveals no bearer secret.
 - `GET /v1/handshake` — protocol version, supported client identifiers and endpoint discovery. Optional header: `X-ORION-Client: android-apk|web|termux-local`.
 - `GET /v1/status` — authenticated CORE, scheduler and resource status.
 - `GET /v1/resources` — read-only coarse host capacity snapshot.
