@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
+import android.text.InputType
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -182,8 +183,14 @@ class OrionAccessibilityService : AccessibilityService() {
                 val sensitive = isSensitiveNode(node)
                 val editable = !sensitive && node.isVisibleToUser && node.isEditable &&
                     node.isEnabled && node.isFocused
+                var retainOriginal = false
                 if (editable && matches.size < 2) {
-                    matches.add(runCatching { AccessibilityNodeInfo.obtain(node) }.getOrNull() ?: node)
+                    val copy = runCatching { AccessibilityNodeInfo.obtain(node) }.getOrNull()
+                    if (copy != null) matches.add(copy)
+                    else {
+                        matches.add(node)
+                        retainOriginal = true
+                    }
                 }
                 if (!sensitive && node.isVisibleToUser && depth < MAX_DEPTH) {
                     for (index in 0 until node.childCount) {
@@ -191,7 +198,7 @@ class OrionAccessibilityService : AccessibilityService() {
                         stack.add(child to depth + 1)
                     }
                 }
-                node.recycle()
+                if (!retainOriginal) node.recycle()
             }
             if (matches.size != 1) {
                 matches.forEach { it.recycle() }
@@ -283,12 +290,21 @@ class OrionAccessibilityService : AccessibilityService() {
 
     private fun isSensitiveNode(node: AccessibilityNodeInfo): Boolean {
         if (node.isPassword) return true
+        val inputClass = node.inputType and InputType.TYPE_MASK_CLASS
+        val inputVariation = node.inputType and InputType.TYPE_MASK_VARIATION
+        if (inputClass == InputType.TYPE_CLASS_TEXT && inputVariation in setOf(
+                InputType.TYPE_TEXT_VARIATION_PASSWORD,
+                InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+                InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            )) return true
+        if (inputClass == InputType.TYPE_CLASS_NUMBER &&
+            inputVariation == InputType.TYPE_NUMBER_VARIATION_PASSWORD) return true
         val resource = node.viewIdResourceName.orEmpty().lowercase(Locale.ROOT)
         val label = node.contentDescription?.toString().orEmpty().lowercase(Locale.ROOT)
         val hint = node.text?.toString().orEmpty().lowercase(Locale.ROOT)
         val sensitiveTerms = listOf(
             "password", "passwd", "passcode", "mot_de_passe", "mot de passe",
-            "otp", "verification_code", "verification code", "one_time_code",
+            "otp", "verification_code", "verification code", "one_time_code", "authenticator", "recovery code", "two-factor", "two factor", "2fa", "verification",
             "pin", "cvv", "cvc", "card_number", "card number", "security_code"
         )
         return sensitiveTerms.any { term ->
@@ -311,7 +327,7 @@ class OrionAccessibilityService : AccessibilityService() {
         const val MAX_DEPTH = 20
         const val MAX_TEXT_CHARS = 8_000
         const val MAX_TARGET_CHARS = 120
-        const val MAX_TYPED_CHARS = 2_000
+        const val MAX_TYPED_CHARS = 500
         private const val MAX_CLICK_ANCESTOR_DEPTH = 3
         private val mainHandler = Handler(Looper.getMainLooper())
         private val BLOCKED_PACKAGES = setOf(
