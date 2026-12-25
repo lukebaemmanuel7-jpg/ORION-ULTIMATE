@@ -81,6 +81,27 @@ class TermuxBootInstallerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 73)
         self.assertEqual(sentinel.read_text(encoding="utf-8"), "keep")
 
+
+    def test_refuses_non_regular_boot_target_without_reading_it(self):
+        boot = self.home / ".termux" / "boot"
+        boot.mkdir(parents=True)
+        target = boot / "ORION-server"
+        os.mkfifo(target)
+        result = self.run_installer()
+        self.assertEqual(result.returncode, 73)
+        self.assertTrue(target.is_fifo())
+
+    def test_refuses_symlinked_server_launcher(self):
+        start = self.server_home / "current" / "bin" / "start.sh"
+        start.unlink()
+        external = self.root / "external-start.sh"
+        external.write_text("#!/usr/bin/env bash\\nexit 0\\n", encoding="utf-8")
+        external.chmod(0o700)
+        start.symlink_to(external)
+        result = self.run_installer()
+        self.assertEqual(result.returncode, 73)
+        self.assertTrue(external.is_file())
+
     def test_refuses_non_termux_environment(self):
         self.env["PREFIX"] = "/usr"
         result = self.run_installer()
