@@ -17,6 +17,17 @@ class ServerConfigTests(unittest.TestCase):
         self.assertEqual(config.model_mode, "static")
         self.assertIsNone(config.model_url)
         self.assertEqual(config.port, 8004)
+        self.assertEqual(config.bridge_data_root, Path(directory) / "data")
+
+    def test_bridge_data_root_can_match_existing_termux_runtime_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bridge_root = str(Path(directory) / "shared-orion-data")
+            with patch.dict(os.environ, {
+                "ORION_HOME": directory,
+                "ORION_BRIDGE_DATA_ROOT": bridge_root,
+            }, clear=True):
+                config = ServerConfig.from_environment()
+        self.assertEqual(config.bridge_data_root, Path(bridge_root))
 
     def test_adaptive_model_mode_is_explicit(self):
         with tempfile.TemporaryDirectory() as directory:
