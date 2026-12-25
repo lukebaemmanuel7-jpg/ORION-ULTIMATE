@@ -112,6 +112,20 @@ describe('ORION runtime architecture consolidation', () => {
     });
     expect(records.find((record) => record.id === 'memory-to-core')?.status).toBe('DEGRADE');
     expect(records.find((record) => record.id === 'memory-to-core')?.detail).toContain('chiffrement au repos');
+    const partiallyVerified = verifyConnectionRegistry({
+      bridgeReachable: false,
+      modelReachable: false,
+      externalSearchEnabled: false,
+      personalMemoryEnabled: false,
+      hasDomains: true,
+      hasGroups: true,
+      hasMemorySpaces: true,
+      hasBackupSupport: true,
+      hasUnifiedMemoryFacade: true,
+      hasMemoryAccessRouted: true,
+      hasMemoryMigrationIntegrity: true,
+    });
+    expect(partiallyVerified.find((record) => record.id === 'memory-to-core')?.detail).not.toContain('intégrité de migration');
   });
   it('distinguishes the Termux bridge from the external llama.cpp server', () => {
     expect(ORION_QWEN_LLAMA_RUNTIME_CONTRACT.bridgeEndpoint).toBe('http://127.0.0.1:8080');

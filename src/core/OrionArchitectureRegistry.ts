@@ -549,6 +549,11 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
     probe.hasPrivateVaultEncryption === true &&
     probe.hasMemoryMigrationIntegrity === true &&
     probe.hasVaultBackupRecovery === true;
+  const memorySecurityGaps = [
+    probe.hasPrivateVaultEncryption === true ? '' : 'chiffrement au repos',
+    probe.hasMemoryMigrationIntegrity === true ? '' : 'intégrité de migration',
+    probe.hasVaultBackupRecovery === true ? '' : 'récupération chiffrée',
+  ].filter(Boolean).join(', ');
   const memoryStatus = probe.hasMemorySpaces
     ? probe.hasUnifiedMemoryFacade === true && probe.hasMemoryAccessRouted === true && memorySecurityComplete
       ? 'OK'
@@ -732,7 +737,7 @@ export function verifyConnectionRegistry(probe: OrionConnectionProbe): OrionConn
         ? probe.hasUnifiedMemoryFacade && probe.hasMemoryAccessRouted
           ? memorySecurityComplete
             ? `Six espaces mémoire et chemins d'accès raccordés à CORE ; mémoire personnelle ${probe.personalMemoryEnabled ? 'autorisée' : 'en pause'} ; chiffrement, migration et récupération du coffre vérifiés.`
-            : `Accès mémoire routés par CORE ; mémoire personnelle ${probe.personalMemoryEnabled ? 'autorisée' : 'en pause'} ; coffre encore volatil, chiffrement au repos, intégrité de migration et récupération chiffrée non certifiés.`
+            : `Accès mémoire routés par CORE ; mémoire personnelle ${probe.personalMemoryEnabled ? 'autorisée' : 'en pause'} ; preuves manquantes : ${memorySecurityGaps}.`
           : probe.hasUnifiedMemoryFacade
             ? `Façade mémoire présente, mais tous les chemins d'accès ne sont pas encore centralisés ; mémoire personnelle ${probe.personalMemoryEnabled ? 'autorisée' : 'en pause'} ; coffre exclu du LLM et de la recherche externe.`
             : `Six politiques mémoire présentes, mais les backends restent répartis entre plusieurs gestionnaires ; mémoire personnelle ${probe.personalMemoryEnabled ? 'autorisée' : 'en pause'} ; coffre exclu du LLM et de la recherche externe.`
