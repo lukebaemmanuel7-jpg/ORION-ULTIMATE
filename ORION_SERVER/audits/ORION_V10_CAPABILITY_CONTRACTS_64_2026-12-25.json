@@ -20,7 +20,8 @@
     "capabilities_with_candidate_tests": 64,
     "capabilities_with_direct_historical_test": 0,
     "capabilities_with_specific_contract": 64,
-    "capabilities_pending_contract_review": 64
+    "capabilities_pending_contract_review": 64,
+    "capabilities_with_platform_coverage": 64
   },
   "common_rules": [
     "CORE est l'unique autorité d'orchestration, de permission et de validation finale.",
@@ -129,7 +130,18 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "01",
+          "domain_name": "Compréhension linguistique",
+          "android_apk": "A — CORE/routeur et moteurs locaux candidats",
+          "termux_server": "P — Qwen optionnel, pas moteur de politique",
+          "linux_pc": "Même code serveur visé ; installation PC non validée",
+          "web_pwa": "UI cliente ; dépend de CORE"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 2,
@@ -250,7 +262,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "01",
+          "domain_name": "Compréhension linguistique",
+          "android_apk": "A — CORE/routeur et moteurs locaux candidats",
+          "termux_server": "P — Qwen optionnel, pas moteur de politique",
+          "linux_pc": "Même code serveur visé ; installation PC non validée",
+          "web_pwa": "UI cliente ; dépend de CORE"
+        },
+        {
+          "domain_id": "02",
+          "domain_name": "Raisonnement et résolution",
+          "android_apk": "A — CORE/MasterAgent candidats",
+          "termux_server": "P — CORE serveur limité au premier routage",
+          "linux_pc": "Même code serveur visé ; preuves PC absentes",
+          "web_pwa": "Restitution cliente ; pas autorité"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 3,
@@ -350,7 +381,18 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "01",
+          "domain_name": "Compréhension linguistique",
+          "android_apk": "A — CORE/routeur et moteurs locaux candidats",
+          "termux_server": "P — Qwen optionnel, pas moteur de politique",
+          "linux_pc": "Même code serveur visé ; installation PC non validée",
+          "web_pwa": "UI cliente ; dépend de CORE"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 4,
@@ -450,7 +492,18 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "01",
+          "domain_name": "Compréhension linguistique",
+          "android_apk": "A — CORE/routeur et moteurs locaux candidats",
+          "termux_server": "P — Qwen optionnel, pas moteur de politique",
+          "linux_pc": "Même code serveur visé ; installation PC non validée",
+          "web_pwa": "UI cliente ; dépend de CORE"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 5,
@@ -550,7 +603,18 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "01",
+          "domain_name": "Compréhension linguistique",
+          "android_apk": "A — CORE/routeur et moteurs locaux candidats",
+          "termux_server": "P — Qwen optionnel, pas moteur de politique",
+          "linux_pc": "Même code serveur visé ; installation PC non validée",
+          "web_pwa": "UI cliente ; dépend de CORE"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 6,
@@ -672,7 +736,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "01",
+          "domain_name": "Compréhension linguistique",
+          "android_apk": "A — CORE/routeur et moteurs locaux candidats",
+          "termux_server": "P — Qwen optionnel, pas moteur de politique",
+          "linux_pc": "Même code serveur visé ; installation PC non validée",
+          "web_pwa": "UI cliente ; dépend de CORE"
+        },
+        {
+          "domain_id": "04",
+          "domain_name": "Contexte et adaptation",
+          "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+          "termux_server": "N — mémoire serveur désactivée",
+          "linux_pc": "N — dépôt mémoire portable non intégré",
+          "web_pwa": "P — contexte de session, persistance non présumée"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 7,
@@ -772,7 +855,18 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "01",
+          "domain_name": "Compréhension linguistique",
+          "android_apk": "A — CORE/routeur et moteurs locaux candidats",
+          "termux_server": "P — Qwen optionnel, pas moteur de politique",
+          "linux_pc": "Même code serveur visé ; installation PC non validée",
+          "web_pwa": "UI cliente ; dépend de CORE"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 8,
@@ -894,7 +988,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "01",
+          "domain_name": "Compréhension linguistique",
+          "android_apk": "A — CORE/routeur et moteurs locaux candidats",
+          "termux_server": "P — Qwen optionnel, pas moteur de politique",
+          "linux_pc": "Même code serveur visé ; installation PC non validée",
+          "web_pwa": "UI cliente ; dépend de CORE"
+        },
+        {
+          "domain_id": "04",
+          "domain_name": "Contexte et adaptation",
+          "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+          "termux_server": "N — mémoire serveur désactivée",
+          "linux_pc": "N — dépôt mémoire portable non intégré",
+          "web_pwa": "P — contexte de session, persistance non présumée"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 9,
@@ -1016,7 +1129,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "04",
+          "domain_name": "Contexte et adaptation",
+          "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+          "termux_server": "N — mémoire serveur désactivée",
+          "linux_pc": "N — dépôt mémoire portable non intégré",
+          "web_pwa": "P — contexte de session, persistance non présumée"
+        },
+        {
+          "domain_id": "01",
+          "domain_name": "Compréhension linguistique",
+          "android_apk": "A — CORE/routeur et moteurs locaux candidats",
+          "termux_server": "P — Qwen optionnel, pas moteur de politique",
+          "linux_pc": "Même code serveur visé ; installation PC non validée",
+          "web_pwa": "UI cliente ; dépend de CORE"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 10,
@@ -1116,7 +1248,18 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "01",
+          "domain_name": "Compréhension linguistique",
+          "android_apk": "A — CORE/routeur et moteurs locaux candidats",
+          "termux_server": "P — Qwen optionnel, pas moteur de politique",
+          "linux_pc": "Même code serveur visé ; installation PC non validée",
+          "web_pwa": "UI cliente ; dépend de CORE"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 11,
@@ -1241,7 +1384,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "01",
+          "domain_name": "Compréhension linguistique",
+          "android_apk": "A — CORE/routeur et moteurs locaux candidats",
+          "termux_server": "P — Qwen optionnel, pas moteur de politique",
+          "linux_pc": "Même code serveur visé ; installation PC non validée",
+          "web_pwa": "UI cliente ; dépend de CORE"
+        },
+        {
+          "domain_id": "21",
+          "domain_name": "Création rédactionnelle",
+          "android_apk": "A — génération locale si modèle chargé",
+          "termux_server": "P — Qwen facultatif, sinon indisponible",
+          "linux_pc": "P — modèle/backend à installer",
+          "web_pwa": "A/P — atelier rédactionnel et modèle selon configuration"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 12,
@@ -1366,7 +1528,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "05",
+          "domain_name": "Conversation",
+          "android_apk": "A — ChatView et CORE local",
+          "termux_server": "P — API/console ; conversations durables non connectées",
+          "linux_pc": "P — console serveur ; installation PC non validée",
+          "web_pwa": "A — interface conversationnelle"
+        },
+        {
+          "domain_id": "04",
+          "domain_name": "Contexte et adaptation",
+          "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+          "termux_server": "N — mémoire serveur désactivée",
+          "linux_pc": "N — dépôt mémoire portable non intégré",
+          "web_pwa": "P — contexte de session, persistance non présumée"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 13,
@@ -1491,7 +1672,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "05",
+          "domain_name": "Conversation",
+          "android_apk": "A — ChatView et CORE local",
+          "termux_server": "P — API/console ; conversations durables non connectées",
+          "linux_pc": "P — console serveur ; installation PC non validée",
+          "web_pwa": "A — interface conversationnelle"
+        },
+        {
+          "domain_id": "04",
+          "domain_name": "Contexte et adaptation",
+          "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+          "termux_server": "N — mémoire serveur désactivée",
+          "linux_pc": "N — dépôt mémoire portable non intégré",
+          "web_pwa": "P — contexte de session, persistance non présumée"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 14,
@@ -1617,7 +1817,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "04",
+          "domain_name": "Contexte et adaptation",
+          "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+          "termux_server": "N — mémoire serveur désactivée",
+          "linux_pc": "N — dépôt mémoire portable non intégré",
+          "web_pwa": "P — contexte de session, persistance non présumée"
+        },
+        {
+          "domain_id": "01",
+          "domain_name": "Compréhension linguistique",
+          "android_apk": "A — CORE/routeur et moteurs locaux candidats",
+          "termux_server": "P — Qwen optionnel, pas moteur de politique",
+          "linux_pc": "Même code serveur visé ; installation PC non validée",
+          "web_pwa": "UI cliente ; dépend de CORE"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 15,
@@ -1742,7 +1961,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "05",
+          "domain_name": "Conversation",
+          "android_apk": "A — ChatView et CORE local",
+          "termux_server": "P — API/console ; conversations durables non connectées",
+          "linux_pc": "P — console serveur ; installation PC non validée",
+          "web_pwa": "A — interface conversationnelle"
+        },
+        {
+          "domain_id": "04",
+          "domain_name": "Contexte et adaptation",
+          "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+          "termux_server": "N — mémoire serveur désactivée",
+          "linux_pc": "N — dépôt mémoire portable non intégré",
+          "web_pwa": "P — contexte de session, persistance non présumée"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 16,
@@ -1867,7 +2105,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "05",
+          "domain_name": "Conversation",
+          "android_apk": "A — ChatView et CORE local",
+          "termux_server": "P — API/console ; conversations durables non connectées",
+          "linux_pc": "P — console serveur ; installation PC non validée",
+          "web_pwa": "A — interface conversationnelle"
+        },
+        {
+          "domain_id": "04",
+          "domain_name": "Contexte et adaptation",
+          "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+          "termux_server": "N — mémoire serveur désactivée",
+          "linux_pc": "N — dépôt mémoire portable non intégré",
+          "web_pwa": "P — contexte de session, persistance non présumée"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 17,
@@ -1992,7 +2249,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "05",
+          "domain_name": "Conversation",
+          "android_apk": "A — ChatView et CORE local",
+          "termux_server": "P — API/console ; conversations durables non connectées",
+          "linux_pc": "P — console serveur ; installation PC non validée",
+          "web_pwa": "A — interface conversationnelle"
+        },
+        {
+          "domain_id": "04",
+          "domain_name": "Contexte et adaptation",
+          "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+          "termux_server": "N — mémoire serveur désactivée",
+          "linux_pc": "N — dépôt mémoire portable non intégré",
+          "web_pwa": "P — contexte de session, persistance non présumée"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 18,
@@ -2096,7 +2372,18 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "04",
+          "domain_name": "Contexte et adaptation",
+          "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+          "termux_server": "N — mémoire serveur désactivée",
+          "linux_pc": "N — dépôt mémoire portable non intégré",
+          "web_pwa": "P — contexte de session, persistance non présumée"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 19,
@@ -2225,7 +2512,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "04",
+          "domain_name": "Contexte et adaptation",
+          "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+          "termux_server": "N — mémoire serveur désactivée",
+          "linux_pc": "N — dépôt mémoire portable non intégré",
+          "web_pwa": "P — contexte de session, persistance non présumée"
+        },
+        {
+          "domain_id": "12",
+          "domain_name": "Assistance personnelle",
+          "android_apk": "P — composition CORE et services locaux",
+          "termux_server": "P — serveur général, effets personnels non connectés",
+          "linux_pc": "P — serveur général, effets non connectés",
+          "web_pwa": "P — interface, actions autorisées limitées"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 20,
@@ -2351,7 +2657,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "01",
+          "domain_name": "Compréhension linguistique",
+          "android_apk": "A — CORE/routeur et moteurs locaux candidats",
+          "termux_server": "P — Qwen optionnel, pas moteur de politique",
+          "linux_pc": "Même code serveur visé ; installation PC non validée",
+          "web_pwa": "UI cliente ; dépend de CORE"
+        },
+        {
+          "domain_id": "04",
+          "domain_name": "Contexte et adaptation",
+          "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+          "termux_server": "N — mémoire serveur désactivée",
+          "linux_pc": "N — dépôt mémoire portable non intégré",
+          "web_pwa": "P — contexte de session, persistance non présumée"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 21,
@@ -2450,7 +2775,18 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "02",
+          "domain_name": "Raisonnement et résolution",
+          "android_apk": "A — CORE/MasterAgent candidats",
+          "termux_server": "P — CORE serveur limité au premier routage",
+          "linux_pc": "Même code serveur visé ; preuves PC absentes",
+          "web_pwa": "Restitution cliente ; pas autorité"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 22,
@@ -2574,7 +2910,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "02",
+          "domain_name": "Raisonnement et résolution",
+          "android_apk": "A — CORE/MasterAgent candidats",
+          "termux_server": "P — CORE serveur limité au premier routage",
+          "linux_pc": "Même code serveur visé ; preuves PC absentes",
+          "web_pwa": "Restitution cliente ; pas autorité"
+        },
+        {
+          "domain_id": "11",
+          "domain_name": "Projets et workflows",
+          "android_apk": "A — orchestrateur/agents candidats",
+          "termux_server": "N — agents non connectés au serveur CORE",
+          "linux_pc": "N — non connecté",
+          "web_pwa": "P — vues projets/agents, exécution limitée"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 23,
@@ -2673,7 +3028,18 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "02",
+          "domain_name": "Raisonnement et résolution",
+          "android_apk": "A — CORE/MasterAgent candidats",
+          "termux_server": "P — CORE serveur limité au premier routage",
+          "linux_pc": "Même code serveur visé ; preuves PC absentes",
+          "web_pwa": "Restitution cliente ; pas autorité"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 24,
@@ -2797,7 +3163,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "02",
+          "domain_name": "Raisonnement et résolution",
+          "android_apk": "A — CORE/MasterAgent candidats",
+          "termux_server": "P — CORE serveur limité au premier routage",
+          "linux_pc": "Même code serveur visé ; preuves PC absentes",
+          "web_pwa": "Restitution cliente ; pas autorité"
+        },
+        {
+          "domain_id": "11",
+          "domain_name": "Projets et workflows",
+          "android_apk": "A — orchestrateur/agents candidats",
+          "termux_server": "N — agents non connectés au serveur CORE",
+          "linux_pc": "N — non connecté",
+          "web_pwa": "P — vues projets/agents, exécution limitée"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 25,
@@ -2918,7 +3303,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "02",
+          "domain_name": "Raisonnement et résolution",
+          "android_apk": "A — CORE/MasterAgent candidats",
+          "termux_server": "P — CORE serveur limité au premier routage",
+          "linux_pc": "Même code serveur visé ; preuves PC absentes",
+          "web_pwa": "Restitution cliente ; pas autorité"
+        },
+        {
+          "domain_id": "03",
+          "domain_name": "Analyse décisionnelle",
+          "android_apk": "A/P — domaines spécialisés et calculs présents",
+          "termux_server": "R — sources conservées, non raccordées au CORE serveur",
+          "linux_pc": "R — intégration portable non démontrée",
+          "web_pwa": "P — dépend des moteurs exposés"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 26,
@@ -3018,7 +3422,18 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "03",
+          "domain_name": "Analyse décisionnelle",
+          "android_apk": "A/P — domaines spécialisés et calculs présents",
+          "termux_server": "R — sources conservées, non raccordées au CORE serveur",
+          "linux_pc": "R — intégration portable non démontrée",
+          "web_pwa": "P — dépend des moteurs exposés"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 27,
@@ -3117,7 +3532,18 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "02",
+          "domain_name": "Raisonnement et résolution",
+          "android_apk": "A — CORE/MasterAgent candidats",
+          "termux_server": "P — CORE serveur limité au premier routage",
+          "linux_pc": "Même code serveur visé ; preuves PC absentes",
+          "web_pwa": "Restitution cliente ; pas autorité"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 28,
@@ -3241,7 +3667,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "02",
+          "domain_name": "Raisonnement et résolution",
+          "android_apk": "A — CORE/MasterAgent candidats",
+          "termux_server": "P — CORE serveur limité au premier routage",
+          "linux_pc": "Même code serveur visé ; preuves PC absentes",
+          "web_pwa": "Restitution cliente ; pas autorité"
+        },
+        {
+          "domain_id": "14",
+          "domain_name": "Recherche scientifique",
+          "android_apk": "A — Thoth et fournisseurs recherche présents",
+          "termux_server": "N — moteurs scientifiques non connectés",
+          "linux_pc": "N — non connecté",
+          "web_pwa": "P — recherche/Thoth selon modules Web"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 29,
@@ -3365,7 +3810,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "02",
+          "domain_name": "Raisonnement et résolution",
+          "android_apk": "A — CORE/MasterAgent candidats",
+          "termux_server": "P — CORE serveur limité au premier routage",
+          "linux_pc": "Même code serveur visé ; preuves PC absentes",
+          "web_pwa": "Restitution cliente ; pas autorité"
+        },
+        {
+          "domain_id": "14",
+          "domain_name": "Recherche scientifique",
+          "android_apk": "A — Thoth et fournisseurs recherche présents",
+          "termux_server": "N — moteurs scientifiques non connectés",
+          "linux_pc": "N — non connecté",
+          "web_pwa": "P — recherche/Thoth selon modules Web"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 30,
@@ -3490,7 +3954,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "02",
+          "domain_name": "Raisonnement et résolution",
+          "android_apk": "A — CORE/MasterAgent candidats",
+          "termux_server": "P — CORE serveur limité au premier routage",
+          "linux_pc": "Même code serveur visé ; preuves PC absentes",
+          "web_pwa": "Restitution cliente ; pas autorité"
+        },
+        {
+          "domain_id": "31",
+          "domain_name": "Gouvernance données/analytique",
+          "android_apk": "P — repositories et analytics candidats",
+          "termux_server": "P — DATA fabric prêt, analytics métier non connecté",
+          "linux_pc": "P — DATA fabric prévu ; PC non validé",
+          "web_pwa": "P — RAG/index et diagnostics partiels"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 31,
@@ -3615,7 +4098,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "02",
+          "domain_name": "Raisonnement et résolution",
+          "android_apk": "A — CORE/MasterAgent candidats",
+          "termux_server": "P — CORE serveur limité au premier routage",
+          "linux_pc": "Même code serveur visé ; preuves PC absentes",
+          "web_pwa": "Restitution cliente ; pas autorité"
+        },
+        {
+          "domain_id": "31",
+          "domain_name": "Gouvernance données/analytique",
+          "android_apk": "P — repositories et analytics candidats",
+          "termux_server": "P — DATA fabric prêt, analytics métier non connecté",
+          "linux_pc": "P — DATA fabric prévu ; PC non validé",
+          "web_pwa": "P — RAG/index et diagnostics partiels"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 32,
@@ -3736,7 +4238,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "02",
+          "domain_name": "Raisonnement et résolution",
+          "android_apk": "A — CORE/MasterAgent candidats",
+          "termux_server": "P — CORE serveur limité au premier routage",
+          "linux_pc": "Même code serveur visé ; preuves PC absentes",
+          "web_pwa": "Restitution cliente ; pas autorité"
+        },
+        {
+          "domain_id": "04",
+          "domain_name": "Contexte et adaptation",
+          "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+          "termux_server": "N — mémoire serveur désactivée",
+          "linux_pc": "N — dépôt mémoire portable non intégré",
+          "web_pwa": "P — contexte de session, persistance non présumée"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 33,
@@ -3840,7 +4361,18 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "05",
+          "domain_name": "Conversation",
+          "android_apk": "A — ChatView et CORE local",
+          "termux_server": "P — API/console ; conversations durables non connectées",
+          "linux_pc": "P — console serveur ; installation PC non validée",
+          "web_pwa": "A — interface conversationnelle"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 34,
@@ -3969,7 +4501,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "02",
+          "domain_name": "Raisonnement et résolution",
+          "android_apk": "A — CORE/MasterAgent candidats",
+          "termux_server": "P — CORE serveur limité au premier routage",
+          "linux_pc": "Même code serveur visé ; preuves PC absentes",
+          "web_pwa": "Restitution cliente ; pas autorité"
+        },
+        {
+          "domain_id": "21",
+          "domain_name": "Création rédactionnelle",
+          "android_apk": "A — génération locale si modèle chargé",
+          "termux_server": "P — Qwen facultatif, sinon indisponible",
+          "linux_pc": "P — modèle/backend à installer",
+          "web_pwa": "A/P — atelier rédactionnel et modèle selon configuration"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 35,
@@ -4095,7 +4646,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "04",
+          "domain_name": "Contexte et adaptation",
+          "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+          "termux_server": "N — mémoire serveur désactivée",
+          "linux_pc": "N — dépôt mémoire portable non intégré",
+          "web_pwa": "P — contexte de session, persistance non présumée"
+        },
+        {
+          "domain_id": "05",
+          "domain_name": "Conversation",
+          "android_apk": "A — ChatView et CORE local",
+          "termux_server": "P — API/console ; conversations durables non connectées",
+          "linux_pc": "P — console serveur ; installation PC non validée",
+          "web_pwa": "A — interface conversationnelle"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 36,
@@ -4221,7 +4791,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "03",
+          "domain_name": "Analyse décisionnelle",
+          "android_apk": "A/P — domaines spécialisés et calculs présents",
+          "termux_server": "R — sources conservées, non raccordées au CORE serveur",
+          "linux_pc": "R — intégration portable non démontrée",
+          "web_pwa": "P — dépend des moteurs exposés"
+        },
+        {
+          "domain_id": "05",
+          "domain_name": "Conversation",
+          "android_apk": "A — ChatView et CORE local",
+          "termux_server": "P — API/console ; conversations durables non connectées",
+          "linux_pc": "P — console serveur ; installation PC non validée",
+          "web_pwa": "A — interface conversationnelle"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 37,
@@ -4326,7 +4915,18 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "03",
+          "domain_name": "Analyse décisionnelle",
+          "android_apk": "A/P — domaines spécialisés et calculs présents",
+          "termux_server": "R — sources conservées, non raccordées au CORE serveur",
+          "linux_pc": "R — intégration portable non démontrée",
+          "web_pwa": "P — dépend des moteurs exposés"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 38,
@@ -4431,7 +5031,18 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "03",
+          "domain_name": "Analyse décisionnelle",
+          "android_apk": "A/P — domaines spécialisés et calculs présents",
+          "termux_server": "R — sources conservées, non raccordées au CORE serveur",
+          "linux_pc": "R — intégration portable non démontrée",
+          "web_pwa": "P — dépend des moteurs exposés"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 39,
@@ -4557,7 +5168,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "02",
+          "domain_name": "Raisonnement et résolution",
+          "android_apk": "A — CORE/MasterAgent candidats",
+          "termux_server": "P — CORE serveur limité au premier routage",
+          "linux_pc": "Même code serveur visé ; preuves PC absentes",
+          "web_pwa": "Restitution cliente ; pas autorité"
+        },
+        {
+          "domain_id": "03",
+          "domain_name": "Analyse décisionnelle",
+          "android_apk": "A/P — domaines spécialisés et calculs présents",
+          "termux_server": "R — sources conservées, non raccordées au CORE serveur",
+          "linux_pc": "R — intégration portable non démontrée",
+          "web_pwa": "P — dépend des moteurs exposés"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 40,
@@ -4682,7 +5312,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "02",
+          "domain_name": "Raisonnement et résolution",
+          "android_apk": "A — CORE/MasterAgent candidats",
+          "termux_server": "P — CORE serveur limité au premier routage",
+          "linux_pc": "Même code serveur visé ; preuves PC absentes",
+          "web_pwa": "Restitution cliente ; pas autorité"
+        },
+        {
+          "domain_id": "05",
+          "domain_name": "Conversation",
+          "android_apk": "A — ChatView et CORE local",
+          "termux_server": "P — API/console ; conversations durables non connectées",
+          "linux_pc": "P — console serveur ; installation PC non validée",
+          "web_pwa": "A — interface conversationnelle"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 41,
@@ -4812,7 +5461,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "02",
+          "domain_name": "Raisonnement et résolution",
+          "android_apk": "A — CORE/MasterAgent candidats",
+          "termux_server": "P — CORE serveur limité au premier routage",
+          "linux_pc": "Même code serveur visé ; preuves PC absentes",
+          "web_pwa": "Restitution cliente ; pas autorité"
+        },
+        {
+          "domain_id": "31",
+          "domain_name": "Gouvernance données/analytique",
+          "android_apk": "P — repositories et analytics candidats",
+          "termux_server": "P — DATA fabric prêt, analytics métier non connecté",
+          "linux_pc": "P — DATA fabric prévu ; PC non validé",
+          "web_pwa": "P — RAG/index et diagnostics partiels"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 42,
@@ -4942,7 +5610,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "02",
+          "domain_name": "Raisonnement et résolution",
+          "android_apk": "A — CORE/MasterAgent candidats",
+          "termux_server": "P — CORE serveur limité au premier routage",
+          "linux_pc": "Même code serveur visé ; preuves PC absentes",
+          "web_pwa": "Restitution cliente ; pas autorité"
+        },
+        {
+          "domain_id": "31",
+          "domain_name": "Gouvernance données/analytique",
+          "android_apk": "P — repositories et analytics candidats",
+          "termux_server": "P — DATA fabric prêt, analytics métier non connecté",
+          "linux_pc": "P — DATA fabric prévu ; PC non validé",
+          "web_pwa": "P — RAG/index et diagnostics partiels"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 43,
@@ -5063,7 +5750,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "04",
+          "domain_name": "Contexte et adaptation",
+          "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+          "termux_server": "N — mémoire serveur désactivée",
+          "linux_pc": "N — dépôt mémoire portable non intégré",
+          "web_pwa": "P — contexte de session, persistance non présumée"
+        },
+        {
+          "domain_id": "02",
+          "domain_name": "Raisonnement et résolution",
+          "android_apk": "A — CORE/MasterAgent candidats",
+          "termux_server": "P — CORE serveur limité au premier routage",
+          "linux_pc": "Même code serveur visé ; preuves PC absentes",
+          "web_pwa": "Restitution cliente ; pas autorité"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 44,
@@ -5184,7 +5890,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "05",
+          "domain_name": "Conversation",
+          "android_apk": "A — ChatView et CORE local",
+          "termux_server": "P — API/console ; conversations durables non connectées",
+          "linux_pc": "P — console serveur ; installation PC non validée",
+          "web_pwa": "A — interface conversationnelle"
+        },
+        {
+          "domain_id": "04",
+          "domain_name": "Contexte et adaptation",
+          "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+          "termux_server": "N — mémoire serveur désactivée",
+          "linux_pc": "N — dépôt mémoire portable non intégré",
+          "web_pwa": "P — contexte de session, persistance non présumée"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 45,
@@ -5305,7 +6030,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "02",
+          "domain_name": "Raisonnement et résolution",
+          "android_apk": "A — CORE/MasterAgent candidats",
+          "termux_server": "P — CORE serveur limité au premier routage",
+          "linux_pc": "Même code serveur visé ; preuves PC absentes",
+          "web_pwa": "Restitution cliente ; pas autorité"
+        },
+        {
+          "domain_id": "03",
+          "domain_name": "Analyse décisionnelle",
+          "android_apk": "A/P — domaines spécialisés et calculs présents",
+          "termux_server": "R — sources conservées, non raccordées au CORE serveur",
+          "linux_pc": "R — intégration portable non démontrée",
+          "web_pwa": "P — dépend des moteurs exposés"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 46,
@@ -5452,7 +6196,34 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "01",
+          "domain_name": "Compréhension linguistique",
+          "android_apk": "A — CORE/routeur et moteurs locaux candidats",
+          "termux_server": "P — Qwen optionnel, pas moteur de politique",
+          "linux_pc": "Même code serveur visé ; installation PC non validée",
+          "web_pwa": "UI cliente ; dépend de CORE"
+        },
+        {
+          "domain_id": "04",
+          "domain_name": "Contexte et adaptation",
+          "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+          "termux_server": "N — mémoire serveur désactivée",
+          "linux_pc": "N — dépôt mémoire portable non intégré",
+          "web_pwa": "P — contexte de session, persistance non présumée"
+        },
+        {
+          "domain_id": "11",
+          "domain_name": "Projets et workflows",
+          "android_apk": "A — orchestrateur/agents candidats",
+          "termux_server": "N — agents non connectés au serveur CORE",
+          "linux_pc": "N — non connecté",
+          "web_pwa": "P — vues projets/agents, exécution limitée"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 47,
@@ -5602,7 +6373,34 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "03",
+          "domain_name": "Analyse décisionnelle",
+          "android_apk": "A/P — domaines spécialisés et calculs présents",
+          "termux_server": "R — sources conservées, non raccordées au CORE serveur",
+          "linux_pc": "R — intégration portable non démontrée",
+          "web_pwa": "P — dépend des moteurs exposés"
+        },
+        {
+          "domain_id": "11",
+          "domain_name": "Projets et workflows",
+          "android_apk": "A — orchestrateur/agents candidats",
+          "termux_server": "N — agents non connectés au serveur CORE",
+          "linux_pc": "N — non connecté",
+          "web_pwa": "P — vues projets/agents, exécution limitée"
+        },
+        {
+          "domain_id": "09",
+          "domain_name": "Tâches personnelles",
+          "android_apk": "A — TaskManager et journal candidat",
+          "termux_server": "P — admission serveur ; gestionnaire de tâches durable absent",
+          "linux_pc": "P — ordonnanceur serveur, tâches persistantes non validées",
+          "web_pwa": "A/P — vue tâches et API cliente"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 48,
@@ -5726,7 +6524,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "05",
+          "domain_name": "Conversation",
+          "android_apk": "A — ChatView et CORE local",
+          "termux_server": "P — API/console ; conversations durables non connectées",
+          "linux_pc": "P — console serveur ; installation PC non validée",
+          "web_pwa": "A — interface conversationnelle"
+        },
+        {
+          "domain_id": "21",
+          "domain_name": "Création rédactionnelle",
+          "android_apk": "A — génération locale si modèle chargé",
+          "termux_server": "P — Qwen facultatif, sinon indisponible",
+          "linux_pc": "P — modèle/backend à installer",
+          "web_pwa": "A/P — atelier rédactionnel et modèle selon configuration"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 49,
@@ -5847,7 +6664,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "04",
+          "domain_name": "Contexte et adaptation",
+          "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+          "termux_server": "N — mémoire serveur désactivée",
+          "linux_pc": "N — dépôt mémoire portable non intégré",
+          "web_pwa": "P — contexte de session, persistance non présumée"
+        },
+        {
+          "domain_id": "05",
+          "domain_name": "Conversation",
+          "android_apk": "A — ChatView et CORE local",
+          "termux_server": "P — API/console ; conversations durables non connectées",
+          "linux_pc": "P — console serveur ; installation PC non validée",
+          "web_pwa": "A — interface conversationnelle"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 50,
@@ -5968,7 +6804,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "04",
+          "domain_name": "Contexte et adaptation",
+          "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+          "termux_server": "N — mémoire serveur désactivée",
+          "linux_pc": "N — dépôt mémoire portable non intégré",
+          "web_pwa": "P — contexte de session, persistance non présumée"
+        },
+        {
+          "domain_id": "05",
+          "domain_name": "Conversation",
+          "android_apk": "A — ChatView et CORE local",
+          "termux_server": "P — API/console ; conversations durables non connectées",
+          "linux_pc": "P — console serveur ; installation PC non validée",
+          "web_pwa": "A — interface conversationnelle"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 51,
@@ -6068,7 +6923,18 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "01",
+          "domain_name": "Compréhension linguistique",
+          "android_apk": "A — CORE/routeur et moteurs locaux candidats",
+          "termux_server": "P — Qwen optionnel, pas moteur de politique",
+          "linux_pc": "Même code serveur visé ; installation PC non validée",
+          "web_pwa": "UI cliente ; dépend de CORE"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 52,
@@ -6193,7 +7059,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "04",
+          "domain_name": "Contexte et adaptation",
+          "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+          "termux_server": "N — mémoire serveur désactivée",
+          "linux_pc": "N — dépôt mémoire portable non intégré",
+          "web_pwa": "P — contexte de session, persistance non présumée"
+        },
+        {
+          "domain_id": "05",
+          "domain_name": "Conversation",
+          "android_apk": "A — ChatView et CORE local",
+          "termux_server": "P — API/console ; conversations durables non connectées",
+          "linux_pc": "P — console serveur ; installation PC non validée",
+          "web_pwa": "A — interface conversationnelle"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 53,
@@ -6315,7 +7200,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "01",
+          "domain_name": "Compréhension linguistique",
+          "android_apk": "A — CORE/routeur et moteurs locaux candidats",
+          "termux_server": "P — Qwen optionnel, pas moteur de politique",
+          "linux_pc": "Même code serveur visé ; installation PC non validée",
+          "web_pwa": "UI cliente ; dépend de CORE"
+        },
+        {
+          "domain_id": "04",
+          "domain_name": "Contexte et adaptation",
+          "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+          "termux_server": "N — mémoire serveur désactivée",
+          "linux_pc": "N — dépôt mémoire portable non intégré",
+          "web_pwa": "P — contexte de session, persistance non présumée"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 54,
@@ -6440,7 +7344,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "05",
+          "domain_name": "Conversation",
+          "android_apk": "A — ChatView et CORE local",
+          "termux_server": "P — API/console ; conversations durables non connectées",
+          "linux_pc": "P — console serveur ; installation PC non validée",
+          "web_pwa": "A — interface conversationnelle"
+        },
+        {
+          "domain_id": "04",
+          "domain_name": "Contexte et adaptation",
+          "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+          "termux_server": "N — mémoire serveur désactivée",
+          "linux_pc": "N — dépôt mémoire portable non intégré",
+          "web_pwa": "P — contexte de session, persistance non présumée"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 55,
@@ -6539,7 +7462,18 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "02",
+          "domain_name": "Raisonnement et résolution",
+          "android_apk": "A — CORE/MasterAgent candidats",
+          "termux_server": "P — CORE serveur limité au premier routage",
+          "linux_pc": "Même code serveur visé ; preuves PC absentes",
+          "web_pwa": "Restitution cliente ; pas autorité"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 56,
@@ -6660,7 +7594,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "02",
+          "domain_name": "Raisonnement et résolution",
+          "android_apk": "A — CORE/MasterAgent candidats",
+          "termux_server": "P — CORE serveur limité au premier routage",
+          "linux_pc": "Même code serveur visé ; preuves PC absentes",
+          "web_pwa": "Restitution cliente ; pas autorité"
+        },
+        {
+          "domain_id": "03",
+          "domain_name": "Analyse décisionnelle",
+          "android_apk": "A/P — domaines spécialisés et calculs présents",
+          "termux_server": "R — sources conservées, non raccordées au CORE serveur",
+          "linux_pc": "R — intégration portable non démontrée",
+          "web_pwa": "P — dépend des moteurs exposés"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 57,
@@ -6760,7 +7713,18 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "03",
+          "domain_name": "Analyse décisionnelle",
+          "android_apk": "A/P — domaines spécialisés et calculs présents",
+          "termux_server": "R — sources conservées, non raccordées au CORE serveur",
+          "linux_pc": "R — intégration portable non démontrée",
+          "web_pwa": "P — dépend des moteurs exposés"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 58,
@@ -6880,7 +7844,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "02",
+          "domain_name": "Raisonnement et résolution",
+          "android_apk": "A — CORE/MasterAgent candidats",
+          "termux_server": "P — CORE serveur limité au premier routage",
+          "linux_pc": "Même code serveur visé ; preuves PC absentes",
+          "web_pwa": "Restitution cliente ; pas autorité"
+        },
+        {
+          "domain_id": "05",
+          "domain_name": "Conversation",
+          "android_apk": "A — ChatView et CORE local",
+          "termux_server": "P — API/console ; conversations durables non connectées",
+          "linux_pc": "P — console serveur ; installation PC non validée",
+          "web_pwa": "A — interface conversationnelle"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 59,
@@ -7005,7 +7988,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "02",
+          "domain_name": "Raisonnement et résolution",
+          "android_apk": "A — CORE/MasterAgent candidats",
+          "termux_server": "P — CORE serveur limité au premier routage",
+          "linux_pc": "Même code serveur visé ; preuves PC absentes",
+          "web_pwa": "Restitution cliente ; pas autorité"
+        },
+        {
+          "domain_id": "31",
+          "domain_name": "Gouvernance données/analytique",
+          "android_apk": "P — repositories et analytics candidats",
+          "termux_server": "P — DATA fabric prêt, analytics métier non connecté",
+          "linux_pc": "P — DATA fabric prévu ; PC non validé",
+          "web_pwa": "P — RAG/index et diagnostics partiels"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 60,
@@ -7126,7 +8128,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "02",
+          "domain_name": "Raisonnement et résolution",
+          "android_apk": "A — CORE/MasterAgent candidats",
+          "termux_server": "P — CORE serveur limité au premier routage",
+          "linux_pc": "Même code serveur visé ; preuves PC absentes",
+          "web_pwa": "Restitution cliente ; pas autorité"
+        },
+        {
+          "domain_id": "04",
+          "domain_name": "Contexte et adaptation",
+          "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+          "termux_server": "N — mémoire serveur désactivée",
+          "linux_pc": "N — dépôt mémoire portable non intégré",
+          "web_pwa": "P — contexte de session, persistance non présumée"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 61,
@@ -7233,7 +8254,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "04",
+          "domain_name": "Contexte et adaptation",
+          "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+          "termux_server": "N — mémoire serveur désactivée",
+          "linux_pc": "N — dépôt mémoire portable non intégré",
+          "web_pwa": "P — contexte de session, persistance non présumée"
+        },
+        {
+          "domain_id": "02",
+          "domain_name": "Raisonnement et résolution",
+          "android_apk": "A — CORE/MasterAgent candidats",
+          "termux_server": "P — CORE serveur limité au premier routage",
+          "linux_pc": "Même code serveur visé ; preuves PC absentes",
+          "web_pwa": "Restitution cliente ; pas autorité"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 62,
@@ -7359,7 +8399,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "01",
+          "domain_name": "Compréhension linguistique",
+          "android_apk": "A — CORE/routeur et moteurs locaux candidats",
+          "termux_server": "P — Qwen optionnel, pas moteur de politique",
+          "linux_pc": "Même code serveur visé ; installation PC non validée",
+          "web_pwa": "UI cliente ; dépend de CORE"
+        },
+        {
+          "domain_id": "04",
+          "domain_name": "Contexte et adaptation",
+          "android_apk": "P — mémoire chiffrée candidate, chemins à tester",
+          "termux_server": "N — mémoire serveur désactivée",
+          "linux_pc": "N — dépôt mémoire portable non intégré",
+          "web_pwa": "P — contexte de session, persistance non présumée"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 63,
@@ -7486,7 +8545,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "09",
+          "domain_name": "Tâches personnelles",
+          "android_apk": "A — TaskManager et journal candidat",
+          "termux_server": "P — admission serveur ; gestionnaire de tâches durable absent",
+          "linux_pc": "P — ordonnanceur serveur, tâches persistantes non validées",
+          "web_pwa": "A/P — vue tâches et API cliente"
+        },
+        {
+          "domain_id": "12",
+          "domain_name": "Assistance personnelle",
+          "android_apk": "P — composition CORE et services locaux",
+          "termux_server": "P — serveur général, effets personnels non connectés",
+          "linux_pc": "P — serveur général, effets non connectés",
+          "web_pwa": "P — interface, actions autorisées limitées"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     },
     {
       "id": 64,
@@ -7613,7 +8691,26 @@
           "validation_status": "PENDING_USER_REVIEW"
         }
       ],
-      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED"
+      "domain_context_status": "DERIVED_FROM_PROPOSED_MAPPING_NOT_USER_APPROVED",
+      "proposed_platform_coverage": [
+        {
+          "domain_id": "09",
+          "domain_name": "Tâches personnelles",
+          "android_apk": "A — TaskManager et journal candidat",
+          "termux_server": "P — admission serveur ; gestionnaire de tâches durable absent",
+          "linux_pc": "P — ordonnanceur serveur, tâches persistantes non validées",
+          "web_pwa": "A/P — vue tâches et API cliente"
+        },
+        {
+          "domain_id": "11",
+          "domain_name": "Projets et workflows",
+          "android_apk": "A — orchestrateur/agents candidats",
+          "termux_server": "N — agents non connectés au serveur CORE",
+          "linux_pc": "N — non connecté",
+          "web_pwa": "P — vues projets/agents, exécution limitée"
+        }
+      ],
+      "platform_coverage_status": "PROVISIONAL_INHERITED_FROM_DOMAIN_MAPPING_AND_PLATFORM_MATRIX"
     }
   ],
   "evidence_policy": {
@@ -7624,7 +8721,8 @@
     "integration_gap": "Les factories de handlers sont assemblées par OrionCore, mais aucun test inspecté n'appelle executeMainDomainCapability ou getMainDomainExecutorCoverage.",
     "source_revision_pins_added": true,
     "specific_contracts_are_proposals": true,
-    "domain_policies_are_inherited_proposals": true
+    "domain_policies_are_inherited_proposals": true,
+    "platform_coverage_is_inherited_and_not_validated": true
   },
   "source_revisions": {
     "historical_capability_register": {
