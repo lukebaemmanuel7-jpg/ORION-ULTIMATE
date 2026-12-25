@@ -674,6 +674,44 @@ Limites constatées :
 
 Les valeurs et politiques ci-dessus sont des références existantes, pas une preuve de stabilité physique ni une validation de performances.
 
+## 26. Contrat de transport du serveur V2 / PR #86
+
+Référence : `ORION_SERVER/workspace/api/http.py`, `server/config.py`, `server/app.py`, `core/orchestrator.py`.
+
+### Transport et authentification
+- écoute loopback uniquement : `127.0.0.1`, port par défaut `8004` ;
+- protocol handshake : `orion.server.v1` ;
+- clients déclarés : `android-apk`, `web`, `termux-local` ;
+- authentification Bearer par jeton local, comparaison constante ; le pont Android peut aussi utiliser le challenge/jeton HMAC existant ;
+- jeton API conservé sous `ORION_HOME/secrets/api.token`, permissions privées sur POSIX ;
+- délai de lecture de requête : 15 secondes ; maximum 4 workers HTTP ;
+- `/health`, challenge et assets statiques ont des traitements distincts ; les routes API métier requièrent authentification.
+
+### Routes présentes dans le candidat
+
+| Méthode | Route | Auth | Contrat / limite |
+|---|---|---|---|
+| GET | `/health` | Non | État de santé minimal |
+| GET | `/v1/auth/challenge?nonce=...` | Challenge | Un nonce unique, query bornée |
+| GET | `/v1/handshake` | Oui | Version protocole, clients, routes |
+| GET | `/v1/status` | Oui | État CORE et ordonnanceur |
+| GET | `/v1/resources` | Oui | Profil hôte en lecture seule |
+| GET | `/v1/capabilities` | Oui | Manifeste avec état des capacités |
+| POST | `/v1/tasks` | Oui | `input` requis, `context` optionnel ; corps max 16 Kio |
+| POST | `/v1/documents/parse` | Oui | `file_name`, `data_base64`, `mime_type` optionnel ; fichier décodé max 12 Mio ; parsing en mémoire |
+
+### Contrôles et erreurs
+- maximum 4 workers HTTP ; CORE admet une tâche active et une attente ;
+- troisième demande : `429 CORE_QUEUE_FULL` ; attente expirée : `503 CORE_QUEUE_TIMEOUT` ;
+- corps trop grand : `413` ; JSON/entrée invalide : `400` ; contenu non JSON : `415` ;
+- méthodes PUT/PATCH/DELETE/OPTIONS refusées ; pas de route shell, de chemin de fichier arbitraire, de contrôle UI distant ou de proxy générique ;
+- le parsing documentaire ne persiste pas le contenu et OCR est désactivé dans le candidat serveur ;
+- les capacités non raccordées sont refusées explicitement par CORE, sans être remplacées silencieusement par une génération linguistique.
+
+### Limite fonctionnelle réelle
+
+Le CORE serveur V2 classe actuellement un ensemble borné de routes : calculatrice déterministe, statut de bibliothèque, recherche Web bornée, génération linguistique si modèle disponible et refus explicite de domaines non connectés. Il ne constitue pas encore le runtime complet des 32 domaines ni des 64 capacités historiques. La présence de `/v1/tasks` ne signifie donc pas que toutes les capacités produit sont disponibles.
+
 ## Sources de référence examinées
 
 - `src/core/OrionMainDomainCatalog.ts` — branche `feat/orion-32-main-domains-v1-20261222`, commit `b6720687435b3bc8471b10eacf4c411b523748f0`.
