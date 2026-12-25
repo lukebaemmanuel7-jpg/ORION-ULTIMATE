@@ -387,40 +387,19 @@ export class OrionMemorySpacesManager {
   }
 
   snapshotVaultForEncryptedBackup(): OrionMemorySpaceRecord[] {
+    // A locked or unbacked vault must never export records from volatile process memory.
+    if (!this.vaultUnlocked) return [];
     return [...(this.records.get('private_vault') ?? [])];
   }
 
-  restoreVaultFromEncryptedBackup(items: OrionMemorySpaceRecord[]): void {
-    const valid = items
-      .filter(
-        (r) =>
-          r &&
-          typeof r.id === 'string' &&
-          typeof r.title === 'string' &&
-          r.title.trim() &&
-          typeof r.content === 'string' &&
-          r.content.trim()
-      )
-      .slice(0, 100)
-      .map((r) => ({
-        id: r.id,
-        space: 'private_vault' as const,
-        title: r.title.trim(),
-        content: r.content.trim(),
-        source: typeof r.source === 'string' && r.source.trim() ? r.source.trim() : 'backup:encrypted',
-        epistemicStatus:
-          r.epistemicStatus === 'verified_fact' ||
-          r.epistemicStatus === 'hypothesis' ||
-          r.epistemicStatus === 'uncertain'
-            ? r.epistemicStatus
-            : 'hypothesis',
-        userApproved: Boolean(r.userApproved),
-        createdAtMillis:
-          typeof r.createdAtMillis === 'number' && Number.isFinite(r.createdAtMillis)
-            ? r.createdAtMillis
-            : Date.now(),
-      }));
-    this.records.set('private_vault', valid);
+  restoreVaultFromEncryptedBackup(_items: OrionMemorySpaceRecord[]): OrionMemoryAccessResult {
+    // Decryption only stages data. A durable encrypted vault adapter must own the actual restore.
+    this.records.delete('private_vault');
+    this.vaultUnlocked = false;
+    return {
+      allowed: false,
+      reason: 'Restauration refusée : aucun backend durable chiffré du coffre privé n’est raccordé.',
+    };
   }
 
   getCounts(counts: {
