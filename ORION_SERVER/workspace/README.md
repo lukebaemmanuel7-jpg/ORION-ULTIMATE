@@ -1,11 +1,20 @@
 # ORION SERVER workspace — portable API foundation
 
-## Start
-From repository root:
+## Install and start on Termux or Linux
+From the repository root:
+`bash ORION_SERVER/install_orion_server.sh`
+
+Start and stop:
+`$HOME/.orion-server/current/bin/start.sh`
+`$HOME/.orion-server/current/bin/stop.sh`
+
+The installer publishes the app and launchers as one atomic release and retains the previous release under `backups/`. It does not overwrite DATA, models, secrets or logs. It refuses updates while the server is running.
+
+For a development checkout, run:
 `PYTHONPATH=ORION_SERVER/workspace python ORION_SERVER/workspace/run_server.py`
 
 Open `http://127.0.0.1:8004` for the local web console. In another Termux session, run:
-`PYTHONPATH=ORION_SERVER/workspace python ORION_SERVER/workspace/orion_server_cli.py`
+`PYTHONPATH="$HOME/.orion-server/current/app" ORION_HOME="$HOME/.orion-server" python "$HOME/.orion-server/current/app/orion_server_cli.py"`
 The terminal client reads the private API token from `ORION_HOME/secrets/api.token`; it never accepts a token on the command line.
 
 Defaults: loopback only, port 8004. Data/configuration paths are controlled by `ORION_HOME`, `ORION_DATA_DIR`, `ORION_BRIDGE_DATA_ROOT`, `ORION_MODELS_DIR`, `ORION_CACHE_DIR`, `ORION_LOG_DIR`, `ORION_HOST`, `ORION_PORT`, `ORION_PROFILE`, and optional `ORION_MODEL_URL` and `ORION_QWEN_API_KEY_FILE`.
