@@ -23,6 +23,21 @@ class TermuxAutomationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.store.create("reminder.create", 15, now_ms=1000)
 
+    def test_rejects_coerced_or_boolean_timestamps_and_boolean_limits(self):
+        for invalid in (True, False, 1000.5, "1000", 0, -1):
+            with self.subTest(value=invalid):
+                with self.assertRaises(ValueError):
+                    self.store.create("device.status", 15, now_ms=invalid)
+        self.store.create("device.status", 15, now_ms=1000)
+        for invalid in (True, False, 1000.5, "1000", 0, -1):
+            with self.subTest(run_timestamp=invalid):
+                with self.assertRaises(ValueError):
+                    self.store.run_due(builtin_skills(), lambda *_: "ok",
+                                       lambda _: True, now_ms=invalid)
+        with self.assertRaises(ValueError):
+            self.store.run_due(builtin_skills(), lambda *_: "ok",
+                               lambda _: True, now_ms=901000, limit=True)
+
     def test_interval_bounds_and_maximum_rule_count(self):
         with self.assertRaises(ValueError):
             self.store.create("device.status", 14, now_ms=1000)
