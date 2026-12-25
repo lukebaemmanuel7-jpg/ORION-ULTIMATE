@@ -603,3 +603,11 @@ L'écran Paramètres Android > Liaison Android–Termux accepte le jeton et le p
 Dix tests Python de provisionnement/résumé, trois tests runtime et sept tests JVM de confiance Android sont présents mais **non exécutés**. Aucun certificat n'a été créé dans les données réelles, aucun jeton n'a été transféré, aucun serveur démarré et aucune validation Termux/Android E2E n'a été effectuée.
 
 **État :** transfert manuel du pin raccordé à l'interface existante, mais appairage non encore validé en conditions réelles. La rotation du certificat, l'activation persistante de la politique au démarrage, le démarrage contrôlé du listener et la validation E2E restent ouverts. Pas de statut déployable, STABLE ou FROZEN.
+
+##### V10 — cycle de vie et publication contrôlée de l'endpoint HTTPS
+
+Le cycle de vie CORE du listener de révocation est séparé en création, démarrage explicite et arrêt. La création à partir du certificat provisionné ne démarre pas le socket. Le démarrage n'est possible qu'après activation explicite du handler et de la politique persistante vérifiée. La reconfiguration de la politique et la fermeture du runtime arrêtent le listener existant.
+
+La route federation.revocation.https.server.endpoint publie uniquement l'URL effectivement liée, après démarrage réussi. L'URL est construite depuis l'adresse IPv4 loopback et le port réellement bindés, avec le chemin fixe /api/federation/revocations; aucun secret n'est inclus. La publication échoue si le listener n'est pas actif ou si l'adresse ne correspond pas à une IPv4 loopback.
+
+Limites maintenues : aucun démarrage automatique ou CLI n'est ajouté; l'activation opérationnelle du handler et de l'autorité nécessite toujours son provisionnement explicite par l'hôte. L'endpoint n'est pas transféré automatiquement vers Android et aucun envoi de révocation réel n'est effectué. Aucun test/build/essai Termux ou Android n'a été exécuté dans cette passe; les tests supplémentaires du point 4 ont volontairement été exclus.
