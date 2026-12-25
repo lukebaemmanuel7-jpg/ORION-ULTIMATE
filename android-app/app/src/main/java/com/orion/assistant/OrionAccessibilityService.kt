@@ -43,16 +43,31 @@ class OrionAccessibilityService : AccessibilityService() {
         }
         val result = AtomicReference<T?>()
         val completed = CountDownLatch(1)
-        mainHandler.post {
+        val gate = OrionServiceCallGate()
+        val task = Runnable {
+            if (!gate.tryStart()) {
+                completed.countDown()
+                return@Runnable
+            }
             try {
                 result.set(block())
             } catch (_: Exception) {
                 result.set(null)
             } finally {
+                gate.finish()
                 completed.countDown()
             }
         }
-        if (!completed.await(SERVICE_CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS)) return null
+        if (!mainHandler.post(task)) {
+            gate.cancelIfQueued()
+            return null
+        }
+        if (!completed.await(SERVICE_CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
+            // Only a task that has not started can be cancelled safely.
+            gate.cancelIfQueued()
+            mainHandler.removeCallbacks(task)
+            return null
+        }
         return result.get()
     }
 
