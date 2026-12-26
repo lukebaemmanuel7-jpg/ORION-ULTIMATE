@@ -118,8 +118,10 @@ Le second passage utilise le modèle linguistique existant via le modèle séria
 Cette évaluation est une assistance sémantique, pas une preuve de vérité ni une validation indépendante du modèle. Elle ne remplace pas la lecture des sources complètes et impose une revue humaine pour les contradictions ou ambiguïtés. Aucun nouvel accès réseau, aucune persistance et aucun accès à PRIVATE ne sont introduits.
 
 
-### Confrontation croisée des sources
+### Décomposition des affirmations et examen des inférences
 
-Pour chaque affirmation retenue, chaque référence citée dans le paragraphe est évaluée individuellement (jusqu'à trois sources et quatre affirmations par réponse). CORE vérifie l'exhaustivité des références évaluées et calcule un statut global prudent. La relation entre sources est classée comme corroborante, conflictuelle, complémentaire, non comparable ou sans objet. Une divergence de date, de définition ou de périmètre doit rester ambiguë tant que le contexte complet n'a pas été examiné.
+Le vérificateur décompose jusqu'à quatre paragraphes, deux affirmations atomiques par paragraphe et six affirmations au total. Il évalue chaque source citée séparément (jusqu'à trois sources par paragraphe, huit extraits distincts de 700 caractères au maximum). CORE exige les segments exacts du texte et l'examen exhaustif des références citées; aucune référence ne peut être inventée.
 
-Ce résultat demeure une estimation assistée par modèle sur des extraits bornés; il ne constitue pas une preuve de vérité. Les contradictions et ambiguïtés doivent être examinées humainement.
+Pour chaque affirmation, le contrôle distingue l'énoncé directement soutenu (`direct`), l'inférence prudente (`valid_bounded_inference`), le saut logique non étayé (`unsupported_leap`), l'incertitude (`unclear`) et l'absence d'inférence (`not_applicable`). Un saut non étayé ne peut jamais recevoir un statut global `supported`; une inférence prudente est indiquée séparément comme `inference_supported`. Corrélation, succession temporelle et causalité restent distinctes. La relation entre sources est classée comme corroborante, conflictuelle, complémentaire, non comparable ou sans objet; les sources complémentaires ne valent pas corroboration.
+
+Ce résultat demeure une estimation assistée par modèle sur des extraits bornés; il ne constitue pas une preuve de vérité ni une démonstration logique formelle. Les contradictions, ambiguïtés et inférences discutables doivent être examinées humainement.
