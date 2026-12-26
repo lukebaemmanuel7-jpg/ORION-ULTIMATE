@@ -340,11 +340,17 @@ export class OrionMemorySpacesManager {
     return true;
   }
 
-  snapshotExperiential(): OrionMemorySpaceRecord[] {
+  snapshotExperiential(explicitUserApproval = false): OrionMemorySpaceRecord[] {
+    if (explicitUserApproval !== true) return [];
+    const check = this.canAccess('experiential', { operation: 'read', caller: 'user' });
+    if (!check.allowed) return [];
     return (this.records.get('experiential') ?? []).map((record) => ({ ...record }));
   }
 
-  restoreExperiential(items: OrionMemorySpaceRecord[]): void {
+  restoreExperiential(items: OrionMemorySpaceRecord[], explicitUserApproval = false): boolean {
+    if (explicitUserApproval !== true || !Array.isArray(items)) return false;
+    const check = this.canAccess('experiential', { operation: 'write', caller: 'user' });
+    if (!check.allowed) return false;
     const valid = items
       .filter(
         (r) =>
@@ -375,6 +381,7 @@ export class OrionMemorySpacesManager {
             : Date.now(),
       }));
     this.records.set('experiential', valid);
+    return true;
   }
 
   snapshotVaultForEncryptedBackup(): OrionMemorySpaceRecord[] {
