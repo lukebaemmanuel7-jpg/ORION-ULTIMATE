@@ -1567,6 +1567,8 @@ class OrionTermuxRuntime:
         fingerprint = str(getattr(result, "fingerprint", ""))
         if not re.fullmatch(r"[a-f0-9]{64}", fingerprint):
             return False
+        if self.knowledge_library.has_research_fingerprint(fingerprint):
+            return False
         title = str(getattr(result, "title", "")).strip()[:240]
         snippet = str(getattr(result, "snippet", "")).strip()[:1200]
         canonical = str(getattr(result, "canonical_url", "")).strip()[:1000]
