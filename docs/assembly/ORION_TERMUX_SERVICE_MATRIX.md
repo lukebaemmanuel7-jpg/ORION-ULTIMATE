@@ -18,7 +18,7 @@ Branche : `build/orion-complete-termux-20261226`
 | conversation | orchestrateur de dialogue | prepare, complete, context, respond | Enregistré CORE |
 | calculation | calcul déterministe | evaluate | Enregistré CORE; périmètre de calcul limité à l'implémentation existante |
 | memory | OrionMemoryService | search, integrity, recover, history, remember_calculation, search_private, save_private_fact, save_profile, save_knowledge_note, save_conversation | Enregistré CORE; mémoire personnelle et coffre soumis aux options/consentements |
-| knowledge | bibliothèque locale + Kiwix | archive_bytes, kiwix_catalogue, kiwix_download, kiwix_open, kiwix_search, kiwix_article, kiwix_auto_acquire, archive_research_result, archive_research_dossier | Enregistré CORE; stockage, catalogue et réseau conditionnels |
+| knowledge | bibliothèque locale + bibliothèque hors ligne + Kiwix | status, archive_bytes, export_bundle, import_bundle, kiwix_catalogue, kiwix_download, kiwix_open, kiwix_search, kiwix_article, kiwix_auto_acquire, archive_research_result, archive_research_dossier | Enregistré CORE; état agrégé, export/import portable et opérations Kiwix passent par le registre; stockage et réseau conditionnels |
 | research | orchestrateur de recherche Web | search, answer | Enregistré CORE; fournisseur et accès réseau conditionnels |
 | documents | DocumentProcessor + TermuxDocumentAdapters | import_file, import_bytes, save_chunks, archive_private, read_private, export_private, reindex, import_export, archive_file, adapter_status | Enregistré CORE; disponibilité PDF/OCR publiée dans le statut partagé; OCR soumis à autorisation explicite |
 | translation | TranslationService | translate | Enregistré CORE; fournisseur linguistique local requis |
@@ -28,6 +28,8 @@ Branche : `build/orion-complete-termux-20261226`
 | reminders | TermuxReminderStore | deliver_due | Enregistré CORE |
 | system | runtime Termux | status, identity | Enregistré CORE; statut observationnel |
 | federation | runtime + services de provisionnement | read_authority_manifest, configure_revocation, configure_local_revocation, configure_signed_revocation, configure_persistent_revocation | Enregistré CORE; inactif sans provisionnement explicite et racines de confiance |
+
+La famille `knowledge` constitue le point d'entrée unique de la bibliothèque locale, de la couverture des livres hors ligne et de Kiwix. Son opération `status` agrège ces trois états; `export_bundle` et `import_bundle` manipulent uniquement la bibliothèque KNOWLEDGE, jamais le coffre PRIVATE. Les opérations Web Kiwix utilisent `invoke_service()` plutôt que d'appeler directement les adaptateurs. La famille `documents` reste responsable du traitement/extraction des fichiers et de la sélection explicite des fragments à conserver.
 
 ## 2. Composants Termux présents mais non enregistrés comme services CORE
 
