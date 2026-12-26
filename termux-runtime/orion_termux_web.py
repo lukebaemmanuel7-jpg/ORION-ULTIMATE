@@ -247,6 +247,42 @@ async function synthesizeResearchAnswer(){
    const premiseBox=document.createElement('div');premiseBox.className='skillmeta';
    const premises=Array.isArray(claim.premise_candidates)?claim.premise_candidates:[];
    premiseBox.textContent=premises.length?'HYPOTHÈSES CANDIDATES — NON VÉRIFIÉES, NON UTILISABLES COMME PREUVES : '+premises.map(item=>'['+String(item.kind||'other')+'] '+String(item.premise||'')+' — '+String(item.reason||'')+' · appréciation du modèle (non vérifiée) : '+String(item.model_evidence_status||'unclear')+' · état CORE : '+String(item.core_support_status||'not_assessed')+' · sources à examiner : '+(Array.isArray(item.source_refs)&&item.source_refs.length?item.source_refs.join(', '):'aucune source identifiée')).join(' | '):'Aucune hypothèse candidate signalée (cela ne garantit pas leur absence).';
+   const premiseEvidence=document.createElement('div');premiseEvidence.className='skillrow';
+   if(premises.length){
+    const premiseEvidenceTitle=document.createElement('div');premiseEvidenceTitle.className='skillname';premiseEvidenceTitle.textContent='EXAMINER LES EXTRAITS ASSOCIÉS · SANS VALIDATION AUTOMATIQUE';premiseEvidence.append(premiseEvidenceTitle);
+    for(const premise of premises){
+     const premiseItem=document.createElement('div');premiseItem.className='skillmeta';
+     premiseItem.textContent='Hypothèse : '+String(premise.premise||'')+' · marqueurs fournis pour examen seulement : '+(Array.isArray(premise.source_refs)&&premise.source_refs.length?premise.source_refs.join(', '):'aucun');
+     premiseEvidence.append(premiseItem);
+     const refs=Array.isArray(premise.source_refs)?premise.source_refs:[];
+     if(!refs.length){const none=document.createElement('div');none.className='skillmeta';none.textContent='Aucun extrait associé : la candidate doit être examinée sans attribution de source.';premiseEvidence.append(none)}
+     for(const marker of refs){
+      const source=sourceMap.get(String(marker));
+      const sourceRow=document.createElement('div');sourceRow.className='skillrow';
+      const sourceLabel=document.createElement('div');sourceLabel.className='skillmeta';
+      sourceLabel.textContent=String(marker)+' · '+(source?String(source.title||'Source sans titre'):'métadonnées absentes')+' · référence de lecture, pas preuve de la prémisse';
+      sourceRow.append(sourceLabel);
+      if(source){
+       const toggle=document.createElement('button');toggle.type='button';toggle.textContent='EXAMINER CET EXTRAIT';
+       const panel=document.createElement('div');panel.className='docstatus';panel.hidden=true;
+       const sourceKind=document.createElement('div');sourceKind.className='skillmeta';sourceKind.textContent=source.kind==='web'?'Source Web':source.kind==='local_index'?'Index local':'Livre hors ligne';
+       const excerpt=document.createElement('pre');excerpt.className='docstatus';excerpt.style.whiteSpace='pre-wrap';excerpt.textContent=String(source.excerpt||'Extrait indisponible.');
+       panel.append(sourceKind);
+       if(source.published_at){const date=document.createElement('div');date.className='skillmeta';date.textContent='Publication : '+String(source.published_at);panel.append(date)}
+       if(source.reference){const ref=document.createElement('div');ref.className='skillmeta';ref.textContent='Provenance : '+String(source.reference);panel.append(ref)}
+       panel.append(excerpt);
+       if(source.kind==='web'&&typeof source.url==='string'){
+        try{const parsed=new URL(source.url);if(parsed.protocol==='https:'||parsed.protocol==='http:'){const link=document.createElement('a');link.href=parsed.href;link.target='_blank';link.rel='noopener noreferrer';link.textContent='OUVRIR LA SOURCE WEB';panel.append(link)}}catch{}
+       }
+       toggle.addEventListener('click',()=>{panel.hidden=!panel.hidden;toggle.textContent=panel.hidden?'EXAMINER CET EXTRAIT':'MASQUER L’EXTRAIT'});
+       sourceRow.append(toggle,panel);
+      }else{
+       const missing=document.createElement('div');missing.className='skillmeta';missing.textContent='Extrait non présent dans les métadonnées de cette réponse; aucune source de remplacement ne sera inventée.';sourceRow.append(missing);
+      }
+      premiseEvidence.append(sourceRow);
+     }
+    }
+   }
    const lineage=claim.evidence_lineage||{};
    const lineageBox=document.createElement('div');lineageBox.className='skillmeta';
    const direct=(Array.isArray(lineage.direct_sources)?lineage.direct_sources:[])
@@ -260,7 +296,7 @@ async function synthesizeResearchAnswer(){
     gapRow.textContent='LACUNE · '+String(gap.claim_id||'?')+' · '+String(gap.status||'inconnu')+' · '+String(gap.reason||'');
     card.append(gapRow);
    }
-   card.append(heading,statement,reasoning,logicLine,premiseBox);
+   card.append(heading,statement,reasoning,logicLine,premiseBox);\n   if(premises.length)card.append(premiseEvidence);
    for(const check of (Array.isArray(claim.source_checks)?claim.source_checks:[])){
     const sourceRow=document.createElement('div');sourceRow.className='skillrow';
     const sourceMeta=document.createElement('div');sourceMeta.className='skillmeta';
