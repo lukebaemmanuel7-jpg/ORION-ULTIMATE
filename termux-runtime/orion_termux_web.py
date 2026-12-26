@@ -48,7 +48,7 @@ h1{font-size:22px;letter-spacing:.22em;margin:4px}.tag{color:var(--muted);font-s
 <section class="skills"><div class="skillhead">MÉMOIRE · INTÉGRITÉ ET RÉCUPÉRATION</div><div class="doccontrols"><button type="button" id="memory-check">VÉRIFIER</button><button type="button" id="memory-recover">METTRE EN QUARANTAINE</button></div><div class="docstatus" id="memory-health">La mémoire est stockée dans data/.</div></section>
 <section class="skills"><div class="skillhead">ROUTINES · EXÉCUTION MANUELLE UNIQUEMENT</div><div class="doccontrols"><select id="automation-skill"><option value="device.status">État appareil</option><option value="model.status">État moteur IA</option></select><input id="automation-interval" type="number" min="15" max="525600" value="60" aria-label="Intervalle en minutes"><button type="button" id="automation-create">CRÉER</button><button type="button" id="automation-run">EXÉCUTER LES ROUTINES DUES</button></div><div class="skillgrid" id="automations"><div class="skillmeta">Chargement des routines…</div></div><div class="docstatus" id="automation-result"></div><div class="docstatus">Les routines ne s’exécutent pas en arrière-plan. L’action « Exécuter » lance uniquement les routines arrivées à échéance.</div></section>
 <section class="documents"><div class="skillhead">DOCUMENTS · IMPORT ET MÉMOIRE</div><div class="doccontrols"><input type="file" id="docfile" accept=".pdf,.txt,.md,.markdown,.html,.htm,.csv,.json,.docx,.odt"><label class="docmeta"><input type="checkbox" id="dococr"> Autoriser explicitement l’OCR PDF</label><button type="button" id="doc-import">IMPORTER</button></div><div class="docstatus" id="docstatus">Sélectionnez un fichier sur cet appareil.</div><div class="docmeta" id="doc-adapters-status">État des extracteurs PDF/OCR en attente du runtime.</div><div id="docchunks"></div><button type="button" id="doc-save" disabled>ENREGISTRER LES EXTRAITS CHOISIS</button></section>
- <section class="skills"><div class="skillhead">RECHERCHE COORDONNÉE · WEB + INDEX LOCAL + LIVRES HORS LIGNE</div><div class="doccontrols"><input id="research-query" maxlength="240" placeholder="Sujet à rechercher dans toutes les sources" style="flex:1;min-width:180px"><button type="button" id="research-search">RECHERCHER AVEC ORION</button></div><div class="docstatus" id="research-status">Le CORE consulte les sources disponibles sans enregistrer automatiquement les résultats.</div><div id="research-results" class="skillgrid"></div><div class="doccontrols"><button type="button" id="research-analyze">SYNTHÈSE + AUDIT CORE</button><button type="button" id="research-prepare">PRÉPARER UN DOSSIER</button></div><div class="docstatus" id="research-answer" aria-live="polite">La synthèse et le verrou de conclusion apparaîtront ici après analyse.</div><div class="docstatus" id="research-proposal">Aucun dossier préparé. La recherche et la prévisualisation ne modifient pas la bibliothèque.</div></section><section class="skills"><div class="skillhead">JOURNAL DES REVUES HUMAINES · KNOWLEDGE/RESEARCH</div><div class="doccontrols"><button type="button" id="review-log-refresh">ACTUALISER LE JOURNAL</button></div><div class="docstatus" id="review-log-status">Les décisions archivées sont consultables ici. Elles ne constituent pas des preuves scientifiques.</div><div id="review-log-list" class="skillgrid"></div><div id="review-log-detail" class="docstatus"></div></section><section class="skills"><div class="skillhead">BIBLIOTHÈQUE ORION · ACQUISITION ET LECTURE AUTONOME</div><div class="doccontrols"><input id="kiwix-query" maxlength="120" placeholder="Sujet à rechercher dans le catalogue"><button type="button" id="kiwix-search">EXPLORER LE CATALOGUE</button><button type="button" id="kiwix-auto">ORION SÉLECTIONNE ET ACQUIERT</button></div><div class="docstatus" id="kiwix-status">Sélection autonome autorisée dans la limite cumulative de 2 Gio. Téléchargements séquentiels et vérifiés.</div><div id="kiwix-results" class="skillgrid"></div><div class="doccontrols"><input id="kiwix-local-query" maxlength="160" placeholder="Rechercher dans les archives ORION"><button type="button" id="kiwix-local-search">RECHERCHER HORS LIGNE</button></div><div id="kiwix-local-results" class="skillgrid"></div><pre id="kiwix-article" class="docstatus" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto"></pre></section>
+ <section class="skills"><div class="skillhead">RECHERCHE COORDONNÉE · WEB + INDEX LOCAL + LIVRES HORS LIGNE</div><div class="doccontrols"><input id="research-query" maxlength="240" placeholder="Sujet à rechercher dans toutes les sources" style="flex:1;min-width:180px"><button type="button" id="research-search">RECHERCHER AVEC ORION</button></div><div class="docstatus" id="research-status">Le CORE consulte les sources disponibles sans enregistrer automatiquement les résultats.</div><div id="research-results" class="skillgrid"></div><div class="doccontrols"><button type="button" id="research-analyze">SYNTHÈSE + AUDIT CORE</button><button type="button" id="research-prepare">PRÉPARER UN DOSSIER</button></div><div class="docstatus" id="research-answer" aria-live="polite">La synthèse et le verrou de conclusion apparaîtront ici après analyse.</div><div class="docstatus" id="research-proposal">Aucun dossier préparé. La recherche et la prévisualisation ne modifient pas la bibliothèque.</div></section><section class="skills"><div class="skillhead">JOURNAL DES REVUES HUMAINES · KNOWLEDGE/RESEARCH</div><div class="doccontrols"><button type="button" id="review-log-refresh">ACTUALISER LE JOURNAL</button></div><div class="docstatus" id="review-log-status">Les décisions archivées sont consultables ici. Elles ne constituent pas des preuves scientifiques.</div><div id="review-log-list" class="skillgrid"></div><div class="doccontrols"><button type="button" id="review-log-export">EXPORTER LA SÉLECTION</button></div><div class="docstatus">Export limité aux décisions cochées. Le ZIP contient un manifeste et ses empreintes SHA-256; il n'est pas signé.</div><div id="review-log-detail" class="docstatus"></div></section><section class="skills"><div class="skillhead">BIBLIOTHÈQUE ORION · ACQUISITION ET LECTURE AUTONOME</div><div class="doccontrols"><input id="kiwix-query" maxlength="120" placeholder="Sujet à rechercher dans le catalogue"><button type="button" id="kiwix-search">EXPLORER LE CATALOGUE</button><button type="button" id="kiwix-auto">ORION SÉLECTIONNE ET ACQUIERT</button></div><div class="docstatus" id="kiwix-status">Sélection autonome autorisée dans la limite cumulative de 2 Gio. Téléchargements séquentiels et vérifiés.</div><div id="kiwix-results" class="skillgrid"></div><div class="doccontrols"><input id="kiwix-local-query" maxlength="160" placeholder="Rechercher dans les archives ORION"><button type="button" id="kiwix-local-search">RECHERCHER HORS LIGNE</button></div><div id="kiwix-local-results" class="skillgrid"></div><pre id="kiwix-article" class="docstatus" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto"></pre></section>
 <section class="chat"><div class="chathead">CONSOLE DE CONVERSATION</div><div class="messages" id="messages"><div class="bubble orion">Systèmes ORION initialisés. Je suis prêt à recevoir votre demande.</div></div><form class="composer" id="form"><textarea id="input" maxlength="8000" rows="1" placeholder="Écrivez votre message à ORION…" required></textarea><button id="send" type="submit">ENVOYER</button></form></section><section class="card translator"><div class="label">TRADUCTEUR HORS LIGNE FRANÇAIS ↔ ANGLAIS</div><textarea id="translation-input" maxlength="10000" rows="3" placeholder="Texte à traduire…"></textarea><div class="translation-actions"><button type="button" id="fr-en">FR → EN</button><button type="button" id="en-fr">EN → FR</button></div><div class="translation-result" id="translation-result">Le modèle Qwen local est utilisé en priorité. Le dictionnaire de secours est partiel.</div></section><div class="foot">Interface locale · Les messages sont traités par le runtime ORION de cet appareil.</div></main>
 <script>
 const orionBridgeToken=sessionStorage.getItem('orionBridgeToken')||prompt('Jeton privé de liaison ORION (Termux) :')||'';
@@ -411,12 +411,13 @@ async function loadReviewLog(){
   status.textContent=entries.length+' décision(s) archivée(s) · '+data.category+' · PRIVATE exclu.';
   for(const entry of entries){
    const row=document.createElement('div');row.className='skillrow';
+   const select=document.createElement('input');select.type='checkbox';select.className='review-log-select';select.value=String(entry.file_name||'');select.setAttribute('aria-label','Sélectionner cette décision pour export');
    const title=document.createElement('div');title.className='skillname';title.textContent=String(entry.claim_id||'Affirmation')+' · '+String(entry.decision||'état inconnu');
    const premise=document.createElement('div');premise.className='skillmeta';premise.textContent=String(entry.premise||'Prémisse indisponible');
    const meta=document.createElement('div');meta.className='skillmeta';meta.textContent=String(entry.at||'Date inconnue')+' · '+String(entry.integrity||'intégrité inconnue')+' · '+String(entry.file_name||'');
    const digest=document.createElement('div');digest.className='skillmeta';digest.textContent='SHA-256 : '+String(entry.sha256||'indisponible');
    const open=document.createElement('button');open.type='button';open.textContent='CONSULTER';open.addEventListener('click',()=>readReviewLog(entry.file_name));
-   row.append(title,premise,meta,digest,open);root.append(row);
+   row.append(select,title,premise,meta,digest,open);root.append(row);
   }
   if(!entries.length)root.textContent='Aucune décision archivée trouvée.';
  }catch(error){status.textContent='Lecture du journal impossible : '+String(error.message||'erreur')}
@@ -436,6 +437,19 @@ async function readReviewLog(fileName){
  }catch(error){detail.textContent='Lecture non confirmée : '+String(error.message||'erreur')}
 }
 $('review-log-refresh').addEventListener('click',loadReviewLog);
+$('review-log-export').addEventListener('click',async()=>{
+ const names=[...document.querySelectorAll('.review-log-select:checked')].map(item=>item.value);
+ if(!names.length){$('review-log-status').textContent='Sélectionnez au moins une décision.';return}
+ if(!confirm('Exporter '+names.length+' décision(s) ? Aucun fichier PRIVATE ne sera inclus.'))return;
+ const button=$('review-log-export');button.disabled=true;$('review-log-status').textContent='Préparation de l’archive…';
+ try{
+  const response=await fetch('/api/research/review-log/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:true,file_names:names}),cache:'no-store'});
+  if(!response.ok){const error=await response.json();throw Error(error.error||'Export refusé')}
+  const blob=await response.blob(),url=URL.createObjectURL(blob),anchor=document.createElement('a');anchor.href=url;anchor.download='ORION-human-review-'+new Date().toISOString().replace(/[:.]/g,'-')+'.zip';document.body.append(anchor);anchor.click();anchor.remove();URL.revokeObjectURL(url);
+  $('review-log-status').textContent='Archive préparée. Vérifiez MANIFEST.json et MANIFEST.sha256 après transfert.';
+ }catch(error){$('review-log-status').textContent='Export non confirmé : '+String(error.message||'erreur')}
+ finally{button.disabled=false}
+});
 async function searchKiwix(){
  const query=$('kiwix-query').value.trim(),root=$('kiwix-results');
  $('kiwix-status').textContent='Consultation du catalogue OPDS Kiwix…';root.replaceChildren();
@@ -838,7 +852,7 @@ class OrionWebConsole:
                         "format": result.format, "language": result.language.value,
                         "warnings": list(result.warnings)[:8], "chunks": chunks,
                     })
-                if self.path in ("/api/voice/enable", "/api/voice/listen", "/api/voice/speak", "/api/skills/grant", "/api/skills/revoke", "/api/skills/enable", "/api/skills/disable", "/api/automations/create", "/api/automations/enable", "/api/automations/disable", "/api/automations/delete", "/api/automations/run", "/api/memory/recover", "/api/document/save", "/api/kiwix/download", "/api/kiwix/open", "/api/kiwix/auto-acquire", "/api/research/prepare", "/api/research/confirm", "/api/research/answer", "/api/research/review-log"):
+                if self.path in ("/api/voice/enable", "/api/voice/listen", "/api/voice/speak", "/api/skills/grant", "/api/skills/revoke", "/api/skills/enable", "/api/skills/disable", "/api/automations/create", "/api/automations/enable", "/api/automations/disable", "/api/automations/delete", "/api/automations/run", "/api/memory/recover", "/api/document/save", "/api/kiwix/download", "/api/kiwix/open", "/api/kiwix/auto-acquire", "/api/research/prepare", "/api/research/confirm", "/api/research/answer", "/api/research/review-log", "/api/research/review-log/export"):
                     if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
                         return self._json(415, {"error": "JSON requis."})
                     try:
@@ -851,6 +865,30 @@ class OrionWebConsole:
                             raise ValueError()
                     except (TypeError, ValueError, UnicodeDecodeError, json.JSONDecodeError):
                         return self._json(400, {"error": "Requête vocale invalide."})
+                    if self.path == "/api/research/review-log/export":
+                        if payload.get("confirm") is not True:
+                            return self._json(400, {"error": "Confirmation explicite requise avant export."})
+                        try:
+                            result = owner.runtime.invoke_service("knowledge", "export_review_logs", payload.get("file_names"))
+                            archive_bytes = result.get("archive")
+                            if not isinstance(archive_bytes, bytes) or not archive_bytes:
+                                raise ValueError("Archive vide ou invalide.")
+                            self.send_response(200)
+                            self.send_header("Content-Type", "application/zip")
+                            self.send_header("Content-Disposition", 'attachment; filename="ORION-human-review.zip"')
+                            self.send_header("Content-Length", str(len(archive_bytes)))
+                            self.send_header("Cache-Control", "no-store")
+                            self.send_header("X-Content-Type-Options", "nosniff")
+                            self.send_header("X-ORION-Manifest-SHA256", result["manifest_sha256"])
+                            self.end_headers()
+                            self.wfile.write(archive_bytes)
+                            return
+                        except FileNotFoundError:
+                            return self._json(404, {"error": "Une décision sélectionnée est introuvable."})
+                        except (ValueError, OSError) as error:
+                            return self._json(400, {"error": str(error)[:240]})
+                        except Exception:
+                            return self._json(503, {"error": "Export du journal indisponible."})
                     if self.path == "/api/research/review-log":
                         if payload.get("confirm") is not True:
                             return self._json(400, {"error": "Consentement explicite requis avant archivage."})

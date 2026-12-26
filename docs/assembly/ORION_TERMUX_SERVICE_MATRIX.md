@@ -220,3 +220,7 @@ Le journal est séparé de `PRIVATE` et peut donc être inclus dans un export KN
 | Fonction | Service CORE | Opérations | Périmètre / limites |
 |---|---|---|---|
 | Lecture du journal des revues humaines | knowledge | list_review_logs, read_review_log | KNOWLEDGE/Research uniquement; fichiers de revue autorisés, liste/lecture bornées, vérification SHA-256 via sidecar; aucune réinjection dans l'analyse; PRIVATE exclu. |
+
+| Fonction | Service CORE | Opération | Périmètre / limites |
+|---|---|---|---|
+| Export sélectif du journal humain | knowledge | export_review_logs | Confirmation explicite, 1–100 annotations, 8 Mio max, ZIP avec manifeste SHA-256; PRIVATE exclu; non signé. |

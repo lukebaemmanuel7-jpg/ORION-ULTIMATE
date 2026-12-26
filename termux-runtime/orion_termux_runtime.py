@@ -330,6 +330,7 @@ class OrionTermuxRuntime:
         self.core.register_route("knowledge.archive_bytes", self.knowledge_library.import_knowledge_bytes, heavy=True)
         self.core.register_route("knowledge.review_log.list", self.knowledge_library.list_human_review_logs, heavy=False)
         self.core.register_route("knowledge.review_log.read", self.knowledge_library.read_human_review_log, heavy=False)
+        self.core.register_route("knowledge.review_log.export", self.knowledge_library.export_human_review_logs, heavy=True)
         self.core.register_route(
             "knowledge.export_bundle", self.knowledge_library.export_knowledge, heavy=True
         )
@@ -498,6 +499,7 @@ class OrionTermuxRuntime:
                 "archive_bytes": "knowledge.archive_bytes",
                 "list_review_logs": "knowledge.review_log.list",
                 "read_review_log": "knowledge.review_log.read",
+                "export_review_logs": "knowledge.review_log.export",
                 "export_bundle": "knowledge.export_bundle",
                 "import_bundle": "knowledge.import_bundle",
                 "kiwix_catalogue": "knowledge.kiwix.catalogue",

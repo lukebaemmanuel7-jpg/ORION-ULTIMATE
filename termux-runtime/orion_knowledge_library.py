@@ -8,6 +8,7 @@ written by this module.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import re
@@ -287,6 +288,61 @@ class OrionKnowledgeLibrary:
             "human_annotation_only": True,
             "core_validation_changed": False,
             "evidence_status_unchanged": True,
+        }
+
+    def export_human_review_logs(self, file_names: list[str]) -> dict:
+        """Export selected human annotations with a portable, unsigned manifest."""
+        if not isinstance(file_names, list) or not 1 <= len(file_names) <= 100:
+            raise ValueError("Sélection d'export hors limites.")
+        pattern = r"[a-f0-9]{16}-premise-review-[A-Za-z0-9_-]{1,32}-[01]-[A-Za-z0-9T]+\\.json"
+        if any(not isinstance(name, str) or not re.fullmatch(pattern, name) for name in file_names):
+            raise ValueError("La sélection contient un nom de fichier invalide.")
+        if len(set(file_names)) != len(file_names):
+            raise ValueError("La sélection contient des doublons.")
+        directory = self._category_dir("research")
+        payloads, manifest_files, total = {}, [], 0
+        for name in sorted(file_names):
+            path = directory / name
+            if path.is_symlink() or not path.is_file():
+                raise FileNotFoundError("Une décision sélectionnée est introuvable.")
+            raw = self._read_regular_file(path, 64 * 1024)
+            record = json.loads(raw.decode("utf-8"))
+            if not isinstance(record, dict) or record.get("human_annotation_only") is not True:
+                raise ValueError("Un fichier sélectionné n'est pas une annotation humaine.")
+            total += len(raw)
+            if total > 8 * 1024 * 1024:
+                raise ValueError("Export supérieur à 8 Mio.")
+            payloads[name] = raw
+            manifest_files.append({
+                "path": "review-logs/" + name,
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "size_bytes": len(raw),
+                "human_annotation_only": True,
+            })
+        from datetime import datetime, timezone
+        manifest = {
+            "schema": "ORION-HUMAN-REVIEW-EXPORT-V1",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "file_count": len(manifest_files),
+            "files": manifest_files,
+            "private_included": False,
+            "scientific_validation_changed": False,
+            "signature": None,
+        }
+        manifest_raw = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\\n").encode("utf-8")
+        manifest_digest = hashlib.sha256(manifest_raw).hexdigest()
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for name, raw in payloads.items():
+                archive.writestr("review-logs/" + name, raw)
+            archive.writestr("MANIFEST.json", manifest_raw)
+            archive.writestr("MANIFEST.sha256", manifest_digest + "  MANIFEST.json\\n")
+        return {
+            "archive": output.getvalue(),
+            "file_count": len(manifest_files),
+            "manifest_sha256": manifest_digest,
+            "includes_private": False,
+            "signed": False,
         }
 
     def store_private_encrypted_blob(self, name: str, plaintext: bytes, *,
