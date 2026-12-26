@@ -195,10 +195,10 @@ export interface OrionAgentPlan {
 
 /** Context assembled and permission-filtered by CORE; specialists receive data, never repository access. */
 export interface OrionAgentSharedContext {
-  conversation: OrionConversationTurn[];
-  personalMemories: OrionKnowledgeItem[];
-  operationalMemories: OrionKnowledgeItem[];
-  knowledge: OrionKnowledgeItem[];
+  readonly conversation: readonly OrionConversationTurn[];
+  readonly personalMemories: readonly OrionKnowledgeItem[];
+  readonly operationalMemories: readonly OrionKnowledgeItem[];
+  readonly knowledge: readonly OrionKnowledgeItem[];
 }
 
 export interface OrionAgentTaskContext {
