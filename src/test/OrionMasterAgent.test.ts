@@ -207,4 +207,59 @@ describe('OrionMasterAgent', () => {
     expect(res.taskResults['research-web'].agentId).toBe(SPECIALIST_RESEARCH);
     expect(res.taskResults['synthesize-response'].content).toBe('Synthèse (2 sources)');
   });
+
+  it('passes CORE-filtered context only to the conversation specialist and preserves provenance', async () => {
+    const captured: { request?: { conversation: unknown[]; memories: Array<{ title: string; source?: string | null }>; knowledge: Array<{ title: string }> } } = {};
+    const specialists = createBuiltInSpecialists({
+      modelGateway: {
+        generate: async (request) => {
+          captured.request = request;
+          return { answer: 'Réponse contextualisée', provider: 'test-model' };
+        },
+      },
+      searchMemory: () => [],
+      searchProvider: {
+        id: 'mock-web',
+        label: 'Mock Web',
+        search: async () => [],
+      },
+    });
+    let nonConversationContext: unknown = 'not-called';
+    const master = new OrionMasterAgent({
+      ...specialists,
+      inspector: async (context) => {
+        nonConversationContext = context.sharedContext;
+        return { success: true, content: 'inspection terminée' };
+      },
+    });
+    const result = await master.execute('Explique mon projet', {
+      tasks: [
+        { id: 'synthesize', agentId: SPECIALIST_CONVERSATION, instruction: 'Explique mon projet' },
+        { id: 'inspect', agentId: 'inspector', instruction: 'Inspection indépendante' },
+      ],
+    }, {
+      sharedContext: {
+        conversation: [{ role: 'USER' as const, content: 'Contexte fourni par CORE' }],
+        personalMemories: [{ title: 'Projet', content: 'ORION', source: 'consent:user' }],
+        operationalMemories: [{ title: 'Étape', content: 'Audit', source: 'mission:42' }],
+        knowledge: [{ title: 'Documentation', content: 'Source locale', source: 'docs:orion' }],
+      },
+    });
+
+    expect(result.success).toBe(true);
+    expect(captured.request?.conversation).toEqual([
+      { role: 'USER', content: 'Contexte fourni par CORE' },
+    ]);
+    expect(captured.request?.memories.map((item) => item.title)).toEqual([
+      '[Mémoire personnelle] Projet',
+      '[Contexte opérationnel] Étape',
+    ]);
+    expect(captured.request?.memories.map((item) => item.source)).toEqual([
+      'consent:user',
+      'mission:42',
+    ]);
+    expect(captured.request?.knowledge.map((item) => item.title)).toEqual(['Documentation']);
+    expect(nonConversationContext).toBeUndefined();
+  });
+
 });
