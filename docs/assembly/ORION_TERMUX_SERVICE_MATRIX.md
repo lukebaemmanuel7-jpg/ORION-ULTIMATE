@@ -116,3 +116,10 @@ Précautions : la négation est repérée grossièrement à l'échelle du paragr
 Le second passage utilise le modèle linguistique existant via le modèle sérialisé du CORE. Il ne collecte aucune source supplémentaire : au plus six paragraphes, deux références par paragraphe, huit extraits distincts et six affirmations atomiques sont traitées. Les statuts possibles sont supported, contradicted, insufficient_evidence et ambiguous. Le texte de chaque affirmation doit être un segment exact du paragraphe; les références doivent appartenir aux marqueurs effectivement cités. Toute sortie mal formée, toute référence inventée ou toute indisponibilité entraîne not_verified.
 
 Cette évaluation est une assistance sémantique, pas une preuve de vérité ni une validation indépendante du modèle. Elle ne remplace pas la lecture des sources complètes et impose une revue humaine pour les contradictions ou ambiguïtés. Aucun nouvel accès réseau, aucune persistance et aucun accès à PRIVATE ne sont introduits.
+
+
+### Confrontation croisée des sources
+
+Pour chaque affirmation retenue, chaque référence citée dans le paragraphe est évaluée individuellement (jusqu'à trois sources et quatre affirmations par réponse). CORE vérifie l'exhaustivité des références évaluées et calcule un statut global prudent. La relation entre sources est classée comme corroborante, conflictuelle, complémentaire, non comparable ou sans objet. Une divergence de date, de définition ou de périmètre doit rester ambiguë tant que le contexte complet n'a pas été examiné.
+
+Ce résultat demeure une estimation assistée par modèle sur des extraits bornés; il ne constitue pas une preuve de vérité. Les contradictions et ambiguïtés doivent être examinées humainement.
