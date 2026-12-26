@@ -2201,6 +2201,38 @@ class OrionTermuxRuntime:
                 f"Relation entre sources : {item['cross_source_relation']} ({item['cross_source_reason']})."
             )
         omitted = max(0, len(candidates) - len(per_paragraph))
+        # Aggregate only terminal claims (claims not used as premises elsewhere).
+        # Each accepted node already inherits uncertainty from its validated ancestors.
+        referenced_as_premise = {
+            dependency for item in accepted for dependency in item["depends_on"]
+        }
+        terminal_claims = [
+            item for item in accepted if item["claim_id"] not in referenced_as_premise
+        ]
+        terminal_statuses = {item["status"] for item in terminal_claims}
+        if "contradicted" in terminal_statuses:
+            aggregate_status = "contradicted"
+        elif "insufficient_evidence" in terminal_statuses:
+            aggregate_status = "insufficient_evidence"
+        elif "ambiguous" in terminal_statuses:
+            aggregate_status = "ambiguous"
+        elif "inference_supported" in terminal_statuses:
+            aggregate_status = "inference_supported"
+        else:
+            aggregate_status = "supported"
+        dependency_graph = [
+            {"claim_id": item["claim_id"], "depends_on": list(item["depends_on"])}
+            for item in accepted
+        ]
+        overall_assessment = {
+            "status": aggregate_status,
+            "terminal_claim_ids": [item["claim_id"] for item in terminal_claims],
+            "claims_examined": len(accepted),
+            "dependency_edges": sum(len(item["depends_on"]) for item in accepted),
+            "dependency_graph_acyclic": True,
+            "aggregation": "conservative_terminal_claims_with_ancestor_status_propagation",
+            "truth_verified": False,
+        }
         lines.append(
             "Bilan affirmations : "+", ".join(f"{key}={value}" for key, value in counts.items())
             +". Inférences : "+", ".join(
@@ -2210,13 +2242,18 @@ class OrionTermuxRuntime:
             )+". Relations : "+", ".join(
                 f"{key}={value}" for key, value in relation_counts.items()
             )+f". Paragraphes sans verdict exploitable={omitted}. "
-            "La chaîne est un contrôle heuristique assisté par modèle; elle ne certifie ni les prémisses "
-            "non citées, ni les documents complets, ni la vérité."
+            "Les conclusions terminales sont agrégées avec propagation prudente des statuts de leurs prémisses. "
+            f"Évaluation globale={aggregate_status}; conclusions terminales="
+            +(", ".join(overall_assessment["terminal_claim_ids"]) or "aucune")+". "
+            "Une prémisse contradictoire, insuffisante ou ambiguë empêche de présenter la chaîne concernée "
+            "comme solidement étayée. Cette agrégation ne certifie ni les prémisses non citées, "
+            "ni les documents complets, ni la vérité."
         )
         return {
             "status": "completed", "claims": accepted, "counts": counts,
             "relation_counts": relation_counts, "inference_counts": inference_counts,
-            "dependency_counts": dependency_counts, "report": "\n".join(lines),
+            "dependency_counts": dependency_counts, "dependency_graph": dependency_graph,
+            "overall_assessment": overall_assessment, "report": "\n".join(lines),
         }
 
     def _answer_web_research_impl(self, query: str, *, offline_analysis=None) -> str:
