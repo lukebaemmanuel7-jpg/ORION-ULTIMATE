@@ -2244,6 +2244,88 @@ class OrionTermuxRuntime:
             _log_runtime_exception(exc, phase="research_omission_coverage_audit")
             omission_review = {"status": "not_verified", "items": []}
 
+        # CORE derives deterministic review priorities from validated claim statuses
+        # and exact-quote omission signals. Model-provided reasons never set risk levels.
+        referenced_ids = {
+            dependency for claim in accepted for dependency in claim["depends_on"]
+        }
+        terminal_ids = {
+            claim["claim_id"] for claim in accepted
+            if claim["claim_id"] not in referenced_ids
+        }
+        claims_by_paragraph = {}
+        for claim in accepted:
+            claims_by_paragraph.setdefault(claim["paragraph"], []).append(claim)
+        risk_items = []
+        for claim in accepted:
+            terminal = claim["claim_id"] in terminal_ids
+            level = basis = None
+            if claim["status"] == "contradicted":
+                level = "critical" if terminal else "high"
+                basis = "terminal_claim_contradicted" if terminal else "premise_claim_contradicted"
+            elif claim["cross_source_relation"] == "conflicting":
+                level = "high" if terminal else "moderate"
+                basis = "cross_source_conflict_signal"
+            elif terminal and claim["status"] == "insufficient_evidence":
+                level, basis = "high", "terminal_claim_insufficient_evidence"
+            elif terminal and claim["status"] == "ambiguous":
+                level, basis = "moderate", "terminal_claim_ambiguous"
+            if level:
+                risk_items.append({
+                    "risk_level": level, "basis": basis, "paragraph": claim["paragraph"],
+                    "claim_ids": [claim["claim_id"]], "source": None, "kind": None, "quote": None,
+                })
+        for omission in omission_review["items"]:
+            related = claims_by_paragraph.get(omission["paragraph"], [])
+            terminal_related = [
+                claim["claim_id"] for claim in related if claim["claim_id"] in terminal_ids
+            ]
+            kind = omission["kind"]
+            if kind == "contrary_evidence":
+                level = "critical" if terminal_related else "high"
+                basis = "omitted_contrary_evidence"
+            elif kind in {"omitted_qualifier", "missing_context"}:
+                level = "high" if terminal_related else "moderate"
+                basis = "omitted_material_qualifier_or_context"
+            elif kind in {"scope_limit", "date_limit"}:
+                level = "moderate" if terminal_related else "low"
+                basis = "omitted_scope_or_time_limit"
+            else:
+                level, basis = "low", "unclassified_omission_signal"
+            risk_items.append({
+                "risk_level": level, "basis": basis, "paragraph": omission["paragraph"],
+                "claim_ids": terminal_related or [claim["claim_id"] for claim in related],
+                "source": omission["source"], "kind": kind, "quote": omission["quote"],
+                "source_was_cited": omission["source_was_cited"],
+            })
+        risk_rank = {"critical": 4, "high": 3, "moderate": 2, "low": 1}
+        risk_items.sort(
+            key=lambda item: (-risk_rank[item["risk_level"]], item["paragraph"], item["basis"])
+        )
+        risk_counts = {
+            level: sum(item["risk_level"] == level for item in risk_items)
+            for level in ("critical", "high", "moderate", "low")
+        }
+        if risk_counts["critical"]:
+            conclusion_gate = "blocked"
+        elif risk_counts["high"] or risk_counts["moderate"]:
+            conclusion_gate = "manual_review_required"
+        elif omission_review["status"] != "completed":
+            conclusion_gate = "not_verified"
+        else:
+            conclusion_gate = "clear_within_review_scope"
+        risk_review = {
+            "status": "completed" if omission_review["status"] == "completed" else "partial",
+            "items": risk_items, "counts": risk_counts,
+            "highest_risk": next(
+                (level for level in ("critical", "high", "moderate", "low") if risk_counts[level]),
+                "none",
+            ),
+            "conclusion_gate": conclusion_gate,
+            "ranking_method": "core_deterministic_rules_over_validated_claim_statuses_and_exact_quote_omissions",
+            "calibrated": False,
+        }
+
         counts = {key: 0 for key in (
             "supported", "inference_supported", "contradicted",
             "insufficient_evidence", "ambiguous"
@@ -2330,6 +2412,7 @@ class OrionTermuxRuntime:
             "relation_counts": relation_counts, "inference_counts": inference_counts,
             "dependency_counts": dependency_counts, "dependency_graph": dependency_graph,
             "overall_assessment": overall_assessment, "omission_review": omission_review,
+            "risk_review": risk_review,
             "report": "\n".join(lines + [
                 "Audit des omissions : "
                 + ("non vérifié" if omission_review["status"] != "completed" else
@@ -2340,7 +2423,16 @@ class OrionTermuxRuntime:
                     f"« {item['quote']} » — {item['reason']}"
                     for item in omission_review["items"]
                 ) if omission_review["items"] else "")
-                + ". Cet audit ne peut examiner que les extraits déjà sélectionnés."
+                + ". Cet audit ne peut examiner que les extraits déjà sélectionnés. "
+                + f"Classement CORE des risques : {risk_review['highest_risk']}; "
+                + f"comptages={risk_counts}; verrou de conclusion={conclusion_gate}. "
+                + ("Risques : " + " ; ".join(
+                    f"{item['risk_level']} §{item['paragraph']} {item['basis']}"
+                    + (f" ({item['source']}, {item['kind']})" if item["source"] else "")
+                    for item in risk_items
+                ) if risk_items else "Aucun signal de risque classé.")
+                + " Ce classement est déterministe mais non calibré; il priorise la revue, "
+                + "ne mesure pas une probabilité et ne prouve pas qu'une omission ou contradiction est vraie."
             ]),
         }
 
