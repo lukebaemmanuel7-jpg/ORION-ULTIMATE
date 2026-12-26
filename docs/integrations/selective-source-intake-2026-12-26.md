@@ -74,3 +74,10 @@ This is a useful candidate for ORION's future extension/skill intake, but it is 
 13. CowAgent `agent/tools/utils/truncate.py` — copied to `external/vendor/cowagent/agent/tools/utils/truncate.py`. Upstream commit `d174b6c5be77666b5433b650ad324803958062ca`; blob SHA `4518ab3832e6115b422af0eb73053da4fb0cc4be`. Provides structured head/tail truncation under independent line and UTF-8 byte limits, human-readable byte formatting, and single-line truncation. The file uses Python standard-library imports only; MIT license retained and per-file provenance added.
 
 This is a candidate utility for bounding tool/search/document output before it enters ORION context. No dedicated truncation test file was found in the inspected upstream tree. Edge cases such as zero/negative limits, trailing newlines, multibyte UTF-8 and oversized final lines need review. It remains isolated: no ORION tests, adaptation, runtime integration, Termux changes, Actions or APK build.
+
+
+## Additional selective import: CowAgent text-diff and fuzzy-edit helpers
+
+14. CowAgent `agent/tools/utils/diff.py` — copied to `external/vendor/cowagent/agent/tools/utils/diff.py`. Upstream commit `d174b6c5be77666b5433b650ad324803958062ca`; blob SHA `b73a0fe1f392bf3ddbec23ff174a683ece5dfcf8`. Provides line-ending normalization, whitespace-tolerant match discovery/counting, newline trimming, indentation re-anchoring, copied line-number-gutter detection and unified diff generation. Standard-library imports only; MIT license retained and per-file provenance added.
+
+This is a useful source candidate for ORION's future document/code editing pipeline, but it is not approved for direct execution on user files. The inspected upstream tree exposes only a small test file for first-changed-line reporting, not a comprehensive suite for fuzzy matching and replacement helpers. Any future adapter must add unique-match enforcement, fresh-read checks, diff review and transactional writes. Source remains isolated; no ORION tests or runtime integration performed.

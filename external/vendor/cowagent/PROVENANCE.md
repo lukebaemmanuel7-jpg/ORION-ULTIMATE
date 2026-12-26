@@ -13,3 +13,6 @@ review, tests, and an explicit integration decision.
 
 
 Additional imported source: `agent/tools/utils/truncate.py` — vendored at `external/vendor/cowagent/agent/tools/utils/truncate.py`. Upstream commit `d174b6c5be77666b5433b650ad324803958062ca`; blob SHA `4518ab3832e6115b422af0eb73053da4fb0cc4be`. Standalone Python utility for bounded head/tail output truncation and line truncation; standard-library imports only. See `agent/tools/utils/truncate.PROVENANCE.md`. No dedicated upstream truncation test file was found; no ORION tests or integration performed.
+
+
+Additional imported source: `agent/tools/utils/diff.py` — vendored at `external/vendor/cowagent/agent/tools/utils/diff.py`. Upstream commit `d174b6c5be77666b5433b650ad324803958062ca`; blob SHA `b73a0fe1f392bf3ddbec23ff174a683ece5dfcf8`. Standard-library-only utilities for line-ending handling, fuzzy text matching, indentation-aware replacement helpers, line-number-gutter detection and unified diff generation. See `agent/tools/utils/diff.PROVENANCE.md`. Only a small upstream test file for first-changed-line reporting was found; comprehensive fuzzy-edit tests and all ORION tests remain outstanding.
