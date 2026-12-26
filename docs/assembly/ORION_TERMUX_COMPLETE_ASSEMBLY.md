@@ -12,6 +12,8 @@ La fondation retenue est **l'architecture unifiée de `orion-ultimate-remix1`, a
 
 Le point d'assemblage Termux est :
 
+- `orion_service_registry.py` : catalogue unique des fournisseurs de services, détenu par CORE ; chaque opération déclarée renvoie vers une route CORE existante. Le remplacement d'un adaptateur se fait dans le câblage du runtime, sans changer l'identité ORION.
+
 - `termux-runtime/orion_core.py` : autorité d'admission, de routage et d'exécution séquentielle.
 - `termux-runtime/orion_termux_runtime.py` : composition root des services et adaptateurs Termux.
 - `termux-runtime/start_orion_termux.py` : démarrage contrôlé, configuration, modèle local, chiffrement et choix console/serveur.
@@ -38,7 +40,9 @@ Le serveur n'est pas un deuxième ORION : il héberge le même runtime Termux. L
 ## 3. Empilement des briques
 
 ### Couche A — Identité, CORE et gouvernance
-Sources maîtresses : `orion_core.py`, `orion_termux_runtime.py`, `orion_skills.py`, `orion_skills_runtime.py`, `orion_skill_config.py`.
+Sources maîtresses : `orion_core.py`, `orion_service_registry.py`, `orion_termux_runtime.py`, `orion_skills.py`, `orion_skills_runtime.py`, `orion_skill_config.py`.
+
+Le registre de services est détenu par l'instance CORE. Il décrit les fournisseurs, leurs opérations et leurs capacités, vérifie que chaque opération cible une route déjà enregistrée, et délègue l'exécution à CORE. Il n'introduit ni deuxième routeur ni deuxième catalogue de capacités.
 
 Rôle : identité, admission, priorité, routage, catalogue des compétences, autorisation, confirmation, audit, refus, erreurs et récupération. Les autres couches ne créent pas de route d'exécution parallèle.
 
@@ -136,21 +140,21 @@ Le flux de déploiement reste transactionnel et isolé. Les données, modèles e
 
 État de départ observé dans le code de la branche :
 
-- La composition root Termux existe déjà et instancie CORE, modèle local, mémoire, connaissances, Kiwix, recherche, documents, traduction, voix, rappels et skills.
+- La composition root Termux instancie CORE, modèle local, mémoire, connaissances, Kiwix, recherche, documents, traduction, voix, rappels et skills ; le nouveau registre CORE catalogue 13 familles de services et leurs opérations déjà routées.
 - La console Web locale, le lanceur utilisateur, l'installateur Widget et le déploiement transactionnel existent déjà.
 - Les briques Android, Kotlin partagé et Web existent dans leurs propres surfaces.
 - Plusieurs familles de capacités sont présentes sous forme de moteurs, adaptateurs, interfaces, contrats ou sources historiques, mais leur raccordement transversal au runtime Termux n'est pas uniforme.
 - Le serveur de révocation fédérée et l'appairage sont à activation explicite ; leur présence n'autorise pas un démarrage automatique ni une confiance implicite.
 - Les connecteurs de plateformes externes, les fonctions multimédias lourdes et certains moteurs scientifiques dépendent de fournisseurs ou d'adaptateurs non universels.
 
-**Statut de cette branche : ASSEMBLAGE EN COURS.**  
+**Statut de cette branche : ASSEMBLAGE EN COURS.** Le catalogue de services et ses raccordements aux routes existantes sont maintenant présents dans le runtime Termux ; cela ne signifie pas que chaque capacité du plan directeur est déjà opérationnelle sur cet hôte.  
 Aucun test, lint, build, APK, déploiement Termux ni essai sur appareil n'est revendiqué dans cette étape. Les composants ne sont pas déclarés validés par leur simple présence.
 
 ## 8. Suite de construction
 
 1. Compléter la cartographie fichier par fichier des modules existants et de leurs doublons actifs.
-2. Raccorder les familles de capacités au CORE Termux par les services/handlers existants, sans second registre.
+2. Étendre le catalogue CORE aux services Android/Web/PC qui possèdent déjà un adaptateur concret sur leur plateforme.
 3. Ajouter les adaptateurs manquants uniquement lorsqu'une implémentation concrète existe et respecte les contrats.
-4. Unifier la surface serveur et les commandes Widget sur le même runtime et le même état.
+4. Faire utiliser le même catalogue et le même runtime aux surfaces serveur et Widget.
 5. Préparer le contrat de liaison APK/serveur et les adaptateurs PC sans rendre le serveur obligatoire.
-6. Mettre à jour ce document et le plan directeur au fur et à mesure de l'assemblage ; les validations viendront dans une phase distincte, demandée ultérieurement.
+6. Les validations viendront dans une phase distincte, demandée ultérieurement.

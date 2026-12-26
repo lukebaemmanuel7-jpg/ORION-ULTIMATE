@@ -531,4 +531,7 @@ class OrionCore:
             "route_failures": failures,
             "coordination": self.operation_coordinator.status(),
             "model_coordination": self.coordinator.status(),
+            "service_registry": (
+                self.services.status() if getattr(self, "services", None) is not None else None
+            ),
         }

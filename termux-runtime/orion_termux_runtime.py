@@ -34,6 +34,7 @@ from orion_calculator import calculate_simple
 from orion_skills import SkillCapability, builtin_skills
 from orion_skills_runtime import OrionTermuxSkillsRuntime
 from orion_voice_adapter import TermuxVoiceAdapter
+from orion_service_registry import OrionServiceRegistry
 from orion_web_research import (
     DuckDuckGoHtmlProvider, GoogleCustomSearchProvider, WebResearchOrchestrator, WebResearchService,
     should_fallback_to_web,
@@ -263,6 +264,7 @@ class OrionTermuxRuntime:
             raise ValueError("Le dossier data/ doit être un répertoire local sûr.")
         raw_model = model if model is not None else LocalQwenClient()
         self.core = OrionCore(raw_model)
+        self.core.services = OrionServiceRegistry(self.core)
         # All consumers receive the same CORE-serialized model adapter.
         self.model = self.core.model
         self.voice = voice or TermuxVoiceAdapter()
@@ -427,6 +429,92 @@ class OrionTermuxRuntime:
             route_name, heavy, handler = route_metadata
             self.core.register_route(
                 route_name, handler.__get__(self, type(self)), heavy=heavy
+            )
+
+        # One CORE-owned service catalogue. Providers stay replaceable; every
+        # operation still executes through the already-registered CORE route.
+        service_definitions = (
+            ("language", self.model, {
+                "reasoning_budget": "language.reasoning_budget",
+                "build_prompt": "language.prompt.build",
+            }, ("understanding", "reasoning", "generation"), "Moteur linguistique local interchangeable."),
+            ("conversation", self.dialogue, {
+                "prepare": "conversation.prepare",
+                "complete": "conversation.complete",
+                "context": "conversation.context",
+                "respond": "conversation.respond",
+            }, ("dialogue", "session_context"), "Service de dialogue et de contexte."),
+            ("calculation", calculate_simple, {
+                "evaluate": "calculation.evaluate",
+            }, ("arithmetic", "deterministic_calculation"), "Calcul déterministe local."),
+            ("memory", self.memory, {
+                "search": "memory.search",
+                "integrity": "memory.integrity",
+                "recover": "memory.recover",
+                "history": "memory.conversation.history",
+                "remember_calculation": "memory.remember_calculation",
+                "search_private": "memory.search_private",
+                "save_private_fact": "memory.save_private_fact",
+                "save_profile": "memory.save_profile",
+                "save_knowledge_note": "memory.save_knowledge_note",
+                "save_conversation": "memory.conversation.save",
+            }, ("contextual_memory", "knowledge_memory", "private_vault_opt_in"), "Mémoire et conservation sous consentement."),
+            ("knowledge", self.knowledge_library, {
+                "archive_bytes": "knowledge.archive_bytes",
+                "kiwix_catalogue": "knowledge.kiwix.catalogue",
+                "kiwix_download": "knowledge.kiwix.download",
+                "kiwix_open": "knowledge.kiwix.open",
+                "kiwix_search": "knowledge.kiwix.search",
+                "kiwix_article": "knowledge.kiwix.article",
+                "kiwix_auto_acquire": "knowledge.kiwix.auto_acquire",
+                "archive_research_result": "knowledge.archive_research_result",
+                "archive_research_dossier": "knowledge.archive_research_dossier",
+            }, ("local_knowledge", "offline_library", "kiwix"), "Bibliothèque documentaire locale et hors ligne."),
+            ("research", self.research, {
+                "search": "web.search",
+                "answer": "web.research",
+            }, ("web_search", "evidence_gathering"), "Recherche Web bornée avec provenance."),
+            ("documents", self.documents, {
+                "import_file": "document.import_file",
+                "import_bytes": "document.import_bytes",
+                "save_chunks": "document.save_chunks",
+                "archive_private": "document.archive_private",
+                "read_private": "document.read_private",
+                "export_private": "document.export_private",
+                "reindex": "document.reindex",
+                "import_export": "document.import_export",
+                "archive_file": "document.archive_file",
+            }, ("document_ingestion", "pdf_optional", "ocr_optional", "export"), "Traitement documentaire et adaptateurs optionnels."),
+            ("translation", self.translation, {
+                "translate": "translation.translate",
+            }, ("translation", "language_detection"), "Traduction via fournisseur linguistique."),
+            ("skills", self.skills, {
+                "request": "skills.request",
+                "confirm": "skills.confirm",
+                "continue_arguments": "skills.continue_arguments",
+            }, ("authorized_actions", "permission_gate", "confirmation"), "Compétences typées et contrôlées."),
+            ("automation", self.skills.automation, {
+                "run_due": "automation.run_due",
+            }, ("scheduled_routines", "manual_execution"), "Automatisations bornées et autorisées."),
+            ("reminders", self.reminders, {
+                "deliver_due": "reminders.deliver_due",
+            }, ("reminders", "notifications"), "Rappels locaux."),
+            ("system", self, {
+                "status": "system.status",
+                "identity": "identity.simple",
+            }, ("device_status", "runtime_status", "orion_identity"), "État du runtime et identité ORION."),
+            ("federation", self, {
+                "read_authority_manifest": "federation.authority_manifest.read",
+                "configure_revocation": "federation.revocation.configure",
+                "configure_local_revocation": "federation.revocation.configure_local",
+                "configure_signed_revocation": "federation.revocation.configure_signed",
+                "configure_persistent_revocation": "federation.revocation.configure_persistent",
+            }, ("authenticated_pairing", "signed_authority", "revocation"), "Fédération sécurisée, inactive sans provisionnement explicite."),
+        )
+        for service_name, provider, operations, capabilities, description in service_definitions:
+            self.core.services.register(
+                service_name, provider, operations=operations,
+                capabilities=capabilities, description=description,
             )
 
     @_core_route("federation.revocation.configure", heavy=True)
@@ -768,6 +856,7 @@ class OrionTermuxRuntime:
             ),
             "reminders_active": active_reminders,
             "reminders_due": due_reminders,
+            "services": self.core.services.status(),
             "core": self.core.status(),
         }
 
