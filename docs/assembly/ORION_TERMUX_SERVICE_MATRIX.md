@@ -88,3 +88,10 @@ Cet inventaire est fondé sur la lecture des fichiers de la branche, pas sur une
 ### Force indicative des éléments de recherche
 
 La recherche coordonnée renvoie un objet `confidence` et la synthèse finale reçoit le même état. Il s'agit d'une appréciation heuristique non calibrée, jamais d'une probabilité. CORE prend en compte les familles Web/index local/ZIM présentes, la diversité des hôtes et fournisseurs Web, les scores disponibles, les dates Web interprétables et les désaccords potentiels. Une date absente ou illisible n'est pas assimilée à une date récente. Un désaccord potentiel limite le niveau et impose une revue contextuelle. Le niveau `strong` exige les trois familles, au moins deux hôtes et fournisseurs Web, un score moyen disponible suffisant et une date Web interprétable; il ne garantit pas la vérité. Les limites et l'absence de calibration sont renvoyées explicitement. Aucun archivage n'est effectué et PRIVATE reste exclu.
+
+
+### Traçabilité des affirmations
+
+La synthèse doit rattacher chaque paragraphe factuel important à des marqueurs existants (`[SOURCE n]`, `[INDEX LOCAL n]`, `[LIVRE HORS LIGNE n]`). CORE contrôle ensuite chaque marqueur par rapport aux références réellement disponibles, distingue les paragraphes reliés, partiellement reliés et non reliés, et signale les marqueurs inconnus. Le contrôle est également appliqué au parcours hors ligne.
+
+Ce mécanisme vérifie uniquement la présence et la validité des références déclarées. Il ne démontre pas que la source étaye sémantiquement l'affirmation ni que celle-ci est vraie. Aucune référence manquante n'est fabriquée et aucun archivage n'est déclenché.
