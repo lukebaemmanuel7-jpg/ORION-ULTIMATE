@@ -72,6 +72,7 @@ object PortableDataEncryptedZipBundleArchive {
             val inner = PortableDataZipBundleArchive.export(
                 dataRoot, plainZipPath, signingPrivateKey, signingPublicKey, createdAtEpochMillis
             )
+            setPrivatePermissions(plainZipPath, directory = false)
             val aad = headerAad(ITERATIONS, salt)
             val key = PortableDataPassphraseKeyDerivation.deriveAes256(passphrase, salt, ITERATIONS)
             var encryptedPayloadBytes = 0L
@@ -94,8 +95,11 @@ object PortableDataEncryptedZipBundleArchive {
             throw failure
         } finally {
             salt.fill(0)
-            plainZip?.let { Files.deleteIfExists(it) }
-            deletePrivateStagingDirectory(stagingDirectory)
+            try {
+                plainZip?.let { Files.deleteIfExists(it) }
+            } finally {
+                deletePrivateStagingDirectory(stagingDirectory)
+            }
         }
     }
 
@@ -154,8 +158,11 @@ object PortableDataEncryptedZipBundleArchive {
             PortableDataImportResult.Rejected(PortableDataImportResult.Reason.ARCHIVE_POLICY_REJECTED)
         } finally {
             salt.fill(0)
-            plainZip?.let { Files.deleteIfExists(it) }
-            deletePrivateStagingDirectory(stagingDirectory)
+            try {
+                plainZip?.let { Files.deleteIfExists(it) }
+            } finally {
+                deletePrivateStagingDirectory(stagingDirectory)
+            }
         }
     }
 
