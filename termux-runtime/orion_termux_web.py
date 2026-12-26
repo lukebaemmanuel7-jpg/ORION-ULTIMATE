@@ -48,7 +48,7 @@ h1{font-size:22px;letter-spacing:.22em;margin:4px}.tag{color:var(--muted);font-s
 <section class="skills"><div class="skillhead">MÉMOIRE · INTÉGRITÉ ET RÉCUPÉRATION</div><div class="doccontrols"><button type="button" id="memory-check">VÉRIFIER</button><button type="button" id="memory-recover">METTRE EN QUARANTAINE</button></div><div class="docstatus" id="memory-health">La mémoire est stockée dans data/.</div></section>
 <section class="skills"><div class="skillhead">ROUTINES · EXÉCUTION MANUELLE UNIQUEMENT</div><div class="doccontrols"><select id="automation-skill"><option value="device.status">État appareil</option><option value="model.status">État moteur IA</option></select><input id="automation-interval" type="number" min="15" max="525600" value="60" aria-label="Intervalle en minutes"><button type="button" id="automation-create">CRÉER</button><button type="button" id="automation-run">EXÉCUTER LES ROUTINES DUES</button></div><div class="skillgrid" id="automations"><div class="skillmeta">Chargement des routines…</div></div><div class="docstatus" id="automation-result"></div><div class="docstatus">Les routines ne s’exécutent pas en arrière-plan. L’action « Exécuter » lance uniquement les routines arrivées à échéance.</div></section>
 <section class="documents"><div class="skillhead">DOCUMENTS · IMPORT ET MÉMOIRE</div><div class="doccontrols"><input type="file" id="docfile" accept=".pdf,.txt,.md,.markdown,.html,.htm,.csv,.json,.docx,.odt"><label class="docmeta"><input type="checkbox" id="dococr"> Autoriser explicitement l’OCR PDF</label><button type="button" id="doc-import">IMPORTER</button></div><div class="docstatus" id="docstatus">Sélectionnez un fichier sur cet appareil.</div><div class="docmeta" id="doc-adapters-status">État des extracteurs PDF/OCR en attente du runtime.</div><div id="docchunks"></div><button type="button" id="doc-save" disabled>ENREGISTRER LES EXTRAITS CHOISIS</button></section>
- <section class="skills"><div class="skillhead">RECHERCHE COORDONNÉE · WEB + INDEX LOCAL + LIVRES HORS LIGNE</div><div class="doccontrols"><input id="research-query" maxlength="240" placeholder="Sujet à rechercher dans toutes les sources" style="flex:1;min-width:180px"><button type="button" id="research-search">RECHERCHER AVEC ORION</button></div><div class="docstatus" id="research-status">Le CORE consulte les sources disponibles sans enregistrer automatiquement les résultats.</div><div id="research-results" class="skillgrid"></div><div class="doccontrols"><button type="button" id="research-prepare">PRÉPARER UN DOSSIER</button></div><div class="docstatus" id="research-proposal">Aucun dossier préparé. La recherche et la prévisualisation ne modifient pas la bibliothèque.</div></section><section class="skills"><div class="skillhead">BIBLIOTHÈQUE ORION · ACQUISITION ET LECTURE AUTONOME</div><div class="doccontrols"><input id="kiwix-query" maxlength="120" placeholder="Sujet à rechercher dans le catalogue"><button type="button" id="kiwix-search">EXPLORER LE CATALOGUE</button><button type="button" id="kiwix-auto">ORION SÉLECTIONNE ET ACQUIERT</button></div><div class="docstatus" id="kiwix-status">Sélection autonome autorisée dans la limite cumulative de 2 Gio. Téléchargements séquentiels et vérifiés.</div><div id="kiwix-results" class="skillgrid"></div><div class="doccontrols"><input id="kiwix-local-query" maxlength="160" placeholder="Rechercher dans les archives ORION"><button type="button" id="kiwix-local-search">RECHERCHER HORS LIGNE</button></div><div id="kiwix-local-results" class="skillgrid"></div><pre id="kiwix-article" class="docstatus" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto"></pre></section>
+ <section class="skills"><div class="skillhead">RECHERCHE COORDONNÉE · WEB + INDEX LOCAL + LIVRES HORS LIGNE</div><div class="doccontrols"><input id="research-query" maxlength="240" placeholder="Sujet à rechercher dans toutes les sources" style="flex:1;min-width:180px"><button type="button" id="research-search">RECHERCHER AVEC ORION</button></div><div class="docstatus" id="research-status">Le CORE consulte les sources disponibles sans enregistrer automatiquement les résultats.</div><div id="research-results" class="skillgrid"></div><div class="doccontrols"><button type="button" id="research-analyze">SYNTHÈSE + AUDIT CORE</button><button type="button" id="research-prepare">PRÉPARER UN DOSSIER</button></div><div class="docstatus" id="research-answer" aria-live="polite">La synthèse et le verrou de conclusion apparaîtront ici après analyse.</div><div class="docstatus" id="research-proposal">Aucun dossier préparé. La recherche et la prévisualisation ne modifient pas la bibliothèque.</div></section><section class="skills"><div class="skillhead">BIBLIOTHÈQUE ORION · ACQUISITION ET LECTURE AUTONOME</div><div class="doccontrols"><input id="kiwix-query" maxlength="120" placeholder="Sujet à rechercher dans le catalogue"><button type="button" id="kiwix-search">EXPLORER LE CATALOGUE</button><button type="button" id="kiwix-auto">ORION SÉLECTIONNE ET ACQUIERT</button></div><div class="docstatus" id="kiwix-status">Sélection autonome autorisée dans la limite cumulative de 2 Gio. Téléchargements séquentiels et vérifiés.</div><div id="kiwix-results" class="skillgrid"></div><div class="doccontrols"><input id="kiwix-local-query" maxlength="160" placeholder="Rechercher dans les archives ORION"><button type="button" id="kiwix-local-search">RECHERCHER HORS LIGNE</button></div><div id="kiwix-local-results" class="skillgrid"></div><pre id="kiwix-article" class="docstatus" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto"></pre></section>
 <section class="chat"><div class="chathead">CONSOLE DE CONVERSATION</div><div class="messages" id="messages"><div class="bubble orion">Systèmes ORION initialisés. Je suis prêt à recevoir votre demande.</div></div><form class="composer" id="form"><textarea id="input" maxlength="8000" rows="1" placeholder="Écrivez votre message à ORION…" required></textarea><button id="send" type="submit">ENVOYER</button></form></section><section class="card translator"><div class="label">TRADUCTEUR HORS LIGNE FRANÇAIS ↔ ANGLAIS</div><textarea id="translation-input" maxlength="10000" rows="3" placeholder="Texte à traduire…"></textarea><div class="translation-actions"><button type="button" id="fr-en">FR → EN</button><button type="button" id="en-fr">EN → FR</button></div><div class="translation-result" id="translation-result">Le modèle Qwen local est utilisé en priorité. Le dictionnaire de secours est partiel.</div></section><div class="foot">Interface locale · Les messages sont traités par le runtime ORION de cet appareil.</div></main>
 <script>
 const orionBridgeToken=sessionStorage.getItem('orionBridgeToken')||prompt('Jeton privé de liaison ORION (Termux) :')||'';
@@ -128,6 +128,32 @@ async function prepareResearchDossier(){
  save.addEventListener('click',async()=>{if(!confirm('Archiver cette synthèse et les extraits Web listés dans KNOWLEDGE ? Aucun livre hors ligne ni contenu PRIVATE ne sera ajouté.'))return;save.disabled=true;cancel.disabled=true;try{const r=await fetch('/api/research/confirm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:true})});const result=await r.json();if(!r.ok)throw Error(result.error||'Archivage refusé');status.replaceChildren();const done=document.createElement('div');done.className='docstatus';done.textContent=result.message||'Traitement terminé.';status.append(done)}catch(error){status.append(document.createTextNode(' · '+String(error.message||'erreur')));save.disabled=false;cancel.disabled=false}});
  cancel.addEventListener('click',async()=>{cancel.disabled=true;try{await fetch('/api/research/confirm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:false})})}catch{}status.textContent='Proposition annulée. Aucun archivage effectué.'});actions.append(save,cancel);status.append(actions);
  }catch(error){status.textContent='Préparation indisponible : '+String(error.message||'erreur')}finally{$('research-prepare').disabled=false}}
+async function synthesizeResearchAnswer(){
+ const query=$('research-query').value.trim(),status=$('research-answer');
+ if(query.length<2||query.length>240){status.textContent='Saisissez d’abord un sujet de 2 à 240 caractères.';return}
+ const button=$('research-analyze');button.disabled=true;status.textContent='CORE : synthèse, vérification des affirmations et classement des risques…';
+ try{
+  const response=await fetch('/api/research/answer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query})});
+  const data=await response.json();if(!response.ok)throw Error(data.error||'Analyse indisponible');
+  status.replaceChildren();
+  const review=data.risk_review||{},gate=String(review.conclusion_gate||'not_verified');
+  const labels={blocked:'CONCLUSION BLOQUÉE · RISQUE CRITIQUE',manual_review_required:'REVUE HUMAINE REQUISE',not_verified:'AUDIT NON VÉRIFIÉ',clear_within_review_scope:'AUCUN RISQUE SUPÉRIEUR DÉTECTÉ DANS LE PÉRIMÈTRE EXAMINÉ'};
+  const summary=document.createElement('div');summary.className='skillname';summary.textContent=labels[gate]||'STATUT DE REVUE INCONNU';status.append(summary);
+  const counts=review.counts||{},meta=document.createElement('div');meta.className='skillmeta';
+  meta.textContent='Risque maximal : '+String(review.highest_risk||'inconnu')+' · Critique : '+Number(counts.critical||0)+' · Élevé : '+Number(counts.high||0)+' · Modéré : '+Number(counts.moderate||0)+' · Faible : '+Number(counts.low||0)+' · Audit : '+String(data.review_status||'non vérifié');
+  status.append(meta);
+  const note=document.createElement('div');note.className='docstatus';note.textContent='Classement déterministe non calibré. Il priorise la revue et ne certifie pas la vérité. Périmètre limité aux extraits disponibles.';status.append(note);
+  const answer=document.createElement('pre');answer.className='docstatus';answer.style.whiteSpace='pre-wrap';answer.textContent=String(data.answer||'Aucune synthèse produite.');status.append(answer);
+  for(const item of (Array.isArray(review.items)?review.items:[]).slice(0,12)){
+   const row=document.createElement('div');row.className='skillrow';
+   const title=document.createElement('div');title.className='skillname';title.textContent=String(item.risk_level||'risque')+' · §'+String(item.paragraph||'?')+' · '+String(item.basis||'signal');
+   const detail=document.createElement('div');detail.className='skillmeta';detail.textContent=[item.source,item.kind,item.quote].filter(Boolean).map(String).join(' · ');
+   row.append(title,detail);status.append(row);
+  }
+ }catch(error){status.textContent='Synthèse/audit indisponible : '+String(error.message||'erreur')}
+ finally{button.disabled=false}
+}
+$('research-analyze').addEventListener('click',synthesizeResearchAnswer);
 $('research-prepare').addEventListener('click',prepareResearchDossier);
 $('research-search').addEventListener('click',searchResearchSources);
 $('research-query').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();searchResearchSources()}});
@@ -512,7 +538,7 @@ class OrionWebConsole:
                         "format": result.format, "language": result.language.value,
                         "warnings": list(result.warnings)[:8], "chunks": chunks,
                     })
-                if self.path in ("/api/voice/enable", "/api/voice/listen", "/api/voice/speak", "/api/skills/grant", "/api/skills/revoke", "/api/skills/enable", "/api/skills/disable", "/api/automations/create", "/api/automations/enable", "/api/automations/disable", "/api/automations/delete", "/api/automations/run", "/api/memory/recover", "/api/document/save", "/api/kiwix/download", "/api/kiwix/open", "/api/kiwix/auto-acquire", "/api/research/prepare", "/api/research/confirm"):
+                if self.path in ("/api/voice/enable", "/api/voice/listen", "/api/voice/speak", "/api/skills/grant", "/api/skills/revoke", "/api/skills/enable", "/api/skills/disable", "/api/automations/create", "/api/automations/enable", "/api/automations/disable", "/api/automations/delete", "/api/automations/run", "/api/memory/recover", "/api/document/save", "/api/kiwix/download", "/api/kiwix/open", "/api/kiwix/auto-acquire", "/api/research/prepare", "/api/research/confirm", "/api/research/answer"):
                     if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
                         return self._json(415, {"error": "JSON requis."})
                     try:
@@ -525,6 +551,29 @@ class OrionWebConsole:
                             raise ValueError()
                     except (TypeError, ValueError, UnicodeDecodeError, json.JSONDecodeError):
                         return self._json(400, {"error": "Requête vocale invalide."})
+                    if self.path == "/api/research/answer":
+                        query = payload.get("query")
+                        if not isinstance(query, str) or not 2 <= len(query) <= 240 or any(ord(char) < 32 for char in query):
+                            return self._json(400, {"error": "Sujet de recherche invalide."})
+                        try:
+                            result = owner.runtime.invoke_service(
+                                "research", "answer", query, include_review=True
+                            )
+                            if isinstance(result, dict):
+                                return self._json(200, result)
+                            return self._json(200, {
+                                "answer": str(result), "review_status": "not_verified",
+                                "risk_review": {
+                                    "status": "not_verified", "highest_risk": "unknown",
+                                    "counts": {}, "items": [], "conclusion_gate": "not_verified",
+                                    "calibrated": False,
+                                },
+                                "overall_assessment": None, "truth_verified": False,
+                            })
+                        except ValueError as error:
+                            return self._json(400, {"error": str(error)[:240]})
+                        except Exception:
+                            return self._json(503, {"error": "Synthèse et audit CORE indisponibles."})
                     if self.path == "/api/research/prepare":
                         query = payload.get("query")
                         if not isinstance(query, str) or not 2 <= len(query) <= 240 or any(ord(char) < 32 for char in query):

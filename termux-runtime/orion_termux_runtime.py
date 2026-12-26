@@ -2436,7 +2436,7 @@ class OrionTermuxRuntime:
             ]),
         }
 
-    def _answer_web_research_impl(self, query: str, *, offline_analysis=None) -> str:
+    def _answer_web_research_impl(self, query: str, *, offline_analysis=None, include_review: bool = False) -> str | dict:
         """CORE filters a small evidence set before Qwen performs the final review."""
         # A new search supersedes any unanswered save proposal from the previous one.
         self._pending_research_proposal = None
@@ -2541,11 +2541,26 @@ class OrionTermuxRuntime:
                 semantic = self._verify_research_claims_semantically(
                     offline_answer, offline_labels, offline_contents
                 )
-                return offline_answer + (
+                rendered_answer = offline_answer + (
                     "\n\nRéférences consultées : " + "; ".join(offline_references)
                     + "\n\n" + traceability["report"]
                     + "\n\n" + semantic["report"]
                 )
+                if include_review:
+                    offline_risk = semantic.get("risk_review") or {
+                        "status": "not_verified", "highest_risk": "unknown",
+                        "counts": {}, "items": [], "conclusion_gate": "not_verified",
+                        "calibrated": False,
+                    }
+                    return {
+                        "answer": rendered_answer,
+                        "review_status": offline_risk.get("status", semantic.get("status", "not_verified")),
+                        "overall_assessment": semantic.get("overall_assessment"),
+                        "risk_review": offline_risk,
+                        "traceability": traceability.get("summary", {}),
+                        "truth_verified": False,
+                    }
+                return rendered_answer
             except Exception:
                 excerpts = "\n\n".join(
                     f"- {record['subject']} : {record['content'][:700]}" for record in local_records
@@ -2729,7 +2744,7 @@ class OrionTermuxRuntime:
                 already_in_memory = False
             if not already_in_library and not already_in_memory:
                 candidates.append(item)
-        if candidates:
+        if candidates and not include_review:
             self._pending_research_proposal = (response.query, candidates[:3], answer_text)
             answer_text += (
                 "\n\nJ'ai trouvé de nouvelles informations qui pourraient être utiles plus tard. "
@@ -2738,6 +2753,20 @@ class OrionTermuxRuntime:
             )
         else:
             self._pending_research_proposal = None
+        if include_review:
+            web_risk = semantic.get("risk_review") or {
+                "status": "not_verified", "highest_risk": "unknown",
+                "counts": {}, "items": [], "conclusion_gate": "not_verified",
+                "calibrated": False,
+            }
+            return {
+                "answer": answer_text,
+                "review_status": web_risk.get("status", semantic.get("status", "not_verified")),
+                "overall_assessment": semantic.get("overall_assessment"),
+                "risk_review": web_risk,
+                "traceability": traceability.get("summary", {}),
+                "truth_verified": False,
+            }
         return answer_text
 
     def _archive_research_result(self, result) -> bool:

@@ -4,6 +4,9 @@ Branche : `build/orion-complete-termux-20261226`
 État documentaire : inventaire statique du code présent, sans exécution ni validation.
 
 
+### Présentation des synthèses et verrou de conclusion
+La console de recherche sépare la collecte des sources de la synthèse. L'action « Synthèse + audit CORE » appelle `POST /api/research/answer` avec le sujet; le serveur passe par le service `research.answer` et retourne le texte, l'état de vérification, l'agrégat des affirmations terminales, l'audit de traçabilité et le classement `risk_review`. L'interface affiche explicitement `blocked`, `manual_review_required`, `not_verified` ou `clear_within_review_scope`, ainsi que les niveaux et les signaux classés. Un résultat non vérifié reste affiché comme tel; l'absence de signal ne certifie pas la vérité. Cet endpoint ne déclenche aucun archivage et ne crée aucune proposition implicite de sauvegarde. L'archivage demeure dans le parcours séparé de préparation puis de confirmation explicite. Les réponses de secours sans audit structuré sont toujours présentées avec le verrou `not_verified`.
+
 ### Dossiers de recherche avec consentement
 La console Web peut préparer une proposition de dossier à partir des résultats Web filtrés par CORE. La prévisualisation expose le sujet, la synthèse et les références retenues sans persister de données. L'archivage exige ensuite une confirmation explicite distincte; le serveur réutilise uniquement la proposition conservée en mémoire côté runtime, jamais des sources ou contenus arbitraires fournis par le navigateur. La confirmation archive les extraits Web et la synthèse dans KNOWLEDGE via le pipeline documentaire existant. Les résultats d'index local et les livres hors ligne ne sont pas ajoutés par ce flux; PRIVATE reste exclu. Une proposition est annulable et une nouvelle préparation remplace toute proposition précédente.
 
