@@ -189,6 +189,10 @@ async function synthesizeResearchAnswer(){
     (Array.isArray(assessment.unreviewed_paragraphs)&&assessment.unreviewed_paragraphs.length?assessment.unreviewed_paragraphs.map(value=>'§'+String(value)).join(', '):'aucun signalé');
    status.append(aggregate);
   }
+  const coverage=assessment.coverage_audit||data.coverage_audit||{};
+  const coverageLine=document.createElement('div');coverageLine.className='skillmeta';
+  coverageLine.textContent='Couverture des paragraphes : '+Number(coverage.reviewed_paragraphs||0)+' / '+Number(coverage.statement_paragraphs||0)+' examinés · Non couverts : '+(Array.isArray(coverage.unreviewed_paragraphs)&&coverage.unreviewed_paragraphs.length?coverage.unreviewed_paragraphs.map(value=>'§'+String(value)).join(', '):'aucun signalé')+' · Sans référence : '+(Array.isArray(coverage.uncited_statement_paragraphs)&&coverage.uncited_statement_paragraphs.length?coverage.uncited_statement_paragraphs.map(value=>'§'+String(value)).join(', '):'aucun signalé');
+  status.append(coverageLine);
   const note=document.createElement('div');note.className='docstatus';note.textContent='Classement déterministe non calibré. Il priorise la revue et ne certifie pas la vérité. Un état clair signifie seulement que les éléments couverts par cet audit borné ne présentent aucun signal non résolu.';status.append(note);
   const answer=document.createElement('pre');answer.className='docstatus';answer.style.whiteSpace='pre-wrap';answer.textContent=String(data.answer||'Aucune synthèse produite.');status.append(answer);
   const sourceMap=new Map((Array.isArray(data.sources)?data.sources:[]).filter(source=>source&&typeof source.marker==='string').map(source=>[source.marker,source]));

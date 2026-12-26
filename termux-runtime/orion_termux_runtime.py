@@ -2072,9 +2072,45 @@ class OrionTermuxRuntime:
             if len(candidates) >= 4 or len(used_sources) >= 8:
                 break
 
+        # Inventory all non-heading paragraphs before applying the model's bounded
+        # claim-extraction budget. Paragraphs skipped by the four-paragraph/eight-source
+        # limit remain visible to CORE and cannot silently disappear from the conclusion gate.
+        paragraph_inventory = []
+        for paragraph_number, paragraph in enumerate(paragraphs, start=1):
+            paragraph_markers = list(dict.fromkeys(re.findall(
+                r"\[(?:SOURCE|INDEX LOCAL|LIVRE HORS LIGNE)\s+\d+\]", paragraph
+            )))
+            compact = paragraph.strip()
+            statement_like = bool(paragraph_markers) or not compact.startswith("#")
+            if statement_like:
+                paragraph_inventory.append({
+                    "paragraph": paragraph_number,
+                    "has_reference_marker": bool(paragraph_markers),
+                    "valid_reference_markers": [
+                        marker for marker in paragraph_markers
+                        if marker in labels and marker in contents
+                    ],
+                })
+        candidate_paragraph_ids = {item["paragraph"] for item in candidates}
+        inventory_paragraph_ids = {item["paragraph"] for item in paragraph_inventory}
+        unselected_paragraph_ids = sorted(inventory_paragraph_ids - candidate_paragraph_ids)
+
         fallback = {
             "status": "not_verified",
             "claims": [],
+            "coverage_audit": {
+                "status": "incomplete",
+                "paragraphs_total": len(paragraphs),
+                "statement_paragraphs": len(paragraph_inventory),
+                "candidate_paragraphs": len(candidates),
+                "reviewed_paragraphs": 0,
+                "unreviewed_paragraphs": sorted(inventory_paragraph_ids),
+                "uncited_statement_paragraphs": [
+                    item["paragraph"] for item in paragraph_inventory
+                    if not item["has_reference_marker"]
+                ],
+                "unselected_paragraphs": unselected_paragraph_ids,
+            },
             "report": "Vérification des affirmations et de leurs dépendances : non vérifiée (preuves insuffisantes, moteur indisponible ou sortie inexploitable).",
         }
         if not candidates:
@@ -2537,7 +2573,7 @@ class OrionTermuxRuntime:
                 f"Dépendances : {deps}; {item['dependency_assessment']} ({item['dependency_reason']}). "
                 f"Relation entre sources : {item['cross_source_relation']} ({item['cross_source_reason']})."
             )
-        omitted = max(0, len(candidates) - len(per_paragraph))
+        omitted = max(0, len(inventory_paragraph_ids - set(per_paragraph)))
         # Aggregate only terminal claims (claims not used as premises elsewhere).
         # Each accepted node already inherits uncertainty from its validated ancestors.
         referenced_as_premise = {
@@ -2565,10 +2601,21 @@ class OrionTermuxRuntime:
             item["claim_id"] for item in accepted
             if item["evidence_lineage"]["status"] == "gap_detected"
         ]
-        unreviewed_paragraphs = [
-            item["paragraph"] for item in candidates
-            if item["paragraph"] not in per_paragraph
-        ]
+        reviewed_paragraph_ids = set(per_paragraph) & inventory_paragraph_ids
+        unreviewed_paragraphs = sorted(inventory_paragraph_ids - reviewed_paragraph_ids)
+        coverage_audit = {
+            "status": "complete" if not unreviewed_paragraphs else "incomplete",
+            "paragraphs_total": len(paragraphs),
+            "statement_paragraphs": len(paragraph_inventory),
+            "candidate_paragraphs": len(candidate_paragraph_ids),
+            "reviewed_paragraphs": len(reviewed_paragraph_ids),
+            "unreviewed_paragraphs": unreviewed_paragraphs,
+            "uncited_statement_paragraphs": [
+                item["paragraph"] for item in paragraph_inventory
+                if not item["has_reference_marker"]
+            ],
+            "unselected_paragraphs": unselected_paragraph_ids,
+        }
         overall_assessment = {
             "status": aggregate_status,
             "terminal_claim_ids": [item["claim_id"] for item in terminal_claims],
@@ -2585,6 +2632,7 @@ class OrionTermuxRuntime:
             ),
             "lineage_gap_claim_ids": lineage_gap_claim_ids,
             "unreviewed_paragraphs": unreviewed_paragraphs,
+            "coverage_audit": coverage_audit,
             "dependency_graph_acyclic": True,
             "aggregation": "conservative_terminal_claims_with_ancestor_status_propagation",
             "truth_verified": False,
@@ -2673,7 +2721,7 @@ class OrionTermuxRuntime:
                 f"{key}={value}" for key, value in dependency_counts.items()
             )+". Relations : "+", ".join(
                 f"{key}={value}" for key, value in relation_counts.items()
-            )+f". Paragraphes sans verdict exploitable={omitted}. "
+            )+f". Paragraphes non couverts={omitted}. "
             "Les conclusions terminales sont agrégées avec propagation prudente des statuts de leurs prémisses. "
             f"Évaluation globale={aggregate_status}; conclusions terminales="
             +(", ".join(overall_assessment["terminal_claim_ids"]) or "aucune")+". "
@@ -2687,7 +2735,8 @@ class OrionTermuxRuntime:
             "status": "completed", "claims": accepted, "counts": counts,
             "relation_counts": relation_counts, "inference_counts": inference_counts,
             "dependency_counts": dependency_counts, "dependency_graph": dependency_graph,
-            "overall_assessment": overall_assessment, "omission_review": omission_review,
+            "overall_assessment": overall_assessment, "coverage_audit": coverage_audit,
+            "omission_review": omission_review,
             "risk_review": risk_review,
             "report": "\n".join(lines + [
                 "Audit des omissions : "
@@ -2851,6 +2900,7 @@ class OrionTermuxRuntime:
                         "review_status": offline_risk.get("status", semantic.get("status", "not_verified")),
                         "overall_assessment": semantic.get("overall_assessment"),
                         "claims": semantic.get("claims", []),
+                        "coverage_audit": semantic.get("coverage_audit"),
                         "risk_review": offline_risk,
                         "traceability": traceability.get("summary", {}),
                         "sources": offline_sources,
@@ -3087,6 +3137,7 @@ class OrionTermuxRuntime:
                 "review_status": web_risk.get("status", semantic.get("status", "not_verified")),
                 "overall_assessment": semantic.get("overall_assessment"),
                 "claims": semantic.get("claims", []),
+                "coverage_audit": semantic.get("coverage_audit"),
                 "risk_review": web_risk,
                 "traceability": traceability.get("summary", {}),
                 "sources": source_details,
