@@ -2141,11 +2141,15 @@ class OrionTermuxRuntime:
                 elif dependency_assessment == "unclear":
                     overall = "ambiguous"
                 elif dependency_assessment == "supported_chain":
-                    if any(
-                        by_id[dep]["status"] not in {"supported", "inference_supported"}
-                        for dep in dependencies
-                    ):
+                    dependency_statuses = {
+                        by_id[dep]["status"] for dep in dependencies
+                    }
+                    if "contradicted" in dependency_statuses:
+                        overall = "contradicted"
+                    elif "insufficient_evidence" in dependency_statuses:
                         overall = "insufficient_evidence"
+                    elif "ambiguous" in dependency_statuses:
+                        overall = "ambiguous"
                 record = {
                     "claim_id": claim_id,
                     "paragraph": number,
