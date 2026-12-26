@@ -54,6 +54,8 @@ Les six espaces sont distingués, mais l'espace expérientiel est conservé en m
 
 ## Statut
 Audit statique ciblé : terminé pour les extraits consultés.
-Corrections de ce lot : non appliquées dans ce commit.
-Tests : non exécutés.
+Correction C02 appliquée dans les commits suivants :
+- `f9300af3e57108efa1c8a6de3efad0a6e4d9b5c1` : l'export expérientiel exige désormais `explicitUserApproval=true` et un contrôle d'accès ; sans approbation, il renvoie une collection vide.
+- `5df2913255e78b6b9de070cf86b7ac425fc07564` : la restauration expérientielle exige la même approbation, retourne un booléen et journalise succès/refus côté CORE.
+Tests : non exécutés ; validation de compilation TypeScript encore requise.
 Publication, fusion, compilation APK, modification Termux et lancement manuel de GitHub Actions : non effectués.
