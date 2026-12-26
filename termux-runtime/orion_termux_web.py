@@ -277,19 +277,41 @@ async function synthesizeResearchAnswer(){
      const reviewActions=document.createElement('div');reviewActions.className='doccontrols';
      const reviewNote=document.createElement('textarea');reviewNote.rows=2;reviewNote.maxLength=500;reviewNote.placeholder='Motif ou observation de revue (facultatif, 500 caractères maximum)';
      const reviewHistory=document.createElement('div');reviewHistory.className='skillmeta';
+     const reviewSaveStatus=document.createElement('div');reviewSaveStatus.className='skillmeta';
+     const saveReviewEvent=document.createElement('button');saveReviewEvent.type='button';saveReviewEvent.textContent='ARCHIVER LA DERNIÈRE DÉCISION';saveReviewEvent.disabled=true;
+     async function persistPremiseReview(){
+      const record=premiseReviewStates.get(reviewKey),event=record&&record.history.length?record.history[record.history.length-1]:null;
+      if(!event||event.saved)return;
+      if(!confirm('Archiver cette décision humaine dans KNOWLEDGE/Research ? Le fichier sera conservé localement et pourra être inclus dans les exports KNOWLEDGE. Aucun contenu PRIVATE ne sera utilisé et aucun statut scientifique ne sera modifié.'))return;
+      saveReviewEvent.disabled=true;reviewSaveStatus.textContent='Archivage explicite en cours…';
+      try{
+       const response=await fetch('/api/research/review-log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+        confirm:true,query,
+        candidate:{claim_id:String(claim.claim_id||'claim'),claim:String(claim.claim||''),premise_index:premiseIndex,premise:String(premise.premise||''),kind:String(premise.kind||'other'),model_evidence_status:String(premise.model_evidence_status||'unclear'),source_refs:Array.isArray(premise.source_refs)?premise.source_refs.slice(0,3):[]},
+        event:{from:event.from,to:event.to,action:event.action,at:event.at,note:event.note||''}
+       })});
+       const result=await response.json();if(!response.ok)throw Error(result.error||'Archivage refusé');
+       event.saved=true;event.archive_sha256=result.sha256||null;
+       reviewSaveStatus.textContent='ARCHIVÉ · '+String(result.file_name||'fichier KNOWLEDGE')+' · SHA-256 '+String(result.sha256||'indisponible')+' · annotation humaine uniquement.';
+       refreshPremiseReviewState();
+      }catch(error){reviewSaveStatus.textContent='Archivage non confirmé : '+String(error.message||'erreur');saveReviewEvent.disabled=false}
+     }
+     saveReviewEvent.addEventListener('click',persistPremiseReview);
      function recordPremiseReview(nextState,actionLabel){
       const previous=premiseReviewStates.get(reviewKey)||{state:'unreviewed',history:[]};
       const note=String(reviewNote.value||'').trim().slice(0,500);
-      const event={from:previous.state,to:nextState,action:actionLabel,at:new Date().toISOString(),note};
+      const event={from:previous.state,to:nextState,action:actionLabel,at:new Date().toISOString(),note,saved:false};
       const history=previous.history.concat([event]).slice(-20);
       premiseReviewStates.set(reviewKey,{state:nextState,history});
+      reviewSaveStatus.textContent='Décision locale non archivée. Utilisez « ARCHIVER » et confirmez pour la conserver.';
       refreshPremiseReviewState();
      }
      function refreshPremiseReviewState(){
       const record=premiseReviewStates.get(reviewKey)||{state:'unreviewed',history:[]};
-      const state=record.state;
+      const state=record.state,last=record.history.length?record.history[record.history.length-1]:null;
       reviewStateLine.textContent=state==='reviewed_not_validated'?'ÉTAT HUMAIN : EXAMINÉE · NON VALIDÉE':state==='needs_more_evidence'?'ÉTAT HUMAIN : EXAMINÉE · PREUVES SUPPLÉMENTAIRES NÉCESSAIRES':'ÉTAT HUMAIN : EN ATTENTE D’EXAMEN';
-      reviewHistory.textContent=record.history.length?'HISTORIQUE DE SESSION · '+record.history.map(event=>new Date(event.at).toLocaleString()+' · '+event.action+' · '+event.from+' → '+event.to+(event.note?' · Motif : '+event.note:'')).join(' | '):'Aucune décision humaine consignée dans cette session.';
+      reviewHistory.textContent=record.history.length?'HISTORIQUE DE SESSION · '+record.history.map(event=>new Date(event.at).toLocaleString()+' · '+event.action+' · '+event.from+' → '+event.to+(event.note?' · Motif : '+event.note:'')+(event.saved?' · ARCHIVÉ':'')).join(' | '):'Aucune décision humaine consignée dans cette session.';
+      saveReviewEvent.disabled=!last||Boolean(last.saved);
       updatePremiseReviewSummary();
      }
      const markReviewed=document.createElement('button');markReviewed.type='button';markReviewed.textContent='MARQUER EXAMINÉE · NON VALIDÉE';
@@ -298,9 +320,9 @@ async function synthesizeResearchAnswer(){
      requestEvidence.addEventListener('click',()=>recordPremiseReview('needs_more_evidence','preuves supplémentaires requises'));
      const resetReview=document.createElement('button');resetReview.type='button';resetReview.textContent='RÉINITIALISER L’ÉTAT';
      resetReview.addEventListener('click',()=>recordPremiseReview('unreviewed','retour à l’état en attente'));
-     reviewActions.append(markReviewed,requestEvidence,resetReview);
+     reviewActions.append(markReviewed,requestEvidence,resetReview,saveReviewEvent);
      refreshPremiseReviewState();
-     premiseEvidence.append(reviewStateLine,reviewNote,reviewActions,reviewHistory);
+     premiseEvidence.append(reviewStateLine,reviewNote,reviewActions,reviewSaveStatus,reviewHistory);
      const refs=Array.isArray(premise.source_refs)?premise.source_refs:[];
      if(!refs.length){const none=document.createElement('div');none.className='skillmeta';none.textContent='Aucun extrait associé : la candidate doit être examinée sans attribution de source.';premiseEvidence.append(none)}
      for(const marker of refs){
@@ -760,7 +782,7 @@ class OrionWebConsole:
                         "format": result.format, "language": result.language.value,
                         "warnings": list(result.warnings)[:8], "chunks": chunks,
                     })
-                if self.path in ("/api/voice/enable", "/api/voice/listen", "/api/voice/speak", "/api/skills/grant", "/api/skills/revoke", "/api/skills/enable", "/api/skills/disable", "/api/automations/create", "/api/automations/enable", "/api/automations/disable", "/api/automations/delete", "/api/automations/run", "/api/memory/recover", "/api/document/save", "/api/kiwix/download", "/api/kiwix/open", "/api/kiwix/auto-acquire", "/api/research/prepare", "/api/research/confirm", "/api/research/answer"):
+                if self.path in ("/api/voice/enable", "/api/voice/listen", "/api/voice/speak", "/api/skills/grant", "/api/skills/revoke", "/api/skills/enable", "/api/skills/disable", "/api/automations/create", "/api/automations/enable", "/api/automations/disable", "/api/automations/delete", "/api/automations/run", "/api/memory/recover", "/api/document/save", "/api/kiwix/download", "/api/kiwix/open", "/api/kiwix/auto-acquire", "/api/research/prepare", "/api/research/confirm", "/api/research/answer", "/api/research/review-log"):
                     if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
                         return self._json(415, {"error": "JSON requis."})
                     try:
@@ -773,6 +795,68 @@ class OrionWebConsole:
                             raise ValueError()
                     except (TypeError, ValueError, UnicodeDecodeError, json.JSONDecodeError):
                         return self._json(400, {"error": "Requête vocale invalide."})
+                    if self.path == "/api/research/review-log":
+                        if payload.get("confirm") is not True:
+                            return self._json(400, {"error": "Consentement explicite requis avant archivage."})
+                        candidate, event = payload.get("candidate"), payload.get("event")
+                        if not isinstance(candidate, dict) or not isinstance(event, dict):
+                            return self._json(400, {"error": "Métadonnées de revue invalides."})
+                        claim_id, claim = candidate.get("claim_id"), candidate.get("claim")
+                        premise, kind = candidate.get("premise"), candidate.get("kind")
+                        index, model_status = candidate.get("premise_index"), candidate.get("model_evidence_status")
+                        if (not isinstance(claim_id, str) or not 1 <= len(claim_id) <= 32
+                                or not isinstance(claim, str) or not 1 <= len(claim) <= 1200
+                                or not isinstance(premise, str) or not 1 <= len(premise) <= 600
+                                or type(index) is not int or not 0 <= index <= 1
+                                or not isinstance(kind, str) or kind not in {"causal_link", "representativeness", "temporal_continuity", "mechanism", "definition_equivalence", "baseline_condition", "alternative_explanation", "normative_value", "other"}
+                                or not isinstance(model_status, str) or model_status not in {"explicitly_stated", "partially_supported", "not_found", "contradicted", "unclear"}):
+                            return self._json(400, {"error": "Candidate de prémisse hors limites."})
+                        previous_state, next_state = event.get("from"), event.get("to")
+                        allowed_states = {"unreviewed", "reviewed_not_validated", "needs_more_evidence"}
+                        note, action, timestamp = event.get("note", ""), event.get("action"), event.get("at")
+                        if (not isinstance(previous_state, str) or previous_state not in allowed_states
+                                or not isinstance(next_state, str) or next_state not in allowed_states
+                                or not isinstance(note, str) or len(note) > 500
+                                or not isinstance(action, str) or not 1 <= len(action) <= 80
+                                or not isinstance(timestamp, str) or not 1 <= len(timestamp) <= 40):
+                            return self._json(400, {"error": "Événement de revue invalide."})
+                        refs = candidate.get("source_refs", [])
+                        if (not isinstance(refs, list) or len(refs) > 3
+                                or any(not isinstance(value, str) or not 1 <= len(value) <= 64 for value in refs)):
+                            return self._json(400, {"error": "Références de lecture invalides."})
+                        query = payload.get("query", "")
+                        if not isinstance(query, str) or len(query) > 240:
+                            return self._json(400, {"error": "Sujet de recherche invalide."})
+                        record = {
+                            "schema": "ORION-HUMAN-PREMISE-REVIEW-EVENT-V1",
+                            "recorded_at": timestamp, "query": query,
+                            "candidate": {
+                                "claim_id": claim_id, "claim": claim, "premise_index": index,
+                                "premise": premise, "kind": kind,
+                                "model_evidence_status": model_status, "source_refs": refs,
+                            },
+                            "decision": {"from": previous_state, "to": next_state, "action": action, "note": note},
+                            "human_annotation_only": True, "core_validation_changed": False,
+                            "evidence_status_unchanged": True, "source_refs_are_reading_hints_not_proof": True,
+                        }
+                        encoded = (json.dumps(record, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
+                        safe_stamp = "".join(char for char in timestamp if char.isalnum())[:24] or "untimed"
+                        file_name = f"premise-review-{claim_id}-{index}-{safe_stamp}.json"
+                        try:
+                            stored = owner.runtime.invoke_service(
+                                "knowledge", "archive_bytes", file_name, encoded,
+                                category="research", provenance="human_review_annotation",
+                            )
+                            return self._json(200, {
+                                "stored": True, "category": "KNOWLEDGE/Research",
+                                "file_name": stored.get("file_name"), "sha256": stored.get("sha256"),
+                                "duplicate": bool(stored.get("duplicate")),
+                                "message": "Décision archivée dans KNOWLEDGE. Annotation humaine uniquement; aucun verdict CORE modifié.",
+                            })
+                        except (ValueError, OSError) as error:
+                            return self._json(400, {"error": str(error)[:240]})
+                        except Exception:
+                            return self._json(503, {"error": "Archivage de la décision indisponible."})
                     if self.path == "/api/research/answer":
                         query = payload.get("query")
                         if not isinstance(query, str) or not 2 <= len(query) <= 240 or any(ord(char) < 32 for char in query):
