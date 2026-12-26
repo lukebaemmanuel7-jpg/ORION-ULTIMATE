@@ -1933,7 +1933,11 @@ class OrionTermuxRuntime:
             markers = list(dict.fromkeys(re.findall(
                 r"\[(?:SOURCE|INDEX LOCAL|LIVRE HORS LIGNE)\s+\d+\]", paragraph
             )))
-            valid = [marker for marker in markers if marker in labels and marker in contents]
+            valid = [
+                marker for marker in markers
+                if marker in labels and marker in contents
+                and (marker in used_sources or len(used_sources) < 8)
+            ]
             if not valid:
                 continue
             selected = valid[:2]
