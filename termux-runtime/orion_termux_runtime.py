@@ -1625,6 +1625,68 @@ class OrionTermuxRuntime:
             "web.research", query, offline_analysis=offline_analysis
         )
 
+    @staticmethod
+    def _audit_research_claim_traceability(answer, source_labels, *, max_paragraphs=20):
+        """Audit explicit paragraph-to-source markers; does not claim semantic entailment."""
+        labels = dict(source_labels or {})
+        valid_markers = set(labels)
+        paragraphs = [
+            part.strip() for part in re.split(r"\n\s*\n", str(answer or ""))
+            if part.strip()
+        ]
+        audited = []
+        for index, paragraph in enumerate(paragraphs[:max(1, min(int(max_paragraphs), 40))], start=1):
+            markers = re.findall(r"\[(?:SOURCE|INDEX LOCAL|LIVRE HORS LIGNE)\s+\d+\]", paragraph)
+            valid = list(dict.fromkeys(marker for marker in markers if marker in valid_markers))
+            invalid = list(dict.fromkeys(marker for marker in markers if marker not in valid_markers))
+            audited.append({
+                "paragraph": index,
+                "status": "linked" if valid and not invalid else (
+                    "partially_linked" if valid else "unlinked"
+                ),
+                "sources": [{"marker": marker, "label": labels[marker]} for marker in valid],
+                "invalid_markers": invalid,
+                "excerpt": re.sub(r"\s+", " ", paragraph)[:180],
+            })
+        omitted = max(0, len(paragraphs) - len(audited))
+        linked = sum(item["status"] == "linked" for item in audited)
+        partial = sum(item["status"] == "partially_linked" for item in audited)
+        unlinked = sum(item["status"] == "unlinked" for item in audited)
+        invalid_count = sum(len(item["invalid_markers"]) for item in audited)
+        lines = [
+            "Traçabilité des affirmations (contrôle des références explicites, pas une vérification de leur exactitude) :",
+            f"- Paragraphes examinés : {len(audited)}; reliés : {linked}; partiellement reliés : {partial}; sans référence valide : {unlinked}.",
+        ]
+        for item in audited:
+            if item["sources"]:
+                refs = ", ".join(
+                    f'{source["marker"]} — {source["label"]}' for source in item["sources"]
+                )
+                lines.append(f'- Paragraphe {item["paragraph"]} : {refs}')
+            else:
+                lines.append(f'- Paragraphe {item["paragraph"]} : aucune référence valide explicite.')
+            if item["invalid_markers"]:
+                lines.append(
+                    f'- Références inconnues au paragraphe {item["paragraph"]} : '
+                    + ", ".join(item["invalid_markers"])
+                )
+        if omitted:
+            lines.append(f"- {omitted} paragraphe(s) supplémentaire(s) non détaillé(s) par la limite d'audit.")
+        if invalid_count:
+            lines.append(f"- Total des marqueurs de source invalides : {invalid_count}.")
+        lines.append(
+            "Limite : une référence présente ne prouve pas à elle seule que la source étaye réellement l'affirmation."
+        )
+        return {
+            "paragraphs": audited,
+            "summary": {
+                "examined": len(audited), "linked": linked, "partially_linked": partial,
+                "unlinked": unlinked, "invalid_markers": invalid_count, "omitted": omitted,
+            },
+            "semantic_entailment_verified": False,
+            "report": "\n".join(lines),
+        }
+
     def _answer_web_research_impl(self, query: str, *, offline_analysis=None) -> str:
         """CORE filters a small evidence set before Qwen performs the final review."""
         # A new search supersedes any unanswered save proposal from the previous one.
@@ -1707,9 +1769,21 @@ class OrionTermuxRuntime:
                     f"{item.get('title', item.get('path', 'Article'))}"
                     for index, item in enumerate(kiwix_records, start=1)
                 )
+                offline_labels = {}
+                for index, record in enumerate(local_records, start=1):
+                    offline_labels[f"[INDEX LOCAL {index}]"] = str(record["subject"])[:160]
+                for index, item in enumerate(kiwix_records, start=1):
+                    offline_labels[f"[LIVRE HORS LIGNE {index}]"] = str(
+                        item.get("book_title", "Livre") + " — "
+                        + item.get("title", item.get("path", "Article"))
+                    )[:160]
+                traceability = self._audit_research_claim_traceability(
+                    offline_answer, offline_labels
+                )
                 return offline_answer + (
                     "\n\nRéférences consultées : " + "; ".join(offline_references)
-                )
+                    + "\n\n" + traceability["report"]
+                ))
             except Exception:
                 excerpts = "\n\n".join(
                     f"- {record['subject']} : {record['content'][:700]}" for record in local_records
@@ -1832,7 +1906,19 @@ class OrionTermuxRuntime:
             for index, item in enumerate(kiwix_records, start=1)
         )
         citations = "\n\nSources examinées :\n" + "\n".join(citation_lines)
-        answer_text = (str(answer).strip()[:6_000] or "La vérification finale n'a produit aucune réponse.") + citations
+        source_labels = {}
+        for index, item in enumerate(selected, start=1):
+            source_labels[f"[SOURCE {index}]"] = str(item.title)[:160]
+        for index, record in enumerate(local_records, start=1):
+            source_labels[f"[INDEX LOCAL {index}]"] = str(record["subject"])[:160]
+        for index, item in enumerate(kiwix_records, start=1):
+            source_labels[f"[LIVRE HORS LIGNE {index}]"] = str(
+                item.get("book_title", "Livre") + " — "
+                + item.get("title", item.get("path", "Article"))
+            )[:160]
+        answer_body = str(answer).strip()[:6_000] or "La vérification finale n'a produit aucune réponse."
+        traceability = self._audit_research_claim_traceability(answer_body, source_labels)
+        answer_text = answer_body + citations + "\n\n" + traceability["report"]
         candidates = []
         risk_level = getattr(getattr(offline_analysis, "risk", None), "value", "none")
         query_tokens = set(re.findall(r"[^\W_]+", response.query.casefold(), flags=re.UNICODE))
