@@ -1720,7 +1720,7 @@ export class OrionCore {
 
   snapshotExperientialMemory(explicitUserApproval = false): OrionMemorySpaceRecord[] {
     const snapshot = this.memorySpaces.snapshotExperiential(explicitUserApproval);
-    this.recordAudit('memory', snapshot.length > 0 ? 'SUCCESS' : 'REJECTED', 'memory-space:experiential-export');
+    this.recordAudit('memory', explicitUserApproval === true ? 'SUCCESS' : 'REJECTED', 'memory-space:experiential-export');
     return snapshot;
   }
 
@@ -2031,9 +2031,31 @@ export class OrionCore {
 
     try {
       const plan = buildAgentPlan(originalRequest);
+      const personalMemoryEnabled = this.isPersonalMemoryAccessAllowed();
+      const sharedContext = {
+        // Mission orchestration currently has no conversation-history argument.
+        // Never fabricate or reuse UI history that CORE was not given.
+        conversation: [] as OrionConversationTurn[],
+        personalMemories: this.memorySpaces.searchSpace(
+          'personal',
+          originalRequest,
+          'core',
+          { personalMemoryEnabled, limit: this.retrievalLimit }
+        ).slice(0, this.retrievalLimit),
+        operationalMemories: this.memorySpaces.searchSpace(
+          'operational',
+          originalRequest,
+          'core',
+          { limit: this.retrievalLimit }
+        ).slice(0, this.retrievalLimit),
+        knowledge: this.searchLocalKnowledge(originalRequest, this.retrievalLimit)
+          .filter((item) => item.title.trim() && item.content.trim())
+          .slice(0, this.retrievalLimit),
+      };
       const result = await this.masterAgent.execute(originalRequest.trim(), plan, {
         ...options,
         memorySearch: this.searchMemory,
+        sharedContext,
       });
       this.recordAudit('orchestrated-mission', result.success ? 'SUCCESS' : 'ERROR', 'orion-master-agent');
       return result;
