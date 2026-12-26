@@ -1427,6 +1427,76 @@ class OrionTermuxRuntime:
                  "ranking": "lexical_relevance; publication_freshness_unknown"}
                 for score, record in ranked]
 
+    @staticmethod
+    def _assess_research_evidence(web_results, local_records, offline_records, conflicts, web_evidence=None):
+        """Describe evidence strength using transparent, uncalibrated coverage signals."""
+        web_results, local_records = list(web_results or ()), list(local_records or ())
+        offline_records, conflicts = list(offline_records or ()), list(conflicts or ())
+        hosts, providers, scores = set(), set(), []
+        for item in web_results:
+            try:
+                host = (urllib.parse.urlsplit(str(item.get("url", ""))).hostname or "").casefold()
+                if host:
+                    hosts.add(host)
+            except ValueError:
+                pass
+            provider = str(item.get("provider", "")).strip().casefold()
+            if provider:
+                providers.add(provider)
+            value = item.get("relevance", item.get("core_score"))
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                scores.append(max(0.0, min(1.0, float(value))))
+        for item in local_records + offline_records:
+            value = item.get("core_score")
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                scores.append(max(0.0, min(1.0, float(value))))
+        average_score = round(sum(scores) / len(scores), 3) if scores else None
+        dated_web = 0
+        for item in web_results:
+            published = str(item.get("published_at", "") or "").strip()
+            if published:
+                try:
+                    datetime.fromisoformat(published.replace("Z", "+00:00"))
+                    dated_web += 1
+                except (TypeError, ValueError, OverflowError):
+                    pass
+        families = sum(bool(items) for items in (web_results, local_records, offline_records))
+        warnings = []
+        if not web_results: warnings.append("aucune source Web exploitable")
+        if not local_records: warnings.append("aucun résultat pertinent dans l’index local")
+        if not offline_records: warnings.append("aucun résultat pertinent dans les livres hors ligne")
+        if not dated_web: warnings.append("fraîcheur éditoriale non établie par une date Web interprétable")
+        if conflicts: warnings.append("désaccords potentiels à vérifier dans leur contexte")
+        if families == 0:
+            level = "insufficient"
+        elif conflicts or families == 1:
+            level = "limited"
+        elif (families == 3 and len(hosts) >= 2 and len(providers) >= 2
+              and average_score is not None and average_score >= 0.60 and dated_web > 0):
+            level = "strong"
+        else:
+            level = "moderate"
+        return {
+            "level": level,
+            "meaning": "force indicative des éléments disponibles; ni probabilité ni garantie de vérité",
+            "signals": {
+                "evidence_families_present": families, "web_result_count": len(web_results),
+                "distinct_web_hosts": len(hosts), "distinct_web_providers": len(providers),
+                "local_record_count": len(local_records), "offline_book_result_count": len(offline_records),
+                "average_available_relevance_or_core_score": average_score,
+                "web_results_with_interpretable_publication_date": dated_web,
+                "web_evidence_level": str((web_evidence or {}).get("level") or "unknown"),
+                "potential_conflict_count": len(conflicts),
+            },
+            "limitations": warnings + [
+                "les scores de pertinence et de classement ne sont pas calibrés",
+                "des sources multiples peuvent reprendre une même origine",
+                "la qualité apparente d’une source ne démontre pas la vérité de son contenu",
+            ],
+            "calibrated_probability": False,
+            "human_review_required": bool(conflicts) or level in {"insufficient", "limited"},
+        }
+
     def search_sources(self, query: str, *, include_web: bool = True, limit: int = 5) -> dict:
         return self.core.dispatch(
             "research.search_sources", query, include_web=include_web, limit=limit
@@ -1504,9 +1574,16 @@ class OrionTermuxRuntime:
             for item in kiwix_results
         )
         potential_conflicts = self._detect_research_conflicts(conflict_inputs)
+        web_evidence = None
+        if web_response is not None and web_response.evidence is not None:
+            web_evidence = {"level": getattr(getattr(web_response.evidence, "level", None), "value", None)}
+        confidence = self._assess_research_evidence(
+            web_results, local, kiwix_results, potential_conflicts, web_evidence
+        )
 
         return {
             "query": clean,
+            "confidence": confidence,
             "potential_conflicts": potential_conflicts,
             "conflict_detection": "heuristic_candidates_only; human_or_source_review_required",
             "sources": {
@@ -1700,6 +1777,17 @@ class OrionTermuxRuntime:
         potential_conflicts = self._detect_research_conflicts(conflict_inputs)
         conflict_report = (json.dumps(potential_conflicts, ensure_ascii=False) if potential_conflicts
                            else "Aucun signal heuristique détecté; cela ne prouve pas l'absence de désaccord.")
+        web_evidence_data = None
+        if response.evidence is not None:
+            web_evidence_data = {"level": getattr(getattr(response.evidence, "level", None), "value", None)}
+        confidence = self._assess_research_evidence(
+            [{
+                "url": str(item.canonical_url), "provider": str(item.provider_id),
+                "relevance": float(item.relevance), "published_at": str(item.published_at or ""),
+            } for item in selected],
+            local_records, kiwix_records, potential_conflicts, web_evidence_data,
+        )
+        confidence_report = json.dumps(confidence, ensure_ascii=False)
 
         prompt = (
             "Tu es ORION. Le CORE a déjà effectué la recherche et filtré les résultats. "
@@ -1715,6 +1803,9 @@ class OrionTermuxRuntime:
             "pas, dis-le clairement. Réponds en français, directement et brièvement, en "
             "renvoyant aux marqueurs [SOURCE n] utilisés.\n\n"
             f"DEMANDE : {response.query[:500]}\nÉVALUATION DU CORE : {evidence_state}\n"
+            f"FORCE INDICATIVE DES ÉLÉMENTS (non calibrée) : {confidence_report}\n"
+            "Ne présente jamais ce niveau comme une probabilité. Explique brièvement les limites pertinentes; "
+            "un niveau limité ou un désaccord potentiel impose une formulation prudente.\n"
             f"SIGNALEMENTS DE DÉSACCORD (heuristiques non conclusives) : {conflict_report}\n\n"
             "ÉLÉMENTS PRÉFILTRÉS :\n" + "\n\n".join(evidence_lines)
             + "\n\nVÉRIFICATION ET RÉPONSE FINALE :\nORION_MAX_RESPONSE_TOKENS=192"
