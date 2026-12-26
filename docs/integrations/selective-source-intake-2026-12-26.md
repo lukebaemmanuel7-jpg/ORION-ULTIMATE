@@ -153,3 +153,16 @@ Additional smolagents helper: `external/vendor/smolagents/smolagents_utils/extra
 ## Additional selective import: defusedxml XML parser adapters (PSF-2.0)
 
 19. `tiran/defusedxml` — imported ten standard-library XML adapter/package files, the upstream PSF License Version 2, and its security policy into `external/vendor/defusedxml/`. Upstream commit `c7445887f5e1bcea470a16f61369d29870cfcfe1`; exact source blob SHAs and exclusions are recorded in `external/vendor/defusedxml/PROVENANCE.md`. The selected adapters expose explicit controls for DTD declarations, entity declarations, and external references. The deprecated `lxml` adapter was excluded because it requires an external dependency and explicitly lacks decompression-bomb protection. The monolithic upstream test harness and fixture corpus were not copied; no tests or syntax checks were run. Do not call the experimental global `defuse_stdlib()` in ORION's main process. For untrusted XML, explicitly enable all three restrictions (`forbid_dtd=True`, `forbid_entities=True`, `forbid_external=True`) and retain separate input/resource limits. This is a defensive parser component, not a complete sandbox or proof of XML safety.
+
+
+## Additional selective import: Werkzeug safe path joining (BSD-3-Clause)
+
+20. `pallets/werkzeug` — extracted the complete upstream `safe_join` function and its two required platform constants from `src/werkzeug/security.py` into `external/vendor/werkzeug/safe_path.py`. Upstream commit `48d43973bb934b4dd918a071f88c59deea84fdf0`; source blob SHA `0da7f242ba4187c7d2fd5e5880d9f9211ef5d741`. The function rejects absolute paths and parent traversal, handles alternate platform separators, and blocks Windows device names. Only Python standard-library imports are required.
+
+The original BSD-3-Clause license is retained at `external/vendor/werkzeug/LICENSE.txt` (upstream blob `c37cae49ec77ad6ebb25568c1605f1fee5313cfb`). The upstream security test module was inspected but not copied because it imports the full Werkzeug package and mixes unrelated password-hash tests; focused local tests were authored at `external/vendor/werkzeug/tests/test_safe_path.py`. These tests have not yet been executed.
+
+**Limit:** this helper validates URL-style path components only. It does not resolve symlinks, inspect filesystem state, prevent TOCTOU races, or make an untrusted base directory safe. It is not, by itself, a secure archive extraction routine or filesystem sandbox. Source remains isolated; no CORE integration or Termux changes.
+
+## Intake inventory snapshot
+
+At parent commit `77359570086857bd6b28d462a6b684358b2fd0e4`, the recursive Git tree contained 13 vendor projects and 115 files under `external/vendor/`. Eleven paths were classified as test files by their path names. The snapshot includes licenses and provenance records as well as source and test files; these totals are inventory counts, not counts of independently reusable functions.
