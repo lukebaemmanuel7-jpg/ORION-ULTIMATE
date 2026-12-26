@@ -194,7 +194,7 @@ class OrionDataBackupManager(private val cipher: OrionDataBackupCipher = OrionDa
                         }
                         if (backup != null && backup.exists()) {
                             val targetParent = target.parentFile ?: error("Rollback target has no parent.")
-                            AndroidPrivateFileIO.ensurePrivateDirectory(targetParent)
+                            ensureDataDirectory(root, targetParent)
                             moveFile(backup, target)
                         }
                     } catch (rollbackFailure: Throwable) {

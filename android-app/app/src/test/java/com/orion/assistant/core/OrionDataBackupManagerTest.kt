@@ -34,6 +34,28 @@ class OrionDataBackupManagerTest {
         }
     }
 
+
+    @Test fun restoreRejectsSymlinkedDataRoot() {
+        val source = Files.createTempDirectory("orion-source").toFile()
+        val target = Files.createTempDirectory("orion-real-target").toFile()
+        val parent = Files.createTempDirectory("orion-link-parent").toFile()
+        val link = File(parent, "data-link")
+        val archive = Files.createTempFile("orion-backup", ".orionbackup").toFile()
+        try {
+            File(source, "memory").mkdirs()
+            File(source, "memory/profile.tsv").writeText("private")
+            manager.exportEncrypted(source, archive, passphrase)
+            Files.createSymbolicLink(link.toPath(), target.toPath())
+            assertThrows(IllegalArgumentException::class.java) {
+                manager.importEncrypted(archive, link, passphrase)
+            }
+            assertFalse(File(target, "memory/profile.tsv").exists())
+        } finally {
+            Files.deleteIfExists(link.toPath())
+            source.deleteRecursively(); target.deleteRecursively(); parent.deleteRecursively(); archive.delete()
+        }
+    }
+
     @Test fun portableBackupRejectsSecretsInSecurityArea() {
         val source = Files.createTempDirectory("orion-source").toFile()
         val archive = Files.createTempFile("orion-backup", ".orionbackup").toFile()
