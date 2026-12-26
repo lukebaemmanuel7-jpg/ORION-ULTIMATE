@@ -1420,9 +1420,18 @@ class OrionTermuxRuntime:
                 + "\n\nRÉPONSE :\nORION_MAX_RESPONSE_TOKENS=160"
             )
             try:
-                return self.model.generate(offline_prompt).strip()[:6000] + (
-                    "\n\nRéférences consultées : " +
-                    "; ".join(record.subject for record in local_records)
+                offline_answer = self.model.generate(offline_prompt).strip()[:6000]
+                offline_references = [
+                    f"[INDEX LOCAL {index}] {record['subject']}"
+                    for index, record in enumerate(local_records, start=1)
+                ]
+                offline_references.extend(
+                    f"[LIVRE HORS LIGNE {index}] {item.get('book_title', 'Livre')} — "
+                    f"{item.get('title', item.get('path', 'Article'))}"
+                    for index, item in enumerate(kiwix_records, start=1)
+                )
+                return offline_answer + (
+                    "\n\nRéférences consultées : " + "; ".join(offline_references)
                 )
             except Exception:
                 excerpts = "\n\n".join(
