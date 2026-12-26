@@ -2079,7 +2079,7 @@ class OrionTermuxRuntime:
                 # Dependencies must refer to already validated claims: this enforces a DAG.
                 if any(dep not in by_id for dep in dependencies):
                     return fallback
-                if dependencies and dependency_assessment not in {"supported_chain", "unclear"}:
+                if dependencies and dependency_assessment not in {"supported_chain", "missing_premise", "unclear"}:
                     return fallback
                 if not dependencies and dependency_assessment == "supported_chain":
                     return fallback
