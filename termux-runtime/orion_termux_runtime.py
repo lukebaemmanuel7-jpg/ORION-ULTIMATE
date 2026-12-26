@@ -2214,7 +2214,8 @@ class OrionTermuxRuntime:
             "\"inference_assessment\":\"direct\",\"inference_reason\":\"la source formule le fait\","
             "\"depends_on\":[],\"dependency_assessment\":\"independent\","
             "\"dependency_reason\":\"aucune prémisse antérieure nécessaire\","
-            "\"cross_source_relation\":\"not_applicable\",\"cross_source_reason\":\"une seule source\"}]}. "
+            "\"cross_source_relation\":\"not_applicable\",\"cross_source_reason\":\"une seule source\","
+            "\"premise_candidates\":[]}]}. "
             "Données : "+json.dumps(payload,ensure_ascii=False,separators=(",",":"))
             +"\nORION_MAX_RESPONSE_TOKENS=768"
         )
@@ -2286,6 +2287,7 @@ class OrionTermuxRuntime:
                     or not isinstance(premise_candidates, list) or len(premise_candidates) > 2
                 ):
                     return fallback
+                allowed_sources = paragraph_map[number]["sources"]
                 validated_premises = []
                 seen_premises = set()
                 allowed_premise_kinds = {
@@ -2346,7 +2348,6 @@ class OrionTermuxRuntime:
                     return fallback
                 if dependency_assessment in {"independent", "not_applicable"} and dependencies:
                     return fallback
-                allowed_sources = paragraph_map[number]["sources"]
                 checked = []
                 normalized = []
                 for check in checks:
