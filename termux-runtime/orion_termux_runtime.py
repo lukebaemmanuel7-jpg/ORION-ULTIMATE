@@ -1783,7 +1783,7 @@ class OrionTermuxRuntime:
                 return offline_answer + (
                     "\n\nRéférences consultées : " + "; ".join(offline_references)
                     + "\n\n" + traceability["report"]
-                ))
+                )
             except Exception:
                 excerpts = "\n\n".join(
                     f"- {record['subject']} : {record['content'][:700]}" for record in local_records
