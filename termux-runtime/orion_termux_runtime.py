@@ -488,6 +488,12 @@ class OrionTermuxRuntime:
             ("translation", self.translation, {
                 "translate": "translation.translate",
             }, ("translation", "language_detection"), "Traduction via fournisseur linguistique."),
+            ("voice", self.voice, {
+                "enable_microphone": "voice.microphone.enable",
+                "listen_once": "voice.listen_once",
+                "speak": "voice.speak",
+                "speak_as_agent": "voice.speak_as_agent",
+            }, ("speech_recognition_opt_in", "text_to_speech", "explicit_microphone_consent"), "Adaptateur vocal Termux:API; écoute désactivée par défaut."),
             ("skills", self.skills, {
                 "request": "skills.request",
                 "confirm": "skills.confirm",
