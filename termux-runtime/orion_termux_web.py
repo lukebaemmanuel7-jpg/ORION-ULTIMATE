@@ -201,6 +201,20 @@ async function synthesizeResearchAnswer(){
   const note=document.createElement('div');note.className='docstatus';note.textContent='Classement déterministe non calibré. Il priorise la revue et ne certifie pas la vérité. Un état clair signifie seulement que les éléments couverts par cet audit borné ne présentent aucun signal non résolu.';status.append(note);
   const answer=document.createElement('pre');answer.className='docstatus';answer.style.whiteSpace='pre-wrap';answer.textContent=String(data.answer||'Aucune synthèse produite.');status.append(answer);
   const sourceMap=new Map((Array.isArray(data.sources)?data.sources:[]).filter(source=>source&&typeof source.marker==='string').map(source=>[source.marker,source]));
+  const premiseReviewStates=new Map();
+  const premiseTotal=(Array.isArray(data.claims)?data.claims:[]).reduce((total,claim)=>total+(Array.isArray(claim.premise_candidates)?claim.premise_candidates.length:0),0);
+  const premiseReviewSummary=document.createElement('div');premiseReviewSummary.className='skillrow';
+  const premiseReviewSummaryTitle=document.createElement('div');premiseReviewSummaryTitle.className='skillname';premiseReviewSummaryTitle.textContent='SUIVI HUMAIN DES PRÉMISSES · AUCUNE VALIDATION AUTOMATIQUE';
+  const premiseReviewSummaryLine=document.createElement('div');premiseReviewSummaryLine.className='skillmeta';
+  function updatePremiseReviewSummary(){
+   let examined=0,needsEvidence=0;
+   for(const state of premiseReviewStates.values()){if(state==='reviewed_not_validated')examined++;else if(state==='needs_more_evidence')needsEvidence++}
+   const pending=Math.max(0,premiseTotal-examined-needsEvidence);
+   premiseReviewSummaryLine.textContent='Total : '+premiseTotal+' · En attente : '+pending+' · Examinées, non validées : '+examined+' · Preuves supplémentaires requises : '+needsEvidence+' · État temporaire de cette analyse, non transmis à CORE.';
+  }
+  updatePremiseReviewSummary();
+  premiseReviewSummary.append(premiseReviewSummaryTitle,premiseReviewSummaryLine);
+  if(premiseTotal)status.append(premiseReviewSummary);
   for(const item of (Array.isArray(review.items)?review.items:[]).slice(0,12)){
    const row=document.createElement('div');row.className='skillrow';
    const title=document.createElement('div');title.className='skillname';title.textContent=String(item.risk_level||'risque')+' · §'+String(item.paragraph||'?')+' · '+String(item.basis||'signal');
@@ -250,10 +264,27 @@ async function synthesizeResearchAnswer(){
    const premiseEvidence=document.createElement('div');premiseEvidence.className='skillrow';
    if(premises.length){
     const premiseEvidenceTitle=document.createElement('div');premiseEvidenceTitle.className='skillname';premiseEvidenceTitle.textContent='EXAMINER LES EXTRAITS ASSOCIÉS · SANS VALIDATION AUTOMATIQUE';premiseEvidence.append(premiseEvidenceTitle);
-    for(const premise of premises){
+    for(const [premiseIndex,premise] of premises.entries()){
      const premiseItem=document.createElement('div');premiseItem.className='skillmeta';
      premiseItem.textContent='Hypothèse : '+String(premise.premise||'')+' · marqueurs fournis pour examen seulement : '+(Array.isArray(premise.source_refs)&&premise.source_refs.length?premise.source_refs.join(', '):'aucun');
      premiseEvidence.append(premiseItem);
+     const reviewKey=String(claim.claim_id||'claim')+':'+String(premiseIndex);
+     const reviewStateLine=document.createElement('div');reviewStateLine.className='skillmeta';
+     const reviewActions=document.createElement('div');reviewActions.className='doccontrols';
+     function refreshPremiseReviewState(){
+      const state=premiseReviewStates.get(reviewKey)||'unreviewed';
+      reviewStateLine.textContent=state==='reviewed_not_validated'?'ÉTAT HUMAIN : EXAMINÉE · NON VALIDÉE':state==='needs_more_evidence'?'ÉTAT HUMAIN : EXAMINÉE · PREUVES SUPPLÉMENTAIRES NÉCESSAIRES':'ÉTAT HUMAIN : EN ATTENTE D’EXAMEN';
+      updatePremiseReviewSummary();
+     }
+     const markReviewed=document.createElement('button');markReviewed.type='button';markReviewed.textContent='MARQUER EXAMINÉE · NON VALIDÉE';
+     markReviewed.addEventListener('click',()=>{premiseReviewStates.set(reviewKey,'reviewed_not_validated');refreshPremiseReviewState()});
+     const requestEvidence=document.createElement('button');requestEvidence.type='button';requestEvidence.textContent='PREUVES SUPPLÉMENTAIRES';
+     requestEvidence.addEventListener('click',()=>{premiseReviewStates.set(reviewKey,'needs_more_evidence');refreshPremiseReviewState()});
+     const resetReview=document.createElement('button');resetReview.type='button';resetReview.textContent='RÉINITIALISER';
+     resetReview.addEventListener('click',()=>{premiseReviewStates.delete(reviewKey);refreshPremiseReviewState()});
+     reviewActions.append(markReviewed,requestEvidence,resetReview);
+     refreshPremiseReviewState();
+     premiseEvidence.append(reviewStateLine,reviewActions);
      const refs=Array.isArray(premise.source_refs)?premise.source_refs:[];
      if(!refs.length){const none=document.createElement('div');none.className='skillmeta';none.textContent='Aucun extrait associé : la candidate doit être examinée sans attribution de source.';premiseEvidence.append(none)}
      for(const marker of refs){
