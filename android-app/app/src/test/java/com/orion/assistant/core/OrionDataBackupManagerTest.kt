@@ -12,6 +12,42 @@ class OrionDataBackupManagerTest {
     private val manager = OrionDataBackupManager()
     private val passphrase = "ORION-restore-secret-2026".toCharArray()
 
+
+    @Test fun portableBackupExcludesPrivateVaultAndMetadata() {
+        val source = Files.createTempDirectory("orion-source").toFile()
+        val target = Files.createTempDirectory("orion-target").toFile()
+        val archive = Files.createTempFile("orion-backup", ".orionbackup").toFile()
+        try {
+            File(source, "memory").mkdirs()
+            File(source, "memory/profile.tsv").writeText("portable")
+            File(source, "vault").mkdirs()
+            File(source, "vault/private.tsv").writeText("must not export")
+            File(source, "metadata").mkdirs()
+            File(source, "metadata/schema.json").writeText("internal")
+            manager.exportEncrypted(source, archive, passphrase)
+            assertEquals(1, manager.importEncrypted(archive, target, passphrase))
+            assertEquals("portable", File(target, "memory/profile.tsv").readText())
+            assertFalse(File(target, "vault/private.tsv").exists())
+            assertFalse(File(target, "metadata/schema.json").exists())
+        } finally {
+            source.deleteRecursively(); target.deleteRecursively(); archive.delete()
+        }
+    }
+
+    @Test fun portableBackupRejectsSecretsInSecurityArea() {
+        val source = Files.createTempDirectory("orion-source").toFile()
+        val archive = Files.createTempFile("orion-backup", ".orionbackup").toFile()
+        try {
+            File(source, "security").mkdirs()
+            File(source, "security/bridge-auth.json").writeText("credential")
+            assertThrows(IllegalArgumentException::class.java) {
+                manager.exportEncrypted(source, archive, passphrase)
+            }
+        } finally {
+            source.deleteRecursively(); archive.delete()
+        }
+    }
+
     @Test fun encryptedExportCanBeRestoredToAnotherDataDirectory() {
         val source = Files.createTempDirectory("orion-source").toFile()
         val target = Files.createTempDirectory("orion-target").toFile()
