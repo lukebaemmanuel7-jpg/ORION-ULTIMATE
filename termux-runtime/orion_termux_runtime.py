@@ -1264,6 +1264,102 @@ class OrionTermuxRuntime:
             "created_at_ms": record.created_at_ms,
         } for record in records]
 
+    @staticmethod
+    def _research_match_score(query: str, text: str) -> float:
+        """Bounded lexical overlap score; never treats a source's own claims as trust."""
+        query_terms = {
+            token for token in re.findall(r"[^\\W_]+", str(query).casefold(), flags=re.UNICODE)
+            if len(token) >= 3
+        }
+        if not query_terms:
+            return 0.0
+        content_terms = {
+            token for token in re.findall(r"[^\\W_]+", str(text).casefold(), flags=re.UNICODE)
+            if len(token) >= 3
+        }
+        return len(query_terms & content_terms) / len(query_terms)
+
+    @classmethod
+    def _rank_web_research_results(cls, query: str, results, *, limit: int | None = None):
+        """Rank by relevance, coarse provenance and publication freshness, then diversify."""
+        scored = []
+        now = datetime.now(timezone.utc)
+        trust = {"institutional": 0.12, "reference": 0.06, "general": 0.0}
+        for item in results:
+            relevance = getattr(item, "relevance", 0.0)
+            if isinstance(relevance, bool) or not isinstance(relevance, (int, float)):
+                relevance = 0.0
+            relevance = max(0.0, min(1.0, float(relevance)))
+            published = str(getattr(item, "published_at", "") or "").strip()
+            freshness = 0.0
+            if published:
+                try:
+                    parsed = datetime.fromisoformat(published.replace("Z", "+00:00"))
+                    if parsed.tzinfo is None:
+                        parsed = parsed.replace(tzinfo=timezone.utc)
+                    age_days = max(0.0, (now - parsed.astimezone(timezone.utc)).total_seconds() / 86400)
+                    freshness = max(0.0, 1.0 - age_days / 3650.0)
+                except (TypeError, ValueError, OverflowError):
+                    freshness = 0.0
+            tier = str(getattr(item, "source_tier", "general"))
+            score = relevance + trust.get(tier, 0.0) + freshness * 0.08
+            scored.append((score, item))
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+
+        # Prefer distinct hosts and providers; relax only when the pool is too small.
+        chosen, deferred, hosts, providers = [], [], set(), {}
+        target = len(scored) if limit is None else max(0, int(limit))
+        for pair in scored:
+            item = pair[1]
+            host = (urllib.parse.urlsplit(str(getattr(item, "canonical_url", ""))).hostname or "").casefold()
+            provider = str(getattr(item, "provider_id", "")).casefold()
+            if (host and host in hosts) or providers.get(provider, 0) >= 2:
+                deferred.append(pair)
+                continue
+            chosen.append(pair)
+            if host:
+                hosts.add(host)
+            providers[provider] = providers.get(provider, 0) + 1
+            if len(chosen) >= target:
+                break
+        if len(chosen) < target:
+            chosen.extend(deferred[:target - len(chosen)])
+        return [(item, round(score, 4)) for score, item in chosen]
+
+    @classmethod
+    def _rank_local_research_records(cls, query: str, records):
+        now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+        ranked = []
+        for record in records:
+            match = cls._research_match_score(
+                query, str(record.get("subject", "")) + " " + str(record.get("content", ""))
+            )
+            updated = record.get("updated_at_ms", 0)
+            age_score = 0.0
+            if isinstance(updated, int) and not isinstance(updated, bool) and 0 < updated <= now_ms:
+                age_days = (now_ms - updated) / 86_400_000
+                age_score = max(0.0, 1.0 - age_days / 730.0)
+            score = match * 0.92 + age_score * 0.08
+            ranked.append((score, record))
+        ranked.sort(key=lambda pair: pair[0], reverse=True)
+        return [{**record, "core_score": round(score, 4),
+                 "ranking": "lexical_relevance_plus_record_freshness"}
+                for score, record in ranked]
+
+    @classmethod
+    def _rank_offline_research_records(cls, query: str, records):
+        ranked = []
+        for record in records:
+            match = cls._research_match_score(
+                query, " ".join(str(record.get(key, "")) for key in
+                                ("book_title", "title", "snippet", "path"))
+            )
+            ranked.append((match, record))
+        ranked.sort(key=lambda pair: pair[0], reverse=True)
+        return [{**record, "core_score": round(score, 4),
+                 "ranking": "lexical_relevance; publication_freshness_unknown"}
+                for score, record in ranked]
+
     def search_sources(self, query: str, *, include_web: bool = True, limit: int = 5) -> dict:
         return self.core.dispatch(
             "research.search_sources", query, include_web=include_web, limit=limit
@@ -1283,14 +1379,14 @@ class OrionTermuxRuntime:
                 clean, limit=min(int(limit), 10),
                 allowed_domains=("KNOWLEDGE", "DOCUMENT", "TASK"),
             )
-            local = [{
+            local = self._rank_local_research_records(clean, [{
                 "subject": str(record.subject)[:240],
                 "content": str(record.content)[:1600],
                 "tags": list(record.tags)[:12],
                 "updated_at_ms": int(record.updated_at_ms),
                 "domain": str(record.domain)[:32],
                 "source": str(record.source)[:1000],
-            } for record in local_records]
+            } for record in local_records])
             local_warning = None
         except Exception as exc:
             local = []
@@ -1298,7 +1394,9 @@ class OrionTermuxRuntime:
 
         try:
             kiwix_response = self.kiwix_native.search(clean, limit=min(int(limit), 20))
-            kiwix_results = list(kiwix_response.get("results", ()))
+            kiwix_results = self._rank_offline_research_records(
+                clean, list(kiwix_response.get("results", ()))
+            )
             kiwix_warning = None
         except (FileNotFoundError, OSError, ValueError) as exc:
             kiwix_results = []
@@ -1318,7 +1416,9 @@ class OrionTermuxRuntime:
                 "source_tier": item.source_tier,
                 "published_at": item.published_at,
                 "fingerprint": item.fingerprint,
-            } for item in web_response.results]
+                "core_score": score,
+                "ranking": "relevance_plus_provenance_plus_publication_freshness",
+            } for item, score in self._rank_web_research_results(clean, web_response.results)]
 
         return {
             "query": clean,
@@ -1458,7 +1558,11 @@ class OrionTermuxRuntime:
                     "Je ne peux donc pas en produire une synthèse vérifiée.\n\n" + excerpts
                 )
 
-        selected = response.results[:3]
+        selected = [
+            item for item, _score in self._rank_web_research_results(
+                response.query, response.results, limit=3
+            )
+        ]
         evidence_lines = []
         for index, item in enumerate(selected, start=1):
             evidence_lines.append(
