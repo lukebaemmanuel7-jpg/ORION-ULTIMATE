@@ -16,6 +16,7 @@ from functools import wraps
 from pathlib import Path
 import urllib.error
 import urllib.request
+import urllib.parse
 from urllib.request import HTTPRedirectHandler
 from typing import Callable, Mapping
 
@@ -1268,13 +1269,13 @@ class OrionTermuxRuntime:
     def _research_match_score(query: str, text: str) -> float:
         """Bounded lexical overlap score; never treats a source's own claims as trust."""
         query_terms = {
-            token for token in re.findall(r"[^\\W_]+", str(query).casefold(), flags=re.UNICODE)
+            token for token in re.findall(r"[^\W_]+", str(query).casefold(), flags=re.UNICODE)
             if len(token) >= 3
         }
         if not query_terms:
             return 0.0
         content_terms = {
-            token for token in re.findall(r"[^\\W_]+", str(text).casefold(), flags=re.UNICODE)
+            token for token in re.findall(r"[^\W_]+", str(text).casefold(), flags=re.UNICODE)
             if len(token) >= 3
         }
         return len(query_terms & content_terms) / len(query_terms)
@@ -1558,28 +1559,31 @@ class OrionTermuxRuntime:
                     "Je ne peux donc pas en produire une synthèse vérifiée.\n\n" + excerpts
                 )
 
-        selected = [
-            item for item, _score in self._rank_web_research_results(
-                response.query, response.results, limit=3
-            )
-        ]
+        selected_ranked = self._rank_web_research_results(
+            response.query, response.results, limit=3
+        )
+        selected = [item for item, _score in selected_ranked]
         evidence_lines = []
-        for index, item in enumerate(selected, start=1):
+        for index, (item, core_score) in enumerate(selected_ranked, start=1):
             evidence_lines.append(
                 f"[SOURCE {index}]\nTitre: {item.title}\nDomaine: {item.source_tier}\n"
+                f"Score de classement CORE: {core_score}\n"
                 f"Extrait: {item.snippet[:900]}\nURL: {item.canonical_url}\n"
                 f"Date: {item.published_at or 'non indiquée'}"
             )
         for index, record in enumerate(local_records, start=1):
             evidence_lines.append(
                 f"[INDEX LOCAL {index}] {record['subject']}\n"
-                f"Extrait: {record['content'][:700]}\nDomaine: {record['domain']}\nProvenance: {record.get('source', 'non indiquée')}"
+                f"Extrait: {record['content'][:700]}\nDomaine: {record['domain']}\n"
+                f"Score de classement CORE: {record.get('core_score', 0)}\n"
+                f"Provenance: {record.get('source', 'non indiquée')}"
             )
         for index, item in enumerate(kiwix_records, start=1):
             evidence_lines.append(
                 f"[LIVRE HORS LIGNE {index}] {item.get('book_title', 'Livre')} — "
                 f"{item.get('title', item.get('path', 'Article'))}\n"
                 f"Extrait: {item.get('snippet', '')[:500]}\n"
+                f"Score de classement CORE: {item.get('core_score', 0)}\n"
                 f"Identifiant ZIM: {item.get('sha256', '')}; chemin: {item.get('path', '')}"
             )
         assessment = response.evidence
