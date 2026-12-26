@@ -83,3 +83,8 @@ La famille `knowledge` constitue le point d'entrée unique de la bibliothèque l
 ## 5. Limites de cet inventaire
 
 Cet inventaire est fondé sur la lecture des fichiers de la branche, pas sur une exécution. Aucun test, lint, build, APK, GitHub Actions, installation ou essai sur appareil n'a été lancé pour cette étape. Les mentions « enregistré » décrivent le câblage statique, pas une validation fonctionnelle.
+
+
+### Force indicative des éléments de recherche
+
+La recherche coordonnée renvoie un objet `confidence` et la synthèse finale reçoit le même état. Il s'agit d'une appréciation heuristique non calibrée, jamais d'une probabilité. CORE prend en compte les familles Web/index local/ZIM présentes, la diversité des hôtes et fournisseurs Web, les scores disponibles, les dates Web interprétables et les désaccords potentiels. Une date absente ou illisible n'est pas assimilée à une date récente. Un désaccord potentiel limite le niveau et impose une revue contextuelle. Le niveau `strong` exige les trois familles, au moins deux hôtes et fournisseurs Web, un score moyen disponible suffisant et une date Web interprétable; il ne garantit pas la vérité. Les limites et l'absence de calibration sont renvoyées explicitement. Aucun archivage n'est effectué et PRIVATE reste exclu.
