@@ -202,7 +202,7 @@ export function createBuiltInSpecialists(params: {
           title: `[Contexte opérationnel] ${item.title}`,
         })),
       ],
-      conversation: context.sharedContext?.conversation ?? [],
+      conversation: [...(context.sharedContext?.conversation ?? [])],
       knowledge: [
         ...(context.sharedContext?.knowledge ?? []),
         ...dependencyKnowledge,
