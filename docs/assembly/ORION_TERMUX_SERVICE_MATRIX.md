@@ -19,7 +19,7 @@ Branche : `build/orion-complete-termux-20261226`
 | calculation | calcul déterministe | evaluate | Enregistré CORE; périmètre de calcul limité à l'implémentation existante |
 | memory | OrionMemoryService | search, integrity, recover, history, remember_calculation, search_private, save_private_fact, save_profile, save_knowledge_note, save_conversation | Enregistré CORE; mémoire personnelle et coffre soumis aux options/consentements |
 | knowledge | bibliothèque locale + bibliothèque hors ligne + Kiwix | status, archive_bytes, export_bundle, import_bundle, kiwix_catalogue, kiwix_download, kiwix_open, kiwix_search, kiwix_article, kiwix_auto_acquire, archive_research_result, archive_research_dossier | Enregistré CORE; état agrégé, export/import portable et opérations Kiwix passent par le registre; stockage et réseau conditionnels |
-| research | orchestrateur de recherche Web | search, answer | Enregistré CORE; fournisseur et accès réseau conditionnels |
+| research | recherche coordonnée Web + index mémoire local + livres ZIM | search, search_sources, answer | Enregistré CORE; Web, index local et libzim restent conditionnels |
 | documents | DocumentProcessor + TermuxDocumentAdapters | import_file, import_bytes, save_chunks, archive_private, read_private, export_private, reindex, archive_file, adapter_status | Enregistré CORE; disponibilité PDF/OCR publiée dans le statut partagé; OCR soumis à autorisation explicite |
 | translation | TranslationService | translate | Enregistré CORE; fournisseur linguistique local requis |
 | voice | TermuxVoiceAdapter | enable_microphone, listen_once, speak, speak_as_agent | Enregistré CORE; écoute toujours désactivée par défaut, Termux:API requis |
