@@ -28,3 +28,11 @@ This confirms byte-identical source content for the listed files, not functional
 - License/provenance files: included.
 - Syntax checks, unit tests, dependency resolution, platform compatibility and runtime integration: not yet performed.
 - ORION CORE: unchanged.
+
+
+## Additional selective imports (continued)
+
+6. CowAgent `agent/tools/mcp/tool_retrieval.py` — vendored at `external/vendor/cowagent/agent/tools/mcp/tool_retrieval.py`; upstream commit `d174b6c5be77666b5433b650ad324803958062ca`; blob SHA `b8f65c9302aa891e0927f3ab8de21df756198bfe`. Pure-Python cosine-similarity ranking for MCP tool vectors, finite-value/dimension checks, top-k selection, and explicit safe fallback metadata. Optional NumPy acceleration with pure-Python fallback. MIT license retained at vendor root; per-file provenance added.
+7. PersonalClaw `src/personalclaw/acp/permission_authority.py` — vendored at `external/vendor/personalclaw/src/personalclaw/acp/permission_authority.py`; upstream commit `240ed3ea875452b6961424b0609a4730e8cae34a`; blob SHA `3e9a0cdcfe1aa12dedb437570e836a9ba2acfee8`. ACP-specific host permission authority: restrictive mode sanitization, command-aware tool screening, and explicit residual-gate coverage reporting. Uses Python standard-library imports only. MIT license retained at vendor root; per-file provenance added.
+
+Both files are exact upstream copies. They are isolated source intake only: no CORE/runtime wiring, no ORION adaptation, and no ORION tests executed. The PersonalClaw module is ACP-specific and needs a dedicated behavioral/test audit before any reuse; CowAgent retrieval likewise needs unit tests and contract review before integration.
