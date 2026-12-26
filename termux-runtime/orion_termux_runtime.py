@@ -327,6 +327,24 @@ class OrionTermuxRuntime:
         self.core.register_route("memory.conversation.history", self.memory.recent_conversations, heavy=False)
         self.core.register_route("memory.remember_calculation", self.memory.remember_calculation, heavy=True)
         self.core.register_route("knowledge.archive_bytes", self.knowledge_library.import_knowledge_bytes, heavy=True)
+        self.core.register_route(
+            "knowledge.export_bundle", self.knowledge_library.export_knowledge, heavy=True
+        )
+        self.core.register_route(
+            "knowledge.import_bundle", self._import_knowledge_export_impl, heavy=True
+        )
+        self.core.register_route(
+            "knowledge.status",
+            lambda: {
+                "library": self.knowledge_library.status(),
+                "offline_books": self.offline_book_library.coverage(),
+                "kiwix": {
+                    **self.kiwix_catalog.status(),
+                    "native_reader": self.kiwix_native.status(),
+                },
+            },
+            heavy=False,
+        )
         self.core.register_route("knowledge.kiwix.catalogue", self.kiwix_catalog.catalogue, heavy=True)
         self.core.register_route("knowledge.kiwix.download", self.kiwix_catalog.download, heavy=True)
         self.core.register_route("knowledge.kiwix.open", self.kiwix_native.open_book, heavy=True)
@@ -473,7 +491,10 @@ class OrionTermuxRuntime:
                 "save_conversation": "memory.conversation.save",
             }, ("contextual_memory", "knowledge_memory", "private_vault_opt_in"), "Mémoire et conservation sous consentement."),
             ("knowledge", self.knowledge_library, {
+                "status": "knowledge.status",
                 "archive_bytes": "knowledge.archive_bytes",
+                "export_bundle": "knowledge.export_bundle",
+                "import_bundle": "knowledge.import_bundle",
                 "kiwix_catalogue": "knowledge.kiwix.catalogue",
                 "kiwix_download": "knowledge.kiwix.download",
                 "kiwix_open": "knowledge.kiwix.open",
