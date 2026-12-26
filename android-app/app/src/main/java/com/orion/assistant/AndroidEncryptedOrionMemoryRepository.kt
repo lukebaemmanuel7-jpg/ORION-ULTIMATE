@@ -47,24 +47,14 @@ class AndroidEncryptedOrionMemoryRepository(
         synchronized(lock) { reloadFromDisk() }
     }
 
+    @Deprecated("Use OrionApplication.memoryCoordinator with explicit approval.")
     override fun remember(
         subject: String, predicate: String, value: String, content: String,
         source: String, confidence: Double, tags: Set<String>
-    ): OrionMemoryWriteResult = synchronized(lock) {
-        val before = memory.snapshot()
-        val result = memory.remember(subject, predicate, value, content, source, confidence, tags)
-        // Every explicitly requested legacy write is also indexed by the universal
-        // CORE contract, on this same fact and in this same encrypted journal.
-        val annotated = annotateForUniversal(result.storedFact)
-        val changed = annotated.tags != result.storedFact.tags
-        if (result.relation != OrionMemoryRelation.DUPLICATE || changed) {
-            memory.restore(memory.snapshot().map { if (it.id == annotated.id) annotated else it })
-            try { persist() } catch (failure: Exception) {
-                memory.restore(before)
-                throw failure
-            }
-        }
-        result.copy(storedFact = annotated)
+    ): OrionMemoryWriteResult {
+        throw SecurityException(
+            "Les écritures mémoire persistantes doivent passer par le CORE avec une approbation explicite."
+        )
     }
 
     override fun search(query: String, limit: Int): List<OrionKnowledgeItem> =

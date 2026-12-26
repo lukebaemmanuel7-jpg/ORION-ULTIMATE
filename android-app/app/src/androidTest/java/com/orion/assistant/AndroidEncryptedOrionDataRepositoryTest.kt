@@ -24,6 +24,25 @@ class AndroidEncryptedOrionDataRepositoryTest {
     private val context: Context
         get() = InstrumentationRegistry.getInstrumentation().targetContext
 
+
+    @Test
+    fun directLegacyPersonalMemoryWritesAreRejectedOutsideCoreCoordinator() {
+        val root = File(context.cacheDir, "orion-direct-memory-write-${System.nanoTime()}")
+        val repository = AndroidEncryptedOrionMemoryRepository(File(root, "facts.enc"))
+        try {
+            assertFailsWith<SecurityException> {
+                repository.remember(
+                    subject = "Utilisateur", predicate = "préférence", value = "privée",
+                    content = "écriture sans approbation", source = "test", confidence = 0.9,
+                    tags = setOf("test")
+                )
+            }
+            assertTrue(repository.snapshot().isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test
     fun legacyMigrationRequiresApprovalAndPreservesPlaintextUntilSeparatePurge() {
         val root = File(context.cacheDir, "orion-data-migration-${System.nanoTime()}")
