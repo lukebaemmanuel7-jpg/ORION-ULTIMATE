@@ -1649,15 +1649,15 @@ class OrionTermuxRuntime:
             "ou", "et", "a", "à", "se", "ce", "on", "ne", "pas", "si", "y",
         }
         number_pattern = re.compile(
-            r"(?<![\\w])([0-9]{1,9}(?:[.,][0-9]{1,6})?)\\s*"
+            r"(?<![\w])([0-9]{1,9}(?:[.,][0-9]{1,6})?)\s*"
             r"(%|°c|°f|mhz|ghz|khz|hz|kv|mv|v|ma|a|kw|mw|w|ohm|ω|db|"
-            r"km|cm|mm|m|kg|mg|g|ms|min|h|jours?|ans?)?(?![\\w])",
+            r"km|cm|mm|m|kg|mg|g|ms|min|h|jours?|ans?)?(?![\w])",
             re.IGNORECASE,
         )
 
         def terms(value):
             return {
-                token for token in re.findall(r"[^\\W_]+", str(value).casefold(), flags=re.UNICODE)
+                token for token in re.findall(r"[^\W_]+", str(value).casefold(), flags=re.UNICODE)
                 if len(token) >= 3 and token not in stop_words and not token.isdigit()
             }
 
@@ -1668,7 +1668,7 @@ class OrionTermuxRuntime:
             }
 
         paragraphs = [
-            part.strip() for part in re.split(r"\\n\\s*\\n", str(answer or ""))
+            part.strip() for part in re.split(r"\n\s*\n", str(answer or ""))
             if part.strip()
         ]
         audited = []
@@ -1676,7 +1676,7 @@ class OrionTermuxRuntime:
             paragraphs[:max(1, min(int(max_paragraphs), 40))], start=1
         ):
             markers = re.findall(
-                r"\\[(?:SOURCE|INDEX LOCAL|LIVRE HORS LIGNE)\\s+\\d+\\]", paragraph
+                r"\[(?:SOURCE|INDEX LOCAL|LIVRE HORS LIGNE)\s+\d+\]", paragraph
             )
             valid = list(dict.fromkeys(marker for marker in markers if marker in labels))
             invalid = list(dict.fromkeys(marker for marker in markers if marker not in labels))
@@ -1733,7 +1733,7 @@ class OrionTermuxRuntime:
                 "sources": source_checks,
                 "invalid_markers": invalid,
                 "numeric_mismatches": numeric_flags,
-                "excerpt": re.sub(r"\\s+", " ", paragraph)[:180],
+                "excerpt": re.sub(r"\s+", " ", paragraph)[:180],
             })
         omitted = max(0, len(paragraphs) - len(audited))
         linked = sum(item["status"] == "linked" for item in audited)
@@ -1789,7 +1789,7 @@ class OrionTermuxRuntime:
             },
             "semantic_entailment_verified": False,
             "truth_verified": False,
-            "report": "\\n".join(lines),
+            "report": "\n".join(lines),
         }
 
     def _answer_web_research_impl(self, query: str, *, offline_analysis=None) -> str:
