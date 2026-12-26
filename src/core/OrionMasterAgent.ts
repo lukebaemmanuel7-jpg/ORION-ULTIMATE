@@ -5,6 +5,7 @@ import {
   OrionAgentTaskOutcome,
   OrionAgentTaskResult,
   OrionAgentTaskState,
+  OrionAgentSharedContext,
   OrionKnowledgeItem,
   OrionMasterAgentResult,
   OrionModelGateway,
@@ -192,8 +193,21 @@ export function createBuiltInSpecialists(params: {
     const result = await params.modelGateway.generate({
       userMessage: context.task.instruction,
       conversation: [],
-      memories: [],
-      knowledge: dependencyKnowledge,
+      memories: [
+        ...context.sharedContext?.personalMemories.map((item) => ({
+          ...item,
+          title: `[Mémoire personnelle] ${item.title}`,
+        })) ?? [],
+        ...context.sharedContext?.operationalMemories.map((item) => ({
+          ...item,
+          title: `[Contexte opérationnel] ${item.title}`,
+        })) ?? [],
+      ],
+      conversation: context.sharedContext?.conversation ?? [],
+      knowledge: [
+        ...(context.sharedContext?.knowledge ?? []),
+        ...dependencyKnowledge,
+      ].slice(0, 10),
     });
 
     if (!result || !result.answer.trim()) {
@@ -277,6 +291,7 @@ export class OrionMasterAgent {
     options?: {
       signal?: AbortSignal;
       memorySearch?: (query: string, limit: number) => OrionKnowledgeItem[];
+      sharedContext?: OrionAgentSharedContext;
     }
   ): Promise<OrionMasterAgentResult> {
     if (options?.signal?.aborted) {
@@ -401,7 +416,7 @@ export class OrionMasterAgent {
         }
         const batch = executable.slice(offset, offset + this.maxParallelism);
         const settled = await Promise.all(
-          batch.map(({ task, deps }) => this.executeTask(originalRequest, task, deps, options?.signal, options?.memorySearch))
+          batch.map(({ task, deps }) => this.executeTask(originalRequest, task, deps, options?.signal, options?.memorySearch, options?.sharedContext))
         );
 
         for (const taskResult of settled) {
@@ -430,7 +445,8 @@ export class OrionMasterAgent {
     task: OrionAgentTask,
     dependencyResults: Record<string, OrionAgentTaskResult>,
     signal?: AbortSignal,
-    memorySearch?: (query: string, limit: number) => OrionKnowledgeItem[]
+    memorySearch?: (query: string, limit: number) => OrionKnowledgeItem[],
+    sharedContext?: OrionAgentSharedContext
   ): Promise<OrionAgentTaskResult> {
     const agent = task.agentId === SPECIALIST_MEMORY && memorySearch
       ? createMemorySpecialist(memorySearch)
@@ -452,7 +468,13 @@ export class OrionMasterAgent {
       }
       attempts++;
       try {
-        outcome = await agent({ originalRequest, task, dependencyResults, signal });
+        outcome = await agent({
+          originalRequest,
+          task,
+          dependencyResults,
+          sharedContext: task.agentId === SPECIALIST_CONVERSATION ? sharedContext : undefined,
+          signal,
+        });
       } catch {
         outcome = { success: false, content: '', retryable: !signal?.aborted };
       }
