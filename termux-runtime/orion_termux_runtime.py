@@ -353,6 +353,7 @@ class OrionTermuxRuntime:
             heavy=True,
         )
         self.core.register_route("web.search", self.research.search, heavy=True)
+        self.core.register_route("research.search_sources", self._search_sources_impl, heavy=True)
         self.core.register_route("web.research", self._answer_web_research_impl, heavy=True)
         self.core.register_route("translation.translate", self._translate_impl, heavy=True)
         self.core.register_route("document.archive_private", self._archive_private_document_impl, heavy=True)
@@ -503,8 +504,9 @@ class OrionTermuxRuntime:
             }, ("local_knowledge", "offline_library", "kiwix"), "Bibliothèque documentaire locale et hors ligne."),
             ("research", self.research, {
                 "search": "web.search",
+                "search_sources": "research.search_sources",
                 "answer": "web.research",
-            }, ("web_search", "evidence_gathering"), "Recherche Web bornée avec provenance."),
+            }, ("web_search", "local_index_search", "offline_book_search", "evidence_gathering"), "Recherche coordonnée Web, index local et livres hors ligne; synthèse confiée au CORE."),
             ("documents", self.documents, {
                 "import_file": "document.import_file",
                 "import_bytes": "document.import_bytes",
@@ -1257,6 +1259,84 @@ class OrionTermuxRuntime:
             "text": record.content,
             "created_at_ms": record.created_at_ms,
         } for record in records]
+
+    def search_sources(self, query: str, *, include_web: bool = True, limit: int = 5) -> dict:
+        return self.core.dispatch(
+            "research.search_sources", query, include_web=include_web, limit=limit
+        )
+
+    def _search_sources_impl(self, query: str, *, include_web: bool = True, limit: int = 5) -> dict:
+        """Collect bounded evidence from existing providers without persisting it."""
+        clean = str(query or "").strip()
+        if not 2 <= len(clean) <= 240 or any(ord(char) < 32 for char in clean):
+            raise ValueError("La recherche doit contenir entre 2 et 240 caractères.")
+        if not isinstance(include_web, bool) or not 1 <= int(limit) <= 10:
+            raise ValueError("Options de recherche hors limites.")
+
+        web_response = self.research.service.search(clean) if include_web else None
+        try:
+            local_records = self.memory.search_context(
+                clean, limit=min(int(limit), 10),
+                allowed_domains=("KNOWLEDGE", "DOCUMENT", "TASK"),
+            )
+            local = [{
+                "subject": str(record.subject)[:240],
+                "content": str(record.content)[:1600],
+                "tags": list(record.tags)[:12],
+                "updated_at_ms": int(record.updated_at_ms),
+                "domain": str(record.domain)[:32],
+            } for record in local_records]
+            local_warning = None
+        except Exception as exc:
+            local = []
+            local_warning = type(exc).__name__
+
+        try:
+            kiwix_response = self.kiwix_native.search(clean, limit=min(int(limit), 20))
+            kiwix_results = list(kiwix_response.get("results", ()))
+            kiwix_warning = None
+        except (FileNotFoundError, OSError, ValueError) as exc:
+            kiwix_results = []
+            kiwix_warning = str(exc)[:240]
+        except Exception as exc:
+            kiwix_results = []
+            kiwix_warning = type(exc).__name__
+
+        web_results = []
+        if web_response is not None:
+            web_results = [{
+                "title": item.title,
+                "snippet": item.snippet,
+                "url": item.canonical_url,
+                "provider": item.provider_id,
+                "relevance": float(item.relevance),
+                "source_tier": item.source_tier,
+                "published_at": item.published_at,
+                "fingerprint": item.fingerprint,
+            } for item in web_response.results]
+
+        return {
+            "query": clean,
+            "sources": {
+                "web": {
+                    "included": bool(include_web),
+                    "results": web_results,
+                    "warning": getattr(web_response, "warning", None),
+                    "evidence": getattr(web_response, "evidence", None),
+                },
+                "local_index": {
+                    "results": local,
+                    "warning": local_warning,
+                    "private_excluded": True,
+                },
+                "offline_books": {
+                    "results": kiwix_results,
+                    "warning": kiwix_warning,
+                    "engine": "libzim" if kiwix_results else "unavailable_or_no_match",
+                },
+            },
+            "persisted": False,
+        }
 
     def search_web(self, query: str, *, selected_fingerprints=()):
         return self.core.dispatch(
