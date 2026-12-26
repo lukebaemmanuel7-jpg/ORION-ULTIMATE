@@ -22,6 +22,9 @@ class OrionDataBackupManager(private val cipher: OrionDataBackupCipher = OrionDa
             "ORION DATA directory is absent or unsafe."
         }
         val root = dataDirectory.canonicalFile
+        require(dataDirectory.absoluteFile.toPath().normalize() == root.toPath()) {
+            "DATA root path contains a symbolic ancestor."
+        }
         val archive = WipingByteArrayOutputStream()
         try {
             ZipOutputStream(archive).use { zip ->
@@ -87,8 +90,14 @@ class OrionDataBackupManager(private val cipher: OrionDataBackupCipher = OrionDa
         var preserveRecovery = false
         try {
             require(!Files.isSymbolicLink(dataDirectory.toPath())) { "Symbolic DATA root rejected." }
+            require(dataDirectory.absoluteFile.toPath().normalize() == dataDirectory.canonicalFile.toPath()) {
+                "DATA root path contains a symbolic ancestor."
+            }
             val parent = dataDirectory.absoluteFile.parentFile ?: error("DATA directory has no parent.")
             require(parent.isDirectory || parent.mkdirs()) { "Cannot create DATA parent." }
+            require(parent.absoluteFile.toPath().normalize() == parent.canonicalFile.toPath()) {
+                "DATA parent path contains a symbolic ancestor."
+            }
             val transactionDir = AndroidPrivateFileIO.createPrivateTempDirectory(parent, ".orion-restore-")
             transaction = transactionDir
             val staged = File(transactionDir, "staged")
@@ -101,15 +110,14 @@ class OrionDataBackupManager(private val cipher: OrionDataBackupCipher = OrionDa
                 var entries = 0
                 while (true) {
                     val entry = zip.nextEntry ?: break
-                    require(entry.name.startsWith("data/")) { "Invalid backup entry." }
+                    entries++
+                    require(entries <= MAX_ENTRIES && entry.name.startsWith("data/")) { "Invalid backup entry." }
                     val relative = entry.name.removePrefix("data/").removeSuffix("/")
                     if (entry.isDirectory) {
                         validateRelativeDirectory(relative)
                         zip.closeEntry()
                         continue
                     }
-                    entries++
-                    require(entries <= MAX_ENTRIES) { "Too many backup entries." }
                     validateRelativePath(relative)
                     require(relative !in stagedFiles) { "Duplicate backup entry." }
                     val target = File(staged, relative)
@@ -165,7 +173,7 @@ class OrionDataBackupManager(private val cipher: OrionDataBackupCipher = OrionDa
                 for ((relative, stagedFile) in publish) {
                     val target = File(root, relative)
                     val targetParent = target.parentFile ?: error("DATA target has no parent.")
-                    AndroidPrivateFileIO.ensurePrivateDirectory(targetParent)
+                    ensureDataDirectory(root, targetParent)
                     val backup = if (target.exists()) {
                         val backupFile = File(backups, relative)
                         val backupParent = backupFile.parentFile ?: error("Backup target has no parent.")
@@ -261,6 +269,22 @@ class OrionDataBackupManager(private val cipher: OrionDataBackupCipher = OrionDa
         val parts = path.split('/')
         require(parts.size <= 12 && parts.all { it.isNotBlank() && it != "." && it != ".." && it.length <= 128 })
         require(PortableDataPathPolicy.parse(path) != null) { "DATA path is outside the portable data policy." }
+    }
+
+    private fun ensureDataDirectory(root: File, directory: File) {
+        val rootPath = root.toPath().toAbsolutePath().normalize()
+        val targetPath = directory.toPath().toAbsolutePath().normalize()
+        require(targetPath.startsWith(rootPath)) { "DATA directory escapes its root." }
+        var current = rootPath
+        for (segment in rootPath.relativize(targetPath)) {
+            current = current.resolve(segment)
+            require(!Files.isSymbolicLink(current)) { "Symbolic DATA directory rejected." }
+            if (!Files.exists(current, LinkOption.NOFOLLOW_LINKS)) Files.createDirectory(current)
+            require(Files.isDirectory(current, LinkOption.NOFOLLOW_LINKS)) {
+                "DATA path component is not a directory."
+            }
+            AndroidPrivateFileIO.ensurePrivateDirectory(current.toFile())
+        }
     }
 
     private fun moveFile(source: File, destination: File) {
