@@ -138,3 +138,8 @@ Additional smolagents helper: `external/vendor/smolagents/smolagents_utils/extra
 ## Additional selected helpers: Python-Markdown
 
 12. `Python-Markdown/markdown` — extracted the original `parseBoolValue` and `code_escape` function bodies from `markdown/util.py` (upstream commit `48f9be52ca0fb33b69d9e5ee57bf1a9c5a959711`, source blob `29ffa247de8a6432653f26abb235d669093c232f`). Added local intake tests and copied the original BSD-3-Clause license (blob `6249d60ce6f8a9a2a48a0314150cf0997a4a9962`). Both helpers use built-ins only. The boolean parser handles common textual values and invalid-input modes; the escaping helper is for code text only, not a general HTML sanitizer. The function bodies were extracted unchanged, not the full utility module. No ORION tests or integration were performed.
+
+
+## Additional selective import: json_repair tolerant parser core
+
+13. `mangiucugna/json_repair` — imported the 16-file dependency closure for its `JSONParser` core: array/object/string/number/comment parsing, parser metadata and context/lookahead helpers. All source files are byte-identical to upstream commit `d4df60d653c3ce5e39046de3f8d350a87d4009e4`; their blob SHAs are recorded in `external/vendor/json_repair/parser-core.PROVENANCE.md`. Three empty package initializers were added as local glue. The MIT license was already retained. The public wrapper and schema-repair module were deliberately excluded because they add broader file/CLI and dynamic schema-model loading behavior. Upstream tests were not copied because the selected tests depend on the excluded wrapper API; no tests or syntax checks were run. Treat parser output as untrusted and validate it against ORION-owned schemas/policies before consequential use. No CORE integration.
