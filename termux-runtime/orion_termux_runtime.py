@@ -1668,9 +1668,9 @@ class OrionTermuxRuntime:
             "wasn't", "weren't", "absent", "absente", "absents", "absentes",
         }
         number_pattern = re.compile(
-            r"(?<![\\w])([0-9]{1,9}(?:[.,][0-9]{1,6})?)\\s*"
+            r"(?<![\w])([0-9]{1,9}(?:[.,][0-9]{1,6})?)\s*"
             r"(ghz|mhz|khz|hz|kv|mv|v|kw|mw|w|kg|mg|g|km|cm|mm|m|"
-            r"ms|min|h|s|jours?|ans?|°c|°f|%|ohm|ω|db)?(?![\\w])",
+            r"ms|min|h|s|jours?|ans?|°c|°f|%|ohm|ω|db)?(?![\w])",
             re.IGNORECASE,
         )
         unit_scale = {
@@ -1691,7 +1691,7 @@ class OrionTermuxRuntime:
         }
 
         def normalize(value):
-            raw = re.findall(r"[^\\W_]+", str(value).casefold(), flags=re.UNICODE)
+            raw = re.findall(r"[^\W_]+", str(value).casefold(), flags=re.UNICODE)
             return {
                 synonym_map.get(token, token)
                 for token in raw
@@ -1712,7 +1712,7 @@ class OrionTermuxRuntime:
             return parsed_values
 
         def polarity(value):
-            words = re.findall(r"[^\\W_]+", str(value).casefold(), flags=re.UNICODE)
+            words = re.findall(r"[^\W_]+", str(value).casefold(), flags=re.UNICODE)
             negative = any(word in negation_terms for word in words)
             positive_markers = {
                 "oui", "yes", "true", "présent", "présente", "present",
@@ -1733,10 +1733,10 @@ class OrionTermuxRuntime:
             return "unknown"
 
         def years(value):
-            return set(re.findall(r"\\b(?:19|20)\\d{2}\\b", str(value)))
+            return set(re.findall(r"\b(?:19|20)\d{2}\b", str(value)))
 
         paragraphs = [
-            part.strip() for part in re.split(r"\\n\\s*\\n", str(answer or ""))
+            part.strip() for part in re.split(r"\n\s*\n", str(answer or ""))
             if part.strip()
         ]
         audited = []
@@ -1744,7 +1744,7 @@ class OrionTermuxRuntime:
             paragraphs[:max(1, min(int(max_paragraphs), 40))], start=1
         ):
             markers = re.findall(
-                r"\\[(?:SOURCE|INDEX LOCAL|LIVRE HORS LIGNE)\\s+\\d+\\]", paragraph
+                r"\[(?:SOURCE|INDEX LOCAL|LIVRE HORS LIGNE)\s+\d+\]", paragraph
             )
             valid = list(dict.fromkeys(marker for marker in markers if marker in labels))
             invalid = list(dict.fromkeys(marker for marker in markers if marker not in labels))
@@ -1844,7 +1844,7 @@ class OrionTermuxRuntime:
                 "numeric_mismatches": numeric_flags,
                 "polarity_mismatches": polarity_flags,
                 "year_mismatches": year_flags,
-                "excerpt": re.sub(r"\\s+", " ", paragraph)[:180],
+                "excerpt": re.sub(r"\s+", " ", paragraph)[:180],
             })
         omitted = max(0, len(paragraphs) - len(audited))
         linked = sum(item["status"] == "linked" for item in audited)
@@ -1912,7 +1912,7 @@ class OrionTermuxRuntime:
             },
             "semantic_entailment_verified": False,
             "truth_verified": False,
-            "report": "\\n".join(lines),
+            "report": "\n".join(lines),
         }
 
     def _answer_web_research_impl(self, query: str, *, offline_analysis=None) -> str:
