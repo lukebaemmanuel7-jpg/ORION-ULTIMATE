@@ -101,7 +101,7 @@ async function searchResearchSources(){
   const sources=data.sources||{},web=sources.web||{},local=sources.local_index||{},offline=sources.offline_books||{};
   const groups=[
    ['WEB',web.results||[],item=>researchCard(item.title,(item.provider||'')+' · '+(item.source_tier||'origine Web')+(item.published_at?' · '+item.published_at:''),item.snippet,item.url)],
-   ['INDEX LOCAL',local.results||[],item=>researchCard(item.subject,(item.domain||'')+' · '+(item.updated_at_ms?new Date(item.updated_at_ms).toLocaleString():'date inconnue'),item.content)],
+   ['INDEX LOCAL',local.results||[],item=>researchCard(item.subject,(item.domain||'')+' · '+(item.updated_at_ms?new Date(item.updated_at_ms).toLocaleString():'date inconnue')+' · '+(item.source||'provenance non indiquée'),item.content)],
    ['LIVRES HORS LIGNE',offline.results||[],item=>researchCard(item.title||item.path,(item.book_title||'Livre')+' · '+(item.path||''),item.snippet)]
   ];
   let total=0;
