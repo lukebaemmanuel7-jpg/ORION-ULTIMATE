@@ -140,7 +140,7 @@ Le flux de déploiement reste transactionnel et isolé. Les données, modèles e
 
 État de départ observé dans le code de la branche :
 
-- La composition root Termux instancie CORE, modèle local, mémoire, connaissances, Kiwix, recherche, documents, traduction, voix, rappels et skills ; le nouveau registre CORE catalogue 13 familles de services et leurs opérations déjà routées.
+- La composition root Termux instancie CORE, modèle local, mémoire, connaissances, Kiwix, recherche, documents, traduction, voix, rappels et skills ; le registre CORE catalogue désormais 14 familles. Le service vocal est enregistré sur ses routes CORE, et les commandes vocales de la console Web passent par `invoke_service()`.
 - La console Web locale, le lanceur utilisateur, l'installateur Widget et le déploiement transactionnel existent déjà.
 - Les briques Android, Kotlin partagé et Web existent dans leurs propres surfaces.
 - Plusieurs familles de capacités sont présentes sous forme de moteurs, adaptateurs, interfaces, contrats ou sources historiques, mais leur raccordement transversal au runtime Termux n'est pas uniforme.
