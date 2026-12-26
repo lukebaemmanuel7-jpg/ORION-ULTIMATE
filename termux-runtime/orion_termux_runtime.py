@@ -2329,6 +2329,10 @@ class OrionTermuxRuntime:
                         "source_refs": list(premise_refs),
                         "assessment_is_model_generated": True,
                         "core_verified": False,
+                        "epistemic_role": "unverified_hypothesis_candidate",
+                        "review_state": "unreviewed",
+                        "core_support_status": "not_assessed",
+                        "evidence_use": "not_admissible_as_claim_support",
                     })
                 per_paragraph[number] = per_paragraph.get(number, 0) + 1
                 if per_paragraph[number] > 2:
@@ -2710,13 +2714,16 @@ class OrionTermuxRuntime:
                     "basis": "implicit_premise_candidate",
                     "paragraph": claim["paragraph"],
                     "claim_ids": [claim["claim_id"]],
-                    "source": premise["source_refs"][0] if premise["source_refs"] else None,
+                    "source": None,
+                    "source_refs": list(premise["source_refs"]),
                     "kind": premise["kind"],
                     "quote": None,
                     "detail": premise["reason"],
                     "premise": premise["premise"],
                     "model_evidence_status": premise["model_evidence_status"],
                     "core_verified": False,
+                    "epistemic_role": "unverified_hypothesis_candidate",
+                    "evidence_use": "not_admissible_as_claim_support",
                 })
             for signal in claim.get("logic_scope_review", {}).get("signals", []):
                 terminal = claim["claim_id"] in terminal_ids
@@ -2903,6 +2910,22 @@ class OrionTermuxRuntime:
             "implicit_premise_candidate_count": sum(
                 len(item.get("premise_candidates", [])) for item in accepted
             ),
+            "premise_review": {
+                "status": "human_review_required" if any(
+                    item.get("premise_candidates") for item in accepted
+                ) else "no_candidate_reported",
+                "candidate_count": sum(
+                    len(item.get("premise_candidates", [])) for item in accepted
+                ),
+                "unreviewed_count": sum(
+                    1 for item in accepted for premise in item.get("premise_candidates", [])
+                    if premise.get("review_state") == "unreviewed"
+                ),
+                "candidates_are_claims": False,
+                "candidates_are_evidence": False,
+                "eligible_for_claim_status_or_evidence_lineage": False,
+                "core_support_assessed": False,
+            },
             "dependency_graph_acyclic": True,
             "aggregation": "conservative_terminal_claims_with_ancestor_status_propagation",
             "truth_verified": False,
