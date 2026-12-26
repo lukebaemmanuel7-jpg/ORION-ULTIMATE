@@ -67,3 +67,10 @@ This is a useful browser-context compression candidate, not a browser automation
 12. SenClaw `src/security/scan.rs` plus its required `src/util/text.rs` helper — copied to `external/vendor/senclaw/src/security/scan.rs` and `external/vendor/senclaw/src/util/text.rs`. Upstream commit `37105cdca9a6ca6416a8c84e1a0f1578250aacf7`; blob SHAs: scanner `15de7ec6f14cd762f4803bca2d770c0de27d202d`, helper `198c286f632e9b861c88992680e54f7467d33437`. The scanner statically triages staged plugin/skill/Space App files and manifests, returning structured findings and Allow/Warn/Block verdicts. The source includes 37 upstream inline tests. MIT license retained; provenance added.
 
 This is a useful candidate for ORION's future extension/skill intake, but it is **not** a sandbox, malware detector, or guarantee of safety. Its caller must enforce the verdict before enabling or executing content; bypassing that gate defeats it. Obfuscation and unknown patterns can evade static rules. Requires Rust `regex`, `serde`, `serde_json`, and the copied UTF-8 truncation helper. No tests, compilation, fuzzing, dependency resolution, or integration were performed in ORION.
+
+
+## Additional selective import: CowAgent bounded-output truncation
+
+13. CowAgent `agent/tools/utils/truncate.py` — copied to `external/vendor/cowagent/agent/tools/utils/truncate.py`. Upstream commit `d174b6c5be77666b5433b650ad324803958062ca`; blob SHA `4518ab3832e6115b422af0eb73053da4fb0cc4be`. Provides structured head/tail truncation under independent line and UTF-8 byte limits, human-readable byte formatting, and single-line truncation. The file uses Python standard-library imports only; MIT license retained and per-file provenance added.
+
+This is a candidate utility for bounding tool/search/document output before it enters ORION context. No dedicated truncation test file was found in the inspected upstream tree. Edge cases such as zero/negative limits, trailing newlines, multibyte UTF-8 and oversized final lines need review. It remains isolated: no ORION tests, adaptation, runtime integration, Termux changes, Actions or APK build.
