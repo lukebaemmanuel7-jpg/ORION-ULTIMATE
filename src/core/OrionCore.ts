@@ -2060,7 +2060,7 @@ export class OrionCore {
           { limit: this.retrievalLimit }
         ).slice(0, this.retrievalLimit),
         knowledge: this.searchLocalKnowledge(originalRequest, this.retrievalLimit)
-          .filter((item) => item.title.trim() && item.content.trim())
+          .filter((item) => item.title.trim() && item.content.trim() && Boolean(item.source?.trim()))
           .slice(0, this.retrievalLimit),
       };
       const result = await this.masterAgent.execute(originalRequest.trim(), plan, {
