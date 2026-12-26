@@ -133,3 +133,8 @@ Additional smolagents helper: `external/vendor/smolagents/smolagents_utils/extra
 ## Additional selective import: json_repair text-stream wrapper
 
 11. `mangiucugna/json_repair` — copied `src/json_repair/utils/string_file_wrapper.py` and its upstream `tests/utils/test_string_file_wrapper.py` to `external/vendor/json_repair/`, with the original MIT license. Upstream commit `d4df60d653c3ce5e39046de3f8d350a87d4009e4`; source blob SHAs: helper `748f71d3ff2d4ee6f95dab80ccb517cffc5ed8e5`, tests `87511e52f132946907d99b5fe6c3c9173f395a69`, license `9c43a360883dec4b3eea052d08b58fdf70cfbe21`. The helper provides chunk-cached, string-like indexing and slicing over seekable text streams, including multibyte text cases. It is not a JSON repair engine. It has a mutating `__setitem__` method; ORION must not use that method without a separate write-authority review. Imports are standard-library-only; copied tests require pytest. Source remains isolated and no ORION tests or integration were run.
+
+
+## Additional selected helpers: Python-Markdown
+
+12. `Python-Markdown/markdown` — extracted the original `parseBoolValue` and `code_escape` function bodies from `markdown/util.py` (upstream commit `48f9be52ca0fb33b69d9e5ee57bf1a9c5a959711`, source blob `29ffa247de8a6432653f26abb235d669093c232f`). Added local intake tests and copied the original BSD-3-Clause license (blob `6249d60ce6f8a9a2a48a0314150cf0997a4a9962`). Both helpers use built-ins only. The boolean parser handles common textual values and invalid-input modes; the escaping helper is for code text only, not a general HTML sanitizer. The function bodies were extracted unchanged, not the full utility module. No ORION tests or integration were performed.
