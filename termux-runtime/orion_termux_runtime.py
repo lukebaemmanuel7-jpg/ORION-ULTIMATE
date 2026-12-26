@@ -1629,6 +1629,7 @@ class OrionTermuxRuntime:
         clean = str(query).strip()
         if not 2 <= len(clean) <= 240 or any(ord(char) < 32 for char in clean):
             raise ValueError("Sujet de recherche invalide.")
+        self._pending_research_proposal = None
         # A fresh CORE research pass creates the same bounded, relevance-filtered
         # proposal used by conversational consent. Client-supplied source data is
         # never accepted as archival material.
