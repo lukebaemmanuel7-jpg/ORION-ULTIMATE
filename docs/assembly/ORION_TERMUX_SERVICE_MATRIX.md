@@ -3,6 +3,10 @@
 Branche : `build/orion-complete-termux-20261226`  
 État documentaire : inventaire statique du code présent, sans exécution ni validation.
 
+
+### Dossiers de recherche avec consentement
+La console Web peut préparer une proposition de dossier à partir des résultats Web filtrés par CORE. La prévisualisation expose le sujet, la synthèse et les références retenues sans persister de données. L'archivage exige ensuite une confirmation explicite distincte; le serveur réutilise uniquement la proposition conservée en mémoire côté runtime, jamais des sources ou contenus arbitraires fournis par le navigateur. La confirmation archive les extraits Web et la synthèse dans KNOWLEDGE via le pipeline documentaire existant. Les résultats d'index local et les livres hors ligne ne sont pas ajoutés par ce flux; PRIVATE reste exclu. Une proposition est annulable et une nouvelle préparation remplace toute proposition précédente.
+
 ## Légende
 
 - **Enregistré CORE** : fournisseur et opérations présents dans `OrionServiceRegistry`, opérations reliées à des routes CORE.
