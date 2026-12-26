@@ -88,3 +88,12 @@ This is a useful source candidate for ORION's future document/code editing pipel
 15. CowAgent `agent/tools/utils/syntax_check.py` — copied to `external/vendor/cowagent/agent/tools/utils/syntax_check.py`. Upstream commit `d174b6c5be77666b5433b650ad324803958062ca`; blob SHA `7927f71fd6008f57c812ab81cdb959524f1adf41`. Performs in-process syntax triage for JSON/JSONC, YAML, TOML and Python, distinguishing blocking structured-data failures from warnings for source code. Standard-library core with optional PyYAML; MIT license retained and per-file provenance added.
 
 The upstream `tests/test_syntax_gate.py` was inspected but not copied because it exercises CowAgent's full Write/Edit integration and imports non-standalone modules. If PyYAML or `tomllib` is unavailable, the corresponding checker returns no error; therefore an unchecked format can look successful. This source is a candidate for comparison/adaptation, not a complete validator or sole write-safety barrier. It remains isolated; no ORION tests or runtime integration performed.
+
+
+## Selective import: Memind context compiler (Apache-2.0)
+
+16. Memind `memind-integrations/claude-code/scripts/lib/context_compiler.py` — copied to `external/vendor/memind/memind-integrations/claude-code/scripts/lib/context_compiler.py`. Upstream commit `7536460664228a7b48e41c4ed61f2a75af244b17`; blob SHA `6785c24c70092b266d020f8ffc474f44b67a21a0`. Standard-library-only context compiler for session, memory retrieval and tool context: normalizes entries, deduplicates, applies category ordering/priority and per-section/per-entry/total character budgets, and renders bounded context with truncation notices.
+
+17. Its upstream unit test `memind-integrations/claude-code/tests/test_context_compiler.py` is copied byte-for-byte to the corresponding vendored test path (blob SHA `181ca4d4793ea78dd3f885e8d3507aa274a7de50`). It covers context ordering, deduplication and budget behavior. Apache-2.0 license copied to `external/vendor/memind/LICENSE`.
+
+This source is a candidate context-formatting component, not ORION's memory policy. Its categories, priority tables, character budgets, wrapper tags and metadata assumptions are Memind-specific; adaptation to ORION's CORE/memory contract is required before integration. The copied tests have not been executed in ORION. No runtime wiring, Termux changes, Actions or APK build performed.
