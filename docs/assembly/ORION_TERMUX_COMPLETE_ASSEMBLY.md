@@ -1,0 +1,156 @@
+# ORION — Assemblage complet Termux / Widget / Serveur
+
+Date : 2026-12-26  
+Branche de construction : `build/orion-complete-termux-20261226`  
+Base : `88acf75b346dad5693f32837c7529c9b11a2b362`
+
+> Document d'assemblage de cette branche. Le registre exhaustif des 111 capacités et leurs identifiants reste celui de `docs/roadmap/ORION_V1_V10_MASTER_PLAN.md`. Ce document ne crée ni second catalogue de capacités ni seconde feuille de route.
+
+## 1. Décision d'architecture
+
+La fondation retenue est **l'architecture unifiée de `orion-ultimate-remix1`, avec le runtime Termux intégré comme hôte d'exécution local et serveur facultatif**. Elle est plus adaptée à la construction immédiate que l'import global de la lignée ORION_SERVER divergente : elle conserve déjà les surfaces Web, Android, Kotlin partagé et Termux, ainsi que leurs intégrations et archives.
+
+Le point d'assemblage Termux est :
+
+- `termux-runtime/orion_core.py` : autorité d'admission, de routage et d'exécution séquentielle.
+- `termux-runtime/orion_termux_runtime.py` : composition root des services et adaptateurs Termux.
+- `termux-runtime/start_orion_termux.py` : démarrage contrôlé, configuration, modèle local, chiffrement et choix console/serveur.
+- `termux-runtime/orion_termux_web.py` : console Web locale et surface serveur.
+- `termux-runtime/bin/orion` : lanceur utilisateur.
+- `termux-runtime/install_orion_widget.sh` : installation transactionnelle du raccourci et des tâches Termux:Widget.
+- `termux-runtime/deploy_orion_runtime.sh` : déploiement transactionnel du runtime.
+
+Le serveur n'est pas un deuxième ORION : il héberge le même runtime Termux. Le widget est une télécommande légère vers ce runtime, pas un moteur d'exécution indépendant. Le futur client APK reste autonome lorsque le serveur est absent ; lorsqu'il est connecté, il utilise le contrat de liaison Android–Termux déjà présent et les contrôles d'appairage/autorisation.
+
+## 2. Règles d'unification
+
+1. Une seule identité ORION et une seule autorité décisionnelle par session d'exécution : CORE.
+2. Qwen/llama.cpp est un fournisseur linguistique interchangeable, jamais une identité, un orchestrateur ou une autorité.
+3. Les moteurs scientifiques, documentaires, vocaux, agents et connecteurs sont des services spécialisés appelés par CORE.
+4. Les interfaces Web, Widget et Android ne dupliquent pas la logique métier.
+5. L'admission reste limitée à une tâche active et une en attente ; l'ordre de service est léger, continuation, lourd selon le coordinateur existant.
+6. Les services conservent leurs contrôles métier : consentement, permissions, confirmation, chiffrement, provenance, limites et révocation.
+7. Une capacité sans adaptateur, configuration, permission ou fournisseur disponible reste visible comme indisponible/non configurée ; elle ne renvoie jamais un faux succès.
+8. Les modules historiques plus faibles ne sont pas réimportés lorsqu'un équivalent actif plus avancé existe.
+9. Les archives restent des sources de récupération, pas des composants chargés automatiquement.
+10. Aucune suppression de données, installation Termux, compilation APK, GitHub Action ou activation matérielle n'est effectuée par cette étape d'assemblage.
+
+## 3. Empilement des briques
+
+### Couche A — Identité, CORE et gouvernance
+Sources maîtresses : `orion_core.py`, `orion_termux_runtime.py`, `orion_skills.py`, `orion_skills_runtime.py`, `orion_skill_config.py`.
+
+Rôle : identité, admission, priorité, routage, catalogue des compétences, autorisation, confirmation, audit, refus, erreurs et récupération. Les autres couches ne créent pas de route d'exécution parallèle.
+
+### Couche B — Intelligence et modèles
+Sources : `orion_conversation.py`, `orion_language_profile.py`, `orion_adaptive_qwen.py`, `orion_qwen_supervisor.py`, `orion_termux_runtime.py`.
+
+Rôle : compréhension, analyse d'intention, contexte, raisonnement linguistique, rédaction, synthèse et adaptation du modèle selon les ressources. Le modèle est optionnel et remplaçable ; le CORE garde l'autorité.
+
+### Couche C — Mémoire, données et connaissances
+Sources : `orion_memory_service.py`, `orion_memory_crypto.py`, `orion_memory.py`, `orion_memory_migration.py`, `orion_knowledge_library.py`, `orion_offline_book_library.py`, `orion_kiwix_catalog.py`, `orion_kiwix_native.py`.
+
+Rôle : mémoire conversationnelle/contextuelle/personnelle opt-in, coffre privé, chiffrement, migration, sauvegarde/restauration, index local, documents et livres hors ligne. Les espaces personnels et privés restent verrouillés sans consentement et configuration cryptographique.
+
+### Couche D — Recherche et preuves
+Sources : `orion_web_research.py`, `orion_web_evidence.py`, fournisseurs de recherche, bibliothèque locale et Kiwix.
+
+Rôle : recherche Web bornée, recherche documentaire locale, filtrage, canonicalisation, provenance, fraîcheur, comparaison et synthèse finale par le moteur linguistique. Les pages et résultats externes restent des données non fiables.
+
+### Couche E — Sciences, calcul et données
+Sources : `orion_calculator.py`, moteurs scientifiques/statistiques Android et Web, sources Thoth conservées dans le dépôt.
+
+Rôle : calcul déterministe disponible dans Termux et services spécialisés de mathématiques, statistiques, physique, électronique, télécommunications, finance, simulation, optimisation et traitement de données lorsqu'un backend concret est disponible. Les moteurs spécialisés sont des fournisseurs du CORE, pas des CORE secondaires.
+
+### Couche F — Documents et productivité
+Sources : `orion_documents.py`, `orion_termux_document_adapters.py`, services de mémoire/connaissances et adaptateurs Office/OCR.
+
+Rôle : import, extraction, segmentation, traduction, indexation, archivage, export et traitement de formats. OCR, PDF et bibliothèques bureautiques sont des adaptateurs optionnels ; aucun document n'est exécuté.
+
+### Couche G — Compétences, agents et automatisation
+Sources : `orion_skills.py`, `orion_skills_runtime.py`, `orion_termux_skill_handlers.py`, `orion_automation.py`, `orion_agents.py`, rappels Termux.
+
+Rôle : catalogue unique de compétences, handlers typés, collecte d'arguments, autorisation, confirmation, révocation, rappels, routines et missions bornées. Les extensions d'agents historiques restent dormantes tant qu'elles ne sont pas reprises sous le CORE existant.
+
+### Couche H — Voix et multimodalité
+Sources : `orion_voice.py`, `orion_voice_adapter.py`, adaptateurs Android/Web et moteurs multimédias présents.
+
+Rôle : reconnaissance vocale, commandes, synthèse et traitement multimodal selon les périphériques et moteurs installés. Microphone et caméra désactivés par défaut ; activation explicite et confirmation des actions sensibles obligatoires. La génération vidéo complète n'est pas présumée disponible.
+
+### Couche I — Appareil et intégrations externes
+Sources : services Android Kotlin, `orion_termux_skill_handlers.py`, passerelles officielles, contrats d'intégration.
+
+Rôle : état appareil, notifications, fichiers autorisés, ouverture d'applications et automatisations permises. WhatsApp, Messenger, Instagram, Telegram et autres services restent des connecteurs conditionnels soumis à leurs API, comptes, permissions et règles ; aucun accès privé ou contournement n'est supposé.
+
+### Couche J — Transport, serveur et clients
+Sources : `orion_termux_web.py`, `orion_bridge_auth.py`, modules de synchronisation/fédération, `start_orion_termux.py`, `bin/orion`, installateur Widget, Android Kotlin.
+
+Rôle : serveur local Termux, console Web, bridge authentifié, appairage manuel, transport sécurisé, synchronisation consentie et interfaces Widget/APK. Le serveur est facultatif pour l'APK et ne devient pas une autorité distante indépendante.
+
+## 4. Regroupement des 111 capacités
+
+Le registre source conserve les identifiants 1–111. L'assemblage les regroupe sans en supprimer aucune :
+
+- 1–16 : identité, intelligence, CORE, routage, agents et coordination.
+- 17–24 : mémoire, historique, connaissances, bibliothèques et index.
+- 25–31 : recherche Web, académique, locale, documentaire, preuves et veille.
+- 32–40 : mathématiques, algèbre, numérique, statistiques, physique, électronique, finance, optimisation et données.
+- 41–49 : programmation, analyse logicielle, débogage, tests, Git, déploiement, sécurité défensive et workflows.
+- 50–57 : Word, PDF, Excel, PowerPoint, fichiers, OCR, conversion, export, archivage et sauvegarde.
+- 58–64 et 80–86 : communication, image, audio, vidéo, reconnaissance et synthèse vocales, dialogue multimodal.
+- 65–79 : interaction Android, applications, notifications, services, automatisation et connecteurs de messagerie/réseaux sociaux.
+- 87–93 : planification, missions, routines, surveillance, notifications et contrôle des actions.
+- 94–101 : APK autonome, serveur facultatif, transport, répartition, repli local, synchronisation, ressources et portabilité.
+- 102–111 : authentification, confidentialité, chiffrement, coffre, clés, audit, confirmations, anti-injection, sauvegarde, contrôle humain et révocation.
+
+Le périmètre est complet au niveau de l'inventaire et de l'architecture d'assemblage. Cela ne transforme pas les capacités conditionnelles, non raccordées ou dépendantes d'un fournisseur en fonctions opérationnelles.
+
+## 5. Doublons et composants concurrents
+
+Décisions de consolidation :
+
+- `orion_termux_runtime.py` est la composition root Termux retenue. L'ancien `orion_runtime.py` (runtime SQLite/HTTP historique) n'est pas chargé en parallèle et ne doit pas redevenir un deuxième CORE.
+- `orion_core.py` reste l'autorité de routage Termux ; les registres de compétences et services spécialisés lui sont subordonnés.
+- Le catalogue de 111 capacités du plan directeur reste le registre transversal. Les compétences exécutables restent dans le registre existant de skills ; ne pas créer un troisième catalogue.
+- Les CORE Kotlin et TypeScript restent les implémentations de leurs clients natifs ; leur interopérabilité passe par des contrats versionnés, pas par une fusion de code ni un CORE serveur qui les remplace.
+- La lignée `ORION_SERVER` divergente est une source d'idées et de composants à comparer sélectivement ; son arborescence complète n'est pas copiée comme un second serveur.
+- `web-client/` reste un prototype isolé tant que son raccordement au client Web principal n'est pas établi ; il ne devient pas une interface supplémentaire par défaut.
+- Les anciens moteurs et archives sont conservés, mais ne sont pas automatiquement importés si une implémentation active est plus récente.
+
+## 6. Assemblage de livraison Termux
+
+Le profil cible de la branche est :
+
+- **Entrée utilisateur** : `~/.orion/bin/orion`.
+- **Démarrage interactif** : `start_orion_termux.py`.
+- **Mode serveur/console Web** : option `--web`, port local configurable, runtime conservé dans le processus hôte.
+- **Moteur linguistique** : Qwen/llama.cpp local via superviseur adaptatif ou client local.
+- **Données** : `ORION_DATA_ROOT`, par défaut `$HOME/ORION_DATA`, distinct du code et des modèles.
+- **Widget** : raccourci `ORION.sh`, tâches de statut et d'arrêt installées transactionnellement sous Termux:Widget.
+- **APK future** : client Android autonome, connexion optionnelle au bridge Termux après appairage explicite.
+- **PC futur** : mêmes contrats et services métier, avec adaptateurs système remplaçant les dépendances spécifiques Android/Termux.
+
+Le flux de déploiement reste transactionnel et isolé. Les données, modèles et installations existants ne sont pas écrasés implicitement.
+
+## 7. État d'assemblage
+
+État de départ observé dans le code de la branche :
+
+- La composition root Termux existe déjà et instancie CORE, modèle local, mémoire, connaissances, Kiwix, recherche, documents, traduction, voix, rappels et skills.
+- La console Web locale, le lanceur utilisateur, l'installateur Widget et le déploiement transactionnel existent déjà.
+- Les briques Android, Kotlin partagé et Web existent dans leurs propres surfaces.
+- Plusieurs familles de capacités sont présentes sous forme de moteurs, adaptateurs, interfaces, contrats ou sources historiques, mais leur raccordement transversal au runtime Termux n'est pas uniforme.
+- Le serveur de révocation fédérée et l'appairage sont à activation explicite ; leur présence n'autorise pas un démarrage automatique ni une confiance implicite.
+- Les connecteurs de plateformes externes, les fonctions multimédias lourdes et certains moteurs scientifiques dépendent de fournisseurs ou d'adaptateurs non universels.
+
+**Statut de cette branche : ASSEMBLAGE EN COURS.**  
+Aucun test, lint, build, APK, déploiement Termux ni essai sur appareil n'est revendiqué dans cette étape. Les composants ne sont pas déclarés validés par leur simple présence.
+
+## 8. Suite de construction
+
+1. Compléter la cartographie fichier par fichier des modules existants et de leurs doublons actifs.
+2. Raccorder les familles de capacités au CORE Termux par les services/handlers existants, sans second registre.
+3. Ajouter les adaptateurs manquants uniquement lorsqu'une implémentation concrète existe et respecte les contrats.
+4. Unifier la surface serveur et les commandes Widget sur le même runtime et le même état.
+5. Préparer le contrat de liaison APK/serveur et les adaptateurs PC sans rendre le serveur obligatoire.
+6. Mettre à jour ce document et le plan directeur au fur et à mesure de l'assemblage ; les validations viendront dans une phase distincte, demandée ultérieurement.
