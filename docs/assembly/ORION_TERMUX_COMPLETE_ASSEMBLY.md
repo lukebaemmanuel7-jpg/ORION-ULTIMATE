@@ -205,3 +205,10 @@ Cet audit établit une **traçabilité déclarée**, pas une preuve que la sourc
 L'audit de traçabilité compare maintenant chaque paragraphe et les extraits réellement fournis au moteur linguistique pour les références qu'il cite. Il rapporte, source par source, les termes communs et un score lexical indicatif, puis classe le paragraphe en `possible_support`, `weak_support`, `no_lexical_support`, `invalid_reference` ou `unlinked`. Les valeurs numériques assorties d'unités sont également comparées lorsqu'une même unité apparaît dans l'affirmation et l'extrait; les écarts sont signalés comme candidats à réexamen.
 
 Ce contrôle reste une heuristique lexicale bornée : il ne comprend pas les paraphrases, la négation, le contexte, les définitions ou les relations causales de manière fiable. Il ne prouve ni implication sémantique, ni exactitude factuelle, ni contradiction. Les extraits utilisés sont ceux déjà chargés dans le pipeline, limités en taille; aucun accès supplémentaire, archivage ou accès à PRIVATE n'est déclenché.
+
+
+## 12. Signaux contextuels complémentaires
+
+La couche de correspondance ajoute des heuristiques bornées pour quelques familles de synonymes français/anglais, les polarités explicites, les années à quatre chiffres et les valeurs numériques convertibles dans une même dimension (fréquence, tension, puissance, masse, longueur, durée, ratio, température, résistance ou décibels). Les résultats sont détaillés par référence et paragraphe : valeurs comparables, années non retrouvées dans l'extrait et polarité potentiellement opposée.
+
+Il s'agit de signaux de revue, pas d'une analyse sémantique. La détection de négation au niveau du paragraphe peut confondre plusieurs propositions; les synonymes ne couvrent qu'un vocabulaire limité; les conversions ne modélisent pas toutes les conventions (notamment les températures); une année absente d'un extrait ne rend pas l'affirmation fausse. Les signaux ne sont jamais présentés comme des contradictions établies. Aucun nouveau fournisseur, stockage, accès à PRIVATE ou appel de modèle supplémentaire n'est introduit.

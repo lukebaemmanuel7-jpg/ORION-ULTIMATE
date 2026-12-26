@@ -1629,7 +1629,7 @@ class OrionTermuxRuntime:
     def _audit_research_claim_traceability(
         answer, source_labels, source_contents=None, *, max_paragraphs=20
     ):
-        """Check declared references and lexical correspondence; never infer entailment."""
+        """Bounded lexical/context signals; never claims semantic entailment."""
         labels = dict(source_labels or {})
         contents = {
             str(marker): str(content or "")[:2600]
@@ -1645,30 +1645,98 @@ class OrionTermuxRuntime:
             "who", "what", "when", "where", "how", "can", "could", "should",
             "les", "des", "une", "un", "est", "sont", "être", "été", "aux",
             "sur", "par", "qui", "que", "quoi", "dont", "tout", "tous", "toute",
-            "toutes", "ces", "ses", "son", "sa", "ses", "du", "de", "en", "au",
-            "ou", "et", "a", "à", "se", "ce", "on", "ne", "pas", "si", "y",
+            "toutes", "ces", "ses", "son", "sa", "du", "de", "en", "au", "ou",
+            "et", "a", "à", "se", "ce", "on", "ne", "pas", "si", "y",
+        }
+        synonym_groups = (
+            {"hausse", "augmentation", "augmenter", "increase", "increased", "rise", "rises", "higher"},
+            {"baisse", "diminution", "diminuer", "réduction", "reduce", "decrease", "decreased", "decline", "lower"},
+            {"stable", "constant", "inchangé", "inchangée", "unchanged", "steady"},
+            {"autorisé", "autorisée", "permis", "permise", "allowed", "permitted", "approved"},
+            {"interdit", "interdite", "prohibé", "prohibée", "forbidden", "prohibited", "banned"},
+            {"début", "commencement", "start", "beginning", "started"},
+            {"fin", "terminaison", "end", "ending", "ended"},
+        )
+        synonym_map = {
+            term: f"@syn{index}"
+            for index, group in enumerate(synonym_groups)
+            for term in group
+        }
+        negation_terms = {
+            "non", "pas", "jamais", "aucun", "aucune", "sans", "ni", "not",
+            "no", "never", "neither", "none", "cannot", "can't", "isn't", "aren't",
+            "wasn't", "weren't", "absent", "absente", "absents", "absentes",
         }
         number_pattern = re.compile(
-            r"(?<![\w])([0-9]{1,9}(?:[.,][0-9]{1,6})?)\s*"
-            r"(%|°c|°f|mhz|ghz|khz|hz|kv|mv|v|ma|a|kw|mw|w|ohm|ω|db|"
-            r"km|cm|mm|m|kg|mg|g|ms|min|h|jours?|ans?)?(?![\w])",
+            r"(?<![\\w])([0-9]{1,9}(?:[.,][0-9]{1,6})?)\\s*"
+            r"(ghz|mhz|khz|hz|kv|mv|v|kw|mw|w|kg|mg|g|km|cm|mm|m|"
+            r"ms|min|h|s|jours?|ans?|°c|°f|%|ohm|ω|db)?(?![\\w])",
             re.IGNORECASE,
         )
+        unit_scale = {
+            "ghz": ("frequency", 1e9), "mhz": ("frequency", 1e6),
+            "khz": ("frequency", 1e3), "hz": ("frequency", 1.0),
+            "kv": ("voltage", 1e3), "v": ("voltage", 1.0), "mv": ("voltage", 1e-3),
+            "kw": ("power", 1e3), "w": ("power", 1.0), "mw": ("power", 1e-3),
+            "kg": ("mass", 1e3), "g": ("mass", 1.0), "mg": ("mass", 1e-3),
+            "km": ("length", 1e3), "m": ("length", 1.0),
+            "cm": ("length", 1e-2), "mm": ("length", 1e-3),
+            "h": ("time", 3600.0), "min": ("time", 60.0), "s": ("time", 1.0),
+            "ms": ("time", 1e-3),
+            "jour": ("time", 86400.0), "jours": ("time", 86400.0),
+            "an": ("time", 31536000.0), "ans": ("time", 31536000.0),
+            "%": ("ratio", 1.0), "°c": ("temperature_c", 1.0),
+            "°f": ("temperature_f", 1.0), "ohm": ("resistance", 1.0),
+            "ω": ("resistance", 1.0), "db": ("decibel", 1.0),
+        }
 
-        def terms(value):
+        def normalize(value):
+            raw = re.findall(r"[^\\W_]+", str(value).casefold(), flags=re.UNICODE)
             return {
-                token for token in re.findall(r"[^\W_]+", str(value).casefold(), flags=re.UNICODE)
+                synonym_map.get(token, token)
+                for token in raw
                 if len(token) >= 3 and token not in stop_words and not token.isdigit()
             }
 
-        def numbers(value):
-            return {
-                (match.group(1).replace(",", "."), (match.group(2) or "").casefold())
-                for match in number_pattern.finditer(str(value))
+        def numeric_values(value):
+            parsed_values = []
+            for match in number_pattern.finditer(str(value)):
+                number = float(match.group(1).replace(",", "."))
+                unit = (match.group(2) or "").casefold()
+                dimension_scale = unit_scale.get(unit)
+                parsed_values.append({
+                    "value": number, "unit": unit,
+                    "dimension": dimension_scale[0] if dimension_scale else None,
+                    "canonical": number * dimension_scale[1] if dimension_scale else None,
+                })
+            return parsed_values
+
+        def polarity(value):
+            words = re.findall(r"[^\\W_]+", str(value).casefold(), flags=re.UNICODE)
+            negative = any(word in negation_terms for word in words)
+            positive_markers = {
+                "oui", "yes", "true", "présent", "présente", "present",
+                "approved", "autorisé", "autorisée", "permis", "permise",
             }
+            negative_markers = {
+                "non", "no", "false", "absent", "absente", "interdit",
+                "interdite", "forbidden", "prohibited", "banned",
+            }
+            positive = bool(set(words) & positive_markers)
+            explicit_negative = bool(set(words) & negative_markers)
+            if negative and positive:
+                return "negative"
+            if explicit_negative:
+                return "negative"
+            if positive:
+                return "positive"
+            return "unknown"
+
+        def years(value):
+            return set(re.findall(r"\\b(?:19|20)\\d{2}\\b", str(value)))
 
         paragraphs = [
-            part.strip() for part in re.split(r"\n\s*\n", str(answer or ""))
+            part.strip() for part in re.split(r"\\n\\s*\\n", str(answer or ""))
             if part.strip()
         ]
         audited = []
@@ -1676,41 +1744,72 @@ class OrionTermuxRuntime:
             paragraphs[:max(1, min(int(max_paragraphs), 40))], start=1
         ):
             markers = re.findall(
-                r"\[(?:SOURCE|INDEX LOCAL|LIVRE HORS LIGNE)\s+\d+\]", paragraph
+                r"\\[(?:SOURCE|INDEX LOCAL|LIVRE HORS LIGNE)\\s+\\d+\\]", paragraph
             )
             valid = list(dict.fromkeys(marker for marker in markers if marker in labels))
             invalid = list(dict.fromkeys(marker for marker in markers if marker not in labels))
-            claim_terms = terms(paragraph)
-            claim_numbers = numbers(paragraph)
+            claim_terms = normalize(paragraph)
+            claim_numbers = numeric_values(paragraph)
+            claim_years = years(paragraph)
+            claim_polarity = polarity(paragraph)
             source_checks = []
             for marker in valid:
                 source_text = contents.get(marker, "")
-                source_terms = terms(source_text)
+                source_terms = normalize(source_text)
                 overlap = claim_terms & source_terms
                 denominator = max(1, min(len(claim_terms), 12))
                 ratio = len(overlap) / denominator
-                source_numbers = numbers(source_text)
+                source_numbers = numeric_values(source_text)
                 numeric_mismatches = []
-                for value, unit in claim_numbers:
-                    if unit:
-                        same_unit = {source_value for source_value, source_unit in source_numbers
-                                     if source_unit == unit}
-                        if same_unit and value not in same_unit:
-                            numeric_mismatches.append({
-                                "claim_value": value, "unit": unit,
-                                "source_values": sorted(same_unit)[:8],
-                            })
+                for claim_number in claim_numbers:
+                    if claim_number["dimension"] is None:
+                        continue
+                    comparable = [
+                        item for item in source_numbers
+                        if item["dimension"] == claim_number["dimension"]
+                    ]
+                    if comparable and not any(
+                        abs(item["canonical"] - claim_number["canonical"])
+                        <= max(1e-9, abs(claim_number["canonical"]) * 0.0001)
+                        for item in comparable
+                    ):
+                        numeric_mismatches.append({
+                            "claim_value": claim_number["value"],
+                            "claim_unit": claim_number["unit"],
+                            "source_values": [
+                                {"value": item["value"], "unit": item["unit"]}
+                                for item in comparable[:6]
+                            ],
+                        })
+                source_years = years(source_text)
+                year_mismatches = sorted(claim_years - source_years) if source_years else []
+                source_polarity = polarity(source_text)
+                polarity_mismatch = (
+                    claim_polarity != "unknown"
+                    and source_polarity != "unknown"
+                    and claim_polarity != source_polarity
+                    and len(overlap) >= 1
+                )
+                if not source_text.strip():
+                    assessment = "content_unavailable"
+                elif len(overlap) >= 2 and ratio >= 0.22:
+                    assessment = "possible_support"
+                elif overlap:
+                    assessment = "weak_support"
+                else:
+                    assessment = "no_lexical_support"
                 source_checks.append({
                     "marker": marker,
                     "label": labels[marker],
                     "lexical_matches": sorted(overlap)[:12],
                     "lexical_score": round(ratio, 3),
-                    "assessment": (
-                        "possible_support" if len(overlap) >= 2 and ratio >= 0.22
-                        else "weak_support" if overlap
-                        else "no_lexical_support"
-                    ),
+                    "assessment": assessment,
                     "numeric_mismatches": numeric_mismatches,
+                    "year_mismatches": year_mismatches,
+                    "polarity": {
+                        "claim": claim_polarity, "source": source_polarity,
+                        "mismatch_candidate": polarity_mismatch,
+                    },
                 })
             if not valid:
                 support_status = "invalid_reference" if invalid else "unlinked"
@@ -1718,11 +1817,21 @@ class OrionTermuxRuntime:
                 support_status = "possible_support"
             elif any(item["assessment"] == "weak_support" for item in source_checks):
                 support_status = "weak_support"
+            elif source_checks and all(item["assessment"] == "content_unavailable" for item in source_checks):
+                support_status = "content_unavailable"
             else:
                 support_status = "no_lexical_support"
             numeric_flags = [
                 {"marker": item["marker"], **mismatch}
                 for item in source_checks for mismatch in item["numeric_mismatches"]
+            ]
+            polarity_flags = [
+                {"marker": item["marker"], **item["polarity"]}
+                for item in source_checks if item["polarity"]["mismatch_candidate"]
+            ]
+            year_flags = [
+                {"marker": item["marker"], "years_not_seen_in_source": item["year_mismatches"]}
+                for item in source_checks if item["year_mismatches"]
             ]
             audited.append({
                 "paragraph": index,
@@ -1733,7 +1842,9 @@ class OrionTermuxRuntime:
                 "sources": source_checks,
                 "invalid_markers": invalid,
                 "numeric_mismatches": numeric_flags,
-                "excerpt": re.sub(r"\s+", " ", paragraph)[:180],
+                "polarity_mismatches": polarity_flags,
+                "year_mismatches": year_flags,
+                "excerpt": re.sub(r"\\s+", " ", paragraph)[:180],
             })
         omitted = max(0, len(paragraphs) - len(audited))
         linked = sum(item["status"] == "linked" for item in audited)
@@ -1744,40 +1855,51 @@ class OrionTermuxRuntime:
         unsupported = sum(item["support_assessment"] == "no_lexical_support" for item in audited)
         invalid_count = sum(len(item["invalid_markers"]) for item in audited)
         numeric_count = sum(len(item["numeric_mismatches"]) for item in audited)
+        polarity_count = sum(len(item["polarity_mismatches"]) for item in audited)
+        year_count = sum(len(item["year_mismatches"]) for item in audited)
         lines = [
-            "Traçabilité et correspondance des affirmations (heuristique lexicale, non preuve sémantique) :",
-            f"- Paragraphes examinés : {len(audited)}; références reliées : {linked}; partiellement reliées : {partial}; sans référence valide : {unlinked}.",
-            f"- Correspondance lexicale : appui possible {possible}; appui faible {weak}; aucune correspondance détectée {unsupported}.",
+            "Audit des affirmations (signaux lexicaux et contextuels, non preuve sémantique) :",
+            f"- Paragraphes examinés : {len(audited)}; reliés : {linked}; partiellement reliés : {partial}; sans référence valide : {unlinked}.",
+            f"- Correspondance lexicale : appui possible {possible}; faible {weak}; aucune détectée {unsupported}.",
         ]
         for item in audited:
-            lines.append(
-                f"- Paragraphe {item['paragraph']} : {item['support_assessment']}."
-            )
+            lines.append(f"- Paragraphe {item['paragraph']} : {item['support_assessment']}.")
             for source in item["sources"]:
                 lines.append(
-                    f"  {source['marker']} — {source['label']} : "
-                    f"{source['assessment']} (score lexical {source['lexical_score']:.3f})."
+                    f"  {source['marker']} — {source['label']} : {source['assessment']} "
+                    f"(score lexical {source['lexical_score']:.3f})."
                 )
             if item["invalid_markers"]:
+                lines.append("  Références inconnues : " + ", ".join(item["invalid_markers"]) + ".")
+            for flag in item["numeric_mismatches"]:
+                values = ", ".join(f"{v['value']} {v['unit']}" for v in flag["source_values"])
                 lines.append(
-                    "  Références inconnues : " + ", ".join(item["invalid_markers"]) + "."
+                    f"  Valeur à vérifier pour {flag['marker']} : "
+                    f"{flag['claim_value']} {flag['claim_unit']}; source : {values}."
                 )
-            for mismatch in item["numeric_mismatches"]:
+            for flag in item["polarity_mismatches"]:
                 lines.append(
-                    f"  Écart numérique à examiner pour {mismatch['marker']} : "
-                    f"{mismatch['claim_value']} {mismatch['unit']} contre "
-                    f"{', '.join(mismatch['source_values'])}."
+                    f"  Polarité potentiellement différente pour {flag['marker']} "
+                    f"({flag['claim']} / {flag['source']})."
                 )
-        if omitted:
-            lines.append(f"- {omitted} paragraphe(s) supplémentaire(s) non détaillé(s) par la limite d'audit.")
+            for flag in item["year_mismatches"]:
+                lines.append(
+                    f"  Année(s) non retrouvée(s) dans {flag['marker']} : "
+                    + ", ".join(flag["years_not_seen_in_source"]) + "."
+                )
         if invalid_count:
-            lines.append(f"- Total des marqueurs inconnus : {invalid_count}.")
+            lines.append(f"- Marqueurs inconnus : {invalid_count}.")
         if numeric_count:
-            lines.append(f"- Écarts numériques candidats : {numeric_count}; vérifier unités, périodes et contexte.")
+            lines.append(f"- Écarts numériques candidats : {numeric_count}.")
+        if polarity_count:
+            lines.append(f"- Écarts de polarité candidats : {polarity_count}.")
+        if year_count:
+            lines.append(f"- Années non retrouvées dans les extraits : {year_count}.")
         lines.append(
-            "Limites : le recouvrement lexical ne prouve ni l'implication sémantique ni la véracité. "
-            "Un écart numérique est un signal à revoir, pas une contradiction établie; "
-            "l'absence de recouvrement ne prouve pas l'absence d'appui."
+            "Limites : synonymes et unités normalisées ne couvrent qu'un vocabulaire borné. "
+            "La négation est évaluée au niveau du paragraphe et peut être ambiguë; "
+            "une année absente d'un extrait n'est pas nécessairement fausse. "
+            "Ces signaux ne prouvent ni contradiction, ni implication, ni vérité."
         )
         return {
             "paragraphs": audited,
@@ -1785,11 +1907,12 @@ class OrionTermuxRuntime:
                 "examined": len(audited), "linked": linked, "partially_linked": partial,
                 "unlinked": unlinked, "possible_support": possible, "weak_support": weak,
                 "no_lexical_support": unsupported, "invalid_markers": invalid_count,
-                "numeric_mismatches": numeric_count, "omitted": omitted,
+                "numeric_mismatches": numeric_count, "polarity_mismatches": polarity_count,
+                "year_mismatches": year_count, "omitted": omitted,
             },
             "semantic_entailment_verified": False,
             "truth_verified": False,
-            "report": "\n".join(lines),
+            "report": "\\n".join(lines),
         }
 
     def _answer_web_research_impl(self, query: str, *, offline_analysis=None) -> str:

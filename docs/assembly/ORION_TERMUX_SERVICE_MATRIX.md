@@ -102,3 +102,10 @@ Ce mécanisme vérifie uniquement la présence et la validité des références 
 Après validation des marqueurs, l'audit compare les mots significatifs de chaque paragraphe aux extraits correspondants réellement chargés (Web, index local KNOWLEDGE/DOCUMENT et passages ZIM). Il expose les termes communs, un score lexical indicatif par référence et les catégories `possible_support`, `weak_support` et `no_lexical_support`; les références inconnues ou absentes restent distinctement signalées. Les valeurs numériques avec unités communes peuvent déclencher un signal d'écart à examiner.
 
 Ce mécanisme n'est pas un moteur d'implication sémantique : le score ne constitue ni une probabilité, ni une preuve de vérité. Les paraphrases, négations, unités équivalentes, périodes et contextes peuvent échapper à cette comparaison. Un écart numérique n'établit pas une contradiction. Les extraits restent bornés et proviennent du même jeu de sources déjà collecté; aucun test ni archivage n'est effectué.
+
+
+### Signaux contextuels bornés
+
+L'audit enrichit la correspondance lexicale avec un petit lexique de synonymes bilingues, des signaux de polarité (négation/affirmation), les années explicites et des comparaisons numériques converties dans quelques dimensions communes (fréquence, tension, puissance, masse, longueur, durée, ratio, température, résistance, décibels). Chaque signal est attaché à la source réellement citée et reste inspectable.
+
+Précautions : la négation est repérée grossièrement à l'échelle du paragraphe; les synonymes sont incomplets; les conversions ne sont pas exhaustives et les températures sont seulement comparées dans la même échelle; une année non présente dans un extrait peut être expliquée ailleurs dans la source. Aucun signal ne certifie une contradiction, une implication ou la vérité. Aucun test n'est lancé pendant cette phase.
