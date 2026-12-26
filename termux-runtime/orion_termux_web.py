@@ -604,14 +604,14 @@ class OrionWebConsole:
                         enabled = payload.get("enabled")
                         if not isinstance(enabled, bool):
                             return self._json(400, {"error": "État du microphone invalide."})
-                        owner.runtime.enable_microphone(enabled)
+                        owner.runtime.invoke_service("voice", "enable_microphone", enabled)
                         return self._json(200, {"enabled": enabled})
                     if self.path == "/api/voice/listen":
                         language = payload.get("language", "auto")
                         if language not in {"auto", "fr", "en"}:
                             return self._json(400, {"error": "Langue de reconnaissance invalide."})
                         try:
-                            transcript = owner.runtime.listen_once(language=language)
+                            transcript = owner.runtime.invoke_service("voice", "listen_once", language=language)
                             return self._json(200, {
                                 "transcript": str(transcript)[:4_000],
                                 "requested_language": language,
@@ -630,7 +630,7 @@ class OrionWebConsole:
                         or not isinstance(language, str) or language not in {"fr", "en"}):
                         return self._json(400, {"error": "Paramètres vocaux invalides."})
                     try:
-                        result = owner.runtime.speak_as_agent(agent_id, spoken, language=language)
+                        result = owner.runtime.invoke_service("voice", "speak_as_agent", agent_id, spoken, language=language)
                         return self._json(200, {"spoken": bool(result), "agent_id": agent_id, "language": language})
                     except ValueError:
                         return self._json(400, {"error": "Agent vocal inconnu."})
