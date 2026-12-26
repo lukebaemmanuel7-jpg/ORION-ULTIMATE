@@ -331,9 +331,6 @@ class OrionTermuxRuntime:
             "knowledge.export_bundle", self.knowledge_library.export_knowledge, heavy=True
         )
         self.core.register_route(
-            "knowledge.import_bundle", self._import_knowledge_export_impl, heavy=True
-        )
-        self.core.register_route(
             "knowledge.status",
             lambda: {
                 "library": self.knowledge_library.status(),
@@ -362,7 +359,7 @@ class OrionTermuxRuntime:
         self.core.register_route("document.read_private", self._read_private_document_impl, heavy=True)
         self.core.register_route("document.export_private", self._export_private_encrypted_impl, heavy=True)
         self.core.register_route("document.reindex", self._reindex_knowledge_library_impl, heavy=True)
-        self.core.register_route("document.import_export", self._import_knowledge_export_impl, heavy=True)
+        self.core.register_route("knowledge.import_bundle", self._import_knowledge_export_impl, heavy=True)
         self.core.register_route("document.archive_file", self._archive_knowledge_file_impl, heavy=True)
         self.core.register_route("document.import_file", self._import_document_impl, heavy=True)
         self.core.register_route("document.import_bytes", self._import_document_bytes_impl, heavy=True)
@@ -516,7 +513,6 @@ class OrionTermuxRuntime:
                 "read_private": "document.read_private",
                 "export_private": "document.export_private",
                 "reindex": "document.reindex",
-                "import_export": "document.import_export",
                 "archive_file": "document.archive_file",
                 "adapter_status": "document.adapters.status",
             }, ("document_ingestion", "pdf_optional", "ocr_optional", "export", "explicit_chunk_persistence"), "Traitement documentaire, état des adaptateurs et persistance sélectionnée."),
@@ -1718,7 +1714,7 @@ class OrionTermuxRuntime:
                 "skipped_files": skipped, "index_records": self.memory.count("DOCUMENT")}
 
     def import_knowledge_export(self, bundle_path: str | os.PathLike[str]) -> dict:
-        return self.core.dispatch("document.import_export", bundle_path)
+        return self.core.dispatch("knowledge.import_bundle", bundle_path)
 
     def _import_knowledge_export_impl(self, bundle_path: str | os.PathLike[str]) -> dict:
         """Import a verified portable library and rebuild its searchable text index."""
