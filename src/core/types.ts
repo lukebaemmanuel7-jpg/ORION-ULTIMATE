@@ -193,10 +193,19 @@ export interface OrionAgentPlan {
   tasks: OrionAgentTask[];
 }
 
+/** Context assembled and permission-filtered by CORE; specialists receive data, never repository access. */
+export interface OrionAgentSharedContext {
+  conversation: OrionConversationTurn[];
+  personalMemories: OrionKnowledgeItem[];
+  operationalMemories: OrionKnowledgeItem[];
+  knowledge: OrionKnowledgeItem[];
+}
+
 export interface OrionAgentTaskContext {
   originalRequest: string;
   task: OrionAgentTask;
   dependencyResults: Record<string, OrionAgentTaskResult>;
+  sharedContext?: OrionAgentSharedContext;
   signal?: AbortSignal;
 }
 
