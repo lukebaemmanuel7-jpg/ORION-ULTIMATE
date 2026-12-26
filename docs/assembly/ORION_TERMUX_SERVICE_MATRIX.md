@@ -20,7 +20,7 @@ Branche : `build/orion-complete-termux-20261226`
 | memory | OrionMemoryService | search, integrity, recover, history, remember_calculation, search_private, save_private_fact, save_profile, save_knowledge_note, save_conversation | Enregistré CORE; mémoire personnelle et coffre soumis aux options/consentements |
 | knowledge | bibliothèque locale + Kiwix | archive_bytes, kiwix_catalogue, kiwix_download, kiwix_open, kiwix_search, kiwix_article, kiwix_auto_acquire, archive_research_result, archive_research_dossier | Enregistré CORE; stockage, catalogue et réseau conditionnels |
 | research | orchestrateur de recherche Web | search, answer | Enregistré CORE; fournisseur et accès réseau conditionnels |
-| documents | DocumentProcessor | import_file, import_bytes, save_chunks, archive_private, read_private, export_private, reindex, import_export, archive_file | Enregistré CORE; OCR/PDF selon adaptateurs disponibles et autorisations |
+| documents | DocumentProcessor + TermuxDocumentAdapters | import_file, import_bytes, save_chunks, archive_private, read_private, export_private, reindex, import_export, archive_file, adapter_status | Enregistré CORE; disponibilité PDF/OCR publiée dans le statut partagé; OCR soumis à autorisation explicite |
 | translation | TranslationService | translate | Enregistré CORE; fournisseur linguistique local requis |
 | voice | TermuxVoiceAdapter | enable_microphone, listen_once, speak, speak_as_agent | Enregistré CORE; écoute toujours désactivée par défaut, Termux:API requis |
 | skills | OrionTermuxSkillsRuntime | request, confirm, continue_arguments | Enregistré CORE; chaque compétence conserve son contrôle d'autorisation |
@@ -34,7 +34,7 @@ Branche : `build/orion-complete-termux-20261226`
 | Composant | Constat statique | Travail d'assemblage restant |
 |---|---|---|
 | Console Web / Widget | Interfaces clientes du runtime; le statut commun transporte le catalogue CORE | Présentation visuelle du catalogue à confirmer; aucune logique métier parallèle ne doit être ajoutée dans l'interface |
-| Adaptateurs documentaires | PDF/OCR détectés comme adaptateurs optionnels et injectés dans DocumentProcessor | Exposer leur disponibilité réelle dans le statut de documents, sans présenter un extracteur absent comme opérationnel |
+| Adaptateurs documentaires | TermuxDocumentAdapters injecte les extracteurs PDF/OCR optionnels dans DocumentProcessor; le statut distingue configured et unavailable | Présence/configuration publiée; cela ne constitue pas un essai réel d'extraction. OCR reste opt-in |
 | Supervision Qwen adaptative | Modules de supervision/adaptation présents dans l'arborescence documentaire du runtime | Vérifier leur rôle exact dans le démarrage courant avant de les déclarer comme service distinct; le modèle reste un seul fournisseur linguistique |
 | Bridge Android–Termux | Authentification et contrats de liaison présents dans les composants de transport | Maintenir le bridge comme transport/client du runtime, pas comme second CORE ou service métier autonome |
 
