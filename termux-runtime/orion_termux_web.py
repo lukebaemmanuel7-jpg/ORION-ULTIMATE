@@ -284,13 +284,13 @@ class OrionWebConsole:
                 elif self.path == "/api/status":
                     self._json(200, owner.runtime.status())
                 elif route.path == "/api/kiwix/status":
-                    self._json(200, owner.runtime.kiwix_catalog.status())
+                    self._json(200, owner.runtime.invoke_service("knowledge", "status")["kiwix"])
                 elif route.path == "/api/kiwix/search":
                     query = parse_qs(route.query).get("q", [""])[0]
                     if len(query) > 160:
                         return self._json(400, {"error": "Recherche trop longue."})
                     try:
-                        self._json(200, owner.runtime.core.dispatch("knowledge.kiwix.search", query, limit=20))
+                        self._json(200, owner.runtime.invoke_service("knowledge", "kiwix_search", query, limit=20))
                     except FileNotFoundError as error:
                         self._json(503, {"error": str(error)[:240]})
                     except Exception:
@@ -298,8 +298,8 @@ class OrionWebConsole:
                 elif route.path == "/api/kiwix/article":
                     params = parse_qs(route.query)
                     try:
-                        self._json(200, owner.runtime.core.dispatch(
-                            "knowledge.kiwix.article", params.get("sha256", [""])[0],
+                        self._json(200, owner.runtime.invoke_service(
+                            "knowledge", "kiwix_article", params.get("sha256", [""])[0],
                             params.get("path", [""])[0]
                         ))
                     except FileNotFoundError as error:
@@ -314,7 +314,7 @@ class OrionWebConsole:
                     if len(query) > 120:
                         return self._json(400, {"error": "Recherche Kiwix trop longue."})
                     try:
-                        result = owner.runtime.core.dispatch("knowledge.kiwix.catalogue", query=query, limit=50)
+                        result = owner.runtime.invoke_service("knowledge", "kiwix_catalogue", query=query, limit=50)
                         self._json(200, result)
                     except Exception:
                         self._json(503, {"error": "Catalogue OPDS indisponible."})
@@ -469,7 +469,7 @@ class OrionWebConsole:
                         if not isinstance(query, str) or len(query) > 120:
                             return self._json(400, {"error": "Sujet de sélection invalide."})
                         try:
-                            result = owner.runtime.core.dispatch("knowledge.kiwix.auto_acquire", query=query)
+                            result = owner.runtime.invoke_service("knowledge", "kiwix_auto_acquire", query=query)
                             return self._json(200, result)
                         except PermissionError as error:
                             return self._json(403, {"error": str(error)[:240]})
@@ -484,8 +484,8 @@ class OrionWebConsole:
                         if not isinstance(entry, dict) or not isinstance(entry.get("download_url"), str):
                             return self._json(400, {"error": "Entrée de catalogue Kiwix invalide."})
                         try:
-                            result = owner.runtime.core.dispatch(
-                                "knowledge.kiwix.download", entry, user_approved=True,
+                            result = owner.runtime.invoke_service(
+                                "knowledge", "kiwix_download", entry, user_approved=True,
                                 confirmed_size_bytes=payload.get("confirmed_size_bytes")
                             )
                             return self._json(200, result)
@@ -508,7 +508,7 @@ class OrionWebConsole:
                         if not isinstance(digest, str) or len(digest) != 64:
                             return self._json(400, {"error": "Empreinte SHA-256 invalide."})
                         try:
-                            result = owner.runtime.core.dispatch("knowledge.kiwix.open", digest)
+                            result = owner.runtime.invoke_service("knowledge", "kiwix_open", digest)
                             return self._json(200, result)
                         except FileNotFoundError as error:
                             return self._json(503, {"error": str(error)[:240]})
