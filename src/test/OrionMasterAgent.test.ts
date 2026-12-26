@@ -7,7 +7,7 @@ import {
   buildAgentPlan,
   createBuiltInSpecialists,
 } from '../core/OrionMasterAgent';
-import { OrionAgentTaskState } from '../core/types';
+import { OrionAgentTaskState, OrionTurnRole } from '../core/types';
 
 describe('buildAgentPlan', () => {
   it('adds only conversation synthesis for a simple request', () => {
@@ -239,7 +239,7 @@ describe('OrionMasterAgent', () => {
       ],
     }, {
       sharedContext: {
-        conversation: [{ role: 'USER' as const, content: 'Contexte fourni par CORE' }],
+        conversation: [{ role: OrionTurnRole.USER, content: 'Contexte fourni par CORE' }],
         personalMemories: [{ title: 'Projet', content: 'ORION', source: 'consent:user' }],
         operationalMemories: [{ title: 'Étape', content: 'Audit', source: 'mission:42' }],
         knowledge: [{ title: 'Documentation', content: 'Source locale', source: 'docs:orion' }],
