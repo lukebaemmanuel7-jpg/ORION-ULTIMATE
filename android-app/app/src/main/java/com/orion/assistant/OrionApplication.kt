@@ -49,7 +49,20 @@ class OrionApplication : Application() {
     ): Boolean {
         if (!explicitlyApproved || !securePrefs.getBoolean("task_memory_enabled", false)) return false
         val record = com.orion.assistant.core.OrionAgentTaskMemoryProjection.project(task) ?: return false
-        return runCatching { structuredMemoryRepository.upsert(record) }.getOrDefault(false)
+        val result = memoryCoordinator.remember(
+            MemoryWriteRequest(
+                domain = MemoryDomain.TASK,
+                category = record.category,
+                subject = record.subject,
+                content = record.content,
+                source = record.source,
+                tags = record.tags,
+                importance = record.importance,
+                explicitlyRequested = explicitlyApproved,
+                nowEpochMillis = record.updatedAtEpochMillis
+            )
+        )
+        return result is MemoryWriteResult.Stored
     }
 
     private fun setMemorySetting(name: String, enabled: Boolean, explicitlyConfirmed: Boolean): Boolean {
@@ -163,7 +176,7 @@ class OrionApplication : Application() {
                 com.orion.assistant.core.OrionAgentOrganization.agent(task.agentId)?.teamId == task.teamId
             },
             memoryContextProvider = { prompt ->
-                if (!securePrefs.getBoolean("task_memory_enabled", false)) emptyList() else structuredMemoryRepository.search(
+                memoryCoordinator.search(
                     MemorySearchRequest(query = prompt, domains = setOf(MemoryDomain.TASK), limit = 3)
                 ).map { record ->
                     OrionKnowledgeItem(
