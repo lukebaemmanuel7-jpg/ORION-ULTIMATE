@@ -22,9 +22,9 @@ Fichiers : `src/core/OrionMemorySpaces.ts`, `src/core/OrionCore.ts`
 
 ### C03 — L'exécuteur de domaine refuse correctement sans autorisateur, mais le branchement doit être prouvé
 Fichier : `src/core/OrionMainDomainExecutors.ts`
-Le moteur refuse l'exécution si aucun `authorize` n'est fourni, puis appelle cet autorisateur avant le gestionnaire. C'est une bonne propriété fail-closed.
-En revanche, le registre déclare les domaines non validés et le catalogue d'exécution ne prouve pas, à lui seul, que CORE fournit systématiquement un autorisateur dérivé des contrats de données et des permissions de chaque domaine.
-Correction requise : un unique point d'entrée CORE qui résout le contrat de domaine, contrôle rôle, permissions, sensibilité des données, consentement, état du cycle de vie et adaptateur hôte avant chaque appel. Ajouter des tests d'intégration par classe de risque, y compris refus par défaut.
+CORE fournit effectivement un autorisateur par défaut dans son constructeur : il vérifie l'identité d'appel CORE, l'appartenance de la capacité au domaine et des préconditions propres à plusieurs domaines (consentement micro/caméra, état du groupe de perception, consentement mobilité, disponibilité recherche externe, etc.). `executeMainDomainCapability()` transmet cet autorisateur à l'exécuteur.
+Un risque supplémentaire a été corrigé : auparavant, `params.mainDomainAuthorizer` remplaçait entièrement la politique CORE. Désormais, la politique CORE doit autoriser d'abord ; un autorisateur hôte facultatif ne peut qu'ajouter un refus, jamais élargir les permissions. Un test vérifie le refus d'une entrée invalide malgré un override permissif et le refus d'une entrée valide par un override restrictif.
+Limite restante : la politique par défaut est surtout fondée sur le domaine, la capacité et les préconditions d'entrée. Le raccordement systématique de `evaluateOrionDataAccess()` à une classification `entityId`/sensibilité pour les données réelles n'est pas encore démontré. Les états de cycle de vie et la disponibilité des adaptateurs doivent aussi être audités au niveau de chaque domaine ; les métriques de couverture ne prouvent pas l'exécution E2E.
 
 ### C04 — La couverture d'exécution ne doit pas être confondue avec la couverture de contrat
 Fichier : `src/core/OrionMainDomainExecutors.ts`
@@ -43,7 +43,7 @@ Les six espaces sont distingués, mais l'espace expérientiel est conservé en m
 ## Ordre de correction
 1. C01 : compléter le parcours de contexte des missions si l'interface doit transporter un historique explicite, puis exécuter les tests ajoutés.
 2. C02 : exécuter les tests d'autorisation, d'import atomique et de non-élévation des niveaux épistémiques.
-3. C03 : prouver le branchement de l'autorisateur unique CORE pour les 32 domaines et les adaptateurs hôtes.
+3. C03 : relier les entrées réelles des domaines à `evaluateOrionDataAccess()` avec leur entité et leur sensibilité, puis vérifier cycle de vie/adaptateurs par domaine.
 4. C04 : distinguer contrats, slots, handlers, adaptateurs et E2E dans la télémétrie.
 5. C05 : conserver la portée volatile/non durable de l'espace expérientiel et ne pas le présenter comme une mémoire persistante.
 6. Ne certifier aucune capacité sans validation d'exécution et E2E.
@@ -52,6 +52,7 @@ Les six espaces sont distingués, mais l'espace expérientiel est conservé en m
 Audit statique ciblé : complété pour les raccordements consultés.
 - C01 : contrat partagé en lecture seule ajouté dans `src/core/types.ts`, préparé par CORE dans `orchestrateRequest()`, transmis uniquement au spécialiste conversationnel ; mémoires personnelles/opérationnelles et connaissances locales séparées. Historique de mission indisponible sur cette API et laissé vide.
 - C02 : export/restauration soumis à approbation explicite ; restauration atomique et provenance obligatoire ; les déclarations d'approbation importées ne sont pas fiables ; niveau épistémique restauré au maximum comme hypothèse.
+- C03 : politique CORE par défaut confirmée et composition durcie : un autorisateur hôte ne peut plus contourner les règles CORE ; le raccordement des sensibilités de données reste à faire.
 - Tests ajoutés : `src/test/OrionMasterAgent.test.ts` et `src/test/OrionMemorySpaces.test.ts`.
 - Tests, lint TypeScript et build : non exécutés. Les modifications ne sont donc pas déclarées validées.
 - Publication, fusion, APK, modification Termux et lancement manuel de GitHub Actions : non effectués.
