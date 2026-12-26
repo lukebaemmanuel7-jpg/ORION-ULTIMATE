@@ -208,9 +208,10 @@ class AndroidEncryptedOrionDataRepository(
         if (!explicitlyApproved) return "APPROVAL_REQUIRED"
         return synchronized(lock) {
             loadFromDisk()
-            val legacyKnowledgeFile = legacyKnowledgeJournal?.takeIf { it.exists() }?.also(::ensureSafeFile)
-            val legacyHistoryFile = legacyHistoryJournal?.takeIf { it.exists() }?.also(::ensureSafeFile)
-            if (legacyKnowledgeFile == null && legacyHistoryFile == null) return@synchronized "NOT_REQUIRED"
+            val legacySources = legacyFiles()
+            val legacyKnowledgeFile = legacyKnowledgeJournal?.takeIf { it in legacySources }
+            val legacyHistoryFile = legacyHistoryJournal?.takeIf { it in legacySources }
+            if (legacySources.isEmpty()) return@synchronized "NOT_REQUIRED"
             if (legacyHistoryFile != null && !conversationMemoryEnabled) {
                 return@synchronized "CONVERSATION_MEMORY_DISABLED"
             }
