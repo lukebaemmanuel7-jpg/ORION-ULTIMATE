@@ -2369,11 +2369,7 @@ class OrionTermuxRuntime:
                         r"observationnel(?:le)?|transversal(?:e)?|observ[eé]s?)\b",
                         excerpt_lower,
                     ))
-                    source_states_causality = bool(re.search(
-                        r"\b(?:cause|causal|causatif|provoque|entra[iî]ne|m[eé]canisme causal)\b",
-                        excerpt_lower,
-                    ))
-                    if claim_is_causal and source_is_associational and not source_states_causality:
+                    if claim_is_causal and source_is_associational:
                         logic_scope_signals.append({
                             "code": "causal_claim_from_associational_evidence",
                             "source": source_check["source"],
