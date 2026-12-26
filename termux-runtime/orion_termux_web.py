@@ -170,7 +170,26 @@ async function synthesizeResearchAnswer(){
   const counts=review.counts||{},meta=document.createElement('div');meta.className='skillmeta';
   meta.textContent='Risque maximal : '+String(review.highest_risk||'inconnu')+' · Critique : '+Number(counts.critical||0)+' · Élevé : '+Number(counts.high||0)+' · Modéré : '+Number(counts.moderate||0)+' · Faible : '+Number(counts.low||0)+' · Audit : '+String(data.review_status||'non vérifié');
   status.append(meta);
-  const note=document.createElement('div');note.className='docstatus';note.textContent='Classement déterministe non calibré. Il priorise la revue et ne certifie pas la vérité. Périmètre limité aux extraits disponibles.';status.append(note);
+  const gateReasons=Array.isArray(review.gate_reasons)?review.gate_reasons:[];
+  for(const reason of gateReasons.slice(0,8)){
+   const row=document.createElement('div');row.className='skillrow';
+   const title=document.createElement('div');title.className='skillname';title.textContent='MOTIF DU VERROU · '+String(reason.code||'signal');
+   const detail=document.createElement('div');detail.className='skillmeta';
+   detail.textContent=String(reason.detail||'Motif non détaillé')+
+    (Array.isArray(reason.claim_ids)&&reason.claim_ids.length?' · Affirmations : '+reason.claim_ids.join(', '):'')+
+    (Array.isArray(reason.paragraphs)&&reason.paragraphs.length?' · Paragraphes : '+reason.paragraphs.map(value=>'§'+String(value)).join(', '):'');
+   row.append(title,detail);status.append(row);
+  }
+  const assessment=data.overall_assessment||{};
+  if(assessment.status){
+   const aggregate=document.createElement('div');aggregate.className='skillmeta';
+   aggregate.textContent='Bilan CORE : '+String(assessment.status)+' · Conclusions terminales : '+
+    (Array.isArray(assessment.terminal_claim_ids)?assessment.terminal_claim_ids.join(', '):'non disponibles')+
+    ' · Paragraphes non couverts : '+
+    (Array.isArray(assessment.unreviewed_paragraphs)&&assessment.unreviewed_paragraphs.length?assessment.unreviewed_paragraphs.map(value=>'§'+String(value)).join(', '):'aucun signalé');
+   status.append(aggregate);
+  }
+  const note=document.createElement('div');note.className='docstatus';note.textContent='Classement déterministe non calibré. Il priorise la revue et ne certifie pas la vérité. Un état clair signifie seulement que les éléments couverts par cet audit borné ne présentent aucun signal non résolu.';status.append(note);
   const answer=document.createElement('pre');answer.className='docstatus';answer.style.whiteSpace='pre-wrap';answer.textContent=String(data.answer||'Aucune synthèse produite.');status.append(answer);
   const sourceMap=new Map((Array.isArray(data.sources)?data.sources:[]).filter(source=>source&&typeof source.marker==='string').map(source=>[source.marker,source]));
   for(const item of (Array.isArray(review.items)?review.items:[]).slice(0,12)){

@@ -2565,9 +2565,16 @@ class OrionTermuxRuntime:
             item["claim_id"] for item in accepted
             if item["evidence_lineage"]["status"] == "gap_detected"
         ]
+        unreviewed_paragraphs = [
+            item["paragraph"] for item in candidates
+            if item["paragraph"] not in per_paragraph
+        ]
         overall_assessment = {
             "status": aggregate_status,
             "terminal_claim_ids": [item["claim_id"] for item in terminal_claims],
+            "terminal_claim_statuses": {
+                item["claim_id"]: item["status"] for item in terminal_claims
+            },
             "claims_examined": len(accepted),
             "dependency_edges": sum(len(item["depends_on"]) for item in accepted),
             "claims_with_inherited_evidence": sum(
@@ -2577,10 +2584,87 @@ class OrionTermuxRuntime:
                 len(item["evidence_lineage"]["inherited_sources"]) for item in accepted
             ),
             "lineage_gap_claim_ids": lineage_gap_claim_ids,
+            "unreviewed_paragraphs": unreviewed_paragraphs,
             "dependency_graph_acyclic": True,
             "aggregation": "conservative_terminal_claims_with_ancestor_status_propagation",
             "truth_verified": False,
         }
+        # The conclusion gate is derived only after claim coverage, terminal statuses,
+        # validated dependency chains and CORE-derived lineage are all available.
+        gate_reasons = []
+        if risk_counts["critical"]:
+            conclusion_gate = "blocked"
+            gate_reasons.append({
+                "code": "critical_risk_signal",
+                "detail": "Au moins un signal critique demeure non résolu.",
+                "claim_ids": sorted({
+                    claim_id for item in risk_items if item["risk_level"] == "critical"
+                    for claim_id in item.get("claim_ids", [])
+                }),
+                "paragraphs": sorted({
+                    item["paragraph"] for item in risk_items if item["risk_level"] == "critical"
+                }),
+            })
+        elif omission_review["status"] != "completed":
+            conclusion_gate = "not_verified"
+            gate_reasons.append({
+                "code": "omission_audit_incomplete",
+                "detail": "L'audit des omissions n'a pas abouti.",
+                "claim_ids": [], "paragraphs": [],
+            })
+        elif unreviewed_paragraphs:
+            conclusion_gate = "not_verified"
+            gate_reasons.append({
+                "code": "paragraph_coverage_gap",
+                "detail": "Un ou plusieurs paragraphes candidats n'ont reçu aucun verdict exploitable.",
+                "claim_ids": [], "paragraphs": unreviewed_paragraphs[:6],
+            })
+        elif risk_items or lineage_gap_claim_ids or any(
+            item["status"] != "supported" for item in accepted
+        ):
+            conclusion_gate = "manual_review_required"
+            if risk_items:
+                gate_reasons.append({
+                    "code": "unresolved_risk_signals",
+                    "detail": "Des signaux de risque, y compris faibles, restent à examiner.",
+                    "claim_ids": sorted({
+                        claim_id for item in risk_items
+                        for claim_id in item.get("claim_ids", [])
+                    }),
+                    "paragraphs": sorted({item["paragraph"] for item in risk_items}),
+                })
+            if lineage_gap_claim_ids:
+                gate_reasons.append({
+                    "code": "evidence_lineage_gap",
+                    "detail": "La lignée CORE contient des prémisses non résolues.",
+                    "claim_ids": lineage_gap_claim_ids[:6], "paragraphs": [],
+                })
+            unsupported_claim_ids = [
+                item["claim_id"] for item in accepted if item["status"] != "supported"
+            ]
+            if unsupported_claim_ids:
+                gate_reasons.append({
+                    "code": "claim_chain_not_fully_supported",
+                    "detail": "Au moins une affirmation ou prémisse n'est pas directement classée comme étayée.",
+                    "claim_ids": unsupported_claim_ids[:6],
+                    "paragraphs": sorted({
+                        item["paragraph"] for item in accepted
+                        if item["claim_id"] in unsupported_claim_ids
+                    }),
+                })
+        else:
+            conclusion_gate = "clear_within_review_scope"
+            gate_reasons.append({
+                "code": "clear_within_bounded_scope",
+                "detail": "Couverture et chaînes examinées sans signal non résolu dans les extraits fournis; cela ne prouve pas la vérité.",
+                "claim_ids": [item["claim_id"] for item in terminal_claims],
+                "paragraphs": [],
+            })
+        risk_review.update({
+            "conclusion_gate": conclusion_gate,
+            "gate_reasons": gate_reasons,
+            "gate_scope": "bounded_supplied_paragraphs_claims_and_excerpts",
+        })
         lines.append(
             "Bilan affirmations : "+", ".join(f"{key}={value}" for key, value in counts.items())
             +". Inférences : "+", ".join(
