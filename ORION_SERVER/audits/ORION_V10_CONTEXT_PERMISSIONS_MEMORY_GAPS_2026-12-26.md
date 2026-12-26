@@ -1,7 +1,7 @@
 # ORION V10 — Audit ciblé des raccordements de contexte, permissions et mémoire
 Date : 2026-12-26
 Branche inspectée : `repair/orion-v10-memory-consent-hardening-20261226`
-Commit inspecté : `f1ca2a3f8569783751bcda96ab4745df33cd3f91`
+Commit inspecté avant mise à jour du rapport : `f7138e7d386473159d86994eceb55aee99fd4cc8`
 
 ## Portée
 Inspection ciblée des contrats de contexte des spécialistes, du contrôle d'accès aux 32 domaines, de la façade mémoire CORE et des opérations de sauvegarde/restauration. Ce document distingue les constats de code des validations d'exécution. Aucun test local n'a été exécuté dans cet environnement.
@@ -10,19 +10,15 @@ Inspection ciblée des contrats de contexte des spécialistes, du contrôle d'ac
 
 ### C01 — Le spécialiste conversationnel perd le contexte commun
 Fichier : `src/core/OrionMasterAgent.ts`
-Dans `createBuiltInSpecialists()`, l'appel à `modelGateway.generate()` construit `conversation: []` et `memories: []`. Seuls les artefacts des tâches dépendantes sont transmis comme `knowledge`.
-Conséquences :
-- l'historique conversationnel n'est pas transmis au spécialiste ;
-- les souvenirs autorisés perdent leur provenance et leur catégorie ;
-- le modèle ne peut pas distinguer conversation, mémoire personnelle, contexte opérationnel et connaissance documentaire.
-Correction requise : un contrat immuable `OrionAgentSharedContext` préparé exclusivement par CORE, borné et filtré par consentement, propagé dans `OrionAgentTaskContext` à chaque spécialiste. Les champs doivent séparer conversation, mémoire autorisée, contexte de mission et connaissances sourcées. Le spécialiste ne reçoit aucun accès aux dépôts.
+Dans `createBuiltInSpecialists()`, l'appel à `modelGateway.generate()` construisait des tableaux vides. Le raccordement est maintenant partiellement corrigé : `OrionAgentSharedContext` est un contrat en lecture seule ; CORE assemble les mémoires personnelles uniquement si son contrôle de consentement/intégrité l'autorise, les mémoires opérationnelles et les connaissances locales dans des champs distincts. Seul le spécialiste conversationnel reçoit ce contexte ; les autres spécialistes ne reçoivent pas ces données. Les mémoires sont étiquetées par catégorie à la frontière du modèle et conservent leur source.
+Limite connue : `orchestrateRequest()` ne reçoit pas d'historique de conversation ; le champ conversation reste donc vide sur ce parcours, sans fabrication de contexte. Le pipeline `respond()` continue d'utiliser son historique borné propre. Le contexte mission est porté par la demande et la tâche. Tests de non-régression ajoutés, mais non exécutés dans cet environnement.
 
 ### C02 — Les opérations de snapshot/restauration expérientielle n'ont pas toutes une autorisation explicite
 Fichiers : `src/core/OrionMemorySpaces.ts`, `src/core/OrionCore.ts`
-- `snapshotExperiential()` copie directement les enregistrements sans contrôle d'accès.
-- `restoreExperiential(items)` remplace le contenu de l'espace sans demander une approbation explicite.
-- Les méthodes CORE `snapshotExperientialMemory()` et `restoreExperientialMemory(items)` exposent ces opérations sans paramètre de confirmation.
-Correction requise : faire passer export et restauration par une autorisation CORE explicite, vérifier la provenance et la validité des enregistrements, auditer l'opération, et préserver les données existantes en cas d'échec. Ne pas assimiler une restauration à une simple écriture interne.
+- L'export et la restauration exigent désormais `explicitUserApproval=true` et un contrôle d'accès ; CORE journalise les opérations.
+- La restauration vérifie l'ensemble du lot avant mutation, exige une source non vide et refuse un lot mal formé sans toucher aux enregistrements existants.
+- Les affirmations importées `userApproved` / `verified_fact` ne sont pas considérées comme preuves : les éléments restaurés sont ramenés à `hypothesis` (ou `uncertain`) et `userApproved=false`.
+- Un export autorisé d'un espace vide est journalisé comme succès, et non comme refus.
 
 ### C03 — L'exécuteur de domaine refuse correctement sans autorisateur, mais le branchement doit être prouvé
 Fichier : `src/core/OrionMainDomainExecutors.ts`
@@ -45,17 +41,17 @@ Les six espaces sont distingués, mais l'espace expérientiel est conservé en m
 - `data_layout.py` exige une approbation explicite pour la migration additive v1→v2 et ne déplace ni ne supprime les fichiers utilisateur.
 
 ## Ordre de correction
-1. Fermer C02 (export/restauration expérientielle) avec consentement explicite et tests.
-2. Définir et propager le contexte commun CORE (C01), en conservant la séparation des provenances.
-3. Prouver le branchement de l'autorisateur unique CORE (C03) pour les 32 domaines et les adaptateurs hôtes.
-4. Corriger la télémétrie de couverture pour distinguer contrats, slots, handlers, adaptateurs et E2E (C04).
-5. Clarifier la portée volatile/non durable de l'espace expérientiel (C05).
-6. Ajouter tests d'intégration et de non-régression ; ne pas certifier une capacité sans E2E.
+1. C01 : compléter le parcours de contexte des missions si l'interface doit transporter un historique explicite, puis exécuter les tests ajoutés.
+2. C02 : exécuter les tests d'autorisation, d'import atomique et de non-élévation des niveaux épistémiques.
+3. C03 : prouver le branchement de l'autorisateur unique CORE pour les 32 domaines et les adaptateurs hôtes.
+4. C04 : distinguer contrats, slots, handlers, adaptateurs et E2E dans la télémétrie.
+5. C05 : conserver la portée volatile/non durable de l'espace expérientiel et ne pas le présenter comme une mémoire persistante.
+6. Ne certifier aucune capacité sans validation d'exécution et E2E.
 
 ## Statut
-Audit statique ciblé : terminé pour les extraits consultés.
-Correction C02 appliquée dans les commits suivants :
-- `f9300af3e57108efa1c8a6de3efad0a6e4d9b5c1` : l'export expérientiel exige désormais `explicitUserApproval=true` et un contrôle d'accès ; sans approbation, il renvoie une collection vide.
-- `5df2913255e78b6b9de070cf86b7ac425fc07564` : la restauration expérientielle exige la même approbation, retourne un booléen et journalise succès/refus côté CORE.
-Tests : non exécutés ; validation de compilation TypeScript encore requise.
-Publication, fusion, compilation APK, modification Termux et lancement manuel de GitHub Actions : non effectués.
+Audit statique ciblé : complété pour les raccordements consultés.
+- C01 : contrat partagé en lecture seule ajouté dans `src/core/types.ts`, préparé par CORE dans `orchestrateRequest()`, transmis uniquement au spécialiste conversationnel ; mémoires personnelles/opérationnelles et connaissances locales séparées. Historique de mission indisponible sur cette API et laissé vide.
+- C02 : export/restauration soumis à approbation explicite ; restauration atomique et provenance obligatoire ; les déclarations d'approbation importées ne sont pas fiables ; niveau épistémique restauré au maximum comme hypothèse.
+- Tests ajoutés : `src/test/OrionMasterAgent.test.ts` et `src/test/OrionMemorySpaces.test.ts`.
+- Tests, lint TypeScript et build : non exécutés. Les modifications ne sont donc pas déclarées validées.
+- Publication, fusion, APK, modification Termux et lancement manuel de GitHub Actions : non effectués.
