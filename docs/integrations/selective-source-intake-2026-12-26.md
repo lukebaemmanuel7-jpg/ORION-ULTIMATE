@@ -97,3 +97,26 @@ The upstream `tests/test_syntax_gate.py` was inspected but not copied because it
 17. Its upstream unit test `memind-integrations/claude-code/tests/test_context_compiler.py` is copied byte-for-byte to the corresponding vendored test path (blob SHA `181ca4d4793ea78dd3f885e8d3507aa274a7de50`). It covers context ordering, deduplication and budget behavior. Apache-2.0 license copied to `external/vendor/memind/LICENSE`.
 
 This source is a candidate context-formatting component, not ORION's memory policy. Its categories, priority tables, character budgets, wrapper tags and metadata assumptions are Memind-specific; adaptation to ORION's CORE/memory contract is required before integration. The copied tests have not been executed in ORION. No runtime wiring, Termux changes, Actions or APK build performed.
+
+
+## Additional selective intake batch — Agno, smolagents and Mem0
+
+### Agno — Apache-2.0
+Upstream commit: `9e592534ac610099476f37b0f8a1a7fd3332a54f`.
+- `external/vendor/agno/agno/utils/markdown.py`: byte-identical copy of upstream `libs/agno/agno/utils/markdown.py`, blob `f746f57b11a3e23aae70bdd2752b48b78e21ca47`. Dependency-free Markdown code-fence state tracker.
+- `external/vendor/agno/agno/knowledge/chunking/page_helpers.py`: pure helper section extracted from upstream `libs/agno/agno/knowledge/chunking/page.py`, blob `7124cf187c22265ac07fde325bdf2cd3e276424b`: heading cleanup, intro extraction, section splitting, page-kind classification and long-section splitting. The complete Agno chunker class, Document/embedder coupling and base strategy were not imported.
+- Upstream fence tests copied byte-for-byte: `external/vendor/agno/tests/unit/utils/test_markdown_fences.py`, blob `f89249381125899fd4efda68f94b393784a4e534`. Local helper tests added separately.
+- Apache-2.0 license and per-project provenance retained.
+
+### Hugging Face smolagents — Apache-2.0
+Upstream commit: `e31bf18292d54d7708759a6b026f88f7cf06b6cc`.
+- `external/vendor/smolagents/smolagents_utils/sanitize_for_rich.py`: original `sanitize_for_rich` function extracted from upstream `src/smolagents/utils.py`, blob `281594a9db1662e7138e5fe9856e9f46f908c3f3`. It converts bytes and renders ASCII control characters visibly. Its upstream docstring claims Rich markup escaping, but the implementation does not escape bracket markup; it must not be treated as a markup-injection or security sanitizer.
+- Isolated intake test added. Broader utility module not copied because it imports Jinja2 and contains unrelated agent helpers. Apache-2.0 license and provenance retained.
+
+### Mem0 — Apache-2.0
+Upstream commit: `01e71093f862b7a76d83384433f7be3a955da06e`.
+- `external/vendor/mem0/mem0_cli_utils/redact_key.py`: original API-key display-redaction function extracted from `cli/python/src/mem0_cli/config.py`, blob `cc513ce4d084c06bd470defb498fc3fe3816ed77`.
+- `external/vendor/mem0/mem0_cli_utils/sanitize_agent_data.py`: original command-specific API-response projection extracted from `cli/python/src/mem0_cli/output.py`, blob `dc1524d330eedb943cf49db8aa47f99b02195cdb`, with only the `Any` typing import added. It is not general data-loss prevention; pass-through branches remain pass-through.
+- Local intake tests added. Full Mem0 CLI files not copied because of CLI/configuration and Rich dependencies. Apache-2.0 license and provenance retained.
+
+All newly imported code remains isolated in `external/vendor/`; no CORE/runtime wiring was done. Intake tests have not been run. No dependency installation, integration, Termux change, GitHub Actions run or APK build is claimed.
