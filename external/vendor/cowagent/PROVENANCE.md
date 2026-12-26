@@ -16,3 +16,6 @@ Additional imported source: `agent/tools/utils/truncate.py` — vendored at `ext
 
 
 Additional imported source: `agent/tools/utils/diff.py` — vendored at `external/vendor/cowagent/agent/tools/utils/diff.py`. Upstream commit `d174b6c5be77666b5433b650ad324803958062ca`; blob SHA `b73a0fe1f392bf3ddbec23ff174a683ece5dfcf8`. Standard-library-only utilities for line-ending handling, fuzzy text matching, indentation-aware replacement helpers, line-number-gutter detection and unified diff generation. See `agent/tools/utils/diff.PROVENANCE.md`. Only a small upstream test file for first-changed-line reporting was found; comprehensive fuzzy-edit tests and all ORION tests remain outstanding.
+
+
+Additional imported source: `agent/tools/utils/syntax_check.py` — vendored at `external/vendor/cowagent/agent/tools/utils/syntax_check.py`. Upstream commit `d174b6c5be77666b5433b650ad324803958062ca`; blob SHA `7927f71fd6008f57c812ab81cdb959524f1adf41`. In-process syntax triage for JSON/JSONC, YAML, TOML and Python with structured-data blocking vs source-code warnings. See `agent/tools/utils/syntax_check.PROVENANCE.md`. Optional YAML/TOML parser absence is treated as no error, not verified syntax; this must not be used as the sole write-safety gate.

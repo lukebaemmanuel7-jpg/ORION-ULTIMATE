@@ -81,3 +81,10 @@ This is a candidate utility for bounding tool/search/document output before it e
 14. CowAgent `agent/tools/utils/diff.py` — copied to `external/vendor/cowagent/agent/tools/utils/diff.py`. Upstream commit `d174b6c5be77666b5433b650ad324803958062ca`; blob SHA `b73a0fe1f392bf3ddbec23ff174a683ece5dfcf8`. Provides line-ending normalization, whitespace-tolerant match discovery/counting, newline trimming, indentation re-anchoring, copied line-number-gutter detection and unified diff generation. Standard-library imports only; MIT license retained and per-file provenance added.
 
 This is a useful source candidate for ORION's future document/code editing pipeline, but it is not approved for direct execution on user files. The inspected upstream tree exposes only a small test file for first-changed-line reporting, not a comprehensive suite for fuzzy matching and replacement helpers. Any future adapter must add unique-match enforcement, fresh-read checks, diff review and transactional writes. Source remains isolated; no ORION tests or runtime integration performed.
+
+
+## Additional selective import: CowAgent in-process syntax checker
+
+15. CowAgent `agent/tools/utils/syntax_check.py` — copied to `external/vendor/cowagent/agent/tools/utils/syntax_check.py`. Upstream commit `d174b6c5be77666b5433b650ad324803958062ca`; blob SHA `7927f71fd6008f57c812ab81cdb959524f1adf41`. Performs in-process syntax triage for JSON/JSONC, YAML, TOML and Python, distinguishing blocking structured-data failures from warnings for source code. Standard-library core with optional PyYAML; MIT license retained and per-file provenance added.
+
+The upstream `tests/test_syntax_gate.py` was inspected but not copied because it exercises CowAgent's full Write/Edit integration and imports non-standalone modules. If PyYAML or `tomllib` is unavailable, the corresponding checker returns no error; therefore an unchecked format can look successful. This source is a candidate for comparison/adaptation, not a complete validator or sole write-safety barrier. It remains isolated; no ORION tests or runtime integration performed.
