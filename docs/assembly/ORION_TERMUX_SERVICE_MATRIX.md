@@ -11,6 +11,10 @@ La console Web peut préparer une proposition de dossier à partir des résultat
 ### Recherche des dossiers archivés
 Après confirmation, le dossier est conservé dans les fichiers KNOWLEDGE et inscrit également dans le dépôt de mémoire documentaire sous le domaine KNOWLEDGE, avec une provenance `orion://knowledge/research-dossier/<empreinte>`. Cette entrée réutilise le moteur `search_context` existant : aucune base ni index parallèle n'est créé. Les recherches locales peuvent donc retrouver la synthèse et ses sources; la provenance est exposée dans les résultats et transmise au CORE lors de la synthèse. Les extraits Web individuels continuent d'être indexés par le mécanisme `remember_web_research`. Les livres ZIM et PRIVATE ne sont pas modifiés par cette intégration.
 
+
+### Déduplication et versions des dossiers
+Chaque extrait Web est contrôlé par son empreinte SHA-256 au moment de l'archivage, en plus du filtrage avant proposition. Un dossier est identifié par le sujet normalisé et la liste ordonnée des empreintes de ses sources; son empreinte est conservée dans le Markdown KNOWLEDGE. Une soumission identique est ignorée. Si le jeu de sources change, ORION conserve un nouveau dossier versionné logiquement avec le même identifiant de sujet; les versions précédentes sont préservées et ne sont pas écrasées. La détection existante dans la bibliothèque reste bornée à 2 000 fichiers Markdown de recherche par parcours.
+
 ## Légende
 
 - **Enregistré CORE** : fournisseur et opérations présents dans `OrionServiceRegistry`, opérations reliées à des routes CORE.
