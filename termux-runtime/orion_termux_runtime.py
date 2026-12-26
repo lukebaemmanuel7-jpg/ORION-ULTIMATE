@@ -385,6 +385,8 @@ class OrionTermuxRuntime:
         self.core.register_route("memory.conversation.save", self._save_turns_impl, heavy=True)
         self.core.register_route("knowledge.archive_research_result", self._archive_research_result_impl, heavy=True)
         self.core.register_route("knowledge.archive_research_dossier", self._archive_research_dossier_impl, heavy=True)
+        self.core.register_route("research.prepare_dossier", self._prepare_research_dossier_impl, heavy=True)
+        self.core.register_route("research.confirm_dossier", self._confirm_research_dossier_impl, heavy=True)
 
         from orion_termux_skill_handlers import build_default_skill_handlers, default_skill_permission
         handlers = build_default_skill_handlers(self)
@@ -506,6 +508,8 @@ class OrionTermuxRuntime:
                 "search": "web.search",
                 "search_sources": "research.search_sources",
                 "answer": "web.research",
+                "prepare_dossier": "research.prepare_dossier",
+                "confirm_dossier": "research.confirm_dossier",
             }, ("web_search", "local_index_search", "offline_book_search", "evidence_gathering"), "Recherche coordonnée Web, index local et livres hors ligne; synthèse confiée au CORE."),
             ("documents", self.documents, {
                 "import_file": "document.import_file",
@@ -1619,6 +1623,43 @@ class OrionTermuxRuntime:
             category="research", provenance="user_approved_web_research_dossier",
         )
         return not archived.get("duplicate", False)
+
+    def _prepare_research_dossier_impl(self, query: str) -> dict:
+        """Prepare a server-held Web-only archival proposal without persisting it."""
+        clean = str(query).strip()
+        if not 2 <= len(clean) <= 240 or any(ord(char) < 32 for char in clean):
+            raise ValueError("Sujet de recherche invalide.")
+        # A fresh CORE research pass creates the same bounded, relevance-filtered
+        # proposal used by conversational consent. Client-supplied source data is
+        # never accepted as archival material.
+        synthesis = self._answer_web_research_impl(clean)
+        pending = self._pending_research_proposal
+        if pending is None:
+            return {"prepared": False, "query": clean, "sources": [],
+                    "message": "Aucune nouvelle source Web admissible à archiver."}
+        pending_query, results, pending_synthesis = pending
+        if pending_query != clean or not results:
+            self._pending_research_proposal = None
+            return {"prepared": False, "query": clean, "sources": [],
+                    "message": "La proposition de recherche n'est plus valide."}
+        return {
+            "prepared": True, "query": clean,
+            "synthesis": str(pending_synthesis or synthesis)[:6000],
+            "target": "KNOWLEDGE",
+            "sources": [{
+                "title": str(getattr(item, "title", ""))[:240],
+                "provider": str(getattr(item, "provider_id", ""))[:80],
+                "url": str(getattr(item, "canonical_url", ""))[:1000],
+                "fingerprint": str(getattr(item, "fingerprint", ""))[:64],
+            } for item in results[:3]],
+            "persisted": False,
+        }
+
+    def _confirm_research_dossier_impl(self, approved: bool) -> dict:
+        if not isinstance(approved, bool):
+            raise ValueError("Confirmation invalide.")
+        message = self.resolve_pending_research_consent(approved)
+        return {"confirmed": approved, "message": str(message)[:1000], "target": "KNOWLEDGE"}
 
     @_core_route("knowledge.save_research_result", heavy=True)
     def save_research_result(self, result) -> bool:
