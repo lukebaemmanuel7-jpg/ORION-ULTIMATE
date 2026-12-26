@@ -31,8 +31,10 @@ class CapabilityRegistry:
 
     def _source_module(self, name: str):
         cached = sys.modules.get(name)
-        origin = getattr(cached, "__file__", None) if cached is not None else None
-        if origin is not None:
+        if cached is not None:
+            origin = getattr(cached, "__file__", None)
+            if not isinstance(origin, str) or not origin:
+                raise RuntimeError("Origine du module ORION impossible à vérifier.")
             try:
                 if Path(origin).resolve().parent != self._trusted_runtime:
                     raise RuntimeError("Module ORION déjà chargé depuis une source non approuvée.")
@@ -89,7 +91,7 @@ class CapabilityRegistry:
     def _load_documents(self):
         if self._documents is None:
             from services.document_service import DocumentService
-            self._documents = DocumentService(self._source_runtime)
+            self._documents = DocumentService(module_loader=self._source_module)
         return self._documents
 
     def parse_document(self, file_name: str, data: bytes, mime_type: str | None = None) -> dict:

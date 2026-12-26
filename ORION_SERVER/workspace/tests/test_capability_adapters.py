@@ -1,5 +1,6 @@
-import sys, tempfile, unittest
+import sys, tempfile, unittest, types
 from pathlib import Path
+from unittest.mock import patch
 from services.capabilities import CapabilityRegistry
 from core.orchestrator import OrionServerCore
 
@@ -88,6 +89,17 @@ class PreservedCapabilityIntegrationTests(unittest.TestCase):
         self.assertTrue(result["chunks"])
         self.assertEqual(result["text"], "Bonjour, le réseau fonctionne.")
 
+    def test_document_modules_reject_preloaded_untrusted_origins(self):
+        root = Path(__file__).resolve().parents[2]
+        runtime = root / "source" / "termux-runtime"
+        with tempfile.TemporaryDirectory() as data, tempfile.TemporaryDirectory() as untrusted:
+            registry = CapabilityRegistry(runtime, Path(data))
+            for module_name in ("orion_documents", "orion_termux_document_adapters"):
+                fake = types.ModuleType(module_name)
+                fake.__file__ = str(Path(untrusted) / (module_name + ".py"))
+                with patch.dict(sys.modules, {module_name: fake}):
+                    with self.assertRaisesRegex(RuntimeError, "source non approuvée"):
+                        registry.parse_document("notes.txt", b"Bonjour", "text/plain")
 
     def test_trusted_source_runtime_is_pinned_ahead_of_working_directory(self):
         root = Path(__file__).resolve().parents[2]

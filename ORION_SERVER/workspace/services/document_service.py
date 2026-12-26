@@ -1,26 +1,30 @@
 """Bounded, read-only document parsing adapter over preserved ORION primitives."""
 from __future__ import annotations
 
-from pathlib import Path
+from typing import Callable
 
 
 class DocumentService:
-    """Parses user-supplied bytes in memory; never extracts archives to disk or persists content."""
+    """Parses user-supplied bytes in memory; never extracts archives or persists content."""
 
     MAX_INPUT_BYTES = 12 * 1024 * 1024
     MAX_OUTPUT_CHARACTERS = 500_000
 
-    def __init__(self, source_runtime: Path):
-        self.source_runtime = source_runtime
+    def __init__(self, module_loader: Callable[[str], object]):
+        if not callable(module_loader):
+            raise ValueError("Chargeur de modules ORION invalide.")
+        # The registry supplies its pinned-origin loader. Do not import preserved
+        # runtime modules directly: sys.modules can shadow even a pinned sys.path.
+        self._module_loader = module_loader
         self._processor = None
 
     def _load_processor(self):
         if self._processor is None:
-            from orion_documents import DocumentProcessor
+            DocumentProcessor = self._module_loader("orion_documents").DocumentProcessor
             pdf_extractor = None
             try:
-                from orion_termux_document_adapters import TermuxDocumentAdapters
-                adapters = TermuxDocumentAdapters(max_pages=8, timeout_seconds=30)
+                adapters_module = self._module_loader("orion_termux_document_adapters")
+                adapters = adapters_module.TermuxDocumentAdapters(max_pages=8, timeout_seconds=30)
                 pdf_extractor = adapters.available_pdf_extractor()
             except (ImportError, OSError, ValueError):
                 # Text/Office formats remain available without optional PDF tooling.
