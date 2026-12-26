@@ -7,3 +7,6 @@
 [submodule "external/OpenSarthi"]
 	path = external/OpenSarthi
 	url = https://github.com/OpenSarthi/opensarthi.git
+[submodule "external/Mayros"]
+	path = external/Mayros
+	url = https://github.com/ApiliumCode/mayros.git
