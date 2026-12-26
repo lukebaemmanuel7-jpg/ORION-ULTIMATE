@@ -860,6 +860,14 @@ class OrionTermuxRuntime:
             "core": self.core.status(),
         }
 
+    def invoke_service(self, service: str, operation: str, *args, **kwargs):
+        """Use one registered provider operation through the single CORE authority."""
+        return self.core.services.invoke(service, operation, *args, **kwargs)
+
+    def service_catalogue(self) -> dict:
+        """Return the CORE-owned service catalogue for local clients and status UI."""
+        return self.core.services.status()
+
     def _identity_simple_response(self) -> str:
         return (
             "Je suis ORION, le majordome numérique personnel de l'utilisateur. "

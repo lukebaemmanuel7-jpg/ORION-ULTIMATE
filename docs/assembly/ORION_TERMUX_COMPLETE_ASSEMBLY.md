@@ -42,7 +42,7 @@ Le serveur n'est pas un deuxième ORION : il héberge le même runtime Termux. L
 ### Couche A — Identité, CORE et gouvernance
 Sources maîtresses : `orion_core.py`, `orion_service_registry.py`, `orion_termux_runtime.py`, `orion_skills.py`, `orion_skills_runtime.py`, `orion_skill_config.py`.
 
-Le registre de services est détenu par l'instance CORE. Il décrit les fournisseurs, leurs opérations et leurs capacités, vérifie que chaque opération cible une route déjà enregistrée, et délègue l'exécution à CORE. Il n'introduit ni deuxième routeur ni deuxième catalogue de capacités.
+Le registre de services est détenu par l'instance CORE. Il décrit les fournisseurs, leurs opérations et leurs capacités, vérifie que chaque opération cible une route déjà enregistrée, et délègue l'exécution à CORE. Le runtime expose `invoke_service()` et `service_catalogue()` ; la console serveur récupère le catalogue via le statut commun. Il n'introduit ni deuxième routeur ni deuxième catalogue de capacités.
 
 Rôle : identité, admission, priorité, routage, catalogue des compétences, autorisation, confirmation, audit, refus, erreurs et récupération. Les autres couches ne créent pas de route d'exécution parallèle.
 
