@@ -2192,10 +2192,21 @@ class OrionTermuxRuntime:
             "causalité. Compare les sources : corroborating, conflicting, complementary, not_comparable, "
             "not_applicable. Les différences de date, définition, périmètre, population ou contexte "
             "imposent la prudence. "
+            "Repère aussi jusqu'à DEUX prémisses implicites nécessaires à chaque claim : hypothèses "
+            "non formulées que le lecteur doit accepter pour que l'affirmation ou le passage logique tienne. "
+            "Types : causal_link, representativeness, temporal_continuity, mechanism, definition_equivalence, "
+            "baseline_condition, alternative_explanation, normative_value, other. Formule chaque prémisse "
+            "comme une hypothèse conditionnelle; ne la transforme pas en fait et ne répète pas une prémisse "
+            "explicitement formulée dans le paragraphe. evidence_status est une appréciation initiale non "
+            "vérifiée : explicitly_stated, partially_supported, not_found, contradicted, unclear. "
+            "source_refs contient uniquement les marqueurs d'extraits pertinents réellement fournis; "
+            "liste vide si aucun extrait ne permet de rattacher la prémisse. Ne fabrique aucun marqueur. "
+            "Une prémisse manquante doit être signalée même si la conclusion paraît plausible. "
             "Retourne exactement un objet JSON strict avec la clé claims. Chaque élément contient "
             "claim_id, paragraph, claim, source_checks (un élément par source citée, au plus 3, avec "
             "source/status/reason), inference_assessment, inference_reason, depends_on (liste d'identifiants), "
-            "dependency_assessment, dependency_reason, cross_source_relation et cross_source_reason. "
+            "dependency_assessment, dependency_reason, cross_source_relation, cross_source_reason et "
+            "premise_candidates (liste de 0 à 2 objets {premise, kind, reason, evidence_status, source_refs}). "
             "Les claims doivent être ordonnés de sorte que les dépendances pointent uniquement vers un "
             "identifiant antérieur. Marqueurs copiés exactement; raisons brèves; aucune autre clé. "
             "Format : {\"claims\":[{\"claim_id\":\"C1\",\"paragraph\":1,\"claim\":\"texte exact\","
@@ -2239,7 +2250,7 @@ class OrionTermuxRuntime:
                     "claim_id", "paragraph", "claim", "source_checks",
                     "inference_assessment", "inference_reason", "depends_on",
                     "dependency_assessment", "dependency_reason",
-                    "cross_source_relation", "cross_source_reason",
+                    "cross_source_relation", "cross_source_reason", "premise_candidates",
                 }:
                     return fallback
                 claim_id = item["claim_id"]
@@ -2253,6 +2264,7 @@ class OrionTermuxRuntime:
                 dependencies = item["depends_on"]
                 dependency_assessment = item["dependency_assessment"]
                 dependency_reason = item["dependency_reason"]
+                premise_candidates = item["premise_candidates"]
                 if (
                     claim_id != f"C{position}"
                     or type(number) is not int or number not in paragraph_map
@@ -2271,8 +2283,53 @@ class OrionTermuxRuntime:
                     or dependency_assessment not in allowed_dependencies
                     or not isinstance(dependency_reason, str) or not dependency_reason.strip()
                     or len(dependency_reason) > 220
+                    or not isinstance(premise_candidates, list) or len(premise_candidates) > 2
                 ):
                     return fallback
+                validated_premises = []
+                seen_premises = set()
+                allowed_premise_kinds = {
+                    "causal_link", "representativeness", "temporal_continuity",
+                    "mechanism", "definition_equivalence", "baseline_condition",
+                    "alternative_explanation", "normative_value", "other",
+                }
+                allowed_premise_statuses = {
+                    "explicitly_stated", "partially_supported", "not_found",
+                    "contradicted", "unclear",
+                }
+                for premise_item in premise_candidates:
+                    if not isinstance(premise_item, dict) or set(premise_item) != {
+                        "premise", "kind", "reason", "evidence_status", "source_refs",
+                    }:
+                        return fallback
+                    premise_text = premise_item["premise"]
+                    premise_kind = premise_item["kind"]
+                    premise_reason = premise_item["reason"]
+                    premise_status = premise_item["evidence_status"]
+                    premise_refs = premise_item["source_refs"]
+                    if (
+                        not isinstance(premise_text, str) or not premise_text.strip()
+                        or len(premise_text) > 220
+                        or premise_kind not in allowed_premise_kinds
+                        or not isinstance(premise_reason, str) or not premise_reason.strip()
+                        or len(premise_reason) > 180
+                        or premise_status not in allowed_premise_statuses
+                        or not isinstance(premise_refs, list) or len(premise_refs) > 3
+                        or any(not isinstance(ref, str) or ref not in allowed_sources for ref in premise_refs)
+                        or len(set(premise_refs)) != len(premise_refs)
+                        or premise_text.casefold() in seen_premises
+                    ):
+                        return fallback
+                    seen_premises.add(premise_text.casefold())
+                    validated_premises.append({
+                        "premise": premise_text.strip(),
+                        "kind": premise_kind,
+                        "reason": premise_reason.strip(),
+                        "model_evidence_status": premise_status,
+                        "source_refs": list(premise_refs),
+                        "assessment_is_model_generated": True,
+                        "core_verified": False,
+                    })
                 per_paragraph[number] = per_paragraph.get(number, 0) + 1
                 if per_paragraph[number] > 2:
                     return fallback
@@ -2475,6 +2532,7 @@ class OrionTermuxRuntime:
                     "cross_source_relation": relation,
                     "cross_source_reason": relation_reason.strip(),
                     "logic_scope_review": logic_scope_review,
+                    "premise_candidates": validated_premises,
                 }
                 accepted.append(record)
                 by_id[claim_id] = record
@@ -2645,6 +2703,21 @@ class OrionTermuxRuntime:
                     "claim_ids": [claim["claim_id"]], "source": None, "kind": None, "quote": None,
                 })
         for claim in accepted:
+            for premise in claim.get("premise_candidates", []):
+                terminal = claim["claim_id"] in terminal_ids
+                risk_items.append({
+                    "risk_level": "moderate" if terminal else "low",
+                    "basis": "implicit_premise_candidate",
+                    "paragraph": claim["paragraph"],
+                    "claim_ids": [claim["claim_id"]],
+                    "source": premise["source_refs"][0] if premise["source_refs"] else None,
+                    "kind": premise["kind"],
+                    "quote": None,
+                    "detail": premise["reason"],
+                    "premise": premise["premise"],
+                    "model_evidence_status": premise["model_evidence_status"],
+                    "core_verified": False,
+                })
             for signal in claim.get("logic_scope_review", {}).get("signals", []):
                 terminal = claim["claim_id"] in terminal_ids
                 risk_items.append({
@@ -2824,6 +2897,12 @@ class OrionTermuxRuntime:
                 len(item.get("logic_scope_review", {}).get("signals", []))
                 for item in accepted
             ),
+            "claims_with_implicit_premise_candidates": [
+                item["claim_id"] for item in accepted if item.get("premise_candidates")
+            ],
+            "implicit_premise_candidate_count": sum(
+                len(item.get("premise_candidates", [])) for item in accepted
+            ),
             "dependency_graph_acyclic": True,
             "aggregation": "conservative_terminal_claims_with_ancestor_status_propagation",
             "truth_verified": False,
@@ -2897,6 +2976,17 @@ class OrionTermuxRuntime:
                         signal["code"] for item in logic_scope_claims
                         for signal in item["logic_scope_review"]["signals"]
                     ))[:8],
+                })
+            premise_claims = [
+                item for item in accepted if item.get("premise_candidates")
+            ]
+            if premise_claims:
+                gate_reasons.append({
+                    "code": "implicit_premise_candidates_require_review",
+                    "detail": "Des hypothèses nécessaires au raisonnement ont été proposées par le modèle; elles ne sont pas vérifiées par CORE et doivent être examinées avec les extraits.",
+                    "claim_ids": [item["claim_id"] for item in premise_claims[:6]],
+                    "paragraphs": sorted({item["paragraph"] for item in premise_claims})[:6],
+                    "candidate_count": sum(len(item["premise_candidates"]) for item in premise_claims),
                 })
             if lineage_gap_claim_ids:
                 gate_reasons.append({

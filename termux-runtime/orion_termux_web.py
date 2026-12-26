@@ -244,6 +244,9 @@ async function synthesizeResearchAnswer(){
    const logicSignals=Array.isArray(logicReview.signals)?logicReview.signals:[];
    const logicLine=document.createElement('div');logicLine.className='skillmeta';
    logicLine.textContent='Portée / causalité : '+(logicSignals.length?'REVUE REQUISE · ':'aucun signal lexical détecté · ')+logicSignals.map(item=>String(item.code||'signal')+' ['+String(item.source||'source inconnue')+'] — '+String(item.detail||'')).join(' · ');
+   const premiseBox=document.createElement('div');premiseBox.className='skillmeta';
+   const premises=Array.isArray(claim.premise_candidates)?claim.premise_candidates:[];
+   premiseBox.textContent=premises.length?'PRÉMISSES IMPLICITES CANDIDATES — À VÉRIFIER (analyse IA non validée par CORE) : '+premises.map(item=>'['+String(item.kind||'other')+'] '+String(item.premise||'')+' — '+String(item.reason||'')+' · statut IA : '+String(item.model_evidence_status||'unclear')+' · sources : '+(Array.isArray(item.source_refs)&&item.source_refs.length?item.source_refs.join(', '):'aucune source identifiée')).join(' | '):'Aucune prémisse implicite candidate signalée (cela ne garantit pas leur absence).';
    const lineage=claim.evidence_lineage||{};
    const lineageBox=document.createElement('div');lineageBox.className='skillmeta';
    const direct=(Array.isArray(lineage.direct_sources)?lineage.direct_sources:[])
@@ -257,7 +260,7 @@ async function synthesizeResearchAnswer(){
     gapRow.textContent='LACUNE · '+String(gap.claim_id||'?')+' · '+String(gap.status||'inconnu')+' · '+String(gap.reason||'');
     card.append(gapRow);
    }
-   card.append(heading,statement,reasoning,logicLine);
+   card.append(heading,statement,reasoning,logicLine,premiseBox);
    for(const check of (Array.isArray(claim.source_checks)?claim.source_checks:[])){
     const sourceRow=document.createElement('div');sourceRow.className='skillrow';
     const sourceMeta=document.createElement('div');sourceMeta.className='skillmeta';
