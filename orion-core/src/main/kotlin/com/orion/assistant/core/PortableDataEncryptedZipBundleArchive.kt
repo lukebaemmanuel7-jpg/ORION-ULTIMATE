@@ -76,7 +76,7 @@ object PortableDataEncryptedZipBundleArchive {
             val key = PortableDataPassphraseKeyDerivation.deriveAes256(passphrase, salt, ITERATIONS)
             var encryptedPayloadBytes = 0L
             DataOutputStream(Files.newOutputStream(
-                encryptedTemporary, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING
+                encryptedTemporary, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS
             )).use { output ->
                 output.write(aad)
                 Files.newInputStream(plainZipPath).use { input ->
@@ -86,7 +86,7 @@ object PortableDataEncryptedZipBundleArchive {
                 }
                 output.flush()
             }
-            FileChannel.open(encryptedTemporary, StandardOpenOption.WRITE).use { it.force(true) }
+            FileChannel.open(encryptedTemporary, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS).use { it.force(true) }
             moveAtomically(encryptedTemporary, target)
             return ExportResult(inner.bundleId, inner.files, encryptedPayloadBytes, target)
         } catch (failure: Throwable) {
@@ -94,8 +94,8 @@ object PortableDataEncryptedZipBundleArchive {
             throw failure
         } finally {
             salt.fill(0)
-            plainZip?.let { runCatching { Files.deleteIfExists(it) } }
-            runCatching { deletePrivateStagingDirectory(stagingDirectory) }
+            plainZip?.let { Files.deleteIfExists(it) }
+            deletePrivateStagingDirectory(stagingDirectory)
         }
     }
 
@@ -140,7 +140,7 @@ object PortableDataEncryptedZipBundleArchive {
                 input.readFully(salt)
                 val aad = headerAad(iterations, salt)
                 val key = PortableDataPassphraseKeyDerivation.deriveAes256(passphrase, salt, iterations)
-                Files.newOutputStream(decryptedZip, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING).use { output ->
+                Files.newOutputStream(decryptedZip, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS).use { output ->
                     PortableDataBundleCrypto.decrypt(
                         input, output, key, aad, MAX_ARCHIVE_BYTES
                     )
@@ -154,8 +154,8 @@ object PortableDataEncryptedZipBundleArchive {
             PortableDataImportResult.Rejected(PortableDataImportResult.Reason.ARCHIVE_POLICY_REJECTED)
         } finally {
             salt.fill(0)
-            plainZip?.let { runCatching { Files.deleteIfExists(it) } }
-            runCatching { deletePrivateStagingDirectory(stagingDirectory) }
+            plainZip?.let { Files.deleteIfExists(it) }
+            deletePrivateStagingDirectory(stagingDirectory)
         }
     }
 
