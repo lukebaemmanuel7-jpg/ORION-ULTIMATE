@@ -626,7 +626,7 @@ export class OrionCore {
       ...(params.mainDomainCapabilityHandlers ?? {}),
     };
     // CORE authorizes only capabilities explicitly enumerated below; sensitive adapters fail closed when absent.
-    this.mainDomainAuthorizer = params.mainDomainAuthorizer ?? ((domain, capability, input, context) => {
+    const corePolicyAuthorizer: OrionMainDomainAuthorizer = ((domain, capability, input, context) => {
       if (context.requestedBy !== 'core' || !domain.capabilities.includes(capability)) return false;
       switch (domain.id) {
         case 'main-domain-01':
@@ -707,6 +707,17 @@ export class OrionCore {
           return false;
       }
     });
+    // A host-supplied authorizer may add restrictions, never bypass CORE's baseline policy.
+    this.mainDomainAuthorizer = async (domain, capability, input, context) => {
+      try {
+        if (!(await corePolicyAuthorizer(domain, capability, input, context))) return false;
+        return params.mainDomainAuthorizer
+          ? await params.mainDomainAuthorizer(domain, capability, input, context)
+          : true;
+      } catch {
+        return false;
+      }
+    };
     this.personalTaskManager = params.personalTaskManager ?? null;
     this.intelligentMemory = params.intelligentMemory ?? null;
     this.externalSearchEnabled = params.externalSearchEnabled ?? (() => true);
