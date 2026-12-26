@@ -1606,19 +1606,29 @@ class OrionTermuxRuntime:
                 f"- Pertinence estimée : {getattr(item, 'relevance', 0)}\n\n"
                 f"Extrait : {str(getattr(item, 'snippet', ''))[:1200]}"
             )
+        source_fingerprints = [
+            str(getattr(item, "fingerprint", "")) for item in results
+        ]
+        if any(not re.fullmatch(r"[a-f0-9]{64}", value) for value in source_fingerprints):
+            return False
+        digest = hashlib.sha256(
+            (safe_query.casefold() + "\n" + "\n".join(source_fingerprints)).encode("utf-8")
+        ).hexdigest()
+        # Exact dossier identity is query + ordered source fingerprints. A repeat
+        # is a no-op; a changed source set becomes a new, traceable dossier version.
+        if self.knowledge_library.has_research_fingerprint(digest):
+            return False
+        topic_key = hashlib.sha256(safe_query.casefold().encode("utf-8")).hexdigest()
         dossier = (
             "# Dossier de recherche ORION\n\n"
             "STATUT : synthèse produite à partir d'extraits Web explicitement approuvés. "
             "Ce dossier ne contient pas les pages complètes et ne constitue pas une certification indépendante.\n\n"
+            f"Identifiant du sujet : {topic_key}\n"
+            f"Empreinte du dossier : {digest}\n\n"
             f"## Sujet\n{safe_query}\n\n"
             f"## Synthèse ORION\n{str(synthesis).strip()[:6000]}\n\n"
             "## Sources et éléments conservés\n" + "\n\n".join(source_sections)
         )
-        digest = hashlib.sha256(
-            (safe_query.casefold() + "\n" + "\n".join(
-                str(getattr(item, "fingerprint", "")) for item in results
-            )).encode("utf-8")
-        ).hexdigest()
         archived = self.core.dispatch("knowledge.archive_bytes",
             "dossier-" + digest[:16] + ".md", dossier.encode("utf-8"),
             category="research", provenance="user_approved_web_research_dossier",
