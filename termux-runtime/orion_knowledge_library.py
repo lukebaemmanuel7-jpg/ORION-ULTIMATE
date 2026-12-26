@@ -246,6 +246,7 @@ class OrionKnowledgeLibrary:
                     "integrity": "unreadable", "at": "", "claim_id": "",
                     "premise": "Contenu illisible", "decision": "",
                 })
+        entries.sort(key=lambda item: item.get("at", ""), reverse=True)
         return {
             "category": "KNOWLEDGE/Research",
             "entries": entries,
