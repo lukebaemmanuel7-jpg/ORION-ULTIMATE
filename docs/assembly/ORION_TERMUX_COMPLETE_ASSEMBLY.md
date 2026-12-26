@@ -184,3 +184,10 @@ Aucun test, lint, build, APK, déploiement Termux ni essai sur appareil n'est re
 4. Faire utiliser le même catalogue et le même runtime aux surfaces serveur et Widget.
 5. Préparer le contrat de liaison APK/serveur et les adaptateurs PC sans rendre le serveur obligatoire.
 6. Les validations viendront dans une phase distincte, demandée ultérieurement.
+
+
+## 9. Évaluation indicative de la force des preuves
+
+Le CORE produit un objet `confidence` dans la recherche multi-sources et transmet la même évaluation à la synthèse finale. Il décrit une **force indicative des éléments**, pas une probabilité statistique ni une garantie de vérité. Les signaux comprennent les familles de sources présentes (Web, index local, livres hors ligne), la diversité des hôtes et fournisseurs Web, les scores de pertinence disponibles, les dates de publication interprétables et les désaccords potentiels. Les dates inconnues ne sont jamais considérées comme récentes.
+
+Les niveaux sont prudents : `insufficient` sans élément exploitable, `limited` lorsqu'une seule famille est présente ou qu'un désaccord potentiel subsiste, `moderate` pour une couverture multi-familles ne satisfaisant pas les critères renforcés, et `strong` uniquement si les trois familles sont représentées, avec diversité Web, score moyen suffisant et au moins une date Web interprétable. Même `strong` reste non calibré : plusieurs résultats peuvent dépendre d'une même origine et une provenance réputée ne prouve pas le contenu. Les conflits et limites restent visibles. Aucun archivage n'est déclenché et PRIVATE reste exclu.
