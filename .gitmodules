@@ -1,0 +1,9 @@
+[submodule "external/CowAgent"]
+	path = external/CowAgent
+	url = https://github.com/zhayujie/CowAgent.git
+[submodule "external/PersonalClaw"]
+	path = external/PersonalClaw
+	url = https://github.com/PersonalClaw/PersonalClaw.git
+[submodule "external/OpenSarthi"]
+	path = external/OpenSarthi
+	url = https://github.com/OpenSarthi/opensarthi.git
