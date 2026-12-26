@@ -25,6 +25,32 @@ class AndroidEncryptedOrionDataRepositoryTest {
         get() = InstrumentationRegistry.getInstrumentation().targetContext
 
 
+
+    @Test
+    fun privateEncryptedFileWritesAreAtomicPrivateAndRejectSymlinkTargets() {
+        val root = File(context.cacheDir, "orion-private-file-io-${System.nanoTime()}").apply { mkdirs() }
+        val target = File(root, "journal.enc")
+        val outside = File(root.parentFile, "orion-private-file-outside-${System.nanoTime()}.txt")
+        try {
+            AndroidPrivateFileIO.atomicWrite(target, byteArrayOf(1, 2, 3))
+            assertEquals(listOf<Byte>(1, 2, 3), AndroidPrivateFileIO.readSafe(target, 16).toList())
+            assertEquals(
+                setOf(java.nio.file.attribute.PosixFilePermission.OWNER_READ, java.nio.file.attribute.PosixFilePermission.OWNER_WRITE),
+                java.nio.file.Files.getPosixFilePermissions(target.toPath())
+            )
+            outside.writeText("untouched", Charsets.UTF_8)
+            java.nio.file.Files.delete(target.toPath())
+            java.nio.file.Files.createSymbolicLink(target.toPath(), outside.toPath())
+            assertFailsWith<IllegalArgumentException> {
+                AndroidPrivateFileIO.atomicWrite(target, byteArrayOf(9, 9, 9))
+            }
+            assertEquals("untouched", outside.readText(Charsets.UTF_8))
+        } finally {
+            root.deleteRecursively()
+            outside.delete()
+        }
+    }
+
     @Test
     fun directLegacyPersonalMemoryWritesAreRejectedOutsideCoreCoordinator() {
         val root = File(context.cacheDir, "orion-direct-memory-write-${System.nanoTime()}")

@@ -320,7 +320,7 @@ class AndroidEncryptedOrionDataRepository(
     private fun backupLegacyJournal(source: File, aad: ByteArray) {
         val backup = File(source.parentFile, source.name + ".pre-encryption.bak.enc")
         if (!backup.exists()) {
-            writeEncrypted(backup, source.readBytes(), aad)
+            writeEncrypted(backup, AndroidPrivateFileIO.readSafe(source, MAX_ENCRYPTED_JOURNAL_BYTES), aad)
         }
         val recovered = decrypt(backup.readBytes(), aad).toByteArray(StandardCharsets.UTF_8)
         check(backup.isFile && recovered.contentEquals(source.readBytes())) {
