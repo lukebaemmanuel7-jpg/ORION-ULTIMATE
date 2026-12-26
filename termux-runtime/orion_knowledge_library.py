@@ -209,7 +209,7 @@ class OrionKnowledgeLibrary:
         directory = self._category_dir("research")
         entries = []
         inspected = 0
-        for path in sorted(directory.glob("premise-review-*.json"), key=lambda item: item.name, reverse=True):
+        for path in sorted(directory.glob("*-premise-review-*.json"), key=lambda item: item.name, reverse=True):
             if inspected >= 2_000 or len(entries) >= limit:
                 break
             inspected += 1
@@ -257,7 +257,7 @@ class OrionKnowledgeLibrary:
     def read_human_review_log(self, file_name: str) -> dict:
         """Read one allowlisted review-log basename and verify its content digest."""
         name = str(file_name or "")
-        if not re.fullmatch(r"premise-review-[A-Za-z0-9_-]{1,32}-[01]-[A-Za-z0-9T]+\.json", name):
+        if not re.fullmatch(r"[a-f0-9]{16}-premise-review-[A-Za-z0-9_-]{1,32}-[01]-[A-Za-z0-9T]+\.json", name):
             raise ValueError("Nom de journal de revue invalide.")
         path = self._category_dir("research") / name
         if path.is_symlink() or not path.is_file():
