@@ -191,3 +191,10 @@ Aucun test, lint, build, APK, déploiement Termux ni essai sur appareil n'est re
 Le CORE produit un objet `confidence` dans la recherche multi-sources et transmet la même évaluation à la synthèse finale. Il décrit une **force indicative des éléments**, pas une probabilité statistique ni une garantie de vérité. Les signaux comprennent les familles de sources présentes (Web, index local, livres hors ligne), la diversité des hôtes et fournisseurs Web, les scores de pertinence disponibles, les dates de publication interprétables et les désaccords potentiels. Les dates inconnues ne sont jamais considérées comme récentes.
 
 Les niveaux sont prudents : `insufficient` sans élément exploitable, `limited` lorsqu'une seule famille est présente ou qu'un désaccord potentiel subsiste, `moderate` pour une couverture multi-familles ne satisfaisant pas les critères renforcés, et `strong` uniquement si les trois familles sont représentées, avec diversité Web, score moyen suffisant et au moins une date Web interprétable. Même `strong` reste non calibré : plusieurs résultats peuvent dépendre d'une même origine et une provenance réputée ne prouve pas le contenu. Les conflits et limites restent visibles. Aucun archivage n'est déclenché et PRIVATE reste exclu.
+
+
+## 10. Traçabilité des affirmations de recherche
+
+La synthèse de recherche demande désormais un marqueur de source explicite pour chaque paragraphe contenant une affirmation factuelle importante : `[SOURCE n]`, `[INDEX LOCAL n]` ou `[LIVRE HORS LIGNE n]`. Après génération, CORE contrôle les marqueurs présents, les compare à l'inventaire réel des références et signale les paragraphes sans référence valide ou contenant un identifiant inconnu. Le même contrôle est appliqué aux synthèses fondées uniquement sur les références locales.
+
+Cet audit établit une **traçabilité déclarée**, pas une preuve que la source citée implique réellement l'affirmation ni une vérification automatique de son exactitude. Les paragraphes sans référence valide restent explicitement signalés; les numéros de source ne sont jamais corrigés ou inventés par l'audit. Le rapport conserve les limites et ne déclenche aucun archivage.
