@@ -37,7 +37,6 @@ Branche : `build/orion-complete-termux-20261226`
 | Adaptateurs documentaires | PDF/OCR détectés comme adaptateurs optionnels et injectés dans DocumentProcessor | Exposer leur disponibilité réelle dans le statut de documents, sans présenter un extracteur absent comme opérationnel |
 | Supervision Qwen adaptative | Modules de supervision/adaptation présents dans l'arborescence documentaire du runtime | Vérifier leur rôle exact dans le démarrage courant avant de les déclarer comme service distinct; le modèle reste un seul fournisseur linguistique |
 | Bridge Android–Termux | Authentification et contrats de liaison présents dans les composants de transport | Maintenir le bridge comme transport/client du runtime, pas comme second CORE ou service métier autonome |
-| Console Web / Widget | Interfaces clientes du runtime; le statut commun transporte le catalogue CORE | Présentation visuelle du catalogue à confirmer; aucune logique métier parallèle ne doit être ajoutée dans l'interface |
 
 ## 3. Capacités qui ne doivent pas être déclarées opérationnelles sur Termux sans preuve d'adaptateur
 
