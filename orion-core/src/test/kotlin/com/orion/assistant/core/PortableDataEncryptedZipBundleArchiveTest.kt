@@ -8,6 +8,38 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class PortableDataEncryptedZipBundleArchiveTest {
+
+    @Test fun plaintextStagingUsesPrivateTempDirectoryAndCleansItAfterExportAndImport() {
+        val root = Files.createTempDirectory("orion-encrypted-source")
+        val archive = Files.createTempFile("orion-encrypted", ".orionzip")
+        val target = Files.createTempDirectory("orion-encrypted-target")
+        val privateTemp = Files.createTempDirectory("orion-private-temp-root")
+        val previousTemp = System.getProperty("java.io.tmpdir")
+        val pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
+        try {
+            Files.createDirectories(root.resolve("memory"))
+            Files.writeString(root.resolve("memory/profile.txt"), "private staging test")
+            System.setProperty("java.io.tmpdir", privateTemp.toString())
+            PortableDataEncryptedZipBundleArchive.export(
+                root, archive, pair.private, pair.public, "portable-passphrase-2026".toCharArray()
+            )
+            Files.list(privateTemp).use { assertEquals(0L, it.count()) }
+            val imported = PortableDataEncryptedZipBundleArchive.import(
+                archive, PortableDataFileSystemStore(target), pair.public,
+                "portable-passphrase-2026".toCharArray()
+            )
+            assertIs<PortableDataImportResult.Imported>(imported)
+            Files.list(privateTemp).use { assertEquals(0L, it.count()) }
+        } finally {
+            if (previousTemp != null) System.setProperty("java.io.tmpdir", previousTemp)
+            else System.clearProperty("java.io.tmpdir")
+            root.toFile().deleteRecursively()
+            archive.toFile().deleteRecursively()
+            target.toFile().deleteRecursively()
+            privateTemp.toFile().deleteRecursively()
+        }
+    }
+
     @Test fun encryptedArchiveHidesPayloadAndRoundTripsAfterSignatureVerification() {
         val root = Files.createTempDirectory("orion-encrypted-source")
         val archive = Files.createTempFile("orion-encrypted", ".orionzip")

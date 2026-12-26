@@ -9,6 +9,9 @@ import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
+import java.nio.file.Paths
+import java.nio.file.attribute.PosixFilePermissions
+import java.util.Comparator
 import java.security.PrivateKey
 import java.security.PublicKey
 import java.security.SecureRandom
@@ -57,10 +60,16 @@ object PortableDataEncryptedZipBundleArchive {
         val safeTarget = realParent.resolve(target.fileName)
         require(!Files.exists(safeTarget, LinkOption.NOFOLLOW_LINKS) ||
             !Files.isSymbolicLink(safeTarget))
-        val plainZip = Files.createTempFile(realParent, ".orion-plain-", ".zip.part")
-        val temporary = realParent.resolve(".${safeTarget.fileName}.${java.util.UUID.randomUUID()}.part")
+        val stagingDirectory = createPrivateStagingDirectory()
+        require(!stagingDirectory.startsWith(sourceRoot)) {
+            "Plaintext staging must remain outside the DATA source tree."
+        }
+        var plainZip: Path? = null
+        var temporary: Path? = null
         val salt = ByteArray(PortableDataPassphraseKeyDerivation.SALT_BYTES).also(SecureRandom()::nextBytes)
         try {
+            plainZip = createPrivateStagingFile(stagingDirectory, ".orion-plain-", ".zip.part")
+            temporary = createPrivateStagingFile(realParent, ".${safeTarget.fileName}.", ".part")
             val inner = PortableDataZipBundleArchive.export(
                 dataRoot, plainZip, signingPrivateKey, signingPublicKey, createdAtEpochMillis
             )
@@ -68,7 +77,7 @@ object PortableDataEncryptedZipBundleArchive {
             val key = PortableDataPassphraseKeyDerivation.deriveAes256(passphrase, salt, ITERATIONS)
             var encryptedPayloadBytes = 0L
             DataOutputStream(Files.newOutputStream(
-                temporary, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE
+                temporary, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING
             )).use { output ->
                 output.write(aad)
                 Files.newInputStream(plainZip).use { input ->
@@ -82,11 +91,12 @@ object PortableDataEncryptedZipBundleArchive {
             moveAtomically(temporary, target)
             return ExportResult(inner.bundleId, inner.files, encryptedPayloadBytes, target)
         } catch (failure: Throwable) {
-            runCatching { Files.deleteIfExists(temporary) }
+            temporary?.let { runCatching { Files.deleteIfExists(it) } }
             throw failure
         } finally {
             salt.fill(0)
-            Files.deleteIfExists(plainZip)
+            plainZip?.let { runCatching { Files.deleteIfExists(it) } }
+            runCatching { deletePrivateStagingDirectory(stagingDirectory) }
         }
     }
 
@@ -105,9 +115,15 @@ object PortableDataEncryptedZipBundleArchive {
         if (archive.toAbsolutePath().normalize().parent == null) {
             return PortableDataImportResult.Rejected(PortableDataImportResult.Reason.ARCHIVE_POLICY_REJECTED)
         }
-        val plainZip = Files.createTempFile(".orion-decrypted-", ".zip.part")
+        val stagingDirectory = try {
+            createPrivateStagingDirectory()
+        } catch (_: Exception) {
+            return PortableDataImportResult.Rejected(PortableDataImportResult.Reason.STAGING_FAILED)
+        }
+        var plainZip: Path? = null
         val salt = ByteArray(PortableDataPassphraseKeyDerivation.SALT_BYTES)
         return try {
+            plainZip = createPrivateStagingFile(stagingDirectory, ".orion-decrypted-", ".zip.part")
             DataInputStream(Files.newInputStream(archive)).use { input ->
                 val actualMagic = ByteArray(magic.size)
                 input.readFully(actualMagic)
@@ -134,7 +150,96 @@ object PortableDataEncryptedZipBundleArchive {
             PortableDataImportResult.Rejected(PortableDataImportResult.Reason.ARCHIVE_POLICY_REJECTED)
         } finally {
             salt.fill(0)
-            runCatching { Files.deleteIfExists(plainZip) }
+            plainZip?.let { runCatching { Files.deleteIfExists(it) } }
+            runCatching { deletePrivateStagingDirectory(stagingDirectory) }
+        }
+    }
+
+
+    private fun createPrivateStagingDirectory(): Path {
+        val configuredTemp = Paths.get(System.getProperty("java.io.tmpdir"))
+        val tempRoot = configuredTemp.toRealPath()
+        require(Files.isDirectory(tempRoot, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(tempRoot))
+        val directory = try {
+            Files.createTempDirectory(
+                tempRoot,
+                ".orion-private-stage-",
+                PosixFilePermissions.asFileAttribute(
+                    setOf(
+                        java.nio.file.attribute.PosixFilePermission.OWNER_READ,
+                        java.nio.file.attribute.PosixFilePermission.OWNER_WRITE,
+                        java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE
+                    )
+                )
+            )
+        } catch (_: UnsupportedOperationException) {
+            Files.createTempDirectory(tempRoot, ".orion-private-stage-").also {
+                setPrivatePermissions(it, directory = true)
+            }
+        }
+        setPrivatePermissions(directory, directory = true)
+        require(!Files.isSymbolicLink(directory) && Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS))
+        return directory
+    }
+
+    private fun createPrivateStagingFile(directory: Path, prefix: String, suffix: String): Path {
+        val file = try {
+            Files.createTempFile(
+                directory,
+                prefix,
+                suffix,
+                PosixFilePermissions.asFileAttribute(
+                    setOf(
+                        java.nio.file.attribute.PosixFilePermission.OWNER_READ,
+                        java.nio.file.attribute.PosixFilePermission.OWNER_WRITE
+                    )
+                )
+            )
+        } catch (_: UnsupportedOperationException) {
+            Files.createTempFile(directory, prefix, suffix).also {
+                setPrivatePermissions(it, directory = false)
+            }
+        }
+        setPrivatePermissions(file, directory = false)
+        require(!Files.isSymbolicLink(file) && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
+        return file
+    }
+
+    private fun setPrivatePermissions(path: Path, directory: Boolean) {
+        val permissions = if (directory) {
+            setOf(
+                java.nio.file.attribute.PosixFilePermission.OWNER_READ,
+                java.nio.file.attribute.PosixFilePermission.OWNER_WRITE,
+                java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE
+            )
+        } else {
+            setOf(
+                java.nio.file.attribute.PosixFilePermission.OWNER_READ,
+                java.nio.file.attribute.PosixFilePermission.OWNER_WRITE
+            )
+        }
+        try {
+            Files.setPosixFilePermissions(path, permissions)
+            check(Files.getPosixFilePermissions(path) == permissions) {
+                "Private staging permissions could not be verified."
+            }
+        } catch (_: UnsupportedOperationException) {
+            val file = path.toFile()
+            val secured = file.setReadable(false, false) &&
+                file.setWritable(false, false) &&
+                (!directory || file.setExecutable(false, false)) &&
+                file.setReadable(true, true) &&
+                file.setWritable(true, true) &&
+                (!directory || file.setExecutable(true, true))
+            check(secured) { "Private staging permissions could not be enforced." }
+        }
+    }
+
+    private fun deletePrivateStagingDirectory(directory: Path) {
+        if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) return
+        require(!Files.isSymbolicLink(directory))
+        Files.walk(directory).use { paths ->
+            paths.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
         }
     }
 
