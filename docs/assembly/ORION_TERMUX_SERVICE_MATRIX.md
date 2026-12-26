@@ -151,3 +151,14 @@ Des unités différentes restent different_units_not_normalized : elles ne sont 
 
 
 Précaution anti-faux-positifs : deux populations nommées différemment ne sont pas supposées disjointes (par exemple, « adultes » et « femmes » peuvent se recouper). Les zones et périmètres différents sont également présentés comme différence possible tant que leur exclusivité n'est pas démontrée. Pour les périodes, les intervalles annuels sont comparés avec chevauchement; seules des périodes explicitement non chevauchantes sont traitées comme différence ferme. Les méthodes expérimentale et observationnelle sont distinguées comme périmètres méthodologiques explicites. Les autres écarts restent possibles ou incertains.
+
+
+### Traçabilité CORE des preuves directes et héritées
+
+Après validation stricte des claims, CORE construit une lignée de preuves à partir des seuls source_checks validés et du graphe acyclique des dépendances. Chaque claim expose evidence_lineage :
+- direct_sources : extraits explicitement évalués pour ce claim;
+- inherited_sources : sources attachées à une prémisse précédente, avec claim d'origine et chemin de dépendance;
+- unresolved_premises : prémisses contradictoires, insuffisantes, ambiguës, absentes ou dont le lien reste incertain;
+- status : complete_within_supplied_claims ou gap_detected.
+
+Cette lignée est calculée par CORE, jamais déclarée par le modèle. Une source héritée ne devient pas une preuve directe de la conclusion : elle indique seulement d'où provient une prémisse dans la chaîne. Les liens sont bornés à douze par claim pour maîtriser la taille des réponses. overall_assessment expose aussi le nombre de claims ayant des preuves héritées et les identifiants comportant des lacunes. La mention « complète » signifie uniquement complète dans les claims et extraits fournis, pas exhaustive ni vraie.

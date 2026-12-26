@@ -2294,6 +2294,63 @@ class OrionTermuxRuntime:
             _log_runtime_exception(exc, phase="research_semantic_dependency_audit")
             return fallback
 
+        # CORE derives evidence lineage from already validated source checks and DAG edges.
+        # Model prose never creates source links; inherited links retain their origin claim.
+        for claim in accepted:
+            direct = [
+                {"source": check["source"], "status": check["status"]}
+                for check in claim["source_checks"]
+            ]
+            inherited = []
+            unresolved = []
+            for dependency_id in claim["depends_on"]:
+                dependency = by_id[dependency_id]
+                for check in dependency["source_checks"]:
+                    inherited.append({
+                        "source": check["source"],
+                        "status": check["status"],
+                        "origin_claim_id": dependency_id,
+                        "via_claim_ids": [dependency_id],
+                    })
+                for item in dependency.get("evidence_lineage", {}).get("inherited_sources", []):
+                    inherited.append({
+                        "source": item["source"],
+                        "status": item["status"],
+                        "origin_claim_id": item["origin_claim_id"],
+                        "via_claim_ids": [dependency_id] + list(item["via_claim_ids"]),
+                    })
+                if dependency["status"] in {"contradicted", "insufficient_evidence", "ambiguous"}:
+                    unresolved.append({
+                        "claim_id": dependency_id,
+                        "status": dependency["status"],
+                        "reason": "La prémisse héritée n'est pas suffisamment établie.",
+                    })
+            if claim["dependency_assessment"] in {"missing_premise", "unclear"}:
+                unresolved.append({
+                    "claim_id": claim["claim_id"],
+                    "status": claim["dependency_assessment"],
+                    "reason": claim["dependency_reason"][:220],
+                })
+            unique_inherited = []
+            seen_lineage = set()
+            for item in inherited:
+                key = (
+                    item["source"], item["status"], item["origin_claim_id"],
+                    tuple(item["via_claim_ids"]),
+                )
+                if key not in seen_lineage:
+                    seen_lineage.add(key)
+                    unique_inherited.append(item)
+                if len(unique_inherited) >= 12:
+                    break
+            claim["evidence_lineage"] = {
+                "direct_sources": direct,
+                "inherited_sources": unique_inherited,
+                "unresolved_premises": unresolved[:6],
+                "status": "gap_detected" if unresolved else "complete_within_supplied_claims",
+                "source_links_are_core_derived": True,
+            }
+
         # Review a bounded source pool, including available sources not cited in the answer.
         omission_evidence = {
             marker: {"label": labels[marker], "excerpt": contents[marker],
@@ -2504,11 +2561,22 @@ class OrionTermuxRuntime:
             {"claim_id": item["claim_id"], "depends_on": list(item["depends_on"])}
             for item in accepted
         ]
+        lineage_gap_claim_ids = [
+            item["claim_id"] for item in accepted
+            if item["evidence_lineage"]["status"] == "gap_detected"
+        ]
         overall_assessment = {
             "status": aggregate_status,
             "terminal_claim_ids": [item["claim_id"] for item in terminal_claims],
             "claims_examined": len(accepted),
             "dependency_edges": sum(len(item["depends_on"]) for item in accepted),
+            "claims_with_inherited_evidence": sum(
+                bool(item["evidence_lineage"]["inherited_sources"]) for item in accepted
+            ),
+            "inherited_source_link_count": sum(
+                len(item["evidence_lineage"]["inherited_sources"]) for item in accepted
+            ),
+            "lineage_gap_claim_ids": lineage_gap_claim_ids,
             "dependency_graph_acyclic": True,
             "aggregation": "conservative_terminal_claims_with_ancestor_status_propagation",
             "truth_verified": False,
@@ -2526,7 +2594,9 @@ class OrionTermuxRuntime:
             f"Évaluation globale={aggregate_status}; conclusions terminales="
             +(", ".join(overall_assessment["terminal_claim_ids"]) or "aucune")+". "
             "Une prémisse contradictoire, insuffisante ou ambiguë empêche de présenter la chaîne concernée "
-            "comme solidement étayée. Cette agrégation ne certifie ni les prémisses non citées, "
+            "comme solidement étayée. La traçabilité distingue les sources directes des sources héritées "
+            "et signale les prémisses non résolues; elle ne prouve pas qu'une source établit une prémisse "
+            "qu'elle ne formule pas directement. Cette agrégation ne certifie ni les prémisses non citées, "
             "ni les documents complets, ni la vérité."
         )
         return {
