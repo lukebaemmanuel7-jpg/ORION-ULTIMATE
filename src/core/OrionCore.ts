@@ -1718,13 +1718,16 @@ export class OrionCore {
     return removed;
   }
 
-  snapshotExperientialMemory(): OrionMemorySpaceRecord[] {
-    return this.memorySpaces.snapshotExperiential();
+  snapshotExperientialMemory(explicitUserApproval = false): OrionMemorySpaceRecord[] {
+    const snapshot = this.memorySpaces.snapshotExperiential(explicitUserApproval);
+    this.recordAudit('memory', snapshot.length > 0 ? 'SUCCESS' : 'REJECTED', 'memory-space:experiential-export');
+    return snapshot;
   }
 
-  restoreExperientialMemory(items: OrionMemorySpaceRecord[]): void {
-    this.memorySpaces.restoreExperiential(items);
-    this.recordAudit('memory', 'SUCCESS', 'memory-space:experiential-restore');
+  restoreExperientialMemory(items: OrionMemorySpaceRecord[], explicitUserApproval = false): boolean {
+    const restored = this.memorySpaces.restoreExperiential(items, explicitUserApproval);
+    this.recordAudit('memory', restored ? 'SUCCESS' : 'REJECTED', 'memory-space:experiential-restore');
+    return restored;
   }
 
   snapshotPrivateVaultForEncryptedBackup(): OrionMemorySpaceRecord[] {
