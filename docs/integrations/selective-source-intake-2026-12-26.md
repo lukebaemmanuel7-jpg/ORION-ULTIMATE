@@ -171,3 +171,16 @@ At parent commit `77359570086857bd6b28d462a6b684358b2fd0e4`, the recursive Git t
 ## Latest verified inventory after Werkzeug import
 
 At commit `9e338ca3ab03635d0b729b164e96de8e74cde2b8`, the recursive Git tree contained 14 vendor projects and 119 files under `external/vendor/`. Eleven files are test modules. The recursive tree was complete (`truncated=false`). These counts include license, provenance and documentation-related vendor files; they are not a count of production-ready modules. No ORION runtime integration is implied.
+
+
+## Additional selective import: filetype.py binary signature recognizer (MIT)
+
+21. `h2non/filetype.py` — imported the complete 15-module runtime package under `external/vendor/filetype/filetype/` from upstream commit `3eae5cedad2dc65076a501a9374abafb1d700602`. The selected dependency closure uses only Python standard-library modules. It recognizes likely file formats from bounded magic-byte prefixes and provides MIME, extension, and category helpers across images, audio, video, archives, fonts, and office/document formats. All 15 source files were copied byte-for-byte; their upstream Git blob hashes are recorded in `external/vendor/filetype/PROVENANCE.md`.
+
+The original MIT license is retained. Upstream tests were inspected; the broad type tests depend on a binary fixture corpus, which was not copied. Eight focused local tests were authored in `external/vendor/filetype/tests/test_identification.py`; they have not yet been executed.
+
+**Security limits:** a magic signature is only a format hint, not proof that content is valid or safe. It can be spoofed; it must not authorize uploads, execution, extraction, or other consequential operations. Use hardened format-specific parsers and independent resource limits. The upstream Zstandard matcher recursively inspects skippable frames, so inputs must remain bounded. The matcher registry is mutable. Source remains isolated; no CORE integration or Termux changes.
+
+## Latest verified inventory after filetype.py import
+
+At the resulting branch head, the recursive Git tree contains 15 vendor projects and 137 files under `external/vendor/`, including 12 Python test modules. These totals include source, tests, licenses and provenance; they are not counts of production-ready ORION components.

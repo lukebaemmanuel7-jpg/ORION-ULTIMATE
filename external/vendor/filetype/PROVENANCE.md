@@ -1,0 +1,27 @@
+# Provenance — filetype.py binary signature recognizer
+
+- Upstream project: https://github.com/h2non/filetype.py
+- Upstream commit: `3eae5cedad2dc65076a501a9374abafb1d700602`
+- Upstream release metadata inspected: version 1.2.0.
+- Upstream license: MIT; original license copied unchanged to `LICENSE` (upstream Git blob SHA `d5dbb7e344c68026011fef2d937ddb940acd0e8a`).
+- Runtime source copied byte-for-byte, preserving its package layout:
+  - `filetype/__init__.py` — `3d0610ea2e39566e8534b6de3a631abfc3edbef9`
+  - `filetype/filetype.py` — `cc374add47acef09541706dfb81c45d4c7930e75`
+  - `filetype/helpers.py` — `afe4e6841923bfba2d68c79595267f17845e8eb5`
+  - `filetype/match.py` — `8b6f11b7ee5bf5428103529ade3dc1bc82325f84`
+  - `filetype/utils.py` — `c954876a3e83992074581d52c32249695472c78b`
+  - `filetype/types/__init__.py` — `e833ab426793e6b89756daed4d95c431b9053d87`
+  - `filetype/types/base.py` — `7c0c0d26d9344907eb6d5cba107dd927c8477d5d`
+  - `filetype/types/application.py` — `6f02370c35557f3e91064bd365a84151cd0d3059`
+  - `filetype/types/archive.py` — `0ffc95483fcbd1f34f400b3002b95c1bab140d7e`
+  - `filetype/types/audio.py` — `429d80530e207050441039ff6d369fbd2b7f9da7`
+  - `filetype/types/document.py` — `e5236735532bdbefcebfd00a1ca1175732652a3c`
+  - `filetype/types/font.py` — `461f5c44c33151cc89befaf16e3c0e92bb4cde93`
+  - `filetype/types/image.py` — `07db235991d53d4428fbf09eb3f8882354cf3686`
+  - `filetype/types/isobmff.py` — `2ac0ffe87aa062319862cacf28e382ae838bbc17`
+  - `filetype/types/video.py` — `12672eda8a602f94580e1b057f7b60ea57b2ec2a`
+- The upstream implementation was reviewed as a closed package dependency graph. It uses only Python standard-library modules; no third-party runtime package is required.
+- Upstream test modules were inspected. The broad type tests depend on a binary fixture corpus, which was not copied. Focused local tests were authored at `tests/test_identification.py`; they have not yet been executed.
+- Scope: reads a bounded prefix (up to 8192 bytes) and identifies likely formats from magic-byte signatures for common image, audio, video, archive, font, and office/document types. It does not parse, validate, sanitize, or safely extract any format.
+- Security limits: signatures can be spoofed and do not prove that a file is well-formed, benign, or safe. Never use a detected MIME/extension as an authorization decision or as the only upload-validation gate. Parse with format-specific hardened readers, enforce byte/time/memory limits, and separately validate actual content. The upstream Zstandard matcher recursively inspects skippable frames; keep inputs bounded and do not treat it as a hostile-input parser. The upstream mutable matcher registry (`add_type`) is not a security boundary.
+- Integration status: isolated vendor source only; not wired into ORION CORE. No Termux changes or runtime claims.
