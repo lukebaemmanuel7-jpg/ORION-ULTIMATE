@@ -294,7 +294,7 @@ class OrionKnowledgeLibrary:
         """Export selected human annotations with a portable, unsigned manifest."""
         if not isinstance(file_names, list) or not 1 <= len(file_names) <= 100:
             raise ValueError("Sélection d'export hors limites.")
-        pattern = r"[a-f0-9]{16}-premise-review-[A-Za-z0-9_-]{1,32}-[01]-[A-Za-z0-9T]+\\.json"
+        pattern = r"[a-f0-9]{16}-premise-review-[A-Za-z0-9_-]{1,32}-[01]-[A-Za-z0-9T]+\.json"
         if any(not isinstance(name, str) or not re.fullmatch(pattern, name) for name in file_names):
             raise ValueError("La sélection contient un nom de fichier invalide.")
         if len(set(file_names)) != len(file_names):
@@ -329,14 +329,14 @@ class OrionKnowledgeLibrary:
             "scientific_validation_changed": False,
             "signature": None,
         }
-        manifest_raw = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\\n").encode("utf-8")
+        manifest_raw = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
         manifest_digest = hashlib.sha256(manifest_raw).hexdigest()
         output = io.BytesIO()
         with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             for name, raw in payloads.items():
                 archive.writestr("review-logs/" + name, raw)
             archive.writestr("MANIFEST.json", manifest_raw)
-            archive.writestr("MANIFEST.sha256", manifest_digest + "  MANIFEST.json\\n")
+            archive.writestr("MANIFEST.sha256", manifest_digest + "  MANIFEST.json\n")
         return {
             "archive": output.getvalue(),
             "file_count": len(manifest_files),
