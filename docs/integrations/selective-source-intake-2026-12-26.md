@@ -197,3 +197,16 @@ The original `LICENSE.txt` is retained, including the upstream BSD-style terms a
 ## Latest verified inventory after olefile import
 
 At the resulting branch head, the recursive Git tree contains 16 vendor projects and 145 files under `external/vendor/`, including 13 Python test modules. These totals include source, fixtures, tests, licenses, security and provenance files; they are not counts of production-ready components.
+
+
+## Additional selective import: charset-normalizer encoding detector (MIT)
+
+23. `jawah/charset_normalizer` — imported the complete core Python package from upstream commit `0b45fe26ec06006533c4b038fe239a01957e9d71`. Nine runtime Python modules plus the typing marker were copied byte-for-byte. The command-line interface was deliberately excluded; the library API is the reusable part. It uses only Python standard-library runtime facilities.
+
+The MIT license is retained. Two upstream test modules (`test_base_detection.py` and `test_utils.py`) were copied without modification. Other tests depend on upstream fixture corpora and were not included.
+
+Use case: suggest likely text encodings for imported documents, distinguish likely binary payloads from text, and support multilingual document intake. **This is heuristic detection, not document validation or a security control.** Short or ambiguous samples can be misclassified. Preserve the original bytes, treat the result as a suggestion, and apply input-size/time limits. Tests have not yet been executed in this import step. Source remains isolated, with no CORE integration.
+
+## Latest verified inventory after charset-normalizer import
+
+The recursive Git tree at the resulting branch head contains 17 vendor projects and 159 files under `external/vendor/`, including 15 Python test modules. Counts include source, tests, fixtures, licenses and provenance—not production-ready component counts.

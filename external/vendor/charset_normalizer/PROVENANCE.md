@@ -1,0 +1,24 @@
+# Provenance — charset-normalizer encoding detector
+
+- Upstream: https://github.com/jawah/charset_normalizer
+- Upstream commit: `0b45fe26ec06006533c4b038fe239a01957e9d71`
+- License: MIT; original `LICENSE` copied unchanged (upstream blob `9725772c7967075d97dc78d60f3735435eccba63`).
+- Runtime source copied byte-for-byte (complete core package; interactive CLI intentionally excluded):
+  - `__init__.py` — `d8c1cd362c891252985df57ec84597a1ab1f5408`
+  - `api.py` — `7595741b183258caf3b9c91985ec01279f917efe`
+  - `cd.py` — `2a24ac4d7c0a62866970bbaf1bebc9dd8411fb43`
+  - `constant.py` — `a393a08bc44dad9c9dfa24f5170ecbe74fe1d79d`
+  - `legacy.py` — `4f17e8577f34c0c72a65e8b9588eb498f9349c9f`
+  - `md.py` — `f9dcb59756bf901d240fab8e2f2b01119f04f4d6`
+  - `models.py` — `8c87f03d214ffc7d971fd547217501a083a9b9bf`
+  - `utils.py` — `a31f35633c6fa505e94378bee00a37826821fb66`
+  - `version.py` — `cf3a596dafacadfcd72e89642ed31a061bff9198`
+  - `py.typed` — `e69de29bb2d1d6434b8b29ae775ad8c2e48c5391`
+- Upstream tests copied byte-for-byte:
+  - `tests/test_base_detection.py` — `cc916ef12fd973d64128a8680e686fb1fca6ce74`
+  - `tests/test_utils.py` — `93f35d3d90f3f6a0e3b662430a9e2fd5c771ca2a`
+- No third-party runtime dependencies in the core package. CLI files and command-line entry point were intentionally excluded.
+- Purpose: heuristic encoding detection for byte samples and file-like inputs, including binary-vs-text triage.
+- Limits: short, ambiguous, multilingual or adversarial samples may be misclassified. Detection is not document validation, proof of text safety, or a security decision. Preserve original bytes and treat the chosen encoding as a suggestion; expose alternatives where available and apply input-size/time limits.
+- Test status: two upstream test modules copied; they have not been executed in this import step. Other upstream tests depend on fixture corpora and were not copied.
+- Integration status: isolated vendor source only; not wired into ORION CORE.
