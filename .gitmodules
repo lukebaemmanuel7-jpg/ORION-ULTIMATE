@@ -10,3 +10,45 @@
 [submodule "external/Mayros"]
 	path = external/Mayros
 	url = https://github.com/ApiliumCode/mayros.git
+[submodule "external/OpenSelf"]
+	path = external/OpenSelf
+	url = https://github.com/Open-Self/Open-Self.git
+[submodule "external/WakuAgent"]
+	path = external/WakuAgent
+	url = https://github.com/ShenSeanChen/waku-agent.git
+[submodule "external/SenClaw"]
+	path = external/SenClaw
+	url = https://github.com/SenClaw/senclaw.git
+[submodule "external/copyleft/NovaPersonalAgent"]
+	path = external/copyleft/NovaPersonalAgent
+	url = https://github.com/deepnovacore/NovaPersonalAgent.git
+[submodule "external/copyleft/MIRA"]
+	path = external/copyleft/MIRA
+	url = https://github.com/Vexillon-ai/MIRA.git
+[submodule "external/copyleft/Dagu"]
+	path = external/copyleft/Dagu
+	url = https://github.com/dagucloud/dagu.git
+[submodule "external/MagicPhone"]
+	path = external/MagicPhone
+	url = https://github.com/fazakis/magicphone.git
+[submodule "external/Omni"]
+	path = external/Omni
+	url = https://github.com/stevancarlon/omni.git
+[submodule "external/PhonePilot"]
+	path = external/PhonePilot
+	url = https://github.com/gotogrub/PhonePilot.git
+[submodule "external/TermuxMCPBridge"]
+	path = external/TermuxMCPBridge
+	url = https://github.com/belacorc/termux-mcp-bridge.git
+[submodule "external/Docling"]
+	path = external/Docling
+	url = https://github.com/docling-project/docling.git
+[submodule "external/LiteRT-LM"]
+	path = external/LiteRT-LM
+	url = https://github.com/google-ai-edge/LiteRT-LM.git
+[submodule "external/copyleft/Khoj"]
+	path = external/copyleft/Khoj
+	url = https://github.com/khoj-ai/khoj.git
+[submodule "external/archive/OpenJarvis"]
+	path = external/archive/OpenJarvis
+	url = https://github.com/Danush-Aries/OpenJarvis.git
