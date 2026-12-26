@@ -1,7 +1,7 @@
 # ORION V10 — Audit ciblé des raccordements de contexte, permissions et mémoire
 Date : 2026-12-26
 Branche inspectée : `repair/orion-v10-memory-consent-hardening-20261226`
-Commit inspecté avant mise à jour du rapport : `f7138e7d386473159d86994eceb55aee99fd4cc8`
+Dernier commit de code examiné : `388fb8bddbcb7320fa4280465a65c5a550ab4ffc`
 
 ## Portée
 Inspection ciblée des contrats de contexte des spécialistes, du contrôle d'accès aux 32 domaines, de la façade mémoire CORE et des opérations de sauvegarde/restauration. Ce document distingue les constats de code des validations d'exécution. Aucun test local n'a été exécuté dans cet environnement.
@@ -10,7 +10,7 @@ Inspection ciblée des contrats de contexte des spécialistes, du contrôle d'ac
 
 ### C01 — Le spécialiste conversationnel perd le contexte commun
 Fichier : `src/core/OrionMasterAgent.ts`
-Dans `createBuiltInSpecialists()`, l'appel à `modelGateway.generate()` construisait des tableaux vides. Le raccordement est maintenant partiellement corrigé : `OrionAgentSharedContext` est un contrat en lecture seule ; CORE assemble les mémoires personnelles uniquement si son contrôle de consentement/intégrité l'autorise, les mémoires opérationnelles et les connaissances locales dans des champs distincts. Seul le spécialiste conversationnel reçoit ce contexte ; les autres spécialistes ne reçoivent pas ces données. Les mémoires sont étiquetées par catégorie à la frontière du modèle et conservent leur source.
+Dans `createBuiltInSpecialists()`, l'appel à `modelGateway.generate()` construisait des tableaux vides. Le raccordement est maintenant partiellement corrigé : `OrionAgentSharedContext` est un contrat en lecture seule ; CORE assemble les mémoires personnelles uniquement si son contrôle de consentement/intégrité l'autorise, les mémoires opérationnelles et les connaissances locales sourcées dans des champs distincts ; les entrées documentaires sans source sont exclues. Seul le spécialiste conversationnel reçoit ce contexte ; les autres spécialistes ne reçoivent pas ces données. Les mémoires sont étiquetées par catégorie à la frontière du modèle et conservent leur source.
 Limite connue : `orchestrateRequest()` ne reçoit pas d'historique de conversation ; le champ conversation reste donc vide sur ce parcours, sans fabrication de contexte. Le pipeline `respond()` continue d'utiliser son historique borné propre. Le contexte mission est porté par la demande et la tâche. Tests de non-régression ajoutés, mais non exécutés dans cet environnement.
 
 ### C02 — Les opérations de snapshot/restauration expérientielle n'ont pas toutes une autorisation explicite
