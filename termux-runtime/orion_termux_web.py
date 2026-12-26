@@ -144,11 +144,38 @@ async function synthesizeResearchAnswer(){
   status.append(meta);
   const note=document.createElement('div');note.className='docstatus';note.textContent='Classement déterministe non calibré. Il priorise la revue et ne certifie pas la vérité. Périmètre limité aux extraits disponibles.';status.append(note);
   const answer=document.createElement('pre');answer.className='docstatus';answer.style.whiteSpace='pre-wrap';answer.textContent=String(data.answer||'Aucune synthèse produite.');status.append(answer);
+  const sourceMap=new Map((Array.isArray(data.sources)?data.sources:[]).filter(source=>source&&typeof source.marker==='string').map(source=>[source.marker,source]));
   for(const item of (Array.isArray(review.items)?review.items:[]).slice(0,12)){
    const row=document.createElement('div');row.className='skillrow';
    const title=document.createElement('div');title.className='skillname';title.textContent=String(item.risk_level||'risque')+' · §'+String(item.paragraph||'?')+' · '+String(item.basis||'signal');
-   const detail=document.createElement('div');detail.className='skillmeta';detail.textContent=[item.source,item.kind,item.quote].filter(Boolean).map(String).join(' · ');
-   row.append(title,detail);status.append(row);
+   const detail=document.createElement('div');detail.className='skillmeta';detail.textContent=[item.source,item.kind,item.quote].filter(Boolean).map(String).join(' · ')+(Array.isArray(item.claim_ids)&&item.claim_ids.length?' · Affirmations : '+item.claim_ids.join(', '):'');
+   row.append(title,detail);
+   const source=sourceMap.get(String(item.source||''));
+   if(source){
+    const toggle=document.createElement('button');toggle.type='button';toggle.textContent='CONSULTER LA SOURCE';
+    const panel=document.createElement('div');panel.className='docstatus';panel.hidden=true;
+    const sourceTitle=document.createElement('div');sourceTitle.className='skillname';sourceTitle.textContent=String(source.marker)+' · '+String(source.title||'Source sans titre');
+    const sourceKind=document.createElement('div');sourceKind.className='skillmeta';sourceKind.textContent=source.kind==='web'?'Source Web':source.kind==='local_index'?'Index local':'Livre hors ligne';
+    const excerpt=document.createElement('pre');excerpt.className='docstatus';excerpt.style.whiteSpace='pre-wrap';excerpt.textContent=String(source.excerpt||item.quote||'Aucun extrait supplémentaire disponible.');
+    panel.append(sourceTitle,sourceKind);
+    if(source.published_at){const date=document.createElement('div');date.className='skillmeta';date.textContent='Publication : '+String(source.published_at);panel.append(date)}
+    if(source.reference){const ref=document.createElement('div');ref.className='skillmeta';ref.textContent='Provenance : '+String(source.reference);panel.append(ref)}
+    if(source.sha256){const hash=document.createElement('div');hash.className='skillmeta';hash.textContent='SHA-256 : '+String(source.sha256);panel.append(hash)}
+    panel.append(excerpt);
+    if(source.kind==='web'&&typeof source.url==='string'){
+     try{
+      const parsed=new URL(source.url);
+      if(parsed.protocol==='https:'||parsed.protocol==='http:'){
+       const link=document.createElement('a');link.href=parsed.href;link.target='_blank';link.rel='noopener noreferrer';link.textContent='OUVRIR LA SOURCE WEB';panel.append(link);
+      }
+     }catch{}
+    }
+    toggle.addEventListener('click',()=>{panel.hidden=!panel.hidden;toggle.textContent=panel.hidden?'CONSULTER LA SOURCE':'MASQUER LA SOURCE'});
+    row.append(toggle,panel);
+   }else{
+    const unavailable=document.createElement('div');unavailable.className='skillmeta';unavailable.textContent='Métadonnées de source non disponibles pour ce signal.';row.append(unavailable);
+   }
+   status.append(row);
   }
  }catch(error){status.textContent='Synthèse/audit indisponible : '+String(error.message||'erreur')}
  finally{button.disabled=false}

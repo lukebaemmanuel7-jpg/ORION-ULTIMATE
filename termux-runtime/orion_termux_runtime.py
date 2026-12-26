@@ -2535,6 +2535,24 @@ class OrionTermuxRuntime:
                     offline_contents[f"[LIVRE HORS LIGNE {index}]"] = " ".join(
                         str(item.get(key, "")) for key in ("book_title", "title", "snippet")
                     )[:2600]
+                offline_sources = []
+                for index, record in enumerate(local_records, start=1):
+                    marker = f"[INDEX LOCAL {index}]"
+                    offline_sources.append({
+                        "marker": marker, "kind": "local_index",
+                        "title": str(record.get("subject", "Document local"))[:240],
+                        "reference": str(record.get("source", ""))[:1000],
+                        "excerpt": offline_contents.get(marker, "")[:1200],
+                    })
+                for index, item in enumerate(kiwix_records, start=1):
+                    marker = f"[LIVRE HORS LIGNE {index}]"
+                    offline_sources.append({
+                        "marker": marker, "kind": "offline_book",
+                        "title": offline_labels.get(marker, "Livre hors ligne"),
+                        "reference": str(item.get("path", ""))[:1000],
+                        "sha256": str(item.get("sha256", ""))[:64],
+                        "excerpt": offline_contents.get(marker, "")[:1200],
+                    })
                 traceability = self._audit_research_claim_traceability(
                     offline_answer, offline_labels, offline_contents
                 )
@@ -2558,6 +2576,7 @@ class OrionTermuxRuntime:
                         "overall_assessment": semantic.get("overall_assessment"),
                         "risk_review": offline_risk,
                         "traceability": traceability.get("summary", {}),
+                        "sources": offline_sources,
                         "truth_verified": False,
                     }
                 return rendered_answer
@@ -2710,6 +2729,33 @@ class OrionTermuxRuntime:
             source_contents[f"[LIVRE HORS LIGNE {index}]"] = " ".join(
                 str(item.get(key, "")) for key in ("book_title", "title", "snippet")
             )[:2600]
+        source_details = []
+        for index, item in enumerate(selected, start=1):
+            marker = f"[SOURCE {index}]"
+            source_details.append({
+                "marker": marker, "kind": "web",
+                "title": str(item.title)[:240],
+                "url": str(item.canonical_url)[:2000],
+                "published_at": str(item.published_at or "")[:80],
+                "excerpt": source_contents.get(marker, "")[:1200],
+            })
+        for index, record in enumerate(local_records, start=1):
+            marker = f"[INDEX LOCAL {index}]"
+            source_details.append({
+                "marker": marker, "kind": "local_index",
+                "title": str(record.get("subject", "Document local"))[:240],
+                "reference": str(record.get("source", ""))[:1000],
+                "excerpt": source_contents.get(marker, "")[:1200],
+            })
+        for index, item in enumerate(kiwix_records, start=1):
+            marker = f"[LIVRE HORS LIGNE {index}]"
+            source_details.append({
+                "marker": marker, "kind": "offline_book",
+                "title": str(source_labels.get(marker, "Livre hors ligne"))[:240],
+                "reference": str(item.get("path", ""))[:1000],
+                "sha256": str(item.get("sha256", ""))[:64],
+                "excerpt": source_contents.get(marker, "")[:1200],
+            })
         traceability = self._audit_research_claim_traceability(
             answer_body, source_labels, source_contents
         )
@@ -2765,6 +2811,7 @@ class OrionTermuxRuntime:
                 "overall_assessment": semantic.get("overall_assessment"),
                 "risk_review": web_risk,
                 "traceability": traceability.get("summary", {}),
+                "sources": source_details,
                 "truth_verified": False,
             }
         return answer_text
