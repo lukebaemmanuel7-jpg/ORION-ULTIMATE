@@ -1280,9 +1280,56 @@ class OrionTermuxRuntime:
         }
         return len(query_terms & content_terms) / len(query_terms)
 
+    @staticmethod
+    def _extract_research_context(content):
+        """Extract only explicit, bounded context markers; never infer missing context."""
+        text = str(content or "")[:1600]
+        patterns = {
+            "period": re.compile(
+                r"\b(?:19|20)\d{2}(?:\s*[-–/]\s*(?:19|20)\d{2})?\b|\b\d{4}-\d{2}-\d{2}\b",
+                re.IGNORECASE,
+            ),
+            "population": re.compile(
+                r"\b(?:general population|population générale|adults?|adultes?|children|childs|"
+                r"enfants?|adolescents?|teenagers?|students?|étudiants?|patients?|women|men|"
+                r"females?|males?|pregnant women|femmes enceintes|older adults|personnes âgées)\b"
+                r"|\b(?:aged?|âgé(?:e)?s? de)\s*\d{1,2}(?:\s*[-–]\s*\d{1,2})?\b",
+                re.IGNORECASE,
+            ),
+            "geography": re.compile(
+                r"\b(?:global(?:ly)?|worldwide|mondial(?:e|ement)?|national(?:e|ly)?|"
+                r"régional(?:e|ement)?|regional(?:ly)?|local(?:e|ly)?|urbain(?:e)?|urban|rural(?:e)?)\b"
+                r"|\b(?:in|from|at|au|aux|en|à|dans)\s+(?:the\s+)?"
+                r"([A-Z][A-Za-zÀ-ÿ-]*(?:\s+[A-Z][A-Za-zÀ-ÿ-]*){0,2})",
+            ),
+            "scope": re.compile(
+                r"\b(?:short[- ]term|long[- ]term|court terme|long terme|acute|chronique|chronic|"
+                r"experimental|observational|expérimental(?:e)?|observationnel(?:le)?|"
+                r"public(?:ly)?|private(?:ly)?|public(?:s)?|privé(?:e)?s?|indoor|outdoor|"
+                r"intérieur|extérieur)\b",
+                re.IGNORECASE,
+            ),
+            "unit": re.compile(
+                r"(?<![\w])(?:%|°c|°f|mhz|ghz|khz|hz|kv|mv|v|ma|a|kw|mw|w|ohm|ω|db|"
+                r"km|cm|mm|m|kg|mg|g|ms|min|h|s|jours?|ans?)(?![\w])",
+                re.IGNORECASE,
+            ),
+        }
+        extracted = {}
+        for dimension, pattern in patterns.items():
+            values = []
+            for match in pattern.finditer(text):
+                value = " ".join(match.group(0).casefold().split())
+                if value and value not in values:
+                    values.append(value[:80])
+                if len(values) >= 4:
+                    break
+            extracted[dimension] = values
+        return extracted
+
     @classmethod
     def _detect_research_conflicts(cls, sources, *, limit: int = 10):
-        """Flag candidate disagreements; never decide which source is correct."""
+        """Flag disagreements and compare only explicit context; never resolve truth."""
         polarity = {
             "positive": {"increase", "increased", "higher", "rise", "rises", "yes", "true",
                          "present", "approved", "augmente", "hausse", "positif", "positive",
@@ -1292,16 +1339,16 @@ class OrionTermuxRuntime:
                          "non", "faux", "absente", "interdit"},
         }
         number_pattern = re.compile(
-            r"(?<![\\w])([0-9]{1,9}(?:[.,][0-9]{1,6})?)\\s*(%|°c|°f|"
+            r"(?<![\w])([0-9]{1,9}(?:[.,][0-9]{1,6})?)\s*(%|°c|°f|"
             r"mhz|ghz|khz|hz|v|mv|kv|a|ma|w|kw|mw|ohm|ω|db|km|m|cm|mm|"
-            r"kg|g|mg|s|ms|min|h|jours?|ans?)?(?![\\w])", re.IGNORECASE
+            r"kg|g|mg|s|ms|min|h|jours?|ans?)?(?![\w])", re.IGNORECASE
         )
         prepared = []
         for source in sources:
             label = str(source.get("label", ""))[:80]
             reference = str(source.get("reference", ""))[:240]
             content = str(source.get("content", ""))[:1600]
-            terms = {token for token in re.findall(r"[^\\W_]+", content.casefold(), flags=re.UNICODE)
+            terms = {token for token in re.findall(r"[^\W_]+", content.casefold(), flags=re.UNICODE)
                      if len(token) >= 4}
             if label and terms:
                 prepared.append({
@@ -1310,8 +1357,10 @@ class OrionTermuxRuntime:
                                 for m in number_pattern.finditer(content)},
                     "positive": bool(terms & polarity["positive"]),
                     "negative": bool(terms & polarity["negative"]),
+                    "context": cls._extract_research_context(content),
                 })
         conflicts = []
+        hard_dimensions = ("period", "population", "geography", "scope")
         for index, left in enumerate(prepared):
             for right in prepared[index + 1:]:
                 shared = left["terms"] & right["terms"]
@@ -1327,23 +1376,65 @@ class OrionTermuxRuntime:
                                           and left_values.isdisjoint(right_values))
                 polarity_difference = ((left["positive"] and right["negative"])
                                        or (left["negative"] and right["positive"]))
-                if numeric_difference or polarity_difference:
-                    signals = []
-                    if numeric_difference:
-                        signals.append("valeurs numériques différentes pour une unité commune")
-                    if polarity_difference:
-                        signals.append("indices lexicaux de polarité opposée")
-                    conflicts.append({
-                        "type": "potential_disagreement", "signals": signals,
-                        "shared_terms": sorted(shared)[:8],
-                        "sources": [
-                            {"label": left["label"], "reference": left["reference"]},
-                            {"label": right["label"], "reference": right["reference"]},
-                        ],
-                        "review_required": True,
-                    })
-                    if len(conflicts) >= max(1, min(int(limit), 20)):
-                        return conflicts
+                if not (numeric_difference or polarity_difference):
+                    continue
+                dimensions, mismatches, matched_dimensions = {}, [], 0
+                for dimension in hard_dimensions + ("unit",):
+                    lv = left["context"].get(dimension, [])
+                    rv = right["context"].get(dimension, [])
+                    common = sorted(set(lv) & set(rv))
+                    if lv and rv:
+                        if common:
+                            state = "overlap"
+                            matched_dimensions += 1
+                        elif dimension == "unit":
+                            state = "different_units_not_normalized"
+                        else:
+                            state = "different_explicit_context"
+                            mismatches.append(dimension)
+                    else:
+                        state = "insufficient_context"
+                    dimensions[dimension] = {"status": state, "left": lv, "right": rv}
+                if mismatches:
+                    context_status = "different_context"
+                    context_reason = (
+                        "Les extraits indiquent des contextes différents pour : "
+                        + ", ".join(mismatches)
+                        + ". Cela peut expliquer un désaccord apparent, sans prouver la compatibilité des résultats."
+                    )
+                elif matched_dimensions >= 2:
+                    context_status = "same_context"
+                    context_reason = (
+                        "Au moins deux dimensions explicites concordent; les dimensions absentes "
+                        "ou les différences de méthode restent à examiner."
+                    )
+                else:
+                    context_status = "unclear"
+                    context_reason = (
+                        "Les extraits ne fournissent pas assez de contexte comparable pour "
+                        "expliquer ou écarter le désaccord."
+                    )
+                signals = []
+                if numeric_difference:
+                    signals.append("valeurs numériques différentes pour une unité commune")
+                if polarity_difference:
+                    signals.append("indices lexicaux de polarité opposée")
+                conflicts.append({
+                    "type": "potential_disagreement", "signals": signals,
+                    "shared_terms": sorted(shared)[:8],
+                    "sources": [
+                        {"label": left["label"], "reference": left["reference"]},
+                        {"label": right["label"], "reference": right["reference"]},
+                    ],
+                    "context_comparison": {
+                        "status": context_status, "reason": context_reason,
+                        "dimensions": dimensions, "explicit_mismatches": mismatches,
+                        "unit_conversion_performed": False,
+                    },
+                    "review_required": True,
+                })
+                if len(conflicts) >= max(1, min(int(limit), 20)):
+                    return conflicts
         return conflicts
 
     @classmethod

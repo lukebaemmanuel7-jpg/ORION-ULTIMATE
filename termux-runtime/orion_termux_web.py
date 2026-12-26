@@ -110,6 +110,34 @@ async function searchResearchSources(){
    for(const item of items.slice(0,10)){root.append(render(item));total++}
    if(!items.length){const empty=document.createElement('div');empty.className='docstatus';empty.textContent='Aucun résultat dans cette source.';root.append(empty)}
   }
+  const conflicts=Array.isArray(data.potential_conflicts)?data.potential_conflicts:[];
+  if(conflicts.length){
+   const heading=document.createElement('div');heading.className='skillhead';
+   heading.textContent='DÉSACCORDS À RELIRE DANS LEUR CONTEXTE · '+conflicts.length;root.append(heading);
+   const contextLabels={different_context:'CONTEXTE EXPLICITEMENT DIFFÉRENT',same_context:'CONTEXTE PARTIELLEMENT ALIGNÉ',unclear:'CONTEXTE INSUFFISANT'};
+   const dimensionLabels={period:'Période',population:'Population',geography:'Zone',scope:'Périmètre',unit:'Unité'};
+   for(const conflict of conflicts.slice(0,10)){
+    const card=document.createElement('div');card.className='skillrow';
+    const title=document.createElement('div');title.className='skillname';
+    title.textContent=(Array.isArray(conflict.signals)?conflict.signals:[]).join(' · ')||'Désaccord potentiel';
+    const comparison=conflict.context_comparison||{};
+    const summary=document.createElement('div');summary.className='skillmeta';
+    summary.textContent=(contextLabels[comparison.status]||'CONTEXTE NON ÉVALUÉ')+' · '+String(comparison.reason||'Relecture des sources nécessaire.');
+    card.append(title,summary);
+    const dimensions=comparison.dimensions||{};
+    for(const [key,label] of Object.entries(dimensionLabels)){
+     const item=dimensions[key];if(!item)continue;
+     const line=document.createElement('div');line.className='skillmeta';
+     const left=Array.isArray(item.left)?item.left.join(', '):'non indiqué';
+     const right=Array.isArray(item.right)?item.right.join(', '):'non indiqué';
+     line.textContent=label+' · source A : '+(left||'non indiqué')+' · source B : '+(right||'non indiqué')+' · '+String(item.status||'inconnu');
+     card.append(line);
+    }
+    const sourceLine=document.createElement('div');sourceLine.className='skillmeta';
+    sourceLine.textContent=(Array.isArray(conflict.sources)?conflict.sources:[]).map(source=>String(source.label||'Source inconnue')).join(' ↔ ');
+    card.append(sourceLine);root.append(card);
+   }
+  }
   const warnings=[web.warning,local.warning,offline.warning].filter(Boolean).map(String);
   const evidence=web.evidence;if(evidence&&Array.isArray(evidence.warnings))warnings.push(...evidence.warnings);
   status.textContent=total+' résultat(s) · '+(data.persisted===false?'aucun enregistrement effectué. ':'')+(warnings.length?'Précautions : '+warnings.slice(0,4).join(' · '):'Aucun avertissement signalé par les fournisseurs.');
