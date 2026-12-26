@@ -2173,7 +2173,12 @@ class OrionTermuxRuntime:
             "Statuts par source : supported, contradicted, insufficient_evidence, ambiguous. "
             "L'absence de preuve n'est jamais une contradiction. "
             "Évalue le chemin logique : direct, valid_bounded_inference, unsupported_leap, unclear, "
-            "not_applicable. Ne déduis jamais la causalité d'une corrélation ou d'une succession temporelle. "
+            "not_applicable. Ne déduis jamais la causalité d'une corrélation ou d'une succession temporelle; "
+            "signale un mécanisme causal absent ou une simple association comme unsupported_leap ou unclear. "
+            "Vérifie aussi si la conclusion généralise au-delà de l'échantillon, de la population, du lieu ou "
+            "de la période décrits, ou si son niveau de certitude dépasse les formulations de la source. "
+            "Un quantificateur universel, une recommandation ou une certitude forte exige un appui explicite "
+            "de portée équivalente; sinon classe le lien comme unsupported_leap ou unclear. "
             "Les sources complémentaires ne sont pas une corroboration indépendante. "
             "Analyse aussi les dépendances entre claims : depends_on contient uniquement les identifiants "
             "des claims précédents dont celui-ci dépend réellement. N'invente pas de dépendance entre "
@@ -2345,6 +2350,121 @@ class OrionTermuxRuntime:
                         overall = "insufficient_evidence"
                     elif "ambiguous" in dependency_statuses:
                         overall = "ambiguous"
+                # CORE derives conservative causal/scope/strength review signals from
+                # the exact validated claim and the bounded excerpts actually checked.
+                # These lexical signals require review; they never assert a contradiction.
+                logic_scope_signals = []
+                claim_lower = claim.casefold()
+                for source_check in normalized:
+                    excerpt_lower = contents.get(source_check["source"], "").casefold()
+                    if not excerpt_lower:
+                        continue
+                    claim_is_causal = bool(re.search(
+                        r"\b(?:cause|causal|caus(?:e|er|al)|provoque|provoquer|entra[iî]ne|entra[iî]nent|"
+                        r"conduit à|résulte de|d[uû] à|produit|engendre|responsable de)\b",
+                        claim_lower,
+                    ))
+                    source_is_associational = bool(re.search(
+                        r"\b(?:corr[eé]lation|association|associ[eé]s?|li[eé]s?|cohorte|"
+                        r"observationnel(?:le)?|transversal(?:e)?|observ[eé]s?)\b",
+                        excerpt_lower,
+                    ))
+                    source_states_causality = bool(re.search(
+                        r"\b(?:cause|causal|causatif|provoque|entra[iî]ne|m[eé]canisme causal)\b",
+                        excerpt_lower,
+                    ))
+                    if claim_is_causal and source_is_associational and not source_states_causality:
+                        logic_scope_signals.append({
+                            "code": "causal_claim_from_associational_evidence",
+                            "source": source_check["source"],
+                            "detail": "La formulation affirme une causalité alors que l'extrait présente un signal d'association ou une méthode observationnelle sans établir explicitement le lien causal.",
+                        })
+                    claim_is_universal = bool(re.search(
+                        r"\b(?:tous|toutes|toujours|jamais|chaque|aucun|aucune|universel(?:le)?)\b|"
+                        r"\b(?:all|every|always|never|none|universal)\b",
+                        claim_lower,
+                    ))
+                    source_is_sample_limited = bool(re.search(
+                        r"\b(?:[eé]chantillon|participants?|patients?|sujets?|"
+                        r"dans cette [eé]tude|au sein de cette [eé]tude|"
+                        r"sample|participants?|patients?|subjects?|in this study|among the)\b|"
+                        r"\bn\s*=\s*\d+",
+                        excerpt_lower,
+                    ))
+                    if claim_is_universal and source_is_sample_limited:
+                        logic_scope_signals.append({
+                            "code": "universal_claim_from_limited_sample",
+                            "source": source_check["source"],
+                            "detail": "La conclusion emploie un quantificateur universel alors que l'extrait décrit un échantillon ou une population d'étude limitée.",
+                        })
+                    claim_is_global = bool(re.search(
+                        r"\b(?:dans le monde entier|partout|mondial(?:e|ement)?|"
+                        r"global(?:e|ement)?|l'humanit[eé]|toute la population)\b|"
+                        r"\b(?:worldwide|globally|everywhere|all humanity)\b",
+                        claim_lower,
+                    ))
+                    source_is_localized = bool(re.search(
+                        r"\b(?:dans cette r[eé]gion|dans ce pays|localement|"
+                        r"site unique|centre unique|single.?site|in this region|in this country)\b",
+                        excerpt_lower,
+                    ))
+                    if claim_is_global and source_is_localized:
+                        logic_scope_signals.append({
+                            "code": "global_claim_from_local_scope",
+                            "source": source_check["source"],
+                            "detail": "La conclusion généralise à l'échelle mondiale alors que l'extrait indique un contexte géographique ou un site limité.",
+                        })
+                    claim_is_absolute = bool(re.search(
+                        r"\b(?:prouve|d[eé]montre|garantit|certain(?:e)?ment|"
+                        r"sans aucun doute|indiscutablement|proves?|demonstrates?|guarantees?|"
+                        r"certainly|undoubtedly)\b",
+                        claim_lower,
+                    ))
+                    source_is_qualified = bool(re.search(
+                        r"\b(?:peut|pourrait|sugg[eè]re|semble|possible|potentiel(?:le)?|"
+                        r"limite|incertain(?:e)?|may|might|suggests?|appears?|possible|"
+                        r"potential|limited|uncertain)\b",
+                        excerpt_lower,
+                    ))
+                    if claim_is_absolute and source_is_qualified:
+                        logic_scope_signals.append({
+                            "code": "absolute_conclusion_from_qualified_source",
+                            "source": source_check["source"],
+                            "detail": "La conclusion exprime une certitude plus forte que les réserves ou formulations prudentes visibles dans l'extrait.",
+                        })
+                    claim_years = set(re.findall(r"\b(?:19|20)\d{2}\b", claim_lower))
+                    source_years = set(re.findall(r"\b(?:19|20)\d{2}\b", excerpt_lower))
+                    if claim_years and source_years and claim_years.isdisjoint(source_years):
+                        logic_scope_signals.append({
+                            "code": "claim_period_differs_from_excerpt_dates",
+                            "source": source_check["source"],
+                            "detail": "Les années explicitement affirmées ne correspondent pas aux années repérées dans l'extrait; le contexte temporel doit être vérifié.",
+                        })
+                    claim_is_normative = bool(re.search(
+                        r"\b(?:doit|doivent|devrait|devraient|il faut|recommande|recommandent|"
+                        r"nécessaire de|obligatoire|should|must|recommend(?:s|ed)?|necessary to)\b",
+                        claim_lower,
+                    ))
+                    source_has_normative_support = bool(re.search(
+                        r"\b(?:doit|doivent|devrait|devraient|recommande|recommandent|"
+                        r"recommend(?:s|ed)?|should|must|guideline|directive)\b",
+                        excerpt_lower,
+                    ))
+                    if claim_is_normative and not source_has_normative_support:
+                        logic_scope_signals.append({
+                            "code": "recommendation_exceeds_descriptive_evidence",
+                            "source": source_check["source"],
+                            "detail": "La conclusion formule une recommandation ou une obligation qui n'apparaît pas explicitement dans l'extrait descriptif.",
+                        })
+                logic_scope_signals = list({
+                    (item["code"], item["source"]): item
+                    for item in logic_scope_signals
+                }.values())
+                logic_scope_review = {
+                    "status": "review_required" if logic_scope_signals else "no_lexical_signal",
+                    "signals": logic_scope_signals[:6],
+                    "method": "core_bounded_lexical_screen_not_semantic_proof",
+                }
                 record = {
                     "claim_id": claim_id,
                     "paragraph": number,
@@ -2358,6 +2478,7 @@ class OrionTermuxRuntime:
                     "dependency_reason": dependency_reason.strip(),
                     "cross_source_relation": relation,
                     "cross_source_reason": relation_reason.strip(),
+                    "logic_scope_review": logic_scope_review,
                 }
                 accepted.append(record)
                 by_id[claim_id] = record
@@ -2527,6 +2648,19 @@ class OrionTermuxRuntime:
                     "risk_level": level, "basis": basis, "paragraph": claim["paragraph"],
                     "claim_ids": [claim["claim_id"]], "source": None, "kind": None, "quote": None,
                 })
+        for claim in accepted:
+            for signal in claim.get("logic_scope_review", {}).get("signals", []):
+                terminal = claim["claim_id"] in terminal_ids
+                risk_items.append({
+                    "risk_level": "high" if terminal else "moderate",
+                    "basis": signal["code"],
+                    "paragraph": claim["paragraph"],
+                    "claim_ids": [claim["claim_id"]],
+                    "source": signal["source"],
+                    "kind": "causal_or_scope_overreach",
+                    "quote": None,
+                    "detail": signal["detail"],
+                })
         for omission in omission_review["items"]:
             related = claims_by_paragraph.get(omission["paragraph"], [])
             terminal_related = [
@@ -2686,6 +2820,14 @@ class OrionTermuxRuntime:
             "unreviewed_paragraphs": unreviewed_paragraphs,
             "coverage_audit": coverage_audit,
             "composition_audit": composition_audit,
+            "claims_with_logic_scope_signals": [
+                item["claim_id"] for item in accepted
+                if item.get("logic_scope_review", {}).get("signals")
+            ],
+            "logic_scope_signal_count": sum(
+                len(item.get("logic_scope_review", {}).get("signals", []))
+                for item in accepted
+            ),
             "dependency_graph_acyclic": True,
             "aggregation": "conservative_terminal_claims_with_ancestor_status_propagation",
             "truth_verified": False,
@@ -2744,6 +2886,21 @@ class OrionTermuxRuntime:
                         for claim_id in item.get("claim_ids", [])
                     }),
                     "paragraphs": sorted({item["paragraph"] for item in risk_items}),
+                })
+            logic_scope_claims = [
+                item for item in accepted
+                if item.get("logic_scope_review", {}).get("signals")
+            ]
+            if logic_scope_claims:
+                gate_reasons.append({
+                    "code": "causal_scope_or_strength_overreach",
+                    "detail": "Un ou plusieurs signaux CORE suggèrent un saut causal, une généralisation, une portée temporelle/géographique ou une certitude/recommandation dépassant potentiellement les extraits.",
+                    "claim_ids": [item["claim_id"] for item in logic_scope_claims[:6]],
+                    "paragraphs": sorted({item["paragraph"] for item in logic_scope_claims})[:6],
+                    "signal_codes": list(dict.fromkeys(
+                        signal["code"] for item in logic_scope_claims
+                        for signal in item["logic_scope_review"]["signals"]
+                    ))[:8],
                 })
             if lineage_gap_claim_ids:
                 gate_reasons.append({

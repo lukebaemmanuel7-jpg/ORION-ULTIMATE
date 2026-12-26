@@ -240,6 +240,10 @@ async function synthesizeResearchAnswer(){
    const heading=document.createElement('div');heading.className='skillname';heading.textContent=String(claim.claim_id||'Affirmation')+' · §'+String(claim.paragraph||'?')+' · '+(claimStatusLabels[claim.status]||'STATUT INCONNU');
    const statement=document.createElement('div');statement.className='docstatus';statement.textContent=String(claim.claim||'');
    const reasoning=document.createElement('div');reasoning.className='skillmeta';reasoning.textContent='Inférence : '+String(claim.inference_assessment||'non évaluée')+' — '+String(claim.inference_reason||'')+' · Dépendances : '+(Array.isArray(claim.depends_on)&&claim.depends_on.length?claim.depends_on.join(', '):'aucune')+' ('+String(claim.dependency_assessment||'')+') · Relation des sources : '+String(claim.cross_source_relation||'')+' — '+String(claim.cross_source_reason||'');
+   const logicReview=claim.logic_scope_review||{};
+   const logicSignals=Array.isArray(logicReview.signals)?logicReview.signals:[];
+   const logicLine=document.createElement('div');logicLine.className='skillmeta';
+   logicLine.textContent='Portée / causalité : '+(logicSignals.length?'REVUE REQUISE · ':'aucun signal lexical détecté · ')+logicSignals.map(item=>String(item.code||'signal')+' ['+String(item.source||'source inconnue')+'] — '+String(item.detail||'')).join(' · ');
    const lineage=claim.evidence_lineage||{};
    const lineageBox=document.createElement('div');lineageBox.className='skillmeta';
    const direct=(Array.isArray(lineage.direct_sources)?lineage.direct_sources:[])
@@ -247,7 +251,7 @@ async function synthesizeResearchAnswer(){
    const inherited=(Array.isArray(lineage.inherited_sources)?lineage.inherited_sources:[])
     .map(item=>String(item.source||'?')+' ['+String(item.status||'inconnu')+'] depuis '+String(item.origin_claim_id||'?')+' via '+(Array.isArray(item.via_claim_ids)?item.via_claim_ids.join(' → '):'?')).join(' · ')||'aucune source héritée';
    lineageBox.textContent='Traçabilité CORE · '+(lineage.status==='gap_detected'?'PRÉMISSE NON RÉSOLUE':'dans les prémisses fournies')+' · Directes : '+direct+' · Héritées : '+inherited;
-   card.append(lineageBox);
+   card.append(lineageBox,logicLine);
    for(const gap of (Array.isArray(lineage.unresolved_premises)?lineage.unresolved_premises:[])){
     const gapRow=document.createElement('div');gapRow.className='skillmeta';
     gapRow.textContent='LACUNE · '+String(gap.claim_id||'?')+' · '+String(gap.status||'inconnu')+' · '+String(gap.reason||'');
