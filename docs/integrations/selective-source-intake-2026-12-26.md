@@ -123,3 +123,8 @@ All newly imported code remains isolated in `external/vendor/`; no CORE/runtime 
 
 
 Additional smolagents helper: `external/vendor/smolagents/smolagents_utils/extract_code_from_text.py` extracts the original regex-based `extract_code_from_text` function from `huggingface/smolagents/src/smolagents/utils.py` at commit `e31bf18292d54d7708759a6b026f88f7cf06b6cc` (upstream blob `281594a9db1662e7138e5fe9856e9f46f908c3f3`). A local test was added. This only extracts delimited text; it does not validate, sandbox or authorize code.
+
+
+## Additional selective import: Unstructured text extraction helpers
+
+15. Unstructured `unstructured/cleaners/extract.py`, its required `unstructured/nlp/patterns.py` dependency, and upstream `test_unstructured/cleaners/test_extract.py` copied under `external/vendor/unstructured/`. Upstream repository `Unstructured-IO/unstructured`, commit `385b316ec2b8da4c7ae5fedbf467aa1c46f094df`, Apache-2.0. These provide pattern-based extraction before/after matched text and extraction of selected email, IP, date/time and phone-number fields. The source uses standard-library functionality plus the copied regex-pattern module; tests require pytest. Several patterns are region-specific, notably US phone formats. License and exact blob provenance are retained. No ORION-side tests, adaptation or runtime integration performed.
