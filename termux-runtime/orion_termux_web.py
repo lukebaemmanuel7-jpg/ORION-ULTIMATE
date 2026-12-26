@@ -207,10 +207,14 @@ async function synthesizeResearchAnswer(){
   const premiseReviewSummaryTitle=document.createElement('div');premiseReviewSummaryTitle.className='skillname';premiseReviewSummaryTitle.textContent='SUIVI HUMAIN DES PRÉMISSES · AUCUNE VALIDATION AUTOMATIQUE';
   const premiseReviewSummaryLine=document.createElement('div');premiseReviewSummaryLine.className='skillmeta';
   function updatePremiseReviewSummary(){
-   let examined=0,needsEvidence=0;
-   for(const state of premiseReviewStates.values()){if(state==='reviewed_not_validated')examined++;else if(state==='needs_more_evidence')needsEvidence++}
+   let examined=0,needsEvidence=0,events=0;
+   for(const record of premiseReviewStates.values()){
+    if(record.state==='reviewed_not_validated')examined++;
+    else if(record.state==='needs_more_evidence')needsEvidence++;
+    events+=record.history.length;
+   }
    const pending=Math.max(0,premiseTotal-examined-needsEvidence);
-   premiseReviewSummaryLine.textContent='Total : '+premiseTotal+' · En attente : '+pending+' · Examinées, non validées : '+examined+' · Preuves supplémentaires requises : '+needsEvidence+' · État temporaire de cette analyse, non transmis à CORE.';
+   premiseReviewSummaryLine.textContent='Total : '+premiseTotal+' · En attente : '+pending+' · Examinées, non validées : '+examined+' · Preuves supplémentaires requises : '+needsEvidence+' · Changements consignés dans cette session : '+events+' · Journal temporaire, non transmis à CORE.';
   }
   updatePremiseReviewSummary();
   premiseReviewSummary.append(premiseReviewSummaryTitle,premiseReviewSummaryLine);
@@ -271,20 +275,32 @@ async function synthesizeResearchAnswer(){
      const reviewKey=String(claim.claim_id||'claim')+':'+String(premiseIndex);
      const reviewStateLine=document.createElement('div');reviewStateLine.className='skillmeta';
      const reviewActions=document.createElement('div');reviewActions.className='doccontrols';
+     const reviewNote=document.createElement('textarea');reviewNote.rows=2;reviewNote.maxLength=500;reviewNote.placeholder='Motif ou observation de revue (facultatif, 500 caractères maximum)';
+     const reviewHistory=document.createElement('div');reviewHistory.className='skillmeta';
+     function recordPremiseReview(nextState,actionLabel){
+      const previous=premiseReviewStates.get(reviewKey)||{state:'unreviewed',history:[]};
+      const note=String(reviewNote.value||'').trim().slice(0,500);
+      const event={from:previous.state,to:nextState,action:actionLabel,at:new Date().toISOString(),note};
+      const history=previous.history.concat([event]).slice(-20);
+      premiseReviewStates.set(reviewKey,{state:nextState,history});
+      refreshPremiseReviewState();
+     }
      function refreshPremiseReviewState(){
-      const state=premiseReviewStates.get(reviewKey)||'unreviewed';
+      const record=premiseReviewStates.get(reviewKey)||{state:'unreviewed',history:[]};
+      const state=record.state;
       reviewStateLine.textContent=state==='reviewed_not_validated'?'ÉTAT HUMAIN : EXAMINÉE · NON VALIDÉE':state==='needs_more_evidence'?'ÉTAT HUMAIN : EXAMINÉE · PREUVES SUPPLÉMENTAIRES NÉCESSAIRES':'ÉTAT HUMAIN : EN ATTENTE D’EXAMEN';
+      reviewHistory.textContent=record.history.length?'HISTORIQUE DE SESSION · '+record.history.map(event=>new Date(event.at).toLocaleString()+' · '+event.action+' · '+event.from+' → '+event.to+(event.note?' · Motif : '+event.note:'')).join(' | '):'Aucune décision humaine consignée dans cette session.';
       updatePremiseReviewSummary();
      }
      const markReviewed=document.createElement('button');markReviewed.type='button';markReviewed.textContent='MARQUER EXAMINÉE · NON VALIDÉE';
-     markReviewed.addEventListener('click',()=>{premiseReviewStates.set(reviewKey,'reviewed_not_validated');refreshPremiseReviewState()});
+     markReviewed.addEventListener('click',()=>recordPremiseReview('reviewed_not_validated','examinée, non validée'));
      const requestEvidence=document.createElement('button');requestEvidence.type='button';requestEvidence.textContent='PREUVES SUPPLÉMENTAIRES';
-     requestEvidence.addEventListener('click',()=>{premiseReviewStates.set(reviewKey,'needs_more_evidence');refreshPremiseReviewState()});
-     const resetReview=document.createElement('button');resetReview.type='button';resetReview.textContent='RÉINITIALISER';
-     resetReview.addEventListener('click',()=>{premiseReviewStates.delete(reviewKey);refreshPremiseReviewState()});
+     requestEvidence.addEventListener('click',()=>recordPremiseReview('needs_more_evidence','preuves supplémentaires requises'));
+     const resetReview=document.createElement('button');resetReview.type='button';resetReview.textContent='RÉINITIALISER L’ÉTAT';
+     resetReview.addEventListener('click',()=>recordPremiseReview('unreviewed','retour à l’état en attente'));
      reviewActions.append(markReviewed,requestEvidence,resetReview);
      refreshPremiseReviewState();
-     premiseEvidence.append(reviewStateLine,reviewActions);
+     premiseEvidence.append(reviewStateLine,reviewNote,reviewActions,reviewHistory);
      const refs=Array.isArray(premise.source_refs)?premise.source_refs:[];
      if(!refs.length){const none=document.createElement('div');none.className='skillmeta';none.textContent='Aucun extrait associé : la candidate doit être examinée sans attribution de source.';premiseEvidence.append(none)}
      for(const marker of refs){
