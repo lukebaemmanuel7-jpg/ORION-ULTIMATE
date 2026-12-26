@@ -61,6 +61,8 @@ Sources : `orion_web_research.py`, `orion_web_evidence.py`, fournisseurs de rech
 
 Rôle : recherche Web bornée, recherche documentaire locale, filtrage, canonicalisation, provenance, fraîcheur, comparaison et synthèse finale par le moteur linguistique. Les pages et résultats externes restent des données non fiables.
 
+Le runtime expose également `research.search_sources` via CORE : la recherche Web existante, l'index local KNOWLEDGE/DOCUMENT/TASK et les livres ZIM vérifiés sont interrogés séquentiellement et retournés avec leur provenance. La synthèse existante consomme les éléments Web et hors ligne disponibles. La recherche est en lecture seule, exclut PRIVATE et ne déclenche aucun archivage automatique ; Web et libzim restent conditionnels à leur disponibilité.
+
 ### Couche E — Sciences, calcul et données
 Sources : `orion_calculator.py`, moteurs scientifiques/statistiques Android et Web, sources Thoth conservées dans le dépôt.
 
@@ -144,6 +146,7 @@ Le flux de déploiement reste transactionnel et isolé. Les données, modèles e
 - La console Web locale, le lanceur utilisateur, l'installateur Widget et le déploiement transactionnel existent déjà.
 - Le service `documents` expose désormais `adapter_status` dans le registre CORE ; le statut partagé indique si les extracteurs PDF et OCR sont configurés, leurs limites de traitement et le caractère explicitement optionnel de l'OCR. La console Web affiche ce même état sans créer de logique documentaire séparée.
 - Le service `knowledge` regroupe désormais l'état de la bibliothèque locale, la couverture des livres hors ligne et Kiwix, ainsi que l'import/export portable de KNOWLEDGE. Les commandes Web Kiwix passent par `invoke_service()` ; le coffre PRIVATE reste exclu des exports publics.
+- Le service `research` expose `search_sources` : le CORE coordonne les résultats Web, l'index mémoire documentaire et les livres ZIM, puis fournit leurs références au moteur linguistique pour une synthèse commune, sans archivage implicite.
 - Les briques Android, Kotlin partagé et Web existent dans leurs propres surfaces.
 - Plusieurs familles de capacités sont présentes sous forme de moteurs, adaptateurs, interfaces, contrats ou sources historiques, mais leur raccordement transversal au runtime Termux n'est pas uniforme.
 - Le serveur de révocation fédérée et l'appairage sont à activation explicite ; leur présence n'autorise pas un démarrage automatique ni une confiance implicite.
