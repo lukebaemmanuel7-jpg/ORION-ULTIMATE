@@ -120,3 +120,6 @@ Upstream commit: `01e71093f862b7a76d83384433f7be3a955da06e`.
 - Local intake tests added. Full Mem0 CLI files not copied because of CLI/configuration and Rich dependencies. Apache-2.0 license and provenance retained.
 
 All newly imported code remains isolated in `external/vendor/`; no CORE/runtime wiring was done. Intake tests have not been run. No dependency installation, integration, Termux change, GitHub Actions run or APK build is claimed.
+
+
+Additional smolagents helper: `external/vendor/smolagents/smolagents_utils/extract_code_from_text.py` extracts the original regex-based `extract_code_from_text` function from `huggingface/smolagents/src/smolagents/utils.py` at commit `e31bf18292d54d7708759a6b026f88f7cf06b6cc` (upstream blob `281594a9db1662e7138e5fe9856e9f46f908c3f3`). A local test was added. This only extracts delimited text; it does not validate, sandbox or authorize code.
