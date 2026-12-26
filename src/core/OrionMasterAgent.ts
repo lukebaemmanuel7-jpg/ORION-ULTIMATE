@@ -192,16 +192,15 @@ export function createBuiltInSpecialists(params: {
 
     const result = await params.modelGateway.generate({
       userMessage: context.task.instruction,
-      conversation: [],
       memories: [
-        ...context.sharedContext?.personalMemories.map((item) => ({
+        ...(context.sharedContext?.personalMemories ?? []).map((item) => ({
           ...item,
           title: `[Mémoire personnelle] ${item.title}`,
-        })) ?? [],
-        ...context.sharedContext?.operationalMemories.map((item) => ({
+        })),
+        ...(context.sharedContext?.operationalMemories ?? []).map((item) => ({
           ...item,
           title: `[Contexte opérationnel] ${item.title}`,
-        })) ?? [],
+        })),
       ],
       conversation: context.sharedContext?.conversation ?? [],
       knowledge: [
