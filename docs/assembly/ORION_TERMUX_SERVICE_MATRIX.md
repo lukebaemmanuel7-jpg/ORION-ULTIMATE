@@ -1,0 +1,62 @@
+# ORION — Matrice des services du runtime Termux
+
+Branche : `build/orion-complete-termux-20261226`  
+État documentaire : inventaire statique du code présent, sans exécution ni validation.
+
+## Légende
+
+- **Enregistré CORE** : fournisseur et opérations présents dans `OrionServiceRegistry`, opérations reliées à des routes CORE.
+- **Présent, non enregistré** : adaptateur/composant instancié ou interface présente, mais aucune famille correspondante dans le registre de services.
+- **Partiel / conditionnel** : dépend d'une configuration, d'une permission, d'un fournisseur ou d'un matériel.
+- **Hors hôte Termux** : code ou contrat appartenant à une autre surface; ne pas le déclarer opérationnel sur Termux sans adaptateur.
+
+## 1. Services enregistrés dans le CORE Termux
+
+| Famille | Fournisseur principal | Opérations déclarées | État |
+|---|---|---|---|
+| language | modèle partagé du CORE | reasoning_budget, build_prompt | Enregistré CORE; disponibilité du modèle conditionnelle |
+| conversation | orchestrateur de dialogue | prepare, complete, context, respond | Enregistré CORE |
+| calculation | calcul déterministe | evaluate | Enregistré CORE; périmètre de calcul limité à l'implémentation existante |
+| memory | OrionMemoryService | search, integrity, recover, history, remember_calculation, search_private, save_private_fact, save_profile, save_knowledge_note, save_conversation | Enregistré CORE; mémoire personnelle et coffre soumis aux options/consentements |
+| knowledge | bibliothèque locale + Kiwix | archive_bytes, kiwix_catalogue, kiwix_download, kiwix_open, kiwix_search, kiwix_article, kiwix_auto_acquire, archive_research_result, archive_research_dossier | Enregistré CORE; stockage, catalogue et réseau conditionnels |
+| research | orchestrateur de recherche Web | search, answer | Enregistré CORE; fournisseur et accès réseau conditionnels |
+| documents | DocumentProcessor | import_file, import_bytes, save_chunks, archive_private, read_private, export_private, reindex, import_export, archive_file | Enregistré CORE; OCR/PDF selon adaptateurs disponibles et autorisations |
+| translation | TranslationService | translate | Enregistré CORE; fournisseur linguistique local requis |
+| skills | OrionTermuxSkillsRuntime | request, confirm, continue_arguments | Enregistré CORE; chaque compétence conserve son contrôle d'autorisation |
+| automation | moteur d'automatisation des skills | run_due | Enregistré CORE; exécution explicite, pas de tâche de fond implicite |
+| reminders | TermuxReminderStore | deliver_due | Enregistré CORE |
+| system | runtime Termux | status, identity | Enregistré CORE; statut observationnel |
+| federation | runtime + services de provisionnement | read_authority_manifest, configure_revocation, configure_local_revocation, configure_signed_revocation, configure_persistent_revocation | Enregistré CORE; inactif sans provisionnement explicite et racines de confiance |
+
+## 2. Composants Termux présents mais non enregistrés comme services CORE
+
+| Composant | Constat statique | Travail d'assemblage restant |
+|---|---|---|
+| TermuxVoiceAdapter | Instancié par le runtime; reconnaissance micro explicitement désactivée par défaut; TTS disponible si Termux:API est installé | Définir les routes CORE vocales et enregistrer le service voix sans contourner le consentement micro; raccorder les commandes Web par le même chemin |
+| Adaptateurs documentaires | PDF/OCR détectés comme adaptateurs optionnels et injectés dans DocumentProcessor | Exposer leur disponibilité réelle dans le statut de documents, sans présenter un extracteur absent comme opérationnel |
+| Supervision Qwen adaptative | Modules de supervision/adaptation présents dans l'arborescence documentaire du runtime | Vérifier leur rôle exact dans le démarrage courant avant de les déclarer comme service distinct; le modèle reste un seul fournisseur linguistique |
+| Bridge Android–Termux | Authentification et contrats de liaison présents dans les composants de transport | Maintenir le bridge comme transport/client du runtime, pas comme second CORE ou service métier autonome |
+| Console Web / Widget | Interfaces clientes du runtime; le statut commun transporte le catalogue CORE | Présentation visuelle du catalogue à confirmer; aucune logique métier parallèle ne doit être ajoutée dans l'interface |
+
+## 3. Capacités qui ne doivent pas être déclarées opérationnelles sur Termux sans preuve d'adaptateur
+
+- Les moteurs scientifiques avancés (électronique, physique, statistiques, simulation, optimisation) au-delà du calcul déterministe effectivement routé.
+- Les connecteurs WhatsApp, Messenger, Instagram, Telegram et autres plateformes, tant qu'une intégration officielle concrète, ses permissions et son compte ne sont pas configurés.
+- Les fonctions Android natives, les capteurs et les actions inter-applications : elles appartiennent à l'adaptateur Android, pas au seul runtime Termux.
+- Les adaptateurs PC et les services distants/fédérés non provisionnés.
+- Les fonctions multimédias qui dépendent d'un moteur ou d'un périphérique absent.
+
+## 4. Règles pour les prochains raccordements
+
+1. Une seule instance CORE et un seul registre de services par runtime.
+2. N'enregistrer un service que si son fournisseur existe et si chaque opération pointe vers une route CORE déjà enregistrée.
+3. Ne pas enregistrer un simple nom de capacité comme fournisseur fictif.
+4. Toute opération vocale d'écoute doit conserver le consentement explicite; le statut ne doit jamais activer le microphone.
+5. Les compétences restent derrière SkillExecutionGate, permissions et confirmations; leur présence dans le registre ne vaut pas autorisation.
+6. Les opérations de mémoire privée, d'archivage et de fédération conservent leurs contrôles existants.
+7. Le serveur, la console Web et le Widget utilisent le même runtime; ils ne créent pas de copie des services.
+8. La disponibilité doit distinguer au minimum : absent, enregistré, configuré, disponible et opérationnel. L'état « enregistré » ne prouve pas une exécution réussie.
+
+## 5. Limites de cet inventaire
+
+Cet inventaire est fondé sur la lecture des fichiers de la branche, pas sur une exécution. Aucun test, lint, build, APK, GitHub Actions, installation ou essai sur appareil n'a été lancé pour cette étape. Les mentions « enregistré » décrivent le câblage statique, pas une validation fonctionnelle.
