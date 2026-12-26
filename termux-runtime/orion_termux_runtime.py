@@ -1281,6 +1281,72 @@ class OrionTermuxRuntime:
         return len(query_terms & content_terms) / len(query_terms)
 
     @classmethod
+    def _detect_research_conflicts(cls, sources, *, limit: int = 10):
+        """Flag candidate disagreements; never decide which source is correct."""
+        polarity = {
+            "positive": {"increase", "increased", "higher", "rise", "rises", "yes", "true",
+                         "present", "approved", "augmente", "hausse", "positif", "positive",
+                         "oui", "vrai", "présent", "autorisé"},
+            "negative": {"decrease", "decreased", "lower", "fall", "falls", "no", "false",
+                         "absent", "rejected", "diminue", "baisse", "négatif", "negative",
+                         "non", "faux", "absente", "interdit"},
+        }
+        number_pattern = re.compile(
+            r"(?<![\\w])([0-9]{1,9}(?:[.,][0-9]{1,6})?)\\s*(%|°c|°f|"
+            r"mhz|ghz|khz|hz|v|mv|kv|a|ma|w|kw|mw|ohm|ω|db|km|m|cm|mm|"
+            r"kg|g|mg|s|ms|min|h|jours?|ans?)?(?![\\w])", re.IGNORECASE
+        )
+        prepared = []
+        for source in sources:
+            label = str(source.get("label", ""))[:80]
+            reference = str(source.get("reference", ""))[:240]
+            content = str(source.get("content", ""))[:1600]
+            terms = {token for token in re.findall(r"[^\\W_]+", content.casefold(), flags=re.UNICODE)
+                     if len(token) >= 4}
+            if label and terms:
+                prepared.append({
+                    "label": label, "reference": reference, "terms": terms,
+                    "numbers": {(m.group(1).replace(",", "."), (m.group(2) or "").casefold())
+                                for m in number_pattern.finditer(content)},
+                    "positive": bool(terms & polarity["positive"]),
+                    "negative": bool(terms & polarity["negative"]),
+                })
+        conflicts = []
+        for index, left in enumerate(prepared):
+            for right in prepared[index + 1:]:
+                shared = left["terms"] & right["terms"]
+                denominator = min(len(left["terms"]), len(right["terms"])) or 1
+                if len(shared) < 2 or len(shared) / denominator < 0.45:
+                    continue
+                left_units = {unit for _value, unit in left["numbers"] if unit}
+                right_units = {unit for _value, unit in right["numbers"] if unit}
+                common_units = left_units & right_units
+                left_values = {value for value, unit in left["numbers"] if unit in common_units}
+                right_values = {value for value, unit in right["numbers"] if unit in common_units}
+                numeric_difference = bool(common_units and left_values and right_values
+                                          and left_values.isdisjoint(right_values))
+                polarity_difference = ((left["positive"] and right["negative"])
+                                       or (left["negative"] and right["positive"]))
+                if numeric_difference or polarity_difference:
+                    signals = []
+                    if numeric_difference:
+                        signals.append("valeurs numériques différentes pour une unité commune")
+                    if polarity_difference:
+                        signals.append("indices lexicaux de polarité opposée")
+                    conflicts.append({
+                        "type": "potential_disagreement", "signals": signals,
+                        "shared_terms": sorted(shared)[:8],
+                        "sources": [
+                            {"label": left["label"], "reference": left["reference"]},
+                            {"label": right["label"], "reference": right["reference"]},
+                        ],
+                        "review_required": True,
+                    })
+                    if len(conflicts) >= max(1, min(int(limit), 20)):
+                        return conflicts
+        return conflicts
+
+    @classmethod
     def _rank_web_research_results(cls, query: str, results, *, limit: int | None = None):
         """Rank by relevance, coarse provenance and publication freshness, then diversify."""
         scored = []
@@ -1420,9 +1486,29 @@ class OrionTermuxRuntime:
                 "core_score": score,
                 "ranking": "relevance_plus_provenance_plus_publication_freshness",
             } for item, score in self._rank_web_research_results(clean, web_response.results)]
+        conflict_inputs = [
+            {"label": str(item.get("title", "Source Web")), "reference": str(item.get("url", "")),
+             "content": str(item.get("title", "")) + " " + str(item.get("snippet", ""))}
+            for item in web_results
+        ]
+        conflict_inputs.extend(
+            {"label": str(item.get("subject", "Index local")), "reference": str(item.get("source", "")),
+             "content": str(item.get("subject", "")) + " " + str(item.get("content", ""))}
+            for item in local
+        )
+        conflict_inputs.extend(
+            {"label": str(item.get("title", item.get("book_title", "Livre hors ligne"))),
+             "reference": str(item.get("path", "")),
+             "content": " ".join(str(item.get(key, "")) for key in
+                                 ("book_title", "title", "snippet", "path"))}
+            for item in kiwix_results
+        )
+        potential_conflicts = self._detect_research_conflicts(conflict_inputs)
 
         return {
             "query": clean,
+            "potential_conflicts": potential_conflicts,
+            "conflict_detection": "heuristic_candidates_only; human_or_source_review_required",
             "sources": {
                 "web": {
                     "included": bool(include_web),
@@ -1593,6 +1679,28 @@ class OrionTermuxRuntime:
             freshness = getattr(getattr(assessment, "freshness", None), "value", "inconnue")
             evidence_state = f"niveau={level}; fraîcheur={freshness}"
 
+        conflict_inputs = [
+            {"label": str(item.title), "reference": str(item.canonical_url),
+             "content": str(item.title) + " " + str(item.snippet)}
+            for item in selected
+        ]
+        conflict_inputs.extend(
+            {"label": str(record.get("subject", "Index local")),
+             "reference": str(record.get("source", "")),
+             "content": str(record.get("subject", "")) + " " + str(record.get("content", ""))}
+            for record in local_records
+        )
+        conflict_inputs.extend(
+            {"label": str(item.get("title", item.get("book_title", "Livre hors ligne"))),
+             "reference": str(item.get("path", "")),
+             "content": " ".join(str(item.get(key, "")) for key in
+                                 ("book_title", "title", "snippet", "path"))}
+            for item in kiwix_records
+        )
+        potential_conflicts = self._detect_research_conflicts(conflict_inputs)
+        conflict_report = (json.dumps(potential_conflicts, ensure_ascii=False) if potential_conflicts
+                           else "Aucun signal heuristique détecté; cela ne prouve pas l'absence de désaccord.")
+
         prompt = (
             "Tu es ORION. Le CORE a déjà effectué la recherche et filtré les résultats. "
             "Ta tâche est la vérification finale et la synthèse, pas une nouvelle recherche. "
@@ -1606,7 +1714,8 @@ class OrionTermuxRuntime:
             "N'ajoute aucun fait absent des éléments transmis. Si les éléments ne suffisent "
             "pas, dis-le clairement. Réponds en français, directement et brièvement, en "
             "renvoyant aux marqueurs [SOURCE n] utilisés.\n\n"
-            f"DEMANDE : {response.query[:500]}\nÉVALUATION DU CORE : {evidence_state}\n\n"
+            f"DEMANDE : {response.query[:500]}\nÉVALUATION DU CORE : {evidence_state}\n"
+            f"SIGNALEMENTS DE DÉSACCORD (heuristiques non conclusives) : {conflict_report}\n\n"
             "ÉLÉMENTS PRÉFILTRÉS :\n" + "\n\n".join(evidence_lines)
             + "\n\nVÉRIFICATION ET RÉPONSE FINALE :\nORION_MAX_RESPONSE_TOKENS=192"
         )

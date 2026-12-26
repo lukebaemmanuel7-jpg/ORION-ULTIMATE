@@ -16,6 +16,11 @@ Après confirmation, le dossier est conservé dans les fichiers KNOWLEDGE et ins
 Chaque extrait Web est contrôlé par son empreinte SHA-256 au moment de l'archivage, en plus du filtrage avant proposition. Un dossier est identifié par le sujet normalisé et la liste ordonnée des empreintes de ses sources; son empreinte est conservée dans le Markdown KNOWLEDGE. Une soumission identique est ignorée. Si le jeu de sources change, ORION conserve un nouveau dossier versionné logiquement avec le même identifiant de sujet; les versions précédentes sont préservées et ne sont pas écrasées. La détection existante dans la bibliothèque reste bornée à 2 000 fichiers Markdown de recherche par parcours.
 
 
+
+
+### Détection prudente des désaccords entre sources
+CORE compare les extraits Web, les enregistrements de l'index local et les passages ZIM au moyen de signaux heuristiques bornés : recouvrement lexical du sujet, valeurs numériques associées à une unité commune et marqueurs lexicaux de polarité opposée. Les paires signalées sont des candidates à réexaminer, jamais des contradictions établies ni un classement automatique de vérité. CORE transmet ces signaux au moteur linguistique avec les références d'origine et lui demande de vérifier le contexte, les unités, les périodes et les définitions avant de conclure. L'absence de signal ne prouve pas l'absence de désaccord. Aucune donnée n'est modifiée ou archivée par cette analyse; PRIVATE reste exclu.
+
 ### Classement des preuves avant synthèse
 CORE reclasse les résultats Web selon leur pertinence fournie par le moteur, un bonus indicatif de provenance institutionnelle/référentielle et la date de publication lorsqu'elle est interprétable; il favorise ensuite la diversité des hôtes et limite à deux résultats par fournisseur lorsque le corpus le permet. Les résultats locaux sont ordonnés par recouvrement lexical avec la requête et ancienneté de mise à jour de l'enregistrement. Les résultats ZIM sont ordonnés par recouvrement lexical; leur fraîcheur éditoriale reste explicitement inconnue si aucune date fiable n'est fournie. Les scores CORE et la méthode de classement sont exposés dans les résultats et transmis au moteur linguistique comme signaux, jamais comme preuve de véracité. PRIVATE demeure exclu. Aucun résultat n'est archivé par ce classement.
 
