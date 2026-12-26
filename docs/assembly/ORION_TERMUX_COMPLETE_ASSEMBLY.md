@@ -143,6 +143,7 @@ Le flux de déploiement reste transactionnel et isolé. Les données, modèles e
 - La composition root Termux instancie CORE, modèle local, mémoire, connaissances, Kiwix, recherche, documents, traduction, voix, rappels et skills ; le registre CORE catalogue désormais 14 familles. Le service vocal est enregistré sur ses routes CORE, et les commandes vocales de la console Web passent par `invoke_service()`.
 - La console Web locale, le lanceur utilisateur, l'installateur Widget et le déploiement transactionnel existent déjà.
 - Le service `documents` expose désormais `adapter_status` dans le registre CORE ; le statut partagé indique si les extracteurs PDF et OCR sont configurés, leurs limites de traitement et le caractère explicitement optionnel de l'OCR. La console Web affiche ce même état sans créer de logique documentaire séparée.
+- Le service `knowledge` regroupe désormais l'état de la bibliothèque locale, la couverture des livres hors ligne et Kiwix, ainsi que l'import/export portable de KNOWLEDGE. Les commandes Web Kiwix passent par `invoke_service()` ; le coffre PRIVATE reste exclu des exports publics.
 - Les briques Android, Kotlin partagé et Web existent dans leurs propres surfaces.
 - Plusieurs familles de capacités sont présentes sous forme de moteurs, adaptateurs, interfaces, contrats ou sources historiques, mais leur raccordement transversal au runtime Termux n'est pas uniforme.
 - Le serveur de révocation fédérée et l'appairage sont à activation explicite ; leur présence n'autorise pas un démarrage automatique ni une confiance implicite.
