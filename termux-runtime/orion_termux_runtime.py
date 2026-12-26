@@ -1626,65 +1626,170 @@ class OrionTermuxRuntime:
         )
 
     @staticmethod
-    def _audit_research_claim_traceability(answer, source_labels, *, max_paragraphs=20):
-        """Audit explicit paragraph-to-source markers; does not claim semantic entailment."""
+    def _audit_research_claim_traceability(
+        answer, source_labels, source_contents=None, *, max_paragraphs=20
+    ):
+        """Check declared references and lexical correspondence; never infer entailment."""
         labels = dict(source_labels or {})
-        valid_markers = set(labels)
+        contents = {
+            str(marker): str(content or "")[:2600]
+            for marker, content in dict(source_contents or {}).items()
+            if marker in labels
+        }
+        stop_words = {
+            "avec", "dans", "pour", "sans", "mais", "donc", "ainsi", "cette",
+            "cela", "comme", "plus", "moins", "entre", "leur", "leurs", "elle",
+            "elles", "ils", "nous", "vous", "the", "and", "for", "with", "from",
+            "that", "this", "are", "was", "were", "has", "have", "had", "into",
+            "than", "then", "also", "not", "but", "its", "their", "they", "which",
+            "who", "what", "when", "where", "how", "can", "could", "should",
+            "les", "des", "une", "un", "est", "sont", "être", "été", "aux",
+            "sur", "par", "qui", "que", "quoi", "dont", "tout", "tous", "toute",
+            "toutes", "ces", "ses", "son", "sa", "ses", "du", "de", "en", "au",
+            "ou", "et", "a", "à", "se", "ce", "on", "ne", "pas", "si", "y",
+        }
+        number_pattern = re.compile(
+            r"(?<![\\w])([0-9]{1,9}(?:[.,][0-9]{1,6})?)\\s*"
+            r"(%|°c|°f|mhz|ghz|khz|hz|kv|mv|v|ma|a|kw|mw|w|ohm|ω|db|"
+            r"km|cm|mm|m|kg|mg|g|ms|min|h|jours?|ans?)?(?![\\w])",
+            re.IGNORECASE,
+        )
+
+        def terms(value):
+            return {
+                token for token in re.findall(r"[^\\W_]+", str(value).casefold(), flags=re.UNICODE)
+                if len(token) >= 3 and token not in stop_words and not token.isdigit()
+            }
+
+        def numbers(value):
+            return {
+                (match.group(1).replace(",", "."), (match.group(2) or "").casefold())
+                for match in number_pattern.finditer(str(value))
+            }
+
         paragraphs = [
-            part.strip() for part in re.split(r"\n\s*\n", str(answer or ""))
+            part.strip() for part in re.split(r"\\n\\s*\\n", str(answer or ""))
             if part.strip()
         ]
         audited = []
-        for index, paragraph in enumerate(paragraphs[:max(1, min(int(max_paragraphs), 40))], start=1):
-            markers = re.findall(r"\[(?:SOURCE|INDEX LOCAL|LIVRE HORS LIGNE)\s+\d+\]", paragraph)
-            valid = list(dict.fromkeys(marker for marker in markers if marker in valid_markers))
-            invalid = list(dict.fromkeys(marker for marker in markers if marker not in valid_markers))
+        for index, paragraph in enumerate(
+            paragraphs[:max(1, min(int(max_paragraphs), 40))], start=1
+        ):
+            markers = re.findall(
+                r"\\[(?:SOURCE|INDEX LOCAL|LIVRE HORS LIGNE)\\s+\\d+\\]", paragraph
+            )
+            valid = list(dict.fromkeys(marker for marker in markers if marker in labels))
+            invalid = list(dict.fromkeys(marker for marker in markers if marker not in labels))
+            claim_terms = terms(paragraph)
+            claim_numbers = numbers(paragraph)
+            source_checks = []
+            for marker in valid:
+                source_text = contents.get(marker, "")
+                source_terms = terms(source_text)
+                overlap = claim_terms & source_terms
+                denominator = max(1, min(len(claim_terms), 12))
+                ratio = len(overlap) / denominator
+                source_numbers = numbers(source_text)
+                numeric_mismatches = []
+                for value, unit in claim_numbers:
+                    if unit:
+                        same_unit = {source_value for source_value, source_unit in source_numbers
+                                     if source_unit == unit}
+                        if same_unit and value not in same_unit:
+                            numeric_mismatches.append({
+                                "claim_value": value, "unit": unit,
+                                "source_values": sorted(same_unit)[:8],
+                            })
+                source_checks.append({
+                    "marker": marker,
+                    "label": labels[marker],
+                    "lexical_matches": sorted(overlap)[:12],
+                    "lexical_score": round(ratio, 3),
+                    "assessment": (
+                        "possible_support" if len(overlap) >= 2 and ratio >= 0.22
+                        else "weak_support" if overlap
+                        else "no_lexical_support"
+                    ),
+                    "numeric_mismatches": numeric_mismatches,
+                })
+            if not valid:
+                support_status = "invalid_reference" if invalid else "unlinked"
+            elif any(item["assessment"] == "possible_support" for item in source_checks):
+                support_status = "possible_support"
+            elif any(item["assessment"] == "weak_support" for item in source_checks):
+                support_status = "weak_support"
+            else:
+                support_status = "no_lexical_support"
+            numeric_flags = [
+                {"marker": item["marker"], **mismatch}
+                for item in source_checks for mismatch in item["numeric_mismatches"]
+            ]
             audited.append({
                 "paragraph": index,
                 "status": "linked" if valid and not invalid else (
                     "partially_linked" if valid else "unlinked"
                 ),
-                "sources": [{"marker": marker, "label": labels[marker]} for marker in valid],
+                "support_assessment": support_status,
+                "sources": source_checks,
                 "invalid_markers": invalid,
-                "excerpt": re.sub(r"\s+", " ", paragraph)[:180],
+                "numeric_mismatches": numeric_flags,
+                "excerpt": re.sub(r"\\s+", " ", paragraph)[:180],
             })
         omitted = max(0, len(paragraphs) - len(audited))
         linked = sum(item["status"] == "linked" for item in audited)
         partial = sum(item["status"] == "partially_linked" for item in audited)
         unlinked = sum(item["status"] == "unlinked" for item in audited)
+        possible = sum(item["support_assessment"] == "possible_support" for item in audited)
+        weak = sum(item["support_assessment"] == "weak_support" for item in audited)
+        unsupported = sum(item["support_assessment"] == "no_lexical_support" for item in audited)
         invalid_count = sum(len(item["invalid_markers"]) for item in audited)
+        numeric_count = sum(len(item["numeric_mismatches"]) for item in audited)
         lines = [
-            "Traçabilité des affirmations (contrôle des références explicites, pas une vérification de leur exactitude) :",
-            f"- Paragraphes examinés : {len(audited)}; reliés : {linked}; partiellement reliés : {partial}; sans référence valide : {unlinked}.",
+            "Traçabilité et correspondance des affirmations (heuristique lexicale, non preuve sémantique) :",
+            f"- Paragraphes examinés : {len(audited)}; références reliées : {linked}; partiellement reliées : {partial}; sans référence valide : {unlinked}.",
+            f"- Correspondance lexicale : appui possible {possible}; appui faible {weak}; aucune correspondance détectée {unsupported}.",
         ]
         for item in audited:
-            if item["sources"]:
-                refs = ", ".join(
-                    f'{source["marker"]} — {source["label"]}' for source in item["sources"]
+            lines.append(
+                f"- Paragraphe {item['paragraph']} : {item['support_assessment']}."
+            )
+            for source in item["sources"]:
+                lines.append(
+                    f"  {source['marker']} — {source['label']} : "
+                    f"{source['assessment']} (score lexical {source['lexical_score']:.3f})."
                 )
-                lines.append(f'- Paragraphe {item["paragraph"]} : {refs}')
-            else:
-                lines.append(f'- Paragraphe {item["paragraph"]} : aucune référence valide explicite.')
             if item["invalid_markers"]:
                 lines.append(
-                    f'- Références inconnues au paragraphe {item["paragraph"]} : '
-                    + ", ".join(item["invalid_markers"])
+                    "  Références inconnues : " + ", ".join(item["invalid_markers"]) + "."
+                )
+            for mismatch in item["numeric_mismatches"]:
+                lines.append(
+                    f"  Écart numérique à examiner pour {mismatch['marker']} : "
+                    f"{mismatch['claim_value']} {mismatch['unit']} contre "
+                    f"{', '.join(mismatch['source_values'])}."
                 )
         if omitted:
             lines.append(f"- {omitted} paragraphe(s) supplémentaire(s) non détaillé(s) par la limite d'audit.")
         if invalid_count:
-            lines.append(f"- Total des marqueurs de source invalides : {invalid_count}.")
+            lines.append(f"- Total des marqueurs inconnus : {invalid_count}.")
+        if numeric_count:
+            lines.append(f"- Écarts numériques candidats : {numeric_count}; vérifier unités, périodes et contexte.")
         lines.append(
-            "Limite : une référence présente ne prouve pas à elle seule que la source étaye réellement l'affirmation."
+            "Limites : le recouvrement lexical ne prouve ni l'implication sémantique ni la véracité. "
+            "Un écart numérique est un signal à revoir, pas une contradiction établie; "
+            "l'absence de recouvrement ne prouve pas l'absence d'appui."
         )
         return {
             "paragraphs": audited,
             "summary": {
                 "examined": len(audited), "linked": linked, "partially_linked": partial,
-                "unlinked": unlinked, "invalid_markers": invalid_count, "omitted": omitted,
+                "unlinked": unlinked, "possible_support": possible, "weak_support": weak,
+                "no_lexical_support": unsupported, "invalid_markers": invalid_count,
+                "numeric_mismatches": numeric_count, "omitted": omitted,
             },
             "semantic_entailment_verified": False,
-            "report": "\n".join(lines),
+            "truth_verified": False,
+            "report": "\\n".join(lines),
         }
 
     def _answer_web_research_impl(self, query: str, *, offline_analysis=None) -> str:
@@ -1777,8 +1882,17 @@ class OrionTermuxRuntime:
                         item.get("book_title", "Livre") + " — "
                         + item.get("title", item.get("path", "Article"))
                     )[:160]
+                offline_contents = {}
+                for index, record in enumerate(local_records, start=1):
+                    offline_contents[f"[INDEX LOCAL {index}]"] = (
+                        str(record.get("subject", "")) + " " + str(record.get("content", ""))[:2200]
+                    )
+                for index, item in enumerate(kiwix_records, start=1):
+                    offline_contents[f"[LIVRE HORS LIGNE {index}]"] = " ".join(
+                        str(item.get(key, "")) for key in ("book_title", "title", "snippet")
+                    )[:2600]
                 traceability = self._audit_research_claim_traceability(
-                    offline_answer, offline_labels
+                    offline_answer, offline_labels, offline_contents
                 )
                 return offline_answer + (
                     "\n\nRéférences consultées : " + "; ".join(offline_references)
@@ -1920,7 +2034,22 @@ class OrionTermuxRuntime:
                 + item.get("title", item.get("path", "Article"))
             )[:160]
         answer_body = str(answer).strip()[:6_000] or "La vérification finale n'a produit aucune réponse."
-        traceability = self._audit_research_claim_traceability(answer_body, source_labels)
+        source_contents = {}
+        for index, item in enumerate(selected, start=1):
+            source_contents[f"[SOURCE {index}]"] = (
+                str(item.title) + " " + str(item.snippet)
+            )[:2600]
+        for index, record in enumerate(local_records, start=1):
+            source_contents[f"[INDEX LOCAL {index}]"] = (
+                str(record.get("subject", "")) + " " + str(record.get("content", ""))
+            )[:2600]
+        for index, item in enumerate(kiwix_records, start=1):
+            source_contents[f"[LIVRE HORS LIGNE {index}]"] = " ".join(
+                str(item.get(key, "")) for key in ("book_title", "title", "snippet")
+            )[:2600]
+        traceability = self._audit_research_claim_traceability(
+            answer_body, source_labels, source_contents
+        )
         answer_text = answer_body + citations + "\n\n" + traceability["report"]
         candidates = []
         risk_level = getattr(getattr(offline_analysis, "risk", None), "value", "none")

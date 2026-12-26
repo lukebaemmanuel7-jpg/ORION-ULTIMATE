@@ -198,3 +198,10 @@ Les niveaux sont prudents : `insufficient` sans élément exploitable, `limited`
 La synthèse de recherche demande désormais un marqueur de source explicite pour chaque paragraphe contenant une affirmation factuelle importante : `[SOURCE n]`, `[INDEX LOCAL n]` ou `[LIVRE HORS LIGNE n]`. Après génération, CORE contrôle les marqueurs présents, les compare à l'inventaire réel des références et signale les paragraphes sans référence valide ou contenant un identifiant inconnu. Le même contrôle est appliqué aux synthèses fondées uniquement sur les références locales.
 
 Cet audit établit une **traçabilité déclarée**, pas une preuve que la source citée implique réellement l'affirmation ni une vérification automatique de son exactitude. Les paragraphes sans référence valide restent explicitement signalés; les numéros de source ne sont jamais corrigés ou inventés par l'audit. Le rapport conserve les limites et ne déclenche aucun archivage.
+
+
+## 11. Correspondance lexicale entre affirmations et extraits cités
+
+L'audit de traçabilité compare maintenant chaque paragraphe et les extraits réellement fournis au moteur linguistique pour les références qu'il cite. Il rapporte, source par source, les termes communs et un score lexical indicatif, puis classe le paragraphe en `possible_support`, `weak_support`, `no_lexical_support`, `invalid_reference` ou `unlinked`. Les valeurs numériques assorties d'unités sont également comparées lorsqu'une même unité apparaît dans l'affirmation et l'extrait; les écarts sont signalés comme candidats à réexamen.
+
+Ce contrôle reste une heuristique lexicale bornée : il ne comprend pas les paraphrases, la négation, le contexte, les définitions ou les relations causales de manière fiable. Il ne prouve ni implication sémantique, ni exactitude factuelle, ni contradiction. Les extraits utilisés sont ceux déjà chargés dans le pipeline, limités en taille; aucun accès supplémentaire, archivage ou accès à PRIVATE n'est déclenché.

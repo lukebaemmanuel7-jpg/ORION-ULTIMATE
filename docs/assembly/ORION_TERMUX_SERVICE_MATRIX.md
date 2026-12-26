@@ -95,3 +95,10 @@ La recherche coordonnée renvoie un objet `confidence` et la synthèse finale re
 La synthèse doit rattacher chaque paragraphe factuel important à des marqueurs existants (`[SOURCE n]`, `[INDEX LOCAL n]`, `[LIVRE HORS LIGNE n]`). CORE contrôle ensuite chaque marqueur par rapport aux références réellement disponibles, distingue les paragraphes reliés, partiellement reliés et non reliés, et signale les marqueurs inconnus. Le contrôle est également appliqué au parcours hors ligne.
 
 Ce mécanisme vérifie uniquement la présence et la validité des références déclarées. Il ne démontre pas que la source étaye sémantiquement l'affirmation ni que celle-ci est vraie. Aucune référence manquante n'est fabriquée et aucun archivage n'est déclenché.
+
+
+### Correspondance entre affirmations et contenus sources
+
+Après validation des marqueurs, l'audit compare les mots significatifs de chaque paragraphe aux extraits correspondants réellement chargés (Web, index local KNOWLEDGE/DOCUMENT et passages ZIM). Il expose les termes communs, un score lexical indicatif par référence et les catégories `possible_support`, `weak_support` et `no_lexical_support`; les références inconnues ou absentes restent distinctement signalées. Les valeurs numériques avec unités communes peuvent déclencher un signal d'écart à examiner.
+
+Ce mécanisme n'est pas un moteur d'implication sémantique : le score ne constitue ni une probabilité, ni une preuve de vérité. Les paraphrases, négations, unités équivalentes, périodes et contextes peuvent échapper à cette comparaison. Un écart numérique n'établit pas une contradiction. Les extraits restent bornés et proviennent du même jeu de sources déjà collecté; aucun test ni archivage n'est effectué.
