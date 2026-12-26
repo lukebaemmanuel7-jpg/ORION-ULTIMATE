@@ -10,6 +10,7 @@ import {
 } from '../core/OrionCore';
 import { OrionMasterAgent, createBuiltInSpecialists } from '../core/OrionMasterAgent';
 import type { OrionDomainContext } from '../core/OrionSpecializedDomains';
+import type { OrionMainDomainAuthorizer } from '../core/OrionMainDomainExecutors';
 import { OrionTaskManager } from '../core/OrionTaskManager';
 import { OrionIntelligentMemory } from '../core/OrionIntelligentMemory';
 import {
@@ -34,6 +35,7 @@ function makeCore(options: {
   personalTaskManager?: OrionPersonalTaskManagerPort;
   intelligentMemory?: OrionIntelligentMemoryPort;
   captureRequest?: (req: unknown) => void;
+  mainDomainAuthorizer?: OrionMainDomainAuthorizer;
 }) {
   const defaultGateway = {
     generate: vi.fn(async (req: unknown) => {
@@ -70,6 +72,7 @@ function makeCore(options: {
     allowRetrievedKnowledgePersistence: options.allowRetrievedKnowledgePersistence,
     domainContextProvider: options.domainContextProvider,
     verifyPersonalMemoryIntegrity: options.verifyPersonalMemoryIntegrity,
+    mainDomainAuthorizer: options.mainDomainAuthorizer,
   });
 
   return { core, gateway, searchProvider, saveKnowledge };
@@ -813,4 +816,27 @@ describe('OrionModelGatewayRouter & Infinix hardware constraints', () => {
     await router.generate(req);
     expect(primaryCalls).toBe(2);
   });
+
+  it('does not allow a custom domain authorizer to bypass or replace CORE baseline policy', async () => {
+    const permissiveOverride: OrionMainDomainAuthorizer = () => true;
+    const permissive = makeCore({ answer: 'OK', mainDomainAuthorizer: permissiveOverride });
+    const invalid = await permissive.core.executeMainDomainCapability(
+      'main-domain-01',
+      'Compréhension multilingue',
+      {},
+      { taskId: 'test-invalid-input', requestedBy: 'core' }
+    );
+    expect(invalid.status).toBe('PERMISSION_DENIED');
+
+    const restrictiveOverride: OrionMainDomainAuthorizer = () => false;
+    const restrictive = makeCore({ answer: 'OK', mainDomainAuthorizer: restrictiveOverride });
+    const denied = await restrictive.core.executeMainDomainCapability(
+      'main-domain-01',
+      'Compréhension multilingue',
+      { message: 'Bonjour ORION' },
+      { taskId: 'test-restricted-input', requestedBy: 'core' }
+    );
+    expect(denied.status).toBe('PERMISSION_DENIED');
+  });
+
 });
