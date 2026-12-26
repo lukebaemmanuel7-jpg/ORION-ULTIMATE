@@ -1289,6 +1289,7 @@ class OrionTermuxRuntime:
                 "tags": list(record.tags)[:12],
                 "updated_at_ms": int(record.updated_at_ms),
                 "domain": str(record.domain)[:32],
+                "source": str(record.source)[:1000],
             } for record in local_records]
             local_warning = None
         except Exception as exc:
@@ -1622,7 +1623,14 @@ class OrionTermuxRuntime:
             "dossier-" + digest[:16] + ".md", dossier.encode("utf-8"),
             category="research", provenance="user_approved_web_research_dossier",
         )
-        return not archived.get("duplicate", False)
+        indexed = self.memory.remember_knowledge_note(
+            "Dossier de recherche : " + safe_query,
+            dossier,
+            source="orion://knowledge/research-dossier/" + digest,
+            category="research_dossier",
+            explicitly_approved=True,
+        )
+        return bool(indexed or not archived.get("duplicate", False))
 
     def _prepare_research_dossier_impl(self, query: str) -> dict:
         """Prepare a server-held Web-only archival proposal without persisting it."""
