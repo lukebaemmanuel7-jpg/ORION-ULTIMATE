@@ -48,7 +48,7 @@ h1{font-size:22px;letter-spacing:.22em;margin:4px}.tag{color:var(--muted);font-s
 <section class="skills"><div class="skillhead">MÉMOIRE · INTÉGRITÉ ET RÉCUPÉRATION</div><div class="doccontrols"><button type="button" id="memory-check">VÉRIFIER</button><button type="button" id="memory-recover">METTRE EN QUARANTAINE</button></div><div class="docstatus" id="memory-health">La mémoire est stockée dans data/.</div></section>
 <section class="skills"><div class="skillhead">ROUTINES · EXÉCUTION MANUELLE UNIQUEMENT</div><div class="doccontrols"><select id="automation-skill"><option value="device.status">État appareil</option><option value="model.status">État moteur IA</option></select><input id="automation-interval" type="number" min="15" max="525600" value="60" aria-label="Intervalle en minutes"><button type="button" id="automation-create">CRÉER</button><button type="button" id="automation-run">EXÉCUTER LES ROUTINES DUES</button></div><div class="skillgrid" id="automations"><div class="skillmeta">Chargement des routines…</div></div><div class="docstatus" id="automation-result"></div><div class="docstatus">Les routines ne s’exécutent pas en arrière-plan. L’action « Exécuter » lance uniquement les routines arrivées à échéance.</div></section>
 <section class="documents"><div class="skillhead">DOCUMENTS · IMPORT ET MÉMOIRE</div><div class="doccontrols"><input type="file" id="docfile" accept=".pdf,.txt,.md,.markdown,.html,.htm,.csv,.json,.docx,.odt"><label class="docmeta"><input type="checkbox" id="dococr"> Autoriser explicitement l’OCR PDF</label><button type="button" id="doc-import">IMPORTER</button></div><div class="docstatus" id="docstatus">Sélectionnez un fichier sur cet appareil.</div><div class="docmeta" id="doc-adapters-status">État des extracteurs PDF/OCR en attente du runtime.</div><div id="docchunks"></div><button type="button" id="doc-save" disabled>ENREGISTRER LES EXTRAITS CHOISIS</button></section>
- <section class="skills"><div class="skillhead">BIBLIOTHÈQUE ORION · ACQUISITION ET LECTURE AUTONOME</div><div class="doccontrols"><input id="kiwix-query" maxlength="120" placeholder="Sujet à rechercher dans le catalogue"><button type="button" id="kiwix-search">EXPLORER LE CATALOGUE</button><button type="button" id="kiwix-auto">ORION SÉLECTIONNE ET ACQUIERT</button></div><div class="docstatus" id="kiwix-status">Sélection autonome autorisée dans la limite cumulative de 2 Gio. Téléchargements séquentiels et vérifiés.</div><div id="kiwix-results" class="skillgrid"></div><div class="doccontrols"><input id="kiwix-local-query" maxlength="160" placeholder="Rechercher dans les archives ORION"><button type="button" id="kiwix-local-search">RECHERCHER HORS LIGNE</button></div><div id="kiwix-local-results" class="skillgrid"></div><pre id="kiwix-article" class="docstatus" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto"></pre></section>
+ <section class="skills"><div class="skillhead">RECHERCHE COORDONNÉE · WEB + INDEX LOCAL + LIVRES HORS LIGNE</div><div class="doccontrols"><input id="research-query" maxlength="240" placeholder="Sujet à rechercher dans toutes les sources" style="flex:1;min-width:180px"><button type="button" id="research-search">RECHERCHER AVEC ORION</button></div><div class="docstatus" id="research-status">Le CORE consulte les sources disponibles sans enregistrer automatiquement les résultats.</div><div id="research-results" class="skillgrid"></div></section><section class="skills"><div class="skillhead">BIBLIOTHÈQUE ORION · ACQUISITION ET LECTURE AUTONOME</div><div class="doccontrols"><input id="kiwix-query" maxlength="120" placeholder="Sujet à rechercher dans le catalogue"><button type="button" id="kiwix-search">EXPLORER LE CATALOGUE</button><button type="button" id="kiwix-auto">ORION SÉLECTIONNE ET ACQUIERT</button></div><div class="docstatus" id="kiwix-status">Sélection autonome autorisée dans la limite cumulative de 2 Gio. Téléchargements séquentiels et vérifiés.</div><div id="kiwix-results" class="skillgrid"></div><div class="doccontrols"><input id="kiwix-local-query" maxlength="160" placeholder="Rechercher dans les archives ORION"><button type="button" id="kiwix-local-search">RECHERCHER HORS LIGNE</button></div><div id="kiwix-local-results" class="skillgrid"></div><pre id="kiwix-article" class="docstatus" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto"></pre></section>
 <section class="chat"><div class="chathead">CONSOLE DE CONVERSATION</div><div class="messages" id="messages"><div class="bubble orion">Systèmes ORION initialisés. Je suis prêt à recevoir votre demande.</div></div><form class="composer" id="form"><textarea id="input" maxlength="8000" rows="1" placeholder="Écrivez votre message à ORION…" required></textarea><button id="send" type="submit">ENVOYER</button></form></section><section class="card translator"><div class="label">TRADUCTEUR HORS LIGNE FRANÇAIS ↔ ANGLAIS</div><textarea id="translation-input" maxlength="10000" rows="3" placeholder="Texte à traduire…"></textarea><div class="translation-actions"><button type="button" id="fr-en">FR → EN</button><button type="button" id="en-fr">EN → FR</button></div><div class="translation-result" id="translation-result">Le modèle Qwen local est utilisé en priorité. Le dictionnaire de secours est partiel.</div></section><div class="foot">Interface locale · Les messages sont traités par le runtime ORION de cet appareil.</div></main>
 <script>
 const orionBridgeToken=sessionStorage.getItem('orionBridgeToken')||prompt('Jeton privé de liaison ORION (Termux) :')||'';
@@ -81,6 +81,43 @@ function createKiwixOpenButton(digest){
  openButton.addEventListener('click',async()=>{openButton.disabled=true;try{const opened=await fetch('/api/kiwix/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sha256:digest,confirm:true})});const reader=await opened.json();if(!opened.ok)throw Error(reader.error||'Lecteur natif indisponible');$('kiwix-status').textContent='Archive prête · '+reader.article_count+' articles · lecture native ORION sans serveur Kiwix.';$('kiwix-local-query').focus()}catch(error){$('kiwix-status').textContent='Lecture locale indisponible : '+String(error.message||'erreur')}finally{openButton.disabled=false}});
  return openButton;
 }
+function researchCard(title,meta,body,url){
+ const row=document.createElement('div');row.className='skillrow';
+ const heading=document.createElement('div');heading.className='skillname';heading.textContent=String(title||'Source sans titre');
+ const details=document.createElement('div');details.className='skillmeta';details.textContent=String(meta||'');
+ const excerpt=document.createElement('div');excerpt.className='docstatus';excerpt.textContent=String(body||'');
+ row.append(heading,details,excerpt);
+ if(url){try{const parsed=new URL(url);if(parsed.protocol==='https:'||parsed.protocol==='http:'){const link=document.createElement('a');link.href=parsed.href;link.target='_blank';link.rel='noopener noreferrer';link.textContent='OUVRIR LA SOURCE';link.className='skillmeta';row.append(link)}}catch{}}
+ return row;
+}
+async function searchResearchSources(){
+ const query=$('research-query').value.trim(),root=$('research-results'),status=$('research-status');
+ root.replaceChildren();
+ if(query.length<2||query.length>240){status.textContent='Saisissez une recherche de 2 à 240 caractères.';return}
+ status.textContent='CORE : consultation séquentielle des sources disponibles…';$('research-search').disabled=true;
+ try{
+  const response=await fetch('/api/research/search?q='+encodeURIComponent(query),{cache:'no-store'});
+  const data=await response.json();if(!response.ok)throw Error(data.error||'Recherche indisponible');
+  const sources=data.sources||{},web=sources.web||{},local=sources.local_index||{},offline=sources.offline_books||{};
+  const groups=[
+   ['WEB',web.results||[],item=>researchCard(item.title,(item.provider||'')+' · '+(item.source_tier||'origine Web')+(item.published_at?' · '+item.published_at:''),item.snippet,item.url)],
+   ['INDEX LOCAL',local.results||[],item=>researchCard(item.subject,(item.domain||'')+' · '+(item.updated_at_ms?new Date(item.updated_at_ms).toLocaleString():'date inconnue'),item.content)],
+   ['LIVRES HORS LIGNE',offline.results||[],item=>researchCard(item.title||item.path,(item.book_title||'Livre')+' · '+(item.path||''),item.snippet)]
+  ];
+  let total=0;
+  for(const [label,items,render] of groups){
+   const heading=document.createElement('div');heading.className='skillhead';heading.textContent=label+' · '+items.length;root.append(heading);
+   for(const item of items.slice(0,10)){root.append(render(item));total++}
+   if(!items.length){const empty=document.createElement('div');empty.className='docstatus';empty.textContent='Aucun résultat dans cette source.';root.append(empty)}
+  }
+  const warnings=[web.warning,local.warning,offline.warning].filter(Boolean).map(String);
+  const evidence=web.evidence;if(evidence&&Array.isArray(evidence.warnings))warnings.push(...evidence.warnings);
+  status.textContent=total+' résultat(s) · '+(data.persisted===false?'aucun enregistrement effectué. ':'')+(warnings.length?'Précautions : '+warnings.slice(0,4).join(' · '):'Aucun avertissement signalé par les fournisseurs.');
+ }catch(error){status.textContent='Recherche coordonnée indisponible : '+String(error.message||'erreur')}
+ finally{$('research-search').disabled=false}
+}
+$('research-search').addEventListener('click',searchResearchSources);
+$('research-query').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();searchResearchSources()}});
 async function searchKiwix(){
  const query=$('kiwix-query').value.trim(),root=$('kiwix-results');
  $('kiwix-status').textContent='Consultation du catalogue OPDS Kiwix…';root.replaceChildren();
@@ -283,6 +320,19 @@ class OrionWebConsole:
                     self.wfile.write(body)
                 elif self.path == "/api/status":
                     self._json(200, owner.runtime.status())
+                elif route.path == "/api/research/search":
+                    query = parse_qs(route.query).get("q", [""])[0]
+                    if not isinstance(query, str) or not 2 <= len(query) <= 240 or any(ord(char) < 32 for char in query):
+                        return self._json(400, {"error": "Recherche invalide : 2 à 240 caractères requis."})
+                    try:
+                        result = owner.runtime.invoke_service(
+                            "research", "search_sources", query, include_web=True, limit=5
+                        )
+                        self._json(200, result)
+                    except ValueError as error:
+                        return self._json(400, {"error": str(error)[:240]})
+                    except Exception:
+                        return self._json(503, {"error": "Recherche coordonnée indisponible."})
                 elif route.path == "/api/kiwix/status":
                     self._json(200, owner.runtime.invoke_service("knowledge", "status")["kiwix"])
                 elif route.path == "/api/kiwix/search":
