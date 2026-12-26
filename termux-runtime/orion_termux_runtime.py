@@ -1412,7 +1412,7 @@ class OrionTermuxRuntime:
                     " Aucune référence locale pertinente n'a été retrouvée; je préfère ne pas inventer."
                 )
             local_sections = [
-                f"[INDEX LOCAL {index}] {record['subject']}\n{record['content'][:1400]}"
+                f"[INDEX LOCAL {index}] {record['subject']}\n{record['content'][:1400]}\nProvenance: {record.get('source', 'non indiquée')}"
                 for index, record in enumerate(local_records, start=1)
             ]
             local_sections.extend(
@@ -1435,7 +1435,7 @@ class OrionTermuxRuntime:
             try:
                 offline_answer = self.model.generate(offline_prompt).strip()[:6000]
                 offline_references = [
-                    f"[INDEX LOCAL {index}] {record['subject']}"
+                    f"[INDEX LOCAL {index}] {record['subject']} — {record.get('source', 'provenance non indiquée')}"
                     for index, record in enumerate(local_records, start=1)
                 ]
                 offline_references.extend(
@@ -1469,7 +1469,7 @@ class OrionTermuxRuntime:
         for index, record in enumerate(local_records, start=1):
             evidence_lines.append(
                 f"[INDEX LOCAL {index}] {record['subject']}\n"
-                f"Extrait: {record['content'][:700]}\nDomaine: {record['domain']}"
+                f"Extrait: {record['content'][:700]}\nDomaine: {record['domain']}\nProvenance: {record.get('source', 'non indiquée')}"
             )
         for index, item in enumerate(kiwix_records, start=1):
             evidence_lines.append(
