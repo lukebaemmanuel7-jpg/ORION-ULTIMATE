@@ -468,7 +468,7 @@ class AndroidEncryptedOrionMemoryRepository(
 
                 sources.forEach(::backupLegacyJournal)
                 persist()
-                val verifiedFacts = decodeFacts(decrypt(encryptedJournal.readBytes()))
+                val verifiedFacts = decodeFacts(decrypt(AndroidPrivateFileIO.readSafe(encryptedJournal, MAX_ENCRYPTED_MEMORY_JOURNAL_BYTES.toLong())))
                 check(verifiedFacts == memory.snapshot()) {
                     "Vérification après migration mémoire échouée ; sources legacy conservées."
                 }
@@ -514,7 +514,7 @@ class AndroidEncryptedOrionMemoryRepository(
         require(!file.exists() || file.isFile) {
             "Type de fichier mémoire invalide : ${file.name}"
         }
-        require(!file.isFile || file.length() <= MAX_ENCRYPTED_MEMORY_JOURNAL_BYTES) {
+        require(!file.isFile || file.length() <= MAX_ENCRYPTED_MEMORY_JOURNAL_BYTES.toLong()) {
             "Fichier mémoire trop volumineux : ${file.name}"
         }
     }
