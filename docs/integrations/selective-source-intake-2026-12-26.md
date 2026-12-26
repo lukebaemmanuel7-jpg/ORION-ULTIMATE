@@ -184,3 +184,16 @@ The original MIT license is retained. Upstream tests were inspected; the broad t
 ## Latest verified inventory after filetype.py import
 
 At the resulting branch head, the recursive Git tree contains 15 vendor projects and 137 files under `external/vendor/`, including 12 Python test modules. These totals include source, tests, licenses and provenance; they are not counts of production-ready ORION components.
+
+
+## Additional selective import: olefile OLE2 reader (BSD-style + PIL terms)
+
+22. `decalage2/olefile` — imported the complete two-file Python runtime package from upstream commit `c35fb4277770ce437035cc6f1133a01f0c2a7d8a` (release 0.47). It reads Microsoft OLE2 / Compound File Binary Format containers used by legacy Office documents, VBA project streams, Outlook items and other structured-storage formats. The package has no third-party runtime dependencies. Both runtime source files were copied byte-for-byte.
+
+The original `LICENSE.txt` is retained, including the upstream BSD-style terms and the inherited Python Imaging Library (PIL) license terms. The upstream `SECURITY.md` is retained. The original unittest module and both required binary fixtures were copied unchanged, including the small legacy Office document fixture.
+
+**Operational restriction:** the library exposes write APIs. Any ORION use on untrusted files must instantiate it explicitly with `write_mode=False` and `raise_defects=olefile.DEFECT_INCORRECT`, use context management, and never expose write methods. It remains a complex binary parser, not a sandbox. Apply strict file-size, time, memory and stream-size limits and isolate processing of untrusted documents. The upstream tests have not yet been executed in this import step. Source remains isolated; no CORE integration.
+
+## Latest verified inventory after olefile import
+
+At the resulting branch head, the recursive Git tree contains 16 vendor projects and 145 files under `external/vendor/`, including 13 Python test modules. These totals include source, fixtures, tests, licenses, security and provenance files; they are not counts of production-ready components.
