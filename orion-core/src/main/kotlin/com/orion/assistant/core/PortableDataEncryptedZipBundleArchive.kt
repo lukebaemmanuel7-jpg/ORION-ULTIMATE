@@ -60,35 +60,34 @@ object PortableDataEncryptedZipBundleArchive {
         val safeTarget = realParent.resolve(target.fileName)
         require(!Files.exists(safeTarget, LinkOption.NOFOLLOW_LINKS) ||
             !Files.isSymbolicLink(safeTarget))
-        val stagingDirectory = createPrivateStagingDirectory()
-        require(!stagingDirectory.startsWith(sourceRoot)) {
-            "Plaintext staging must remain outside the DATA source tree."
-        }
+        val stagingDirectory = createPrivateStagingDirectory(sourceRoot)
         var plainZip: Path? = null
         var temporary: Path? = null
         val salt = ByteArray(PortableDataPassphraseKeyDerivation.SALT_BYTES).also(SecureRandom()::nextBytes)
         try {
-            plainZip = createPrivateStagingFile(stagingDirectory, ".orion-plain-", ".zip.part")
-            temporary = createPrivateStagingFile(realParent, ".${safeTarget.fileName}.", ".part")
+            val plainZipPath = createPrivateStagingFile(stagingDirectory, ".orion-plain-", ".zip.part")
+            plainZip = plainZipPath
+            val encryptedTemporary = createPrivateStagingFile(realParent, ".${safeTarget.fileName}.", ".part")
+            temporary = encryptedTemporary
             val inner = PortableDataZipBundleArchive.export(
-                dataRoot, plainZip, signingPrivateKey, signingPublicKey, createdAtEpochMillis
+                dataRoot, plainZipPath, signingPrivateKey, signingPublicKey, createdAtEpochMillis
             )
             val aad = headerAad(ITERATIONS, salt)
             val key = PortableDataPassphraseKeyDerivation.deriveAes256(passphrase, salt, ITERATIONS)
             var encryptedPayloadBytes = 0L
             DataOutputStream(Files.newOutputStream(
-                temporary, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING
+                encryptedTemporary, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING
             )).use { output ->
                 output.write(aad)
-                Files.newInputStream(plainZip).use { input ->
+                Files.newInputStream(plainZipPath).use { input ->
                     encryptedPayloadBytes = PortableDataBundleCrypto.encrypt(
                         input, output, key, aad, MAX_ARCHIVE_BYTES
                     )
                 }
                 output.flush()
             }
-            FileChannel.open(temporary, StandardOpenOption.WRITE).use { it.force(true) }
-            moveAtomically(temporary, target)
+            FileChannel.open(encryptedTemporary, StandardOpenOption.WRITE).use { it.force(true) }
+            moveAtomically(encryptedTemporary, target)
             return ExportResult(inner.bundleId, inner.files, encryptedPayloadBytes, target)
         } catch (failure: Throwable) {
             temporary?.let { runCatching { Files.deleteIfExists(it) } }
@@ -123,7 +122,12 @@ object PortableDataEncryptedZipBundleArchive {
         var plainZip: Path? = null
         val salt = ByteArray(PortableDataPassphraseKeyDerivation.SALT_BYTES)
         return try {
-            plainZip = createPrivateStagingFile(stagingDirectory, ".orion-decrypted-", ".zip.part")
+            val decryptedZip = try {
+                createPrivateStagingFile(stagingDirectory, ".orion-decrypted-", ".zip.part")
+            } catch (_: Exception) {
+                return PortableDataImportResult.Rejected(PortableDataImportResult.Reason.STAGING_FAILED)
+            }
+            plainZip = decryptedZip
             DataInputStream(Files.newInputStream(archive)).use { input ->
                 val actualMagic = ByteArray(magic.size)
                 input.readFully(actualMagic)
@@ -136,14 +140,14 @@ object PortableDataEncryptedZipBundleArchive {
                 input.readFully(salt)
                 val aad = headerAad(iterations, salt)
                 val key = PortableDataPassphraseKeyDerivation.deriveAes256(passphrase, salt, iterations)
-                Files.newOutputStream(plainZip, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING).use { output ->
+                Files.newOutputStream(decryptedZip, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING).use { output ->
                     PortableDataBundleCrypto.decrypt(
                         input, output, key, aad, MAX_ARCHIVE_BYTES
                     )
                     output.flush()
                 }
             }
-            PortableDataZipBundleArchive.import(plainZip, store, trustedPublicKey, options)
+            PortableDataZipBundleArchive.import(decryptedZip, store, trustedPublicKey, options)
         } catch (cancelled: java.util.concurrent.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -156,10 +160,13 @@ object PortableDataEncryptedZipBundleArchive {
     }
 
 
-    private fun createPrivateStagingDirectory(): Path {
+    private fun createPrivateStagingDirectory(excludedRoot: Path? = null): Path {
         val configuredTemp = Paths.get(System.getProperty("java.io.tmpdir"))
         val tempRoot = configuredTemp.toRealPath()
         require(Files.isDirectory(tempRoot, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(tempRoot))
+        require(excludedRoot == null || !tempRoot.startsWith(excludedRoot)) {
+            "Private staging root must be outside the DATA source tree."
+        }
         val directory = try {
             Files.createTempDirectory(
                 tempRoot,
@@ -177,9 +184,15 @@ object PortableDataEncryptedZipBundleArchive {
                 setPrivatePermissions(it, directory = true)
             }
         }
-        setPrivatePermissions(directory, directory = true)
-        require(!Files.isSymbolicLink(directory) && Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS))
-        return directory
+        try {
+            setPrivatePermissions(directory, directory = true)
+            require(!Files.isSymbolicLink(directory) && Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS))
+            require(excludedRoot == null || !directory.startsWith(excludedRoot))
+            return directory
+        } catch (failure: Throwable) {
+            runCatching { Files.deleteIfExists(directory) }
+            throw failure
+        }
     }
 
     private fun createPrivateStagingFile(directory: Path, prefix: String, suffix: String): Path {
