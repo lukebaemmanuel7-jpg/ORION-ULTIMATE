@@ -166,3 +166,8 @@ The original BSD-3-Clause license is retained at `external/vendor/werkzeug/LICEN
 ## Intake inventory snapshot
 
 At parent commit `77359570086857bd6b28d462a6b684358b2fd0e4`, the recursive Git tree contained 13 vendor projects and 115 files under `external/vendor/`. Eleven paths were classified as test files by their path names. The snapshot includes licenses and provenance records as well as source and test files; these totals are inventory counts, not counts of independently reusable functions.
+
+
+## Latest verified inventory after Werkzeug import
+
+At commit `9e338ca3ab03635d0b729b164e96de8e74cde2b8`, the recursive Git tree contained 14 vendor projects and 119 files under `external/vendor/`. Eleven files are test modules. The recursive tree was complete (`truncated=false`). These counts include license, provenance and documentation-related vendor files; they are not a count of production-ready modules. No ORION runtime integration is implied.
