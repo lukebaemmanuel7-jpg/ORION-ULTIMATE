@@ -349,6 +349,19 @@ class OrionTermuxRuntime:
         self.core.register_route("document.import_file", self._import_document_impl, heavy=True)
         self.core.register_route("document.import_bytes", self._import_document_bytes_impl, heavy=True)
         self.core.register_route("document.save_chunks", self._save_document_chunks_impl, heavy=True)
+        self.core.register_route(
+            "document.adapters.status",
+            lambda: {
+                "pdf_text_extraction": "configured" if self.documents.pdf_extractor is not None else "unavailable",
+                "pdf_ocr": "configured_opt_in" if self.documents.ocr_extractor is not None else "unavailable",
+                "ocr_requires_explicit_opt_in": True,
+                "max_input_bytes": self.documents.max_input_bytes,
+                "max_characters": self.documents.max_characters,
+                "chunk_characters": self.documents.chunk_characters,
+                "chunk_overlap": self.documents.chunk_overlap,
+            },
+            heavy=False,
+        )
         self.core.register_route("memory.save_private_fact", self._save_private_fact_impl, heavy=True)
         self.core.register_route("memory.search_private", self._search_private_memory_impl, heavy=False)
         self.core.register_route("memory.save_profile", self._save_communication_preferences_impl, heavy=True)
@@ -484,7 +497,8 @@ class OrionTermuxRuntime:
                 "reindex": "document.reindex",
                 "import_export": "document.import_export",
                 "archive_file": "document.archive_file",
-            }, ("document_ingestion", "pdf_optional", "ocr_optional", "export"), "Traitement documentaire et adaptateurs optionnels."),
+                "adapter_status": "document.adapters.status",
+            }, ("document_ingestion", "pdf_optional", "ocr_optional", "export", "explicit_chunk_persistence"), "Traitement documentaire, état des adaptateurs et persistance sélectionnée."),
             ("translation", self.translation, {
                 "translate": "translation.translate",
             }, ("translation", "language_detection"), "Traduction via fournisseur linguistique."),
@@ -838,6 +852,15 @@ class OrionTermuxRuntime:
                 "encryption": memory_encryption,
             },
             "conversation": {"history_enabled": self.conversation_history_enabled},
+            "document_adapters": {
+                "pdf_text_extraction": "configured" if self.documents.pdf_extractor is not None else "unavailable",
+                "pdf_ocr": "configured_opt_in" if self.documents.ocr_extractor is not None else "unavailable",
+                "ocr_requires_explicit_opt_in": True,
+                "max_input_bytes": self.documents.max_input_bytes,
+                "max_characters": self.documents.max_characters,
+                "chunk_characters": self.documents.chunk_characters,
+                "chunk_overlap": self.documents.chunk_overlap,
+            },
             "runtime": runtime_state,
             "model_local": model_ok,
             "memory_health": memory_health,
