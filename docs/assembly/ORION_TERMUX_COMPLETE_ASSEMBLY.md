@@ -6,6 +6,10 @@ Base : `88acf75b346dad5693f32837c7529c9b11a2b362`
 
 > Document d'assemblage de cette branche. Le registre exhaustif des 111 capacités et leurs identifiants reste celui de `docs/roadmap/ORION_V1_V10_MASTER_PLAN.md`. Ce document ne crée ni second catalogue de capacités ni seconde feuille de route.
 
+
+### Dossiers de recherche avec consentement
+La console Web peut préparer une proposition de dossier à partir des résultats Web filtrés par CORE. La prévisualisation expose le sujet, la synthèse et les références retenues sans persister de données. L'archivage exige ensuite une confirmation explicite distincte; le serveur réutilise uniquement la proposition conservée en mémoire côté runtime, jamais des sources ou contenus arbitraires fournis par le navigateur. La confirmation archive les extraits Web et la synthèse dans KNOWLEDGE via le pipeline documentaire existant. Les résultats d'index local et les livres hors ligne ne sont pas ajoutés par ce flux; PRIVATE reste exclu. Une proposition est annulable et une nouvelle préparation remplace toute proposition précédente.
+
 ## 1. Décision d'architecture
 
 La fondation retenue est **l'architecture unifiée de `orion-ultimate-remix1`, avec le runtime Termux intégré comme hôte d'exécution local et serveur facultatif**. Elle est plus adaptée à la construction immédiate que l'import global de la lignée ORION_SERVER divergente : elle conserve déjà les surfaces Web, Android, Kotlin partagé et Termux, ainsi que leurs intégrations et archives.
