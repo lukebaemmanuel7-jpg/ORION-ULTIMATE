@@ -177,6 +177,42 @@ async function synthesizeResearchAnswer(){
    }
    status.append(row);
   }
+  const claimHeading=document.createElement('div');claimHeading.className='skillname';claimHeading.textContent='EXAMEN PAR AFFIRMATION';status.append(claimHeading);
+  const claimStatusLabels={supported:'ÉTAYÉE PAR LES EXTRAITS',inference_supported:'INFÉRENCE LIMITÉE ÉTAYÉE',contradicted:'CONTREDITE PAR AU MOINS UNE SOURCE',insufficient_evidence:'PREUVES INSUFFISANTES',ambiguous:'AMBIGUË'};
+  for(const claim of (Array.isArray(data.claims)?data.claims:[]).slice(0,6)){
+   const card=document.createElement('div');card.className='skillrow';
+   const heading=document.createElement('div');heading.className='skillname';heading.textContent=String(claim.claim_id||'Affirmation')+' · §'+String(claim.paragraph||'?')+' · '+(claimStatusLabels[claim.status]||'STATUT INCONNU');
+   const statement=document.createElement('div');statement.className='docstatus';statement.textContent=String(claim.claim||'');
+   const reasoning=document.createElement('div');reasoning.className='skillmeta';reasoning.textContent='Inférence : '+String(claim.inference_assessment||'non évaluée')+' — '+String(claim.inference_reason||'')+' · Dépendances : '+(Array.isArray(claim.depends_on)&&claim.depends_on.length?claim.depends_on.join(', '):'aucune')+' ('+String(claim.dependency_assessment||'')+') · Relation des sources : '+String(claim.cross_source_relation||'')+' — '+String(claim.cross_source_reason||'');
+   card.append(heading,statement,reasoning);
+   for(const check of (Array.isArray(claim.source_checks)?claim.source_checks:[])){
+    const sourceRow=document.createElement('div');sourceRow.className='skillrow';
+    const sourceMeta=document.createElement('div');sourceMeta.className='skillmeta';
+    const verdict={supported:'soutient',contradicted:'contredit',insufficient_evidence:'ne suffit pas à établir',ambiguous:'rend ambigu'}[check.status]||'statut inconnu';
+    sourceMeta.textContent=String(check.source||'Source inconnue')+' · '+verdict+' · '+String(check.reason||'');
+    sourceRow.append(sourceMeta);
+    const source=sourceMap.get(String(check.source||''));
+    if(source){
+     const toggle=document.createElement('button');toggle.type='button';toggle.textContent='VOIR L’EXTRAIT';
+     const panel=document.createElement('div');panel.className='docstatus';panel.hidden=true;
+     const sourceTitle=document.createElement('div');sourceTitle.className='skillname';sourceTitle.textContent=String(source.marker)+' · '+String(source.title||'Source sans titre');
+     const excerpt=document.createElement('pre');excerpt.className='docstatus';excerpt.style.whiteSpace='pre-wrap';excerpt.textContent=String(source.excerpt||'Extrait indisponible.');
+     panel.append(sourceTitle,excerpt);
+     if(source.published_at){const date=document.createElement('div');date.className='skillmeta';date.textContent='Publication : '+String(source.published_at);panel.append(date)}
+     if(source.reference){const ref=document.createElement('div');ref.className='skillmeta';ref.textContent='Provenance : '+String(source.reference);panel.append(ref)}
+     if(source.kind==='web'&&typeof source.url==='string'){
+      try{const parsed=new URL(source.url);if(parsed.protocol==='https:'||parsed.protocol==='http:'){const link=document.createElement('a');link.href=parsed.href;link.target='_blank';link.rel='noopener noreferrer';link.textContent='OUVRIR LA SOURCE WEB';panel.append(link)}}catch{}
+     }
+     toggle.addEventListener('click',()=>{panel.hidden=!panel.hidden;toggle.textContent=panel.hidden?'VOIR L’EXTRAIT':'MASQUER L’EXTRAIT'});
+     sourceRow.append(toggle,panel);
+    }else{
+     const missing=document.createElement('div');missing.className='skillmeta';missing.textContent='Extrait non fourni dans cette réponse.';sourceRow.append(missing);
+    }
+    card.append(sourceRow);
+   }
+   status.append(card);
+  }
+  if(!Array.isArray(data.claims)||!data.claims.length){const empty=document.createElement('div');empty.className='skillmeta';empty.textContent='Aucun verdict individuel disponible; le statut reste non vérifié.';status.append(empty)}
  }catch(error){status.textContent='Synthèse/audit indisponible : '+String(error.message||'erreur')}
  finally{button.disabled=false}
 }
