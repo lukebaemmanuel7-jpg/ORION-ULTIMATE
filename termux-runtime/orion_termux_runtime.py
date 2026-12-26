@@ -1322,7 +1322,15 @@ class OrionTermuxRuntime:
                     "included": bool(include_web),
                     "results": web_results,
                     "warning": getattr(web_response, "warning", None),
-                    "evidence": getattr(web_response, "evidence", None),
+                    "evidence": ({
+                        "level": getattr(getattr(web_response.evidence, "level", None), "value", None),
+                        "distinct_hosts": int(getattr(web_response.evidence, "distinct_hosts", 0)),
+                        "distinct_providers": int(getattr(web_response.evidence, "distinct_providers", 0)),
+                        "result_count": int(getattr(web_response.evidence, "result_count", 0)),
+                        "freshness": getattr(getattr(web_response.evidence, "freshness", None), "value", None),
+                        "newest_publication": getattr(web_response.evidence, "newest_publication", None),
+                        "warnings": list(getattr(web_response.evidence, "warnings", ())),
+                    } if web_response is not None and web_response.evidence is not None else None),
                 },
                 "local_index": {
                     "results": local,
