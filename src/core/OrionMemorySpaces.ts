@@ -359,7 +359,9 @@ export class OrionMemorySpacesManager {
           typeof r.title === 'string' &&
           r.title.trim() &&
           typeof r.content === 'string' &&
-          r.content.trim()
+          r.content.trim() &&
+          typeof r.source === 'string' &&
+          r.source.trim()
       )
       .slice(0, 100)
       .map((r) => ({
@@ -367,13 +369,14 @@ export class OrionMemorySpacesManager {
         space: 'experiential' as const,
         title: r.title.trim(),
         content: r.content.trim(),
-        source: typeof r.source === 'string' && r.source.trim() ? r.source.trim() : 'restored',
+        source: r.source.trim(),
+        // Imported data cannot elevate itself to a verified fact without recorded user approval.
         epistemicStatus:
-          r.epistemicStatus === 'verified_fact' ||
-          r.epistemicStatus === 'hypothesis' ||
-          r.epistemicStatus === 'uncertain'
-            ? r.epistemicStatus
-            : 'hypothesis',
+          r.epistemicStatus === 'verified_fact' && r.userApproved === true
+            ? 'verified_fact'
+            : r.epistemicStatus === 'uncertain'
+              ? 'uncertain'
+              : 'hypothesis',
         userApproved: Boolean(r.userApproved),
         createdAtMillis:
           typeof r.createdAtMillis === 'number' && Number.isFinite(r.createdAtMillis)
