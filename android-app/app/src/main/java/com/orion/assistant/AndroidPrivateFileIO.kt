@@ -21,10 +21,47 @@ internal object AndroidPrivateFileIO {
         setPrivatePermissions(path, directory = true)
     }
 
-    fun atomicWrite(target: File, payload: ByteArray) {
+    fun ensurePrivateFile(file: File) {
+        val path = file.toPath()
+        require(!Files.isSymbolicLink(path) && Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+            "Private staging file is not a regular file."
+        }
+        setPrivatePermissions(path, directory = false)
+    }
+
+    fun createPrivateTempDirectory(parent: File, prefix: String): File {
+        val parentPath = parent.toPath().toAbsolutePath().normalize()
+        require(!Files.isSymbolicLink(parentPath) && Files.isDirectory(parentPath, LinkOption.NOFOLLOW_LINKS)) {
+            "Private staging parent is unsafe."
+        }
+        val directory = try {
+            Files.createTempDirectory(
+                parentPath, prefix,
+                PosixFilePermissions.asFileAttribute(directoryPermissions)
+            )
+        } catch (_: UnsupportedOperationException) {
+            Files.createTempDirectory(parentPath, prefix)
+        }
+        try {
+            setPrivatePermissions(directory, directory = true)
+            require(!Files.isSymbolicLink(directory) && Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS))
+            return directory.toFile()
+        } catch (failure: Throwable) {
+            runCatching { Files.deleteIfExists(directory) }
+            throw failure
+        }
+    }
+
+    fun atomicWrite(target: File, payload: ByteArray, secureParent: Boolean = true) {
         val targetPath = target.toPath().toAbsolutePath().normalize()
         val parent = targetPath.parent ?: error("Encrypted file has no parent directory.")
-        ensurePrivateDirectory(parent.toFile())
+        if (secureParent) {
+            ensurePrivateDirectory(parent.toFile())
+        } else {
+            require(!Files.isSymbolicLink(parent) && Files.isDirectory(parent, LinkOption.NOFOLLOW_LINKS)) {
+                "Encrypted archive destination directory is unsafe."
+            }
+        }
         require(!Files.isSymbolicLink(targetPath)) { "Symbolic encrypted-file target rejected." }
         if (Files.exists(targetPath, LinkOption.NOFOLLOW_LINKS)) {
             require(Files.isRegularFile(targetPath, LinkOption.NOFOLLOW_LINKS)) {
