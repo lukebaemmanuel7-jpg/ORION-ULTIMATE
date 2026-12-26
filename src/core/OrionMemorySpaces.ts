@@ -348,37 +348,44 @@ export class OrionMemorySpacesManager {
   }
 
   restoreExperiential(items: OrionMemorySpaceRecord[], explicitUserApproval = false): boolean {
-    if (explicitUserApproval !== true || !Array.isArray(items)) return false;
+    if (explicitUserApproval !== true || !Array.isArray(items) || items.length > 100) return false;
     const check = this.canAccess('experiential', { operation: 'write', caller: 'user' });
     if (!check.allowed) return false;
-    const valid = items
-      .filter(
-        (r) =>
-          r &&
-          typeof r.id === 'string' &&
-          typeof r.title === 'string' &&
-          r.title.trim() &&
-          typeof r.content === 'string' &&
-          r.content.trim() &&
-          typeof r.source === 'string' &&
-          r.source.trim()
-      )
-      .slice(0, 100)
-      .map((r) => ({
-        id: r.id,
-        space: 'experiential' as const,
-        title: r.title.trim(),
-        content: r.content.trim(),
-        source: r.source.trim(),
-        // Imported data cannot elevate itself to a verified fact without recorded user approval.
-        // Imported payloads cannot prove prior approval; never trust their approval flag.
-        epistemicStatus: r.epistemicStatus === 'uncertain' ? 'uncertain' : 'hypothesis',
-        userApproved: false,
-        createdAtMillis:
-          typeof r.createdAtMillis === 'number' && Number.isFinite(r.createdAtMillis)
-            ? r.createdAtMillis
-            : Date.now(),
-      }));
+
+    const ids = new Set<string>();
+    const allValid = items.every((r) => {
+      if (
+        !r ||
+        typeof r.id !== 'string' ||
+        !r.id.trim() ||
+        ids.has(r.id) ||
+        typeof r.title !== 'string' ||
+        !r.title.trim() ||
+        typeof r.content !== 'string' ||
+        !r.content.trim() ||
+        typeof r.source !== 'string' ||
+        !r.source.trim()
+      ) return false;
+      ids.add(r.id);
+      return true;
+    });
+    // Atomic restore: malformed input must never partially replace or erase current records.
+    if (!allValid) return false;
+
+    const valid = items.map((r) => ({
+      id: r.id,
+      space: 'experiential' as const,
+      title: r.title.trim(),
+      content: r.content.trim(),
+      source: r.source.trim(),
+      // Imported payloads cannot prove prior approval or verification.
+      epistemicStatus: r.epistemicStatus === 'uncertain' ? 'uncertain' : 'hypothesis',
+      userApproved: false,
+      createdAtMillis:
+        typeof r.createdAtMillis === 'number' && Number.isFinite(r.createdAtMillis)
+          ? r.createdAtMillis
+          : Date.now(),
+    }));
     this.records.set('experiential', valid);
     return true;
   }
