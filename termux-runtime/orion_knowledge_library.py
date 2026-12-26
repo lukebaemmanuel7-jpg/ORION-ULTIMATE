@@ -202,6 +202,92 @@ class OrionKnowledgeLibrary:
             self._atomic_write(sidecar, encoded)
         return {**metadata, "path": str(destination), "duplicate": duplicate}
 
+    def list_human_review_logs(self, limit: int = 100) -> dict:
+        """List only consent-archived premise review annotations in KNOWLEDGE/Research."""
+        if type(limit) is not int or not 1 <= limit <= 200:
+            raise ValueError("Limite du journal hors bornes.")
+        directory = self._category_dir("research")
+        entries = []
+        inspected = 0
+        for path in sorted(directory.glob("premise-review-*.json"), key=lambda item: item.name, reverse=True):
+            if inspected >= 2_000 or len(entries) >= limit:
+                break
+            inspected += 1
+            if path.is_symlink() or not path.is_file():
+                continue
+            try:
+                raw = self._read_regular_file(path, 64 * 1024)
+                record = json.loads(raw.decode("utf-8"))
+                if not isinstance(record, dict) or record.get("human_annotation_only") is not True:
+                    continue
+                digest = hashlib.sha256(raw).hexdigest()
+                sidecar_path = self.metadata / f"{digest}.json"
+                metadata_ok = False
+                if sidecar_path.is_file() and not sidecar_path.is_symlink():
+                    metadata = json.loads(self._read_regular_file(sidecar_path, 16 * 1024).decode("utf-8"))
+                    metadata_ok = (
+                        isinstance(metadata, dict)
+                        and metadata.get("sha256") == digest
+                        and metadata.get("file_name") == path.name
+                        and metadata.get("category") == "research"
+                    )
+                entries.append({
+                    "file_name": path.name,
+                    "sha256": digest,
+                    "integrity": "verified" if metadata_ok else "metadata_mismatch",
+                    "at": str((record.get("decision") or {}).get("at", ""))[:40],
+                    "claim_id": str((record.get("candidate") or {}).get("claim_id", ""))[:32],
+                    "premise": str((record.get("candidate") or {}).get("premise", ""))[:240],
+                    "decision": str((record.get("decision") or {}).get("to", ""))[:40],
+                })
+            except (OSError, ValueError, UnicodeDecodeError, json.JSONDecodeError):
+                entries.append({
+                    "file_name": path.name, "sha256": None,
+                    "integrity": "unreadable", "at": "", "claim_id": "",
+                    "premise": "Contenu illisible", "decision": "",
+                })
+        return {
+            "category": "KNOWLEDGE/Research",
+            "entries": entries,
+            "limit": limit,
+            "truncated": inspected >= 2_000,
+            "private_excluded": True,
+        }
+
+    def read_human_review_log(self, file_name: str) -> dict:
+        """Read one allowlisted review-log basename and verify its content digest."""
+        name = str(file_name or "")
+        if not re.fullmatch(r"premise-review-[A-Za-z0-9_-]{1,32}-[01]-[A-Za-z0-9T]+\.json", name):
+            raise ValueError("Nom de journal de revue invalide.")
+        path = self._category_dir("research") / name
+        if path.is_symlink() or not path.is_file():
+            raise FileNotFoundError("Journal de revue introuvable.")
+        raw = self._read_regular_file(path, 64 * 1024)
+        record = json.loads(raw.decode("utf-8"))
+        if not isinstance(record, dict) or record.get("human_annotation_only") is not True:
+            raise ValueError("Le fichier sélectionné n'est pas une annotation de revue admissible.")
+        digest = hashlib.sha256(raw).hexdigest()
+        sidecar_path = self.metadata / f"{digest}.json"
+        metadata_ok = False
+        if sidecar_path.is_file() and not sidecar_path.is_symlink():
+            metadata = json.loads(self._read_regular_file(sidecar_path, 16 * 1024).decode("utf-8"))
+            metadata_ok = (
+                isinstance(metadata, dict)
+                and metadata.get("sha256") == digest
+                and metadata.get("file_name") == name
+                and metadata.get("category") == "research"
+            )
+        return {
+            "file_name": name,
+            "sha256": digest,
+            "integrity": "verified" if metadata_ok else "metadata_mismatch",
+            "record": record,
+            "private_excluded": True,
+            "human_annotation_only": True,
+            "core_validation_changed": False,
+            "evidence_status_unchanged": True,
+        }
+
     def store_private_encrypted_blob(self, name: str, plaintext: bytes, *,
                                      encryptor: Callable[[bytes], bytes],
                                      category: str = "Documents") -> dict:
