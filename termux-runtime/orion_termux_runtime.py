@@ -1378,7 +1378,8 @@ class OrionTermuxRuntime:
                                        or (left["negative"] and right["positive"]))
                 if not (numeric_difference or polarity_difference):
                     continue
-                dimensions, mismatches, matched_dimensions = {}, [], 0
+                dimensions, mismatches, possible_differences = {}, [], []
+                matched_dimensions = 0
                 for dimension in hard_dimensions + ("unit",):
                     lv = left["context"].get(dimension, [])
                     rv = right["context"].get(dimension, [])
@@ -1389,18 +1390,48 @@ class OrionTermuxRuntime:
                             matched_dimensions += 1
                         elif dimension == "unit":
                             state = "different_units_not_normalized"
+                        elif dimension == "period":
+                            def year_bounds(value):
+                                years = [int(year) for year in re.findall(r"(?:19|20)\d{2}", value)]
+                                return (min(years), max(years)) if years else None
+                            left_ranges = [year_bounds(value) for value in lv]
+                            right_ranges = [year_bounds(value) for value in rv]
+                            comparable = [(x, y) for x in left_ranges for y in right_ranges if x and y]
+                            if comparable and all(x[1] < y[0] or y[1] < x[0] for x, y in comparable):
+                                state = "different_non_overlapping_period"
+                                mismatches.append(dimension)
+                            else:
+                                state = "period_markers_not_proven_disjoint"
+                                possible_differences.append(dimension)
+                        elif dimension == "scope":
+                            exclusive = (
+                                ({"experimental"} & set(lv) and {"observational"} & set(rv))
+                                or ({"observational"} & set(lv) and {"experimental"} & set(rv))
+                            )
+                            if exclusive:
+                                state = "different_explicit_method_scope"
+                                mismatches.append(dimension)
+                            else:
+                                state = "different_scope_markers_not_proven_exclusive"
+                                possible_differences.append(dimension)
                         else:
-                            state = "different_explicit_context"
-                            mismatches.append(dimension)
+                            state = "different_markers_not_proven_exclusive"
+                            possible_differences.append(dimension)
                     else:
                         state = "insufficient_context"
                     dimensions[dimension] = {"status": state, "left": lv, "right": rv}
                 if mismatches:
                     context_status = "different_context"
                     context_reason = (
-                        "Les extraits indiquent des contextes différents pour : "
+                        "Les extraits indiquent des différences explicites non chevauchantes pour : "
                         + ", ".join(mismatches)
-                        + ". Cela peut expliquer un désaccord apparent, sans prouver la compatibilité des résultats."
+                        + ". Elles peuvent expliquer un désaccord apparent, sans prouver la compatibilité des résultats."
+                    )
+                elif possible_differences:
+                    context_status = "possible_context_difference"
+                    context_reason = (
+                        "Certains marqueurs diffèrent pour : " + ", ".join(possible_differences)
+                        + ", mais leur exclusivité ou leur absence de chevauchement n'est pas établie."
                     )
                 elif matched_dimensions >= 2:
                     context_status = "same_context"

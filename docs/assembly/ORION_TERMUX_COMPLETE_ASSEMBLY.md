@@ -242,3 +242,6 @@ Chaque paire reçoit un état contextuel :
 - unclear lorsque les extraits ne permettent pas de comparer suffisamment le contexte.
 
 Des unités différentes restent different_units_not_normalized : elles ne sont ni converties ni considérées automatiquement comme une différence de population ou de périmètre. Les signaux bruts sont conservés, review_required reste vrai dans tous les cas et le classement de risque existant n'est pas abaissé par cette comparaison. L'interface présente les valeurs extraites par source afin de faciliter la revue. Ces expressions régulières sont des indices lexicaux, pas une extraction sémantique fiable; une mention explicite peut être mal détectée ou manquer dans un extrait tronqué.
+
+
+Précaution anti-faux-positifs : deux populations nommées différemment ne sont pas supposées disjointes (par exemple, « adultes » et « femmes » peuvent se recouper). Les zones et périmètres différents sont également présentés comme différence possible tant que leur exclusivité n'est pas démontrée. Pour les périodes, les intervalles annuels sont comparés avec chevauchement; seules des périodes explicitement non chevauchantes sont traitées comme différence ferme. Les méthodes expérimentale et observationnelle sont distinguées comme périmètres méthodologiques explicites. Les autres écarts restent possibles ou incertains.

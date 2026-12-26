@@ -114,7 +114,7 @@ async function searchResearchSources(){
   if(conflicts.length){
    const heading=document.createElement('div');heading.className='skillhead';
    heading.textContent='DÉSACCORDS À RELIRE DANS LEUR CONTEXTE · '+conflicts.length;root.append(heading);
-   const contextLabels={different_context:'CONTEXTE EXPLICITEMENT DIFFÉRENT',same_context:'CONTEXTE PARTIELLEMENT ALIGNÉ',unclear:'CONTEXTE INSUFFISANT'};
+   const contextLabels={different_context:'CONTEXTE EXPLICITEMENT DIFFÉRENT',possible_context_difference:'DIFFÉRENCE DE CONTEXTE POSSIBLE',same_context:'CONTEXTE PARTIELLEMENT ALIGNÉ',unclear:'CONTEXTE INSUFFISANT'};
    const dimensionLabels={period:'Période',population:'Population',geography:'Zone',scope:'Périmètre',unit:'Unité'};
    for(const conflict of conflicts.slice(0,10)){
     const card=document.createElement('div');card.className='skillrow';
