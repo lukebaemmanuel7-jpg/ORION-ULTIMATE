@@ -442,8 +442,6 @@ class AndroidEncryptedOrionDataRepository(
         require(plain.size.toLong() <= MAX_ENCRYPTED_JOURNAL_BYTES - MAX_ENVELOPE_OVERHEAD_BYTES) {
             "Journal DATA dépasse la taille maximale autorisée."
         }
-        val parent = file.parentFile ?: error("Répertoire DATA chiffré absent.")
-        require(parent.mkdirs() || parent.isDirectory) { "Impossible de créer le répertoire DATA." }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         val nonce = requireNotNull(cipher.iv) { "Android Keystore did not return an AES-GCM IV." }
@@ -452,26 +450,7 @@ class AndroidEncryptedOrionDataRepository(
         val sealed = cipher.doFinal(plain)
         val envelope = ByteBuffer.allocate(MAGIC.size + nonce.size + sealed.size)
             .put(MAGIC).put(nonce).put(sealed).array()
-        val temporary = File(parent, file.name + ".tmp")
-        try {
-            FileOutputStream(temporary).use { output ->
-                output.write(envelope)
-                output.fd.sync()
-            }
-            try {
-                Files.move(
-                    temporary.toPath(), file.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE
-                )
-            } catch (_: Exception) {
-                Files.move(
-                    temporary.toPath(), file.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING
-                )
-            }
-        } finally {
-            temporary.delete()
-        }
+        AndroidPrivateFileIO.atomicWrite(file, envelope)
     }
 
     private fun decrypt(envelope: ByteArray, aad: ByteArray): String {
