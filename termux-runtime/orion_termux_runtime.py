@@ -2098,10 +2098,10 @@ class OrionTermuxRuntime:
         # causal/contrastive/consequential step. These are review signals, not parsing.
         composition_patterns = (
             ("independent_clause_separator", r"[;:]"),
-            ("contrast_or_concession", r"\\b(?:mais|pourtant|cependant|toutefois|tandis que|alors que|bien que)\\b"),
-            ("cause_or_justification", r"\\b(?:car|parce que|puisque|étant donné que)\\b"),
-            ("consequence_or_inference", r"\\b(?:donc|ainsi|par conséquent|en conséquence|ce qui entraîne|ce qui conduit|entraîne|conduit à|implique que)\\b"),
-            ("coordination", r"\\b(?:et|ainsi que)\\b"),
+            ("contrast_or_concession", r"\b(?:mais|pourtant|cependant|toutefois|tandis que|alors que|bien que)\b"),
+            ("cause_or_justification", r"\b(?:car|parce que|puisque|étant donné que)\b"),
+            ("consequence_or_inference", r"\b(?:donc|ainsi|par conséquent|en conséquence|ce qui entraîne|ce qui conduit|entraîne|conduit à|implique que)\b"),
+            ("coordination", r"\b(?:et|ainsi que)\b"),
         )
         composition_inventory = []
         for candidate in candidates:
