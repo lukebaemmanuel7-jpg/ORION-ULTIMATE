@@ -371,13 +371,9 @@ export class OrionMemorySpacesManager {
         content: r.content.trim(),
         source: r.source.trim(),
         // Imported data cannot elevate itself to a verified fact without recorded user approval.
-        epistemicStatus:
-          r.epistemicStatus === 'verified_fact' && r.userApproved === true
-            ? 'verified_fact'
-            : r.epistemicStatus === 'uncertain'
-              ? 'uncertain'
-              : 'hypothesis',
-        userApproved: Boolean(r.userApproved),
+        // Imported payloads cannot prove prior approval; never trust their approval flag.
+        epistemicStatus: r.epistemicStatus === 'uncertain' ? 'uncertain' : 'hypothesis',
+        userApproved: false,
         createdAtMillis:
           typeof r.createdAtMillis === 'number' && Number.isFinite(r.createdAtMillis)
             ? r.createdAtMillis
