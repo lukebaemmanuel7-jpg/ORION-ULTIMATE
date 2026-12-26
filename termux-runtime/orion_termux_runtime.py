@@ -2085,8 +2085,6 @@ class OrionTermuxRuntime:
                     return fallback
                 if dependency_assessment in {"independent", "not_applicable"} and dependencies:
                     return fallback
-                if dependency_assessment == "missing_premise" and dependencies:
-                    return fallback
                 allowed_sources = paragraph_map[number]["sources"]
                 checked = []
                 normalized = []
