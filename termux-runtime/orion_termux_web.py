@@ -193,6 +193,11 @@ async function synthesizeResearchAnswer(){
   const coverageLine=document.createElement('div');coverageLine.className='skillmeta';
   coverageLine.textContent='Couverture des paragraphes : '+Number(coverage.reviewed_paragraphs||0)+' / '+Number(coverage.statement_paragraphs||0)+' examinés · Non couverts : '+(Array.isArray(coverage.unreviewed_paragraphs)&&coverage.unreviewed_paragraphs.length?coverage.unreviewed_paragraphs.map(value=>'§'+String(value)).join(', '):'aucun signalé')+' · Sans référence : '+(Array.isArray(coverage.uncited_statement_paragraphs)&&coverage.uncited_statement_paragraphs.length?coverage.uncited_statement_paragraphs.map(value=>'§'+String(value)).join(', '):'aucun signalé');
   status.append(coverageLine);
+  const composition=assessment.composition_audit||data.composition_audit||{};
+  const compositionLine=document.createElement('div');compositionLine.className='skillmeta';
+  const compositionItems=Array.isArray(composition.paragraphs_needing_split_review)?composition.paragraphs_needing_split_review:[];
+  compositionLine.textContent='Propositions composées / implicites à revoir : '+(compositionItems.length?compositionItems.map(value=>'§'+String(value)).join(', '):'aucun signal non résolu')+' · Indices linguistiques : '+(Array.isArray(composition.paragraphs_with_composition_signals)?composition.paragraphs_with_composition_signals.length:0)+' paragraphe(s) · Détection heuristique';
+  status.append(compositionLine);
   const note=document.createElement('div');note.className='docstatus';note.textContent='Classement déterministe non calibré. Il priorise la revue et ne certifie pas la vérité. Un état clair signifie seulement que les éléments couverts par cet audit borné ne présentent aucun signal non résolu.';status.append(note);
   const answer=document.createElement('pre');answer.className='docstatus';answer.style.whiteSpace='pre-wrap';answer.textContent=String(data.answer||'Aucune synthèse produite.');status.append(answer);
   const sourceMap=new Map((Array.isArray(data.sources)?data.sources:[]).filter(source=>source&&typeof source.marker==='string').map(source=>[source.marker,source]));
