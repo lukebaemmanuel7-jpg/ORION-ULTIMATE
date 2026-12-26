@@ -1936,11 +1936,15 @@ class OrionTermuxRuntime:
             valid = [
                 marker for marker in markers
                 if marker in labels and marker in contents
-                and (marker in used_sources or len(used_sources) < 8)
             ]
-            if not valid:
+            selected = [marker for marker in valid if marker in used_sources][:3]
+            for marker in valid:
+                if len(selected) >= 3:
+                    break
+                if marker not in used_sources and len(used_sources) < 8:
+                    selected.append(marker)
+            if not selected:
                 continue
-            selected = valid[:3]
             candidates.append({
                 "paragraph": paragraph_index,
                 "text": paragraph[:520],
