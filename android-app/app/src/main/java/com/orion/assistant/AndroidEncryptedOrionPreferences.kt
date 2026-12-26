@@ -29,6 +29,7 @@ class AndroidEncryptedOrionPreferences(private val file: File) {
 
     fun getString(name: String, defaultValue: String? = null): String? = synchronized(lock) {
         requireValidName(name)
+        ensureSafeFile()
         if (!file.isFile) return@synchronized defaultValue
         val values = decode(decrypt(readEnvelope()))
         values[name] ?: defaultValue
@@ -36,6 +37,7 @@ class AndroidEncryptedOrionPreferences(private val file: File) {
 
     fun putString(name: String, value: String) = synchronized(lock) {
         requireValidName(name)
+        ensureSafeFile()
         val values = if (file.isFile) decode(decrypt(readEnvelope())) else linkedMapOf()
         values[name] = value
         persist(values)
@@ -55,6 +57,7 @@ class AndroidEncryptedOrionPreferences(private val file: File) {
 
     fun remove(name: String) = synchronized(lock) {
         requireValidName(name)
+        ensureSafeFile()
         if (!file.isFile) return@synchronized
         val values = decode(decrypt(readEnvelope()))
         values.remove(name)
@@ -75,32 +78,16 @@ class AndroidEncryptedOrionPreferences(private val file: File) {
         val envelope = ByteBuffer.allocate(MAGIC.size + nonce.size + sealed.size)
             .put(MAGIC).put(nonce).put(sealed).array()
         require(envelope.size <= MAX_ENCRYPTED_FILE_BYTES) { "Encrypted preferences file exceeds the size limit." }
-        val parent = file.parentFile ?: error("Encrypted preferences directory is missing.")
-        require(parent.mkdirs() || parent.isDirectory) { "Cannot create encrypted preferences directory." }
-        val temporary = File(parent, file.name + ".tmp")
-        try {
-            FileOutputStream(temporary).use { output ->
-                output.write(envelope)
-                output.fd.sync()
-            }
-            // Never downgrade to a non-atomic replacement: if the filesystem cannot
-            // guarantee an atomic swap, fail closed and preserve the previous file.
-            Files.move(
-                temporary.toPath(),
-                file.toPath(),
-                StandardCopyOption.REPLACE_EXISTING,
-                StandardCopyOption.ATOMIC_MOVE
-            )
-        } finally {
-            temporary.delete()
-        }
+        AndroidPrivateFileIO.atomicWrite(file, envelope)
     }
 
-    private fun readEnvelope(): ByteArray {
-        require(file.isFile && file.length() in MIN_ENCRYPTED_FILE_BYTES..MAX_ENCRYPTED_FILE_BYTES.toLong()) {
-            "Encrypted preferences file is missing, empty, or too large."
-        }
-        return file.readBytes()
+    private fun readEnvelope(): ByteArray = AndroidPrivateFileIO.readSafe(
+        file, MAX_ENCRYPTED_FILE_BYTES.toLong(), MIN_ENCRYPTED_FILE_BYTES.toLong()
+    )
+
+    private fun ensureSafeFile() {
+        require(!Files.isSymbolicLink(file.toPath())) { "Symbolic encrypted preferences file rejected." }
+        require(!file.exists() || file.isFile) { "Encrypted preferences path is not a regular file." }
     }
 
     private fun decrypt(envelope: ByteArray): String {

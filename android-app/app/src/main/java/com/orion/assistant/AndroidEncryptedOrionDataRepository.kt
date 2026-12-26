@@ -277,8 +277,9 @@ class AndroidEncryptedOrionDataRepository(
                 val aad = if (source == legacyKnowledgeJournal) KNOWLEDGE_AAD else HISTORY_AAD
                 val backup = File(source.parentFile, source.name + ".pre-encryption.bak.enc")
                 ensureSafeFile(backup)
-                check(backup.isFile && decrypt(backup.readBytes(), aad)
-                    .toByteArray(StandardCharsets.UTF_8).contentEquals(source.readBytes())) {
+                val sourceBytes = AndroidPrivateFileIO.readSafe(source, MAX_ENCRYPTED_JOURNAL_BYTES)
+                check(backup.isFile && decrypt(AndroidPrivateFileIO.readSafe(backup, MAX_ENCRYPTED_JOURNAL_BYTES), aad)
+                    .toByteArray(StandardCharsets.UTF_8).contentEquals(sourceBytes)) {
                     "Sauvegarde chiffrée de migration absente ou incohérente : ${source.name}"
                 }
             }
@@ -288,7 +289,7 @@ class AndroidEncryptedOrionDataRepository(
 
     private fun legacyFiles(): List<File> =
         listOfNotNull(legacyKnowledgeJournal, legacyHistoryJournal)
-            .filter { it.exists() }
+            .filter { it.exists() || Files.isSymbolicLink(it.toPath()) }
             .onEach(::ensureSafeFile)
 
     private fun ensureSafeFile(file: File) {
@@ -297,6 +298,9 @@ class AndroidEncryptedOrionDataRepository(
         }
         require(!file.exists() || file.isFile) {
             "Type de fichier DATA invalide : ${file.name}"
+        }
+        require(!file.isFile || file.length() <= MAX_ENCRYPTED_JOURNAL_BYTES) {
+            "Fichier DATA trop volumineux : ${file.name}"
         }
     }
 
@@ -431,12 +435,9 @@ class AndroidEncryptedOrionDataRepository(
         }.toMutableList()
 
 
-    private fun readJournalBytes(file: File): ByteArray {
-        require(file.isFile && file.length() in MIN_ENCRYPTED_JOURNAL_BYTES..MAX_ENCRYPTED_JOURNAL_BYTES) {
-            "Journal DATA absent, vide ou trop volumineux."
-        }
-        return file.readBytes()
-    }
+    private fun readJournalBytes(file: File): ByteArray = AndroidPrivateFileIO.readSafe(
+        file, MAX_ENCRYPTED_JOURNAL_BYTES, MIN_ENCRYPTED_JOURNAL_BYTES
+    )
 
     private fun writeEncrypted(file: File, plain: ByteArray, aad: ByteArray) {
         require(plain.size.toLong() <= MAX_ENCRYPTED_JOURNAL_BYTES - MAX_ENVELOPE_OVERHEAD_BYTES) {

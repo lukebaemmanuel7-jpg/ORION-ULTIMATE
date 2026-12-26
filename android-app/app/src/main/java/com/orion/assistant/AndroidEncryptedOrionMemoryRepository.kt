@@ -492,8 +492,9 @@ class AndroidEncryptedOrionMemoryRepository(
             sources.forEach { source ->
                 val backup = File(source.parentFile, source.name + ".pre-encryption.bak.enc")
                 ensureSafeFile(backup)
-                check(backup.isFile && decrypt(backup.readBytes())
-                    .toByteArray(StandardCharsets.UTF_8).contentEquals(source.readBytes())) {
+                val sourceBytes = AndroidPrivateFileIO.readSafe(source, MAX_MEMORY_JOURNAL_BYTES.toLong())
+                check(backup.isFile && decrypt(AndroidPrivateFileIO.readSafe(backup, MAX_ENCRYPTED_MEMORY_JOURNAL_BYTES.toLong()))
+                    .toByteArray(StandardCharsets.UTF_8).contentEquals(sourceBytes)) {
                     "Sauvegarde chiffrée absente ou incohérente : ${source.name}"
                 }
             }
@@ -513,13 +514,16 @@ class AndroidEncryptedOrionMemoryRepository(
         require(!file.exists() || file.isFile) {
             "Type de fichier mémoire invalide : ${file.name}"
         }
+        require(!file.isFile || file.length() <= MAX_ENCRYPTED_MEMORY_JOURNAL_BYTES) {
+            "Fichier mémoire trop volumineux : ${file.name}"
+        }
     }
 
     /** Startup loads only the authenticated journal; legacy sources are untouched. */
     private fun reloadFromDisk() {
         ensureSafeFile(encryptedJournal)
         val existing = if (encryptedJournal.isFile) {
-            decodeFacts(decrypt(encryptedJournal.readBytes()))
+            decodeFacts(decrypt(AndroidPrivateFileIO.readSafe(encryptedJournal, MAX_ENCRYPTED_MEMORY_JOURNAL_BYTES.toLong())))
         } else emptyList()
         memory.restore(existing)
     }
@@ -546,57 +550,28 @@ class AndroidEncryptedOrionMemoryRepository(
      */
     private fun backupLegacyJournal(source: File) {
         ensureSafeFile(source)
+        val sourceBytes = AndroidPrivateFileIO.readSafe(source, MAX_MEMORY_JOURNAL_BYTES.toLong())
         val backup = File(source.parentFile, source.name + ".pre-encryption.bak.enc")
         ensureSafeFile(backup)
         if (!backup.exists()) {
-            val sealed = encrypt(source.readBytes())
-            val temporary = File(backup.parentFile, backup.name + ".tmp")
-            try {
-                FileOutputStream(temporary).use { output ->
-                    output.write(sealed)
-                    output.fd.sync()
-                }
-                try {
-                    java.nio.file.Files.move(
-                        temporary.toPath(), backup.toPath(),
-                        java.nio.file.StandardCopyOption.ATOMIC_MOVE
-                    )
-                } catch (_: Exception) {
-                    if (!backup.exists()) java.nio.file.Files.move(temporary.toPath(), backup.toPath())
-                }
-            } finally {
-                temporary.delete()
-            }
+            AndroidPrivateFileIO.atomicWrite(backup, encrypt(sourceBytes))
         }
-        val recovered = decrypt(backup.readBytes()).toByteArray(StandardCharsets.UTF_8)
-        check(backup.isFile && recovered.contentEquals(source.readBytes())) {
+        val recovered = decrypt(
+            AndroidPrivateFileIO.readSafe(backup, MAX_ENCRYPTED_MEMORY_JOURNAL_BYTES.toLong())
+        ).toByteArray(StandardCharsets.UTF_8)
+        check(backup.isFile && recovered.contentEquals(sourceBytes)) {
             "La sauvegarde chiffrée préalable du journal ${source.name} est absente ou incohérente ; migration interrompue."
         }
     }
 
-
     private fun persist() {
-        val parent = encryptedJournal.parentFile ?: error("Encrypted DATA journal has no parent.")
-        require(parent.mkdirs() || parent.isDirectory) { "Cannot create encrypted DATA directory." }
         val plain = encodeFacts(memory.snapshot()).toByteArray(StandardCharsets.UTF_8)
-        val sealed = encrypt(plain)
-        val temporary = File(parent, encryptedJournal.name + ".tmp")
-        try {
-            FileOutputStream(temporary).use { out -> out.write(sealed); out.fd.sync() }
-            try {
-                java.nio.file.Files.move(
-                    temporary.toPath(), encryptedJournal.toPath(),
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                    java.nio.file.StandardCopyOption.ATOMIC_MOVE
-                )
-            } catch (_: Exception) {
-                java.nio.file.Files.move(
-                    temporary.toPath(), encryptedJournal.toPath(),
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
-                )
-            }
-        } finally { temporary.delete() }
+        require(plain.size <= MAX_MEMORY_JOURNAL_BYTES) {
+            "Encrypted memory journal exceeds the size limit."
+        }
+        AndroidPrivateFileIO.atomicWrite(encryptedJournal, encrypt(plain))
     }
+
 
     private fun encrypt(plain: ByteArray): ByteArray {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -675,6 +650,8 @@ class AndroidEncryptedOrionMemoryRepository(
         private const val NONCE_BYTES = 12
         private const val TAG_BITS = 128
         private const val TAG_BYTES = TAG_BITS / 8
+        private const val MAX_MEMORY_JOURNAL_BYTES = 16 * 1024 * 1024
+        private const val MAX_ENCRYPTED_MEMORY_JOURNAL_BYTES = MAX_MEMORY_JOURNAL_BYTES + 128
         private const val UNIVERSAL_TAG_PREFIX = "orion-universal-v1:";
         private val PORTABLE_TRANSFER_MAGIC = "ORION-XFER1".toByteArray(StandardCharsets.US_ASCII)
         private const val PORTABLE_TRANSFER_VERSION = 1
