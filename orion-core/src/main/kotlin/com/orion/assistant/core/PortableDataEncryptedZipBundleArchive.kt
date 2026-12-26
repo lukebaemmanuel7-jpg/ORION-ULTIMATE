@@ -168,7 +168,7 @@ object PortableDataEncryptedZipBundleArchive {
 
 
     private fun createPrivateStagingDirectory(excludedRoot: Path? = null): Path {
-        val configuredTemp = Paths.get(System.getProperty("java.io.tmpdir"))
+        val configuredTemp = Paths.get(System.getProperty("java.io.tmpdir") ?: error("java.io.tmpdir is unavailable."))
         val tempRoot = configuredTemp.toRealPath()
         require(Files.isDirectory(tempRoot, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(tempRoot))
         require(excludedRoot == null || !tempRoot.startsWith(excludedRoot)) {
@@ -187,9 +187,7 @@ object PortableDataEncryptedZipBundleArchive {
                 )
             )
         } catch (_: UnsupportedOperationException) {
-            Files.createTempDirectory(tempRoot, ".orion-private-stage-").also {
-                setPrivatePermissions(it, directory = true)
-            }
+            Files.createTempDirectory(tempRoot, ".orion-private-stage-")
         }
         try {
             setPrivatePermissions(directory, directory = true)
@@ -216,13 +214,16 @@ object PortableDataEncryptedZipBundleArchive {
                 )
             )
         } catch (_: UnsupportedOperationException) {
-            Files.createTempFile(directory, prefix, suffix).also {
-                setPrivatePermissions(it, directory = false)
-            }
+            Files.createTempFile(directory, prefix, suffix)
         }
-        setPrivatePermissions(file, directory = false)
-        require(!Files.isSymbolicLink(file) && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
-        return file
+        try {
+            setPrivatePermissions(file, directory = false)
+            require(!Files.isSymbolicLink(file) && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
+            return file
+        } catch (failure: Throwable) {
+            runCatching { Files.deleteIfExists(file) }
+            throw failure
+        }
     }
 
     private fun setPrivatePermissions(path: Path, directory: Boolean) {
