@@ -109,3 +109,10 @@ Ce mécanisme n'est pas un moteur d'implication sémantique : le score ne consti
 L'audit enrichit la correspondance lexicale avec un petit lexique de synonymes bilingues, des signaux de polarité (négation/affirmation), les années explicites et des comparaisons numériques converties dans quelques dimensions communes (fréquence, tension, puissance, masse, longueur, durée, ratio, température, résistance, décibels). Chaque signal est attaché à la source réellement citée et reste inspectable.
 
 Précautions : la négation est repérée grossièrement à l'échelle du paragraphe; les synonymes sont incomplets; les conversions ne sont pas exhaustives et les températures sont seulement comparées dans la même échelle; une année non présente dans un extrait peut être expliquée ailleurs dans la source. Aucun signal ne certifie une contradiction, une implication ou la vérité. Aucun test n'est lancé pendant cette phase.
+
+
+### Vérification sémantique assistée
+
+Le second passage utilise le modèle linguistique existant via le modèle sérialisé du CORE. Il ne collecte aucune source supplémentaire : au plus six paragraphes, deux références par paragraphe, huit extraits distincts et huit affirmations atomiques sont traités. Les statuts possibles sont supported, contradicted, insufficient_evidence et ambiguous. Le texte de chaque affirmation doit être un segment exact du paragraphe; les références doivent appartenir aux marqueurs effectivement cités. Toute sortie mal formée, toute référence inventée ou toute indisponibilité entraîne not_verified.
+
+Cette évaluation est une assistance sémantique, pas une preuve de vérité ni une validation indépendante du modèle. Elle ne remplace pas la lecture des sources complètes et impose une revue humaine pour les contradictions ou ambiguïtés. Aucun nouvel accès réseau, aucune persistance et aucun accès à PRIVATE ne sont introduits.
