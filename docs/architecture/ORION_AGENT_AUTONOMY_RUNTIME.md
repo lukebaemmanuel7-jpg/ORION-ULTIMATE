@@ -45,6 +45,7 @@ Ce document décrit le cycle réellement pris en charge par le runtime Android. 
 
 - Le runtime décrit ici est Android/WorkManager; ce n'est pas un service cloud permanent. Android peut différer l'exécution selon les contraintes batterie, stockage et gestion du système.
 - Le Worker traite la file séquentiellement; il n'y a pas de parallélisme multi-agents sur le téléphone.
+- La reprise d'une tâche `RUNNING` après un bail périmé est une sémantique « au moins une fois », pas « exactement une fois » : aucun heartbeat de bail n'est encore émis pendant l'appel synchrone au provider. Une exécution longue ou interrompue peut donc être rejouée. Tant qu'un mécanisme de clé d'idempotence/outbox et de confirmation des effets n'est pas ajouté, les providers branchés sur cette file doivent rester limités à la génération sans effet externe non idempotent.
 - Un routeur partagé signifie qu'il n'y a pas 60 modèles indépendants. Les rôles sont des configurations de mission.
 - L'autonomie de modification du dépôt, d'exécution de tests et de commit n'est pas activée pour les agents. La passerelle GitHub reste séparée.
 - Aucun build, test instrumenté ou essai physique n'est revendiqué par ce document.
