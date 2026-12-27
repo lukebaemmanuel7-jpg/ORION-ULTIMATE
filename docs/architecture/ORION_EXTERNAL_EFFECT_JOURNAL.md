@@ -241,17 +241,19 @@ Cette politique est documentaire : elle n'altère pas le magasin v1 et aucun
 archivage ou mécanisme de saturation n'est encore opérationnel.
 
 
-## 15. Contrat de format v2 et migration — spécification uniquement
+## 15. Contrat de format v2 et migration — intégration source non validée
 
-Le document `ORION_EXTERNAL_EFFECT_SNAPSHOT_V2_CODEC_MIGRATION.md` définit
-le format binaire v2, le magic/AAD AES-GCM distinct, le décodage borné, la
-migration pure du modèle v1 vers v2 et la première écriture atomique combinée
-à la mutation métier. La lecture seule ne migre pas. Le format v2 invalide ou
-inconnu échoue fermé ; aucun retour au décodeur v1 n'est permis.
+Le contrat v2 définit le format binaire, le magic/AAD AES-GCM distinct, le
+décodage borné et la migration pure v1→v2. Le magasin Android contient désormais
+au niveau source un lecteur multi-format et le migrateur connecté à la première
+mutation réelle. Une lecture seule décode et migre uniquement en mémoire ; une
+mutation effective encode le snapshot v2, vérifie son aller-retour avant
+publication, puis effectue une seule écriture AtomicFile. Le magic v1, son AAD
+et l'alias Keystore historique sont conservés. Un format inconnu ou un v2
+invalide échoue fermé, sans fallback vers v1.
 
-Cette étape n'a pas modifié le codec Android : le format v1 reste seul format
-implémenté et opérationnel. Le lecteur multi-format, le migrateur et les
-validations par tests sont encore à réaliser.
+Cette intégration source n'a pas été compilée, testée ni validée sur appareil.
+Le comportement runtime reste donc non confirmé.
 
 
 ## 16. Modèle et codec de snapshot v2 — source CORE

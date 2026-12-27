@@ -41,7 +41,7 @@ class AndroidKeystoreExternalEffectJournalStore(
     private val lockFile = File(appContext.noBackupFilesDir, LOCK_FILE_NAME)
 
     init {
-        require(configuredMaxEntries in 1..OrionExternalEffectJournal.MAX_CAPACITY)
+        require(configuredMaxEntries in 1..OrionExternalEffectSnapshotV2Codec.MAX_EFFECTS)
         require(appContext.noBackupFilesDir.isDirectory ||
             appContext.noBackupFilesDir.mkdirs()) { "Cannot create private journal directory." }
     }
@@ -152,8 +152,8 @@ class AndroidKeystoreExternalEffectJournalStore(
         }
         try {
             val format = when {
-                encrypted.startsWith(MAGIC_V1) -> LEGACY_FORMAT_V1
-                encrypted.startsWith(MAGIC_V2) -> CURRENT_FORMAT_V2
+                encrypted.copyOfRange(0, MAGIC_V1.size).contentEquals(MAGIC_V1) -> LEGACY_FORMAT_V1
+                encrypted.copyOfRange(0, MAGIC_V2.size).contentEquals(MAGIC_V2) -> CURRENT_FORMAT_V2
                 else -> throw IllegalArgumentException("Unknown external-effect journal envelope.")
             }
             val magic = if (format == LEGACY_FORMAT_V1) MAGIC_V1 else MAGIC_V2
@@ -181,6 +181,7 @@ class AndroidKeystoreExternalEffectJournalStore(
                 } else {
                     OrionExternalEffectSnapshotV2Codec.decode(clear)
                 }
+                require(snapshot.effects.size <= configuredMaxEntries)
                 return LoadedSnapshot(snapshot, format)
             } finally {
                 clear.fill(0)
