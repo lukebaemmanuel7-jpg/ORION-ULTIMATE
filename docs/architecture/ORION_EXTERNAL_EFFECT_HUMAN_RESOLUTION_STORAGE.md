@@ -33,3 +33,16 @@ Keystore historique sont conservés. Un format inconnu ou invalide échoue ferm�
 
 **Limite :** cette intégration est présente au niveau source, mais n'a pas été
 compilée, testée ni validée sur appareil. Le runtime n'est donc pas confirmé.
+
+
+## 16. Contrat transactionnel de résolution humaine
+
+Le document `ORION_EXTERNAL_EFFECT_HUMAN_RESOLUTION_TRANSACTION.md` définit
+désormais le contrat préparatoire de la transaction atomique audit + consommation
+du nonce + transition facultative. Il précise les validations de confiance, le
+chaînage append-only, les règles de rejeu et de concurrence, les limites et les
+résultats attendus.
+
+**État :** spécification uniquement. Aucune primitive transactionnelle,
+vérification d'approbation host ou vérification de preuve n'est implémentée.
+Le vérificateur Android reste deny-by-default. Aucun flux humain n'est activé.
