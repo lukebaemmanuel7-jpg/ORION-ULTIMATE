@@ -1,7 +1,6 @@
 package com.orion.assistant.core
 
 import com.fasterxml.jackson.databind.ObjectMapper
-import java.util.UUID
 
 object OrionAgentDelegationProtocol {
     const val REQUEST_PREFIX = "ORION_DELEGATE_V1\n"
@@ -45,6 +44,25 @@ class OrionAgentHierarchyDispatcher(
         }
         if (objective.isBlank() || objective.length > 12_000) {
             return OrionAgentDelegationResult(false, errorCode = "invalid_delegation_objective")
+        }
+
+        // A process may stop after the atomic child batch is persisted but before
+        // the parent enters WAITING_CHILDREN. Reuse that committed batch instead
+        // of asking the planner again and creating duplicate work on recovery.
+        val existingChildren = store.childrenOf(parent.id)
+        if (existingChildren.isNotEmpty()) {
+            val allowedIds = directReports.map { it.id }.toSet()
+            val validExisting = existingChildren.size <= maxChildren &&
+                existingChildren.map { it.agentId }.distinct().size == existingChildren.size &&
+                existingChildren.all { child ->
+                    child.parentTaskId == parent.id && child.agentId in allowedIds &&
+                        OrionAgentOrganization.agent(child.agentId)?.teamId == child.teamId
+                }
+            return if (validExisting) {
+                OrionAgentDelegationResult(true, existingChildren.map { it.id })
+            } else {
+                OrionAgentDelegationResult(false, errorCode = "delegation_existing_children_invalid")
+            }
         }
 
         val allowed = directReports.joinToString("\n") {

@@ -48,6 +48,8 @@ interface OrionAgentTaskStore {
     fun enqueue(task: OrionPersistedAgentTask): Boolean
     /** Atomically persist a complete delegation batch; false means no child was added. */
     fun enqueueBatch(tasks: List<OrionPersistedAgentTask>): Boolean = false
+    /** Read the already committed direct children of a mission, for idempotent delegation recovery. */
+    fun childrenOf(parentTaskId: String): List<OrionPersistedAgentTask> = emptyList()
     fun claimNext(nowEpochMillis: Long): OrionPersistedAgentTask?
     /** Persist a parent as waiting until all its child tasks reach terminal states. */
     fun awaitChildren(taskId: String): Boolean = false

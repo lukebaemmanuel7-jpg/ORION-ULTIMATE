@@ -22,6 +22,7 @@ Ce document décrit le cycle réellement pris en charge par le runtime Android. 
 - Les écritures externes restent derrière le gateway contrôlé et une approbation humaine vérifiable.
 - QA-01 reste indépendant des équipes de réalisation et ne peut pas approuver ses propres changements de périmètre.
 - Une tâche QA terminée sans verdict structuré valide n'est jamais assimilée à un PASS : le Worker tente de suspendre le livrable source avec le motif `qa_verdict_invalid`. Le statut de sortie distingue la suspension réussie de son échec; aucune approbation implicite n'est créée.
+- La délégation est récupérable après interruption entre l'écriture atomique du lot enfant et le passage du parent à `WAITING_CHILDREN` : le dispatcher relit les enfants déjà persistés et les réutilise au lieu de demander un nouveau plan et de créer des doublons. Cette protection suppose que le lot enfant avait été intégralement écrit; elle ne remplace pas un contrôle d'effets de bord des providers.
 - Les tâches, prompts et sorties restent bornés; les secrets et jetons ne sont jamais placés dans les prompts.
 - Une panne ou une indisponibilité du modèle ne doit jamais être présentée comme un travail terminé.
 - Aucun rôle n'est déclaré « actif » sans binding de provider et trace persistée d'exécution.

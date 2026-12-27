@@ -448,6 +448,12 @@ class EncryptedFileOrionAgentTaskStore(
         return changed
     }
 
+    override fun childrenOf(parentTaskId: String): List<OrionPersistedAgentTask> = exclusive {
+        require(parentTaskId.matches(ID_PATTERN))
+        readAll().filter { it.parentTaskId == parentTaskId }
+            .sortedWith(compareBy<OrionPersistedAgentTask> { it.createdAtEpochMillis }.thenBy { it.id })
+    }
+
     /** Diagnostic snapshot. The on-disk representation remains encrypted. */
     fun snapshot(): List<OrionPersistedAgentTask> = exclusive {
         readAll().sortedBy { it.createdAtEpochMillis }
