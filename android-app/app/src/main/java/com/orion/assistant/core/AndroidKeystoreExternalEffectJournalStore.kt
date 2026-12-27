@@ -355,6 +355,7 @@ class AndroidKeystoreExternalEffectJournalStore(
         private const val TAG_BITS = 128
         private const val TAG_BYTES = 16
         private val MAGIC = "ORION-EXT-EFFECT-AEAD-V1".toByteArray(StandardCharsets.US_ASCII)
+        private const val MIN_CLEAR_BYTES = 8
         private const val MAX_CLEAR_BYTES = 8 * 1024 * 1024
         private val MIN_ENCRYPTED_BYTES = MAGIC.size + NONCE_BYTES + TAG_BYTES + 8
         private val MAX_ENCRYPTED_BYTES = MAX_CLEAR_BYTES + MAGIC.size + NONCE_BYTES + TAG_BYTES

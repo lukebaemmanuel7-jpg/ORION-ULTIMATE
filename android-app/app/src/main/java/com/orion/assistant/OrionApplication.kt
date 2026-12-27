@@ -8,6 +8,9 @@ import com.orion.assistant.core.OrionGitHubAuthorizationPolicy
 import com.orion.assistant.core.OrionGitHubToolGateway
 import com.orion.assistant.core.MemoryDomain
 import com.orion.assistant.core.MemorySearchRequest
+import com.orion.assistant.core.OrionExternalEffectJournal
+import com.orion.assistant.core.OrionExternalEffectAuthorizationVerifier
+import com.orion.assistant.core.AndroidKeystoreExternalEffectJournalStore
 
 /**
  * Process-level composition root shared by the foreground UI and WorkManager.
@@ -15,6 +18,11 @@ import com.orion.assistant.core.MemorySearchRequest
  */
 class OrionApplication : Application() {
     lateinit var modelRouter: OrionModelGatewayRouter
+        private set
+    /** Null means startup recovery failed; callers must block all external effects. */
+    var externalEffectJournal: OrionExternalEffectJournal? = null
+        private set
+    var externalEffectJournalRecoveryRequired: Boolean = false
         private set
     lateinit var nativeGgufModelGateway: NativeGgufModelGateway
         private set
@@ -80,6 +88,19 @@ class OrionApplication : Application() {
             legacySimpleMemoryJournal = java.io.File(dataDirectory, "memory/memory.tsv")
         )
         missionJournal = AndroidEncryptedOrionMissionJournal(java.io.File(dataDirectory, "missions"))
+        // Restore and validate the encrypted effect journal before composing agent runtime.
+        // Authorization defaults to deny until an action-bound approval verifier is wired.
+        try {
+            val effectStore = AndroidKeystoreExternalEffectJournalStore(applicationContext)
+            externalEffectJournal = OrionExternalEffectJournal(
+                store = effectStore,
+                authorizationVerifier = OrionExternalEffectAuthorizationVerifier { false }
+            )
+            externalEffectJournalRecoveryRequired = false
+        } catch (_: Exception) {
+            externalEffectJournal = null
+            externalEffectJournalRecoveryRequired = true
+        }
         githubCredentials = AndroidKeystoreGitHubCredentialProvider(applicationContext)
         // Facade construction is passive: it does not create keys or pair peers.
         federationIdentityService = com.orion.assistant.core.AndroidOrionFederationIdentityService(applicationContext)
