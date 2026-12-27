@@ -1,6 +1,6 @@
 # Codec du snapshot v2 et migration v1 → v2
 
-**Statut :** spécification d'implémentation. Aucun codec v2, lecteur multi-format ou migrateur n'est encore présent dans le code.
+**Statut :** modèle logique et codec binaire CORE présents au niveau source ; lecteur multi-format Android, enveloppe AEAD v2 et migrateur branché au stockage restent absents et non validés.
 
 ## 1. Objectif et invariants
 
@@ -56,7 +56,7 @@ Les enregistrements d'effet conservent exactement le même ordre et les mêmes l
 
 Chaque chaîne est encodée UTF-8 avec longueur entière signée sur 4 octets, big-endian, puis octets. Les champs nullable utilisent un booléen suivi du champ lorsqu'il est présent, comme v1. Les tailles sont vérifiées avant lecture/allocation. UTF-8 mal formé, booléen hors domaine, enum inconnu, longueur négative, dépassement de champ, nombre d'éléments excessif ou données terminales supplémentaires invalident tout le snapshot.
 
-Les enregistrements d'audit sérialisent dans l'ordre des propriétés du modèle `OrionExternalEffectAuditEvent`, avec enums écrits par noms stables, valeurs nullable explicitement balisées et digest d'événement inclus. Les consommations sérialisent les propriétés de `OrionExternalEffectApprovalConsumption`. L'ordre de sérialisation ne dépend jamais de l'ordre d'une Map ni de la locale.
+Chaque événement et chaque consommation est précédé d'un entier de longueur du corps (big-endian) ; cette longueur inclut le corps mais exclut son propre préfixe de 4 octets. La limite publiée de 1 536/512 octets couvre le préfixe et le corps. Le codec vérifie donc au plus 1 532/508 octets de corps respectivement. Les enregistrements d'audit sérialisent dans l'ordre des propriétés du modèle `OrionExternalEffectAuditEvent`, avec enums écrits par noms stables, valeurs nullable explicitement balisées et digest d'événement inclus. Les consommations sérialisent les propriétés de `OrionExternalEffectApprovalConsumption`. L'ordre de sérialisation ne dépend jamais de l'ordre d'une Map ni de la locale.
 
 ## 4. Validation après décodage
 
@@ -134,6 +134,6 @@ Le magasin ne doit pas exposer de mutateurs séparés pour l'événement, le non
 
 ## 9. Limites et critères de sortie
 
-Cette spécification ne fournit pas encore de codec, lecteur, migrateur, snapshot v2 ni changement au stockage Android. Le format v1 reste seul format opérationnel.
+Le modèle logique v2 et le codec de payload binaire borné sont maintenant présents dans CORE. Ils ne sont pas encore utilisés par le magasin Android : le format v1 reste seul format opérationnel. Le lecteur multi-format, l'enveloppe AEAD v2, le migrateur connecté à l'écriture atomique et la validation restent à réaliser.
 
 Avant activation, l'implémentation devra notamment démontrer par tests ciblés : fixtures v1 réelles, round-trip v2, limites exactes et dépassées, UTF-8 invalide, enums inconnus, données terminales, altération du tag, migration répétée, crash aux frontières AtomicFile, clé absente, snapshot absent, doublons, chaînage d'audit invalide et préservation intégrale des entrées v1. Ces validations restent interdites pendant la phase de travail actuelle et ne sont pas simulées par cette documentation.

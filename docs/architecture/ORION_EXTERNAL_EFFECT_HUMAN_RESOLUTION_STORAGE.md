@@ -345,3 +345,23 @@ régénération de clé après perte.
 
 **État :** spécification seulement. Le code actuel lit et écrit toujours le
 format v1. Aucun lecteur multi-format, codec v2 ou migrateur n'a été ajouté.
+
+
+## 15. Codec CORE v2 — première implémentation source
+
+Le fichier `OrionExternalEffectSnapshotV2.kt` apporte désormais le modèle
+logique v2, le codec binaire déterministe borné et la fonction pure
+`migrateV1`. Les collections et les tailles sont bornées avant allocation ;
+les champs texte sont décodés en UTF-8 strict ; les marqueurs nullable, enums,
+tailles d'enregistrements et données terminales sont contrôlés. Les événements
+et consommations sont sérialisés avec un préfixe de longueur inclus dans leur
+budget maximal.
+
+Le validateur lie les événements à l'identité d'effet conservée, vérifie le
+chaînage d'audit global, les limites par effet, l'unicité des IDs et digests de
+nonce, ainsi que le lien consommation/événement.
+
+**Limite :** ce codec CORE n'est pas encore appelé par
+`AndroidKeystoreExternalEffectJournalStore`. Il n'effectue aucun chiffrement,
+ne lit aucun fichier et ne publie aucune migration. Aucun test ou build n'a été
+exécuté.

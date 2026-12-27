@@ -252,3 +252,16 @@ inconnu échoue fermé ; aucun retour au décodeur v1 n'est permis.
 Cette étape n'a pas modifié le codec Android : le format v1 reste seul format
 implémenté et opérationnel. Le lecteur multi-format, le migrateur et les
 validations par tests sont encore à réaliser.
+
+
+## 16. Modèle et codec de snapshot v2 — source CORE
+
+`OrionExternalEffectSnapshotV2.kt` contient le modèle logique v2, le codec
+binaire déterministe à sortie bornée, le décodage strict et la migration pure
+des seules entrées v1 validées vers une génération 0 avec collections d'audit
+et de consommations vides. Le validateur contrôle les identités, les limites,
+le chaînage append-only et les liaisons entre événements et consommations.
+
+Cette brique reste isolée du magasin Android. Le format v1 est toujours le
+seul format lu/écrit par le runtime ; aucune migration de fichier, aucun
+chiffrement v2 et aucune validation par test/build/appareil n'ont été réalisés.
