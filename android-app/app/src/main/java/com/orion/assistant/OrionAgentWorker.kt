@@ -99,6 +99,18 @@ class OrionAgentWorker(
             // Parent QA tasks are enqueued after the first snapshot; refresh the
             // durable queue view so the final QA task cannot be stranded until an
             // unrelated future submission.
+            // Reconcile the durable journal after interruption: a deliverable may
+            // have reached COMPLETED just before the process stopped, before its
+            // independent QA task was enqueued. Stable QA IDs make this sweep idempotent.
+            val qaReconciliationSnapshot = app.agentRuntime.taskStore.snapshot()
+            qaReconciliationSnapshot.filter { candidate ->
+                candidate.status == OrionAgentTaskStatus.COMPLETED && !candidate.output.isNullOrBlank() &&
+                    com.orion.assistant.core.OrionAgentOrganization.agent(candidate.agentId)?.teamId != "qa-01"
+            }.forEach { candidate ->
+                if (!app.agentRuntime.enqueueIndependentQaReview(candidate, candidate.output.orEmpty())) {
+                    return retryOrFail("qa_review_reconcile_failed")
+                }
+            }
             val finalSnapshot = app.agentRuntime.taskStore.snapshot()
             val moreQueued = finalSnapshot.any { it.status == OrionAgentTaskStatus.QUEUED }
             val stillRunning = finalSnapshot.any { it.status == OrionAgentTaskStatus.RUNNING }
