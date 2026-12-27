@@ -97,19 +97,33 @@ L'événement d'audit, la nouvelle entrée d'effet et le nonce consommé font pa
 
 ## 5. Versionnement et migration du format
 
-Le format actuel est `FORMAT_VERSION = 1`. La version 2 devra être introduite explicitement :
+Le format historique est `FORMAT_VERSION = 1`. Le magasin Android contient
+désormais au niveau source un lecteur multi-format v1/v2 et un migrateur v1→v2 :
 
-- nouvel identifiant de format et nouvelles données associées AEAD ;
-- décodage strict du format 1 et du format 2 ;
-- migration déterministe en mémoire du format 1 vers le modèle v2 ;
-- aucune création d'événement historique fictif pendant la migration ;
-- première écriture v2 via le mécanisme atomique existant ;
-- si le décodage, l'authentification ou la migration échoue, conserver le fichier d'origine et entrer en récupération requise ;
-- ne jamais régénérer une clé Keystore pour contourner un snapshot illisible.
+- magic v1, AAD v1 et alias Keystore historique conservés à l'identique ;
+- reconnaissance exacte du magic v1 ou v2, puis un seul chemin de déchiffrement ;
+- format inconnu, enveloppe tronquée, tag invalide, clé manquante ou payload
+  invalide : échec fermé et récupération requise, sans fallback v2→v1 ;
+- lecture v1 déchiffrée et décodée strictement, puis migration pure en mémoire
+  vers génération 0, sans événement historique fictif ;
+- lecture seule sans réécriture ni migration durable ;
+- première mutation réelle : application de la mutation au snapshot migré,
+  génération incrémentée, encodage v2 borné, chiffrement AES-GCM avec magic v2
+  en AAD, vérification par déchiffrement/décodage en mémoire, puis une seule
+  publication AtomicFile ;
+- insertion identique déjà existante : aucun changement de génération et
+  aucune migration durable ;
+- clé historique jamais régénérée lorsqu'un fichier existe ou est attendu.
 
-Le snapshot v2 doit porter un numéro de génération monotone et un identifiant de transaction de dernière écriture. Le chiffrement doit authentifier le magic, la version et les métadonnées de format comme données associées. Les tailles et nombres d'entrées restent strictement bornés avant allocation.
+Le snapshot v2 porte une génération monotone. Le chiffrement authentifie le
+magic v2 comme donnée associée. Les tailles et nombres d'entrées restent
+strictement bornés avant allocation. La migration conserve les entrées v1 au
+niveau sémantique ; l'archivage ou la purge ne fait pas partie de cette étape.
 
-La migration doit préserver toutes les entrées v1 byte-for-byte au niveau sémantique. L'archivage ou la purge des événements ne fait pas partie de cette migration.
+**État :** lecteur et migrateur présents au niveau source, mais non compilés,
+non testés et non validés sur appareil. Leur fonctionnement runtime reste
+non confirmé.
+
 
 ## 6. Chaînage et limites de l'audit
 
@@ -163,7 +177,14 @@ Le verrou de fichier reste la frontière de sérialisation entre processus. `@Sy
 
 ## 11. État
 
-Cette conception ne modifie pas le code du journal ni le stockage Android. Le format v1 et les opérations actuelles restent inchangés. La transaction audit + consommation d'approbation + CAS n'existe pas encore. Aucun mécanisme de résolution humaine ne doit être présenté comme disponible avant son implémentation et sa validation.
+Le lecteur multi-format v1/v2 et la migration v1→v2 sont présents au niveau
+source dans le magasin Android. Ils ne rendent pas encore disponible la
+transaction audit + consommation d'approbation + CAS, qui n'existe pas encore.
+Aucun mécanisme de résolution humaine ne doit être présenté comme disponible
+avant son implémentation et sa validation. L'intégration du stockage v2 n'a pas
+été compilée, testée ni validée sur appareil ; son comportement runtime reste
+non confirmé.
+
 
 ## 12. Contrats CORE versionnés — première brique source
 
