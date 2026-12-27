@@ -201,3 +201,129 @@ connectés à un codec, à un stockage, à un coordinateur ou à une interface.
 Ils ne rendent donc pas la résolution humaine disponible et ne modifient pas
 le comportement d'exécution existant. Aucun test, build ou validation appareil
 n'a été exécuté dans cette étape.
+
+
+## 13. Capacités, admission et rétention — politique v2 proposée
+
+Cette politique fixe des plafonds initiaux pour le premier stockage v2 Android.
+Ce sont des limites de conception, pas des paramètres déjà appliqués au magasin
+v1. Elles devront être représentées par une configuration immuable et validées
+par le codec avant toute activation.
+
+### 13.1 Plafonds durs
+
+| Ressource | Plafond initial v2 | Règle |
+|---|---:|---|
+| Entrées d'effet Android | 4 096 | Inclut les effets actifs et les tombstones d'archive |
+| Événements d'audit | 2 048 | Append-only, aucune éviction |
+| Digests d'approbation/nonce consommés | 4 096 | Conservation permanente du marqueur anti-rejeu |
+| Événements par effet | 64 | Le plafond global s'applique aussi |
+| Taille sérialisée d'un événement | 1 536 octets | Références et codes seulement, jamais de preuve brute |
+| Taille sérialisée d'une consommation | 512 octets | Digests et références bornées seulement |
+| Snapshot clair complet | 8 Mio | Limite absolue, héritée de la borne actuelle Android |
+| Marge réservée | 512 Kio | Réservée aux métadonnées de format, index et évolutions compatibles |
+
+Le plafond de 65 536 entrées exposé par le contrat CORE générique n'est pas
+retenu pour le premier magasin Android v2 : le budget de 8 Mio et les nouvelles
+collections imposent une limite Android spécifique de 4 096. Le magasin doit
+vérifier simultanément les plafonds de comptage **et** la taille exacte du
+snapshot sérialisé. Les plafonds par collection ne garantissent pas qu'une
+combinaison maximale de toutes les collections tienne dans 8 Mio.
+
+L'admission est refusée si le prochain snapshot dépasserait 7,5 Mio
+(8 Mio moins 512 Kio de réserve), même si chaque compteur reste sous son
+plafond. Le codec doit calculer la taille avant allocation finale et avant
+chiffrement ; aucun dépassement ne doit être découvert après mutation durable.
+
+### 13.2 Réaction à la capacité atteinte
+
+Toute limite atteinte retourne `LIMIT_REACHED` de façon explicite et sans
+écriture partielle. Les effets demeurent dans leur état durable précédent.
+En particulier :
+
+- aucun effet `UNKNOWN_REQUIRES_RECONCILIATION` n'est débloqué ;
+- aucune approbation n'est consommée si l'événement et la transition ne peuvent
+  pas être engagés dans la même transaction ;
+- aucun événement existant ni digest de nonce n'est écrasé ;
+- aucune réduction automatique de rétention, rotation destructive ou
+  suppression du plus ancien élément n'est autorisée ;
+- le superviseur devra exposer la saturation et distinguer le manque de place
+  d'une panne de stockage.
+
+À l'approche de 75 % du plafond d'une collection ou du budget de taille, le
+superviseur peut signaler une maintenance préventive. Cet avertissement ne
+déclenche jamais une purge ni un archivage implicite. À 100 %, les opérations
+qui exigent une nouvelle écriture auditée échouent fermées.
+
+### 13.3 Rétention par catégorie
+
+- **Effets actifs** (`PREPARED`, `DISPATCHING`,
+  `UNKNOWN_REQUIRES_RECONCILIATION`, `RETRYABLE_FAILURE`) : conservation
+  locale obligatoire. Aucun archivage ne peut les retirer du chemin de
+  récupération.
+- **Effets terminaux** (`SUCCEEDED`, `TERMINAL_FAILURE`, `CANCELLED`) :
+  conservation locale par défaut. Un archivage futur peut déplacer leurs
+  métadonnées détaillées uniquement après confirmation vérifiée de la copie
+  durable ; un tombstone local doit préserver l'`effectId`, le digest
+  d'identité/requête, l'état final, la version, les références/reçus hachés et
+  le digest du manifeste d'archive. Le tombstone continue à bloquer la
+  réutilisation conflictuelle de l'identifiant.
+- **Événements d'audit** : aucune expiration temporelle automatique. Un
+  archivage futur doit préserver l'ordre, les identifiants, le chaînage et un
+  checkpoint local vérifiable. Une correction ajoute un nouvel événement ;
+  elle ne réécrit jamais l'ancien.
+- **Nonces consommés** : conservation permanente du digest anti-rejeu dans le
+  magasin local. L'archivage des événements ne suffit pas à autoriser la
+  suppression du digest de nonce. Tant qu'une structure de rejeu vérifiable,
+  consultable hors ligne et sans faux négatif n'est pas spécifiée, aucun digest
+  consommé ne peut être purgé.
+- **Preuves** : aucun contenu brut dans le snapshot. Les pièces restent dans
+  un stockage de preuve distinct, chiffré et soumis à sa propre politique de
+  conservation ; le journal conserve uniquement référence opaque et digest.
+  Une preuve encore nécessaire à une entrée non terminale ne peut pas être
+  supprimée.
+
+Aucune durée arbitraire (30, 90 ou 365 jours) ne remplace ces règles d'état et
+de preuve. Une politique réglementaire ou produit pourra imposer une durée
+supérieure, jamais une suppression qui détruit la capacité de détecter un
+rejeu ou de reconstruire une décision.
+
+### 13.4 Contrat minimal d'archivage ultérieur
+
+L'archivage n'est pas implémenté par cette politique. Avant toute purge
+détaillée future, il faudra un port séparé qui fournisse :
+
+1. export canonique versionné et chiffré, avec comptage et digest de contenu ;
+2. réception durable de l'archive par une destination autorisée ;
+3. relecture ou vérification indépendante de l'archive et de son digest ;
+4. manifeste de couverture indiquant les identifiants et plages de chaîne
+   effectivement archivés ;
+5. commit local atomique du checkpoint, du tombstone et de l'état d'archivage ;
+6. récupération idempotente après interruption entre réception distante et
+   commit local.
+
+Un simple succès HTTP, un chemin de fichier, une réponse d'upload ou un
+accusé non vérifié ne constitue pas une preuve de conservation durable.
+L'archive ne doit pas être la seule protection contre le rejeu : les digests
+de nonce consommés restent consultables localement. Si le stockage d'archive
+est indisponible ou si sa preuve est incomplète, aucune purge n'a lieu.
+
+### 13.5 Dimensionnement et comportement en surcharge
+
+Les nombres ci-dessus sont des plafonds de sécurité initiaux, pas une promesse
+de volume d'usage. La taille réelle dépend des longueurs des références et des
+métadonnées. Le contrôle de taille du snapshot est donc l'autorité finale.
+Le codec doit refuser les collections excessives avant de créer des tableaux
+ou buffers proportionnels à des valeurs non validées.
+
+Un snapshot proche de sa limite doit rester lisible et récupérable ; le système
+ne doit pas tenter de « réparer » une saturation en supprimant des entrées.
+La procédure de maintenance devra être explicite, auditable et distincte du
+dispatch ou de la résolution humaine.
+
+### 13.6 État de cette politique
+
+Ces plafonds et règles sont une spécification pour le futur format v2. Ils ne
+changent ni `FORMAT_VERSION = 1`, ni `DEFAULT_CAPACITY = 4096`, ni les
+comportements actuels du magasin Android. Aucun compteur d'audit, registre de
+nonce, mécanisme d'archivage ou alerte de saturation n'est encore branché.

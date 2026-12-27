@@ -216,3 +216,26 @@ digest canonique versionné. Ils ne modifient pas le journal v1 ni le stockage
 Android. La transaction audit + nonce + transition reste non implémentée ;
 aucun flux de résolution humaine n'est opérationnel. Cette brique n'a été ni
 compilée ni testée.
+
+
+## 14. Politique de capacité et de rétention v2 — spécification
+
+La politique initiale du futur snapshot Android v2 fixe 4 096 entrées d'effet,
+2 048 événements d'audit, 4 096 digests de nonces consommés, 64 événements
+maximum par effet, 1 536 octets par événement et 8 Mio de snapshot clair avec
+512 Kio de réserve. Le contrôle de taille sérialisée est cumulatif et reste
+autoritaire : les plafonds de compte ne garantissent pas leur coexistence
+maximale.
+
+Aucune collection n'est purgée automatiquement. Les effets actifs restent
+locaux ; les effets terminaux ne pourront être archivés qu'après preuve de
+réception et vérification, avec tombstone local. Les événements d'audit n'ont
+pas d'expiration automatique et les digests de nonces consommés sont conservés
+localement pour empêcher les rejeux hors ligne. À capacité atteinte, les
+écritures auditables échouent fermées avec `LIMIT_REACHED`, sans transition
+partielle ni suppression compensatoire.
+
+Les détails, le protocole d'archivage futur et les limites de cette politique
+sont définis dans `ORION_EXTERNAL_EFFECT_HUMAN_RESOLUTION_STORAGE.md`.
+Cette politique est documentaire : elle n'altère pas le magasin v1 et aucun
+archivage ou mécanisme de saturation n'est encore opérationnel.
