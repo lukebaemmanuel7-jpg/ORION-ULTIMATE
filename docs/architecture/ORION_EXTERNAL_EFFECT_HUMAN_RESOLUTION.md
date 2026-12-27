@@ -203,7 +203,10 @@ ne se substitue pas à la preuve technique du provider.
 
 ## 10. Conditions préalables à l'implémentation
 
-Avant d'écrire le code de résolution, appliquer le contrat détaillé de\n`ORION_EXTERNAL_EFFECT_HUMAN_RESOLUTION_TRANSACTION.md`, qui fixe la frontière\nde confiance, la primitive transactionnelle, les règles d'idempotence et les\nlimites du snapshot. Les conditions techniques restent :
+Avant d'écrire le code de résolution, appliquer le contrat détaillé de
+`ORION_EXTERNAL_EFFECT_HUMAN_RESOLUTION_TRANSACTION.md`, qui fixe la frontière
+de confiance, la primitive transactionnelle, les règles d'idempotence et les
+limites du snapshot. Les conditions techniques restent :
 
 1. définir le modèle de menace, les rôles de réviseur et les seuils de double
    contrôle ;
