@@ -164,3 +164,40 @@ Le verrou de fichier reste la frontière de sérialisation entre processus. `@Sy
 ## 11. État
 
 Cette conception ne modifie pas le code du journal ni le stockage Android. Le format v1 et les opérations actuelles restent inchangés. La transaction audit + consommation d'approbation + CAS n'existe pas encore. Aucun mécanisme de résolution humaine ne doit être présenté comme disponible avant son implémentation et sa validation.
+
+## 12. Contrats CORE versionnés — première brique source
+
+Le fichier `OrionExternalEffectHumanResolutionModels.kt` introduit les modèles
+CORE versionnés, sans modifier le magasin Android ni le journal v1 :
+
+- `OrionExternalEffectAuditEvent` : événement immuable lié à l'effet exact,
+  à l'état/version observés, à la décision, au réviseur authentifié, aux
+  empreintes d'approbation et de preuve, au résultat de vérification, à la
+  transaction et au digest précédent. Son digest est calculé sur un encodage
+  UTF-8 length-prefixed versionné. La validation lie aussi l'événement à
+  `OrionExternalEffectIdentity`.
+- `OrionExternalEffectHumanDecision` et
+  `OrionExternalEffectVerificationResult` : vocabulaires fermés. Une
+  disposition humaine ne constitue pas une preuve ; seuls les résultats
+  vérifiés `APPLIED` ou `NOT_APPLIED` peuvent accompagner une transition
+  compatible.
+- `OrionExternalEffectApprovalConsumption` : marqueur borné contenant
+  uniquement les digests du nonce et de l'approbation, ainsi que les références
+  de liaison. `matches(event)` vérifie leur cohérence avant stockage.
+- `OrionExternalEffectTransactionStatus` et
+  `OrionExternalEffectTransactionResult` : résultats explicites de la future
+  primitive atomique. Un résultat positif doit identifier transaction,
+  événement et génération ; un résultat négatif ne peut pas porter de
+  métadonnées de succès.
+
+Les identifiants, codes, digests et horodatages sont validés avec des bornes
+strictes. Les modèles ne contiennent ni nonce brut, ni secret, ni payload de
+preuve. Les événements restent des objets immuables au niveau du contrat ;
+l'append-only et l'unicité du nonce devront être garantis par le futur magasin
+transactionnel.
+
+**Limite :** ces types sont présents au niveau source mais ne sont pas encore
+connectés à un codec, à un stockage, à un coordinateur ou à une interface.
+Ils ne rendent donc pas la résolution humaine disponible et ne modifient pas
+le comportement d'exécution existant. Aucun test, build ou validation appareil
+n'a été exécuté dans cette étape.

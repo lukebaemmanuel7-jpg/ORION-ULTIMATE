@@ -205,3 +205,14 @@ append-only et la consommation de l'approbation. Le format actuel v1 reste
 inchangé tant que le codec v2, sa migration, les limites d'audit et la primitive
 transactionnelle n'ont pas été conçus et validés. Cette étape est documentaire :
 aucun code de résolution humaine ni aucune activation fournisseur n'est présent.
+
+## 13. Modèles CORE de résolution humaine — source présente, non intégrée
+
+Le fichier `OrionExternalEffectHumanResolutionModels.kt` définit les contrats
+versionnés de l'événement d'audit, des décisions et résultats de vérification,
+de la consommation d'approbation à usage unique et des résultats de transaction.
+Les modèles valident les liaisons à l'identité exacte de l'effet et utilisent un
+digest canonique versionné. Ils ne modifient pas le journal v1 ni le stockage
+Android. La transaction audit + nonce + transition reste non implémentée ;
+aucun flux de résolution humaine n'est opérationnel. Cette brique n'a été ni
+compilée ni testée.
