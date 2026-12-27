@@ -1,0 +1,166 @@
+# Transaction de stockage pour la résolution humaine auditée
+
+**Statut :** conception documentaire. Aucun code de transaction ni flux de résolution n'est activé.
+
+## 1. Décision
+
+La résolution humaine exige une atomicité indivisible entre :
+
+1. la transition de l'entrée d'effet, lorsqu'une preuve technique l'autorise ;
+2. l'ajout de l'événement d'audit append-only ;
+3. la consommation de l'approbation à usage unique.
+
+Ces trois opérations doivent être écrites dans **un seul snapshot chiffré**, sous le même verrou inter-processus et via un seul remplacement atomique. Deux fichiers séparés, même protégés chacun par `AtomicFile`, ne fournissent pas cette garantie.
+
+Le stockage actuel ne doit pas être étendu par une séquence d'appels `compareAndSet` puis `appendAudit` (ou l'inverse). Il faut une nouvelle primitive transactionnelle, appelée exclusivement par le coordinateur CORE.
+
+## 2. Modèle logique versionné
+
+Le snapshot logique version 2 contiendra trois collections bornées :
+
+### 2.1 Entrées d'effet
+
+Les `OrionExternalEffectEntry` existantes, inchangées dans leur sens métier. Les invariants d'identité, de clé, de version, d'état, d'horodatage et de nombre de tentatives restent contrôlés avant chaque écriture.
+
+### 2.2 Événements d'audit
+
+Un événement immuable comprend au minimum :
+
+- `eventSchemaVersion` et `eventId` ;
+- `effectId`, digest de l'identité et `requestSha256` ;
+- état/version observés et état/version résultants, si une transition a eu lieu ;
+- décision structurée et code de motif borné ;
+- référence de réviseur authentifié, jamais une identité libre fournie par l'interface ;
+- digest de l'approbation consommée ;
+- référence opaque et digest des preuves vérifiées ;
+- résultat de vérification : `APPLIED`, `NOT_APPLIED`, `INDETERMINATE` ou `NOT_REQUIRED` ;
+- horodatage, identifiant de transaction et digest de l'événement précédent.
+
+Les événements sont append-only : aucune API de mise à jour ou suppression n'est exposée. Une correction produit un nouvel événement qui référence celui qu'elle rectifie.
+
+### 2.3 Approbations consommées
+
+Le snapshot conserve un registre borné de digests de nonce/approbation déjà consommés, associés à `eventId`, `effectId` et horodatage. Aucun jeton, secret ou preuve d'authentification réutilisable n'est conservé.
+
+La réutilisation d'un nonce est un rejeu : elle ne crée pas un nouvel événement et ne déclenche aucune transition. Une répétition avec le même identifiant de transaction retourne le résultat déjà commité.
+
+## 3. Primitive CORE proposée
+
+Le contrat de stockage devrait exposer une opération conceptuelle unique, par exemple :
+
+```kotlin
+fun commitHumanResolution(
+    expectedEffectId: String,
+    expectedVersion: Long,
+    expectedState: OrionExternalEffectState,
+    replacement: OrionExternalEffectEntry?,
+    auditEvent: OrionExternalEffectAuditEvent,
+    approvalConsumption: OrionExternalEffectApprovalConsumption
+): OrionExternalEffectTransactionResult
+```
+
+Cette signature est illustrative et ne doit pas être copiée comme implémentation avant validation du modèle final.
+
+Le résultat doit distinguer au minimum :
+
+- `COMMITTED` : snapshot complet écrit et synchronisé ;
+- `ALREADY_COMMITTED` : même transaction déjà appliquée ;
+- `STALE_EFFECT` : version ou état attendu différent ;
+- `APPROVAL_REPLAYED` : nonce déjà consommé pour une autre transaction ;
+- `IDENTITY_CONFLICT` : l'événement ne correspond pas exactement à l'effet ;
+- `LIMIT_REACHED` : capacité d'audit ou de nonce atteinte ;
+- `INVALID_TRANSACTION` : invariant ou liaison de preuve invalide ;
+- `STORE_ERROR` : écriture, chiffrement ou synchronisation échoués.
+
+La primitive n'accepte pas une décision libre. Le coordinateur CORE construit le remplacement autorisé à partir d'une preuve vérifiée. Pour une décision de maintien du blocage, `replacement` est absent : seul l'événement de revue et la consommation de l'approbation sont ajoutés.
+
+## 4. Séquence atomique du stockage Android
+
+Sous le verrou de processus et le verrou OS déjà utilisés par le magasin :
+
+1. rejeter les chemins symboliques et vérifier l'état du fichier ;
+2. charger et authentifier le snapshot courant ;
+3. valider la version du snapshot et toutes les entrées ;
+4. rechercher `transactionId` et le digest du nonce pour détecter les répétitions ;
+5. vérifier l'identité, l'état et la version de l'effet ;
+6. vérifier que le nonce n'a pas été consommé ;
+7. vérifier que l'événement référence exactement l'effet, la requête, la preuve et l'approbation ;
+8. vérifier les invariants de transition et les limites de capacité ;
+9. construire en mémoire le snapshot complet suivant ;
+10. sérialiser, chiffrer avec AES-GCM et des données associées liées à la version du format ;
+11. écrire le snapshot via `AtomicFile`, synchroniser le fichier, puis finaliser le remplacement ;
+12. retourner `COMMITTED` uniquement après réussite de la finalisation.
+
+Aucune collection en mémoire ne devient la source de vérité avant la réussite de l'écriture. Toute erreur avant le commit laisse le snapshot précédent intact ; toute erreur dont l'issue est incertaine est résolue par relecture du snapshot et recherche du `transactionId`, jamais par répétition aveugle.
+
+L'événement d'audit, la nouvelle entrée d'effet et le nonce consommé font partie du même octet logique chiffré. Il n'existe donc aucun état durable où l'un serait présent sans les deux autres.
+
+## 5. Versionnement et migration du format
+
+Le format actuel est `FORMAT_VERSION = 1`. La version 2 devra être introduite explicitement :
+
+- nouvel identifiant de format et nouvelles données associées AEAD ;
+- décodage strict du format 1 et du format 2 ;
+- migration déterministe en mémoire du format 1 vers le modèle v2 ;
+- aucune création d'événement historique fictif pendant la migration ;
+- première écriture v2 via le mécanisme atomique existant ;
+- si le décodage, l'authentification ou la migration échoue, conserver le fichier d'origine et entrer en récupération requise ;
+- ne jamais régénérer une clé Keystore pour contourner un snapshot illisible.
+
+Le snapshot v2 doit porter un numéro de génération monotone et un identifiant de transaction de dernière écriture. Le chiffrement doit authentifier le magic, la version et les métadonnées de format comme données associées. Les tailles et nombres d'entrées restent strictement bornés avant allocation.
+
+La migration doit préserver toutes les entrées v1 byte-for-byte au niveau sémantique. L'archivage ou la purge des événements ne fait pas partie de cette migration.
+
+## 6. Chaînage et limites de l'audit
+
+Chaque événement référence le digest du précédent et est lui-même haché sur une représentation canonique versionnée. Le snapshot stocke le digest terminal attendu. Au chargement, CORE vérifie l'ordre, l'unicité des identifiants, les liens et le digest terminal.
+
+Ce chaînage détecte les incohérences et suppressions accidentelles dans le snapshot ; il ne rend pas le stockage inviolable face à un attaquant capable de remplacer simultanément le snapshot et toutes ses références. La protection au repos repose sur AES-GCM et Android Keystore. Une preuve d'audit distante ou matériellement attestée serait un chantier distinct.
+
+## 7. Approbation et fenêtre de révocation
+
+La vérification d'identité, des permissions et de la révocation relève du host/CORE, pas du magasin. Le host délivre une assertion de courte durée, à usage unique, liée au digest canonique du dossier de résolution. Le coordinateur vérifie cette assertion juste avant la transaction ; le magasin consomme atomiquement son nonce avec l'événement et la transition.
+
+La garantie doit être formulée précisément : une révocation observée avant l'émission ou la validation de l'assertion bloque la transaction. Une révocation externe concurrente après cette validation ne peut pas être rendue atomique avec un fichier local sans protocole distribué avec l'autorité d'approbation. Cette fenêtre doit être réduite par une durée de vie très courte, un nonce unique et une revalidation immédiate. Si la politique exige une révocation instantanée linéarisable, l'autorité d'approbation doit participer elle-même à une transaction ou fournir un bail révocable vérifiable au commit.
+
+En cas d'indisponibilité du service d'autorisation, de révocation ou d'horloge fiable, refus fermé.
+
+## 8. Limites, capacité et rétention
+
+Les limites doivent être configurées et testées avant activation :
+
+- nombre maximal d'entrées d'effet ;
+- nombre maximal d'événements d'audit ;
+- taille maximale par événement et par preuve référencée ;
+- nombre maximal de nonces consommés ;
+- taille maximale totale du snapshot ;
+- politique de rétention et archivage vérifiable.
+
+Le magasin ne doit jamais supprimer silencieusement les événements les plus anciens pour libérer de la place. À capacité atteinte, la transaction échoue avec `LIMIT_REACHED` et l'effet reste bloqué. L'archivage éventuel doit être une opération distincte, vérifiable, avec preuve de réception durable avant toute purge locale.
+
+## 9. Reprise et concurrence
+
+- Deux transactions concurrentes sur la même version : une seule peut réussir.
+- Deux transactions différentes réutilisant le même nonce : une seule peut réussir.
+- Répétition du même `transactionId` et du même digest : retourner `ALREADY_COMMITTED`.
+- Même `transactionId` avec contenu différent : conflit dur.
+- Crash avant finalisation : relire le snapshot et déterminer si le commit est présent.
+- Crash après finalisation mais avant réponse au demandeur : la répétition retrouve le commit et ne duplique rien.
+- Corruption, clé manquante ou snapshot absent alors que la clé existe : récupération requise, aucune réinitialisation automatique.
+
+Le verrou de fichier reste la frontière de sérialisation entre processus. `@Synchronized` sur le coordinateur seul ne suffit pas.
+
+## 10. Ordre d'implémentation ultérieur
+
+1. Finaliser les types CORE versionnés d'événement, d'approbation consommée et de résultat transactionnel.
+2. Définir les limites de capacité et la politique de rétention.
+3. Ajouter le codec v2 et le lecteur/migrateur v1 sans modifier le comportement du journal.
+4. Ajouter la primitive transactionnelle au store Android.
+5. Ajouter le coordinateur CORE qui valide preuves et approbations puis appelle une seule transaction.
+6. Relier le superviseur à l'historique en lecture seule.
+7. Préparer des tests ciblés de migration, concurrence, rejeu, corruption, crash et récupération.
+8. Seulement après validation dédiée, envisager une interface de revue ; aucun provider n'est activé par cette brique.
+
+## 11. État
+
+Cette conception ne modifie pas le code du journal ni le stockage Android. Le format v1 et les opérations actuelles restent inchangés. La transaction audit + consommation d'approbation + CAS n'existe pas encore. Aucun mécanisme de résolution humaine ne doit être présenté comme disponible avant son implémentation et sa validation.

@@ -194,3 +194,14 @@ Avant toute activation externe, il faudra démontrer au minimum :
 - conservation des preuves et absence de secrets dans les journaux.
 
 **État actuel :** le contrat CORE, le stockage Android chiffré, son initialisation dans `OrionApplication`, le dispatcher, le réconciliateur et le superviseur CORE sont présents au niveau source. Le dispatcher persiste l'intention, refuse les doublons déjà terminés/en cours/ambigus, demande le claim au journal et classe les résultats positifs, explicitement non appliqués ou ambigus. Le réconciliateur ne fait que consulter les effets inconnus via un port de lecture seule et conserve le blocage en l'absence de preuve fiable. Le superviseur fournit des décomptes et des alertes en lecture seule ; il n'effectue aucune transition ni résolution humaine. Les ports d'exécution et de réconciliation par défaut sont désactivés ; aucun adaptateur concret, lookup distant ni connexion à une capacité réelle n'est enregistré. Le vérificateur d'autorisation de la composition Android reste deny-by-default, ce qui bloque le claim. Le système n'est donc pas opérationnel et aucune garantie d'exécution exactement une fois n'est revendiquée. L'intégration reste à compiler, tester et valider sur appareil avant toute activation.
+
+
+## 12. Transaction de résolution humaine auditée
+
+La conception détaillée de la transaction de stockage est définie dans
+`ORION_EXTERNAL_EFFECT_HUMAN_RESOLUTION_STORAGE.md`. Elle exige une seule
+écriture atomique du snapshot chiffré contenant la transition d'effet, l'événement
+append-only et la consommation de l'approbation. Le format actuel v1 reste
+inchangé tant que le codec v2, sa migration, les limites d'audit et la primitive
+transactionnelle n'ont pas été conçus et validés. Cette étape est documentaire :
+aucun code de résolution humaine ni aucune activation fournisseur n'est présent.
