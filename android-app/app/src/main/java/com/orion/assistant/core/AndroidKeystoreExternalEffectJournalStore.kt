@@ -73,7 +73,7 @@ class AndroidKeystoreExternalEffectJournalStore(
                 else OrionExternalEffectInsertResult.CONFLICT
             }
             if (current.size >= maxEntries) {
-                return@withExclusiveLock OrionExternalEffectInsertResult.STORE_ERROR
+                return@withExclusiveLock OrionExternalEffectInsertResult.LIMIT_REACHED
             }
             writeSnapshotLocked(current + entry)
             OrionExternalEffectInsertResult.INSERTED

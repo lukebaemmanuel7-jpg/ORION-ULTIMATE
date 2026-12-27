@@ -159,7 +159,7 @@ interface OrionExternalEffectJournalStore {
     ): Boolean
 }
 
-enum class OrionExternalEffectInsertResult { INSERTED, EXISTING, CONFLICT, STORE_ERROR }
+enum class OrionExternalEffectInsertResult { INSERTED, EXISTING, CONFLICT, LIMIT_REACHED, STORE_ERROR }
 
 enum class OrionExternalEffectJournalResult {
     OK, NOT_FOUND, INVALID, CONFLICT, NOT_AUTHORIZED, STORE_ERROR, LIMIT_REACHED
@@ -255,6 +255,7 @@ class OrionExternalEffectJournal(
                 else OrionExternalEffectJournalResult.CONFLICT
             }
             OrionExternalEffectInsertResult.CONFLICT -> OrionExternalEffectJournalResult.CONFLICT
+            OrionExternalEffectInsertResult.LIMIT_REACHED -> OrionExternalEffectJournalResult.LIMIT_REACHED
             OrionExternalEffectInsertResult.STORE_ERROR -> OrionExternalEffectJournalResult.STORE_ERROR
         }
     }
