@@ -327,3 +327,21 @@ Ces plafonds et règles sont une spécification pour le futur format v2. Ils ne
 changent ni `FORMAT_VERSION = 1`, ni `DEFAULT_CAPACITY = 4096`, ni les
 comportements actuels du magasin Android. Aucun compteur d'audit, registre de
 nonce, mécanisme d'archivage ou alerte de saturation n'est encore branché.
+
+
+## 14. Spécification du codec et de la migration v1 → v2
+
+Le contrat détaillé du payload binaire v2, de l'enveloppe AES-GCM, du
+décodage strict, du migrateur pur et de la première écriture atomique est
+défini dans
+`ORION_EXTERNAL_EFFECT_SNAPSHOT_V2_CODEC_MIGRATION.md`.
+
+Décisions clés : magic v2 distinct utilisé comme AAD ; maintien de l'alias
+Keystore historique pour lire v1 ; migration pure vers une génération 0 avec
+collections audit/nonce vides ; première mutation et migration regroupées dans
+un seul commit AtomicFile ; aucune migration lors d'une lecture seule ; aucun
+fallback v2→v1 ; aucun choix de snapshot sur sa seule taille ; aucune
+régénération de clé après perte.
+
+**État :** spécification seulement. Le code actuel lit et écrit toujours le
+format v1. Aucun lecteur multi-format, codec v2 ou migrateur n'a été ajouté.

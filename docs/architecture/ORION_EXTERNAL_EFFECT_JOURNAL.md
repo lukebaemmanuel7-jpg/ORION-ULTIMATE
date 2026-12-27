@@ -239,3 +239,16 @@ Les détails, le protocole d'archivage futur et les limites de cette politique
 sont définis dans `ORION_EXTERNAL_EFFECT_HUMAN_RESOLUTION_STORAGE.md`.
 Cette politique est documentaire : elle n'altère pas le magasin v1 et aucun
 archivage ou mécanisme de saturation n'est encore opérationnel.
+
+
+## 15. Contrat de format v2 et migration — spécification uniquement
+
+Le document `ORION_EXTERNAL_EFFECT_SNAPSHOT_V2_CODEC_MIGRATION.md` définit
+le format binaire v2, le magic/AAD AES-GCM distinct, le décodage borné, la
+migration pure du modèle v1 vers v2 et la première écriture atomique combinée
+à la mutation métier. La lecture seule ne migre pas. Le format v2 invalide ou
+inconnu échoue fermé ; aucun retour au décodeur v1 n'est permis.
+
+Cette étape n'a pas modifié le codec Android : le format v1 reste seul format
+implémenté et opérationnel. Le lecteur multi-format, le migrateur et les
+validations par tests sont encore à réaliser.
