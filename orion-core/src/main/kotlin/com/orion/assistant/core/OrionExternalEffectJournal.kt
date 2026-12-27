@@ -145,7 +145,7 @@ interface OrionExternalEffectJournalStore {
      * Atomically insert when absent. Existing identical identity/key is
      * returned as EXISTING; a different request under the same effectId conflicts.
      */
-    fun insertIfAbsent(entry: OrionExternalEffectEntry): OrionExternalEffectInsertResult
+    fun insertIfAbsent(entry: OrionExternalEffectEntry, maxEntries: Int): OrionExternalEffectInsertResult
 
     /**
      * Atomic compare-and-set. expectedVersion and expectedState must both match;
@@ -245,7 +245,7 @@ class OrionExternalEffectJournal(
             authorizationRef = authorizationRef
         )
         if (!entry.isValid()) return OrionExternalEffectJournalResult.INVALID
-        return when (runCatching { store.insertIfAbsent(entry) }
+        return when (runCatching { store.insertIfAbsent(entry, capacity) }
             .getOrDefault(OrionExternalEffectInsertResult.STORE_ERROR)) {
             OrionExternalEffectInsertResult.INSERTED,
             OrionExternalEffectInsertResult.EXISTING -> {
@@ -328,8 +328,7 @@ class OrionExternalEffectJournal(
             return OrionExternalEffectJournalResult.INVALID
         val current = load(effectId) ?: return lookupFailure(effectId)
         if (current.state != OrionExternalEffectState.DISPATCHING ||
-            nowEpochMillis < current.updatedAtEpochMillis ||
-            current.attemptCount >= maxAttempts
+            nowEpochMillis < current.updatedAtEpochMillis
         ) return OrionExternalEffectJournalResult.CONFLICT
         // The evidence enum makes the caller's proof obligation explicit; it is
         // not a free-form provider error or an exception message.
@@ -337,7 +336,8 @@ class OrionExternalEffectJournal(
             evidence != OrionExternalEffectNoApplyEvidence.PROVIDER_CONFIRMED_NOT_APPLIED
         ) return OrionExternalEffectJournalResult.CONFLICT
         return persistTransition(current, current.copy(
-            state = OrionExternalEffectState.RETRYABLE_FAILURE,
+            state = if (current.attemptCount >= maxAttempts) OrionExternalEffectState.TERMINAL_FAILURE
+                        else OrionExternalEffectState.RETRYABLE_FAILURE,
             updatedAtEpochMillis = nowEpochMillis,
             version = current.version + 1,
             lastErrorCode = errorCode
@@ -383,10 +383,11 @@ class OrionExternalEffectJournal(
             is OrionExternalEffectReconciliation.Applied ->
                 markSucceeded(effectId, result.receiptSha256, result.providerOperationRef, nowEpochMillis)
             is OrionExternalEffectReconciliation.NotApplied -> {
-                if (!result.errorCode.matches(ERROR_CODE_PATTERN) || current.attemptCount >= maxAttempts)
+                if (!result.errorCode.matches(ERROR_CODE_PATTERN))
                     return OrionExternalEffectJournalResult.INVALID
                 persistTransition(current, current.copy(
-                    state = OrionExternalEffectState.RETRYABLE_FAILURE,
+                    state = if (current.attemptCount >= maxAttempts) OrionExternalEffectState.TERMINAL_FAILURE
+                        else OrionExternalEffectState.RETRYABLE_FAILURE,
                     updatedAtEpochMillis = nowEpochMillis,
                     version = current.version + 1,
                     lastErrorCode = result.errorCode
