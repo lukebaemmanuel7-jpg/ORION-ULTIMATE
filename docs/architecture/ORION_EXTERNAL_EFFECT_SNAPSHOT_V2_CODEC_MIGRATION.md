@@ -1,6 +1,6 @@
 # Codec du snapshot v2 et migration v1 → v2
 
-**Statut :** modèle logique et codec binaire CORE présents au niveau source ; lecteur multi-format Android, enveloppe AEAD v2 et migrateur branché au stockage restent absents et non validés.
+**Statut :** modèle logique et codec binaire CORE présents ; lecteur multi-format Android, enveloppe AEAD v2 et migration v1→v2 intégrés au niveau source dans le magasin, mais non compilés, non testés et non validés sur appareil.
 
 ## 1. Objectif et invariants
 
