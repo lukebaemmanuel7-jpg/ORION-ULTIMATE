@@ -21,6 +21,7 @@ Ce document décrit le cycle réellement pris en charge par le runtime Android. 
 - Les agents ne reçoivent pas implicitement les permissions Android, GitHub, réseau, shell ou déploiement.
 - Les écritures externes restent derrière le gateway contrôlé et une approbation humaine vérifiable.
 - QA-01 reste indépendant des équipes de réalisation et ne peut pas approuver ses propres changements de périmètre.
+- Une tâche QA terminée sans verdict structuré valide n'est jamais assimilée à un PASS : le Worker tente de suspendre le livrable source avec le motif `qa_verdict_invalid`. Le statut de sortie distingue la suspension réussie de son échec; aucune approbation implicite n'est créée.
 - Les tâches, prompts et sorties restent bornés; les secrets et jetons ne sont jamais placés dans les prompts.
 - Une panne ou une indisponibilité du modèle ne doit jamais être présentée comme un travail terminé.
 - Aucun rôle n'est déclaré « actif » sans binding de provider et trace persistée d'exécution.

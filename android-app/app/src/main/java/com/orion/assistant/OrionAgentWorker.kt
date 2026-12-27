@@ -38,7 +38,16 @@ class OrionAgentWorker(
                     com.orion.assistant.core.OrionAgentOrganization.agent(completed.agentId)?.teamId == "qa-01"
                 ) {
                     val review = com.orion.assistant.core.OrionQaVerdictProtocol.parse(result.output)
-                    qaOutcome = review?.verdict?.name?.lowercase() ?: "qa_invalid_verdict"
+                    if (review == null) {
+                        // A completed QA task without a valid structured verdict is not approval.
+                        // Fail closed: suspend the reviewed deliverable and preserve its output.
+                        val sourceId = completed.parentTaskId
+                        qaOutcome = if (sourceId != null &&
+                            app.agentRuntime.taskStore.suspendCompleted(sourceId, "qa_verdict_invalid")
+                        ) "invalid_verdict_source_suspended" else "invalid_verdict_suspension_not_applied"
+                    } else {
+                        qaOutcome = review.verdict.name.lowercase()
+                    }
                     if (review?.verdict == com.orion.assistant.core.OrionQaVerdict.NEEDS_WORK) {
                         val reviewedTaskId = completed.parentTaskId.orEmpty()
                         // One deterministic correction pass at most; its own QA review
