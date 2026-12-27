@@ -157,8 +157,8 @@ Le journal et la tâche ne partagent pas nécessairement une transaction. L'enre
 
 Ordre d'intégration recommandé :
 
-1. Ajouter les modèles CORE, validateurs, transitions et interfaces de stockage sans connecter de provider.
-2. Ajouter un stockage durable chiffré côté hôte, avec insert-if-absent et compare-and-set atomiques.
+1. **Contrat CORE (partiellement implémenté)** : modèles, empreinte canonique, clé déterministe, états, validations et interfaces de stockage sont définis dans `OrionExternalEffectJournal.kt`. Aucun provider n'est connecté.
+2. Ajouter un stockage durable chiffré côté hôte, avec insertion conditionnelle bornée et compare-and-set atomiques.
 3. Ajouter un dispatcher CORE qui réclame un effet, valide le provider et applique la politique de réconciliation.
 4. Migrer une seule capacité locale typée et non destructive pour valider le cycle sans dépendance distante.
 5. Adapter ensuite les gateways externes une par une, en commençant par celles qui offrent une clé native ou un lookup fiable.
@@ -190,4 +190,4 @@ Avant toute activation externe, il faudra démontrer au minimum :
 - corruption ou indisponibilité du journal entraînant un refus fermé ;
 - conservation des preuves et absence de secrets dans les journaux.
 
-**État actuel :** architecture conçue et documentée uniquement. Aucun journal générique d'effets externes n'est encore implémenté ou connecté à un provider par cette décision. Aucune garantie d'exécution exactement une fois n'est revendiquée.
+**État actuel :** le contrat CORE (modèles, fingerprint, clé d'idempotence, validation des états, interface de stockage et coordinateur de transitions) est présent. Il n'existe pas encore d'implémentation de stockage durable, de dispatcher, de réconciliateur provider ni de connexion à une capacité réelle. Le contrat n'est donc pas opérationnel et aucune garantie d'exécution exactement une fois n'est revendiquée.
